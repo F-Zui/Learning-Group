@@ -866,12 +866,12 @@ int main() {
 PORTAL = {
     "course": "图论入门",
     "mark": "\u25c8",
-    "home": "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
+    "home": "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
     "intro": "「无环 \u21d4 存在拓扑序」是一个定理，不是经验。《图论入门》把它和强连通分量一起讲，"
              "正好补上本节没展开的那一半：有环的时候到底发生了什么事。",
     "links": [
         ("4.3", "拓扑排序与强连通分量",
-         "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/4-3.html",
+         "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/4-3.html",
          "拓扑序的存在性证明、Kahn 与 DFS 两种求法、SCC 与缩点"),
     ],
 }

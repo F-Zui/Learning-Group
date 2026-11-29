@@ -822,12 +822,12 @@ int main() {
 PORTAL = {
     "course": "图论入门",
     "mark": "\u25c8",
-    "home": "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
+    "home": "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
     "intro": "「n 个点连通用 n-1 条边」「树的每条边都是桥」这些结论在《图论入门》里是定理，不是口诀；"
              "Kruskal 为什么对，那里给了切分性质的证明。",
     "links": [
         ("1.3", "树与生成树",
-         "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/1-3.html",
+         "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/1-3.html",
          "树的等价刻画、生成树与 Kruskal 的切分性质证明"),
     ],
 }

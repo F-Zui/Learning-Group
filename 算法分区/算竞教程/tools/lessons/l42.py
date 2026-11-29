@@ -891,12 +891,12 @@ int main() {
 PORTAL = {
     "course": "图论入门",
     "mark": "\u25c8",
-    "home": "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
+    "home": "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
     "intro": "最短路本质是「路的代价」。本节的 Dijkstra 与 Floyd 建立在「路」这个概念上，"
              "《图论入门》先把路、圈、连通讲透，再看带权之后贪心为什么成立、负权为什么失效。",
     "links": [
         ("1.2", "路、圈与连通性",
-         "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/1-2.html",
+         "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/1-2.html",
          "路的定义与长度、BFS 求无权最短路\u2014\u2014Dijkstra 的直觉来源"),
     ],
 }

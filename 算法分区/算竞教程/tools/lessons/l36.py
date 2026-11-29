@@ -762,15 +762,15 @@ int main() {
 PORTAL = {
     "course": "数论入门",
     "mark": "\u2124",
-    "home": "../\u6570\u5b66\u5206\u533a/\u6570\u8bba/index.html",
+    "home": "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/index.html",
     "intro": "本节用的「唯一分解、埃氏筛 / 线性筛、试除」在《数论入门》里有完整的证明、配图与复杂度推导。"
              "想真正弄懂为什么线性筛是 O(n)，去那里看两页，比在这里背结论有用。",
     "links": [
         ("1.3", "素数与算术基本定理",
-         "../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/1-3.html",
+         "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/1-3.html",
          "素数无穷多的证明、算术基本定理、Euclid 引理"),
         ("1.4", "筛法、素性判定与分解",
-         "../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/1-4.html",
+         "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/1-4.html",
          "从埃氏筛到线性筛、Miller\u2013Rabin 与 Pollard\u2013Rho"),
     ],
 }

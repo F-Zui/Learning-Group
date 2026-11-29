@@ -1014,15 +1014,15 @@ int main() {
 PORTAL = {
     "course": "图论入门",
     "mark": "\u25c8",
-    "home": "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
+    "home": "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/index.html",
     "intro": "本节用的增广路与 K\u00f6nig 定理，在《图论入门》里是从 Hall 条件一步步推出来的。"
              "想知道「最小点覆盖 = 最大匹配」为什么必然成立，看这两节。",
     "links": [
         ("2.1", "匹配与 Hall 定理",
-         "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/2-1.html",
+         "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/2-1.html",
          "匹配、增广路、Hall 条件与完美匹配的存在性判定"),
         ("2.2", "二分图最大匹配：Kuhn 算法",
-         "../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/2-2.html",
+         "../../\u6570\u5b66\u5206\u533a/\u56fe\u8bba/sections/2-2.html",
          "O(VE) 的 Kuhn 实现，以及怎么从匹配读出最小点覆盖"),
     ],
 }
