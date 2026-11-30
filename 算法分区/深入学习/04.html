@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 · 线性 DP：状态、转移与「多记一维」 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="DP 卡住的时候，十次有八次不是转移写错，而是状态里装错了东西。这一节用四道 1600–1800 的真题，把「状态缺什么就补一维」练成手上的动作：可达性布尔表、区间 min/max、按胜场压缩的状态、子集和 bitset。">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/deep.css">
+</head><body data-lesson="4">
+<div class="topbar"><div class="inner">
+  <a href="index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark">⭐</span>
+  <span>第 4 / 15 节</span>
+  <span class="spacer"></span>
+  <a href="index.html">全部 15 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>04 · 线性 DP：状态、转移与「多记一维」</h1><div class="sub">DP 卡住的时候，十次有八次不是转移写错，而是状态里装错了东西。这一节用四道 1600–1800 的真题，把「状态缺什么就补一维」练成手上的动作：可达性布尔表、区间 min/max、按胜场压缩的状态、子集和 bitset。</div><div class="meta"><span class="badge diff">CF1500–1700</span><span>预计 150 分钟</span><span>4 道真题</span><span>DP 状态设计</span><span>可达性 DP</span><span>区间 min/max</span><span>bitset 子集和</span></div><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">先说清楚：这一节不教你写 <code>for (int i = 1; i &lt;= n; ++i)</code>，那个你闭着眼都能敲。这一节练的是敲循环<b>之前</b>的那三十秒——盯着题面问自己：<b>我这个 dp 数组的下标，到底该装什么？</b>装少了，转移写不出来；装多了，状态数爆炸直接 MLE。</p><ul><li id="b2"><b>信号 1</b>：题面问的是「能不能」「存不存在」，而不是「最大是多少」。→ 值域是 bool 的可达性 DP，状态通常是「处理到哪个位置」。</li><li id="b3"><b>信号 2</b>：网格或序列上问「路径和能不能等于某个值」。→ 别去记所有可能的和，先看最小值和最大值两端够不够。</li><li id="b4"><b>信号 3</b>：答案只跟「赢了几场」「选了几个」有关，跟具体选了谁关系不大。→ 排序之后把状态压成一维计数，再单独处理边界那一个。</li><li id="b5"><b>信号 4</b>：一堆数问「能不能凑出某个和」。→ 0/1 背包的布尔版，<code>bitset</code> 一行 <code>dp |= dp &lt;&lt; x</code>。</li></ul><p id="b6">四道题的顺序是故意排的：1741E 的状态只有一个下标，但要分清「元素」和「长度标记」；1695C 的状态是两个下标，还得把「和」压成 min/max 两端；1783C 连 DP 都不是，但它的状态压缩思路和 DP 一模一样——名次只取决于「你赢了几场」和「你有没有赢边界上那一个对手」；1862F 把布尔表直接摊成一张 10⁶ 位的位图，用位移代替循环。维度的形式在变，问的问题始终是同一个：<b>同一个状态，是不是唯一地决定了未来？</b></p><p id="b7">用法还是老规矩：题面和样例先给你，思路和代码默认折叠。每题先自己写二十分钟，卡住了看提示；提示还不够，再点开完整思路。看思路的时候重点看「为什么这么定义状态」，别只抄转移方程——转移方程抄得走，状态定义抄不走。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b8">状态缺什么，就补一维</b><span class="dcover">覆盖：判定化 / 信息清单 / 同一状态同一未来 / 压维</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b9">先看一个真实的卡点。1741E 里你要判断「序列 b 能不能被解释」，第一反应肯定是设 <code>dp[i]</code> = 前 i 个位置能不能解释完。然后写转移的时候就卡住了：第 i 个位置到底是某个段里的<b>元素</b>，还是某段的<b>长度标记</b>？这两种身份下，「前 i 个解释完」的含义完全不同。</p><p id="b10">再看 1695C：网格里问「有没有一条路径和为 0」。你想设 <code>dp[i][j]</code> = 走到 <code>(i,j)</code> 能不能凑出 0，结果发现从上面和左边推不过来——因为「能不能凑出 0」跟「现在是正是负」没关系，你根本不知道手里这个 0 是怎么来的。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b11">第一步：把「求最值」改成「判可行」</span></div><p id="b12">很多状态定义不出来，是因为你一开始就想要一个数。先把问题改成判定式：不问「最好能怎样」，问「这样行不行」。值域变成 bool 之后，状态的语义通常会变得非常干净——它描述的是「局面」，而不是「分数」。</p><pre id="b13"><code><span class="c">// 别急着写：dp[i] = 前 i 个能得到的最大分数</span>
+<span class="c">// 先写这个：dp[i] = 前 i 个位置能不能被完整解释成若干「段 + 长度」</span>
+<span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">dp</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+dp[<span class="n">0</span>] = <span class="n">1</span>;</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b14">这一步不只是换个写法。布尔状态天然带一个「分割点」语义：<code>dp[i]</code> 为真，意味着「前 i 个位置已经被完整归位，从 i+1 开始是全新的」——这种「切一刀」的语义，才是转移能写下去的原因。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b15">第二步：把「下一步要用到的信息」一条条列出来</span></div><p id="b16">转移写不下去，往往是因为你没列清单。拿张纸写：算下一步的时候，我需要知道什么？</p><ul><li id="b17">1741E：需要知道<b>已经解释完几个位置</b>，以及当前位置的 <code>b[i]</code> 是标记还是元素——而「是标记还是元素」由段的边界决定，不需要额外存。</li><li id="b18">1695C：需要知道<b>走到哪个格子</b>（两个下标），以及<b>当前路径和</b>——但和的范围是 <code>[−n−m, n+m]</code>，直接存会多出一维。</li><li id="b19">1862F：需要知道<b>水魔法打了多少血</b>，因为剩下的火魔法要接住其余所有怪。</li></ul><div class="dcheck"><b>验证 / 关键</b><p id="b20">清单上的每一条，要么变成下标，要么被证明「不需要」。1695C 的「当前路径和」就是被证明不需要的那一条：只要合法的和是一个区间，记住两端就够了。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b21">第三步：用「同一状态 = 同一未来」验收</span></div><p id="b22">这是判断状态够不够的唯一标准，比什么经验都可靠：<b>如果两个不同的历史落到了同一个状态，它们接下来的可能性必须完全一样。</b>不一样，就说明你丢掉了信息，得补维度；一样，就说明这个状态是合法的抽象。</p><p id="b23">拿它去验 1741E：<code>dp[i]</code> 把「前 i 个怎么切的」全部忘掉了，只留一个布尔值。这可以吗？可以——因为只要前 i 个归位了，后面能怎么切只跟 i 有关，跟之前切成什么样无关。再拿它去验 1783C：如果只记「我赢了几场」，够不够？不够，因为「赢的这个人是不是第 k+1 号对手」会改变名次，所以还得再记一个边界信息。</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">注意，「同一状态同一未来」是<b>必要</b>条件，不是充分条件。它只能帮你排除错误的状态定义，不能替你证明转移是对的。转移对不对，最后还是得靠手算样例。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b25">第四步：能压就压，别让维度白涨</span></div><p id="b26">补维度很容易上瘾，但状态数是乘起来的。补之前先问三个问题：这一维能不能只记两端（min/max）？能不能滚掉（只留上一行）？能不能压成一位（bitset）？</p><table><thead><tr><th id="b27">题</th><th id="b28">原始状态</th><th id="b29">压缩后</th><th id="b30">省掉了什么</th></tr></thead><tbody><tr><td id="b31">1695C</td><td id="b32">(i, j, 路径和)</td><td id="b33">(i, j) + min/max 两个值</td><td id="b34">中间那些和不需要单独存</td></tr><tr><td id="b35">1741E</td><td id="b36">(位置, 上一个段的信息)</td><td id="b37">只有位置</td><td id="b38">段的形状由转移自己保证</td></tr><tr><td id="b39">1862F</td><td id="b40">(第几件, 血量和)</td><td id="b41">一张长度为 total 的位图</td><td id="b42">物品维被滚掉，bool 压成 bit</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b43">压缩不是炫技，是必须做：1862F 的 <code>total</code> 能到 10⁶，如果老老实实开 <code>dp[100][1000001]</code> 就是 10⁸ 个 bool，而位图只要 125KB。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b44"><b>状态设计就三句话</b>：先说清「要判什么」，再列出「下一步需要知道什么」，最后用「同一状态同一未来」验收。三条都过了，转移通常已经自己浮出来了。</p><p id="b45">顺带记住另一面：<b>不是所有题都要 DP</b>。1783C 看着像 DP，实际排序贪心就够了，但它「只记赢了几场 + 边界对手」的思路，和状态压缩是同一种思维。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b46"><div class="tq">为什么 1695C 只记 min 和 max 就够了，不需要把「所有可达的和」都记下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为同一长度的路径和只差偶数，且从最小和到最大和之间的每个同奇偶值都能走到，所以可达集合是一段等差数列，记住两端就完整了。<b>理由</b>：任意两条路径之间可以用「把一个右下拐角换成下右拐角」一步步换过去，每换一步和只变 ±2，中间不会跳过任何同奇偶的值。<b>常见错路</b>：把「两端包含 0」直接当成答案，忘了先判路径长度的奇偶——2×2 网格 <code>1 1 / −1 −1</code> 的 min=−1、max=1，0 在区间里，但所有路径和都是奇数，答案是 NO。</div></details></li><li id="b47"><div class="tq">「多记一维」是不是永远安全？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不安全，维度是乘起来的，多一维常常就是 10 倍到 1000 倍。<b>理由</b>：状态数 = 各维大小的乘积。1741E 的 n 是 2×10⁵，多记一个「段长」就是 4×10¹⁰ 个状态，连开数组都开不出来。<b>常见错路</b>：先写出 <code>dp[i][j][k]</code> 再想办法优化，结果时间全花在「怎么把多余维度压掉」上；不如一开始就问「这一维真的会改变未来吗」。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b48">可达性 DP 的布尔表怎么滚</b><span class="dcover">覆盖：分割点 / push 与 pull / 倒序 / dp[1]=0 的含义</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b49">可达性 DP 是最好写、也最容易写错的一类：转移就是「能到 → 标记能到」，没有 max、没有加和，看起来毫无技术含量。但它的错都藏在两个字里——<b>下标</b>，和另外两个字——<b>方向</b>。</p><p id="b50">1741E 的两个转移，一个往前推、一个往回看；1862F 的子集和，一旦方向写反，同一件物品就被用了两次，答案直接虚高。这两个坑其实是同一个坑：你没想清楚「我读的这张表，是本行的还是上一行的」。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b51">先把「时间轴」定下来：分割点，不是元素</span></div><p id="b52">布尔表的第一件事是定义 <code>dp[i]</code> 里的 i 是什么。推荐把它定义成<b>分割点</b>：<code>dp[i]</code> 表示「前 i 个已经处理完」，而不是「第 i 个元素怎么怎么样」。</p><p id="b53">分割点的好处是边界天然统一：<code>dp[0]</code> 就是「什么都没处理」，答案就是 <code>dp[n]</code>；中间每个 i 都对应一条「切在这里」的线。1741E 里这条线尤其重要——它把 b 切成了一段段「标记 + 元素」的完整单元。</p><pre id="b54"><code><span class="c">// dp[i]：b[0..i-1] 这 i 个位置，已经被切成若干个完整的「段 + 长度标记」单元</span>
+<span class="c">// dp[0] = 1（空前缀天然合法），答案是 dp[n]</span>
+<span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">dp</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+dp[<span class="n">0</span>] = <span class="n">1</span>;</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b55">如果定义成「第 i 个元素能不能配对」，你会在每个转移里都要讨论「它左边那个是不是标记」，分支直接翻倍。定义成分割点，这类讨论就被转移吸收了。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b56">push 还是 pull：两种写法，别混着用</span></div><p id="b57">从 <code>dp[i]</code> 出发去点亮别人，叫 <b>push</b>；算 <code>dp[i]</code> 时回头看别人，叫 <b>pull</b>。两种都对，但同一处转移最好只用一种，否则很容易重复计数或者漏。</p><pre id="b58"><code><span class="c">// push：dp[i] 合法时，b[i] 当作「写在左边的长度」，段占 i+1 .. i+x</span>
+<span class="k">if</span> (dp[i] &amp;&amp; i + x &lt; n) dp[i + x + <span class="n">1</span>] = <span class="n">1</span>;
+
+<span class="c">// pull：b[i] 当作「写在右边的长度」，这段占 i-x .. i-1，要求 i-x 之前已经归位</span>
+<span class="k">if</span> (i - x &gt;= <span class="n">0</span> &amp;&amp; dp[i - x]) dp[i + <span class="n">1</span>] = <span class="n">1</span>;</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b59">注意 pull 那一行<b>不看 <code>dp[i]</code></b>。这是最容易看错的地方：它不是「dp[i] 为真才能转移」，而是「<code>dp[i−x]</code> 为真就能把 <code>dp[i+1]</code> 点亮」。如果你习惯性地在外面套一个 <code>if (dp[i])</code>，会漏掉大量合法解——样例 2 的 <code>b = [12, 1, 2, 7, 5]</code> 就正好卡在这：<code>dp[1]</code> 是 0，但 <code>dp[2]</code> 必须由 <code>dp[0]</code> 拉过来。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b60">滚动方向：读上一行就倒序，读本行就正序</span></div><p id="b61">布尔表能不能压成一维，取决于转移读的是哪一行。0/1 背包的 <code>dp[j]</code> 读的是<b>上一行</b>的 <code>dp[j−w]</code>，压成一维后这块内存会被本行覆盖，所以必须<b>从大到小</b>更新；如果是从小到大，<code>dp[j−w]</code> 已经是本行的新值，同一件物品就被用了两次——那是完全背包。</p><pre id="b62"><code><span class="k">for</span> (<span class="k">int</span> j = C; j &gt;= w; --j)          <span class="c">// 0/1：倒序，读到的是上一行</span>
+    dp[j] = <span class="k">max</span>(dp[j], dp[j - w] + v);
+
+<span class="k">for</span> (<span class="k">int</span> j = w; j &lt;= C; ++j)          <span class="c">// 完全背包：正序，读到的就是本行</span>
+    dp[j] = <span class="k">max</span>(dp[j], dp[j - w] + v);</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b63">子集和的 <code>dp |= dp &lt;&lt; x</code> 之所以不用操心方向，是因为左移这一步天然用的是「移位前的整张表」——它等价于你先复制了一份上一行，再和自己相加。理解成「硬件替你做了倒序」也行。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b64">拿样例把表点一遍：注意 dp[1] 为什么是 0</span></div><p id="b65">样例 1 的 <code>b = [1, 1, 2, 3, 1, 3, 2, 2, 3]</code>，跑完得到的 dp 是 <code>[1, 0, 1, 1, 1, 1, 1, 1, 1, 1]</code>。</p><p id="b66">为什么 <code>dp[1] = 0</code>？因为第一个位置的值是 1，它只能当长度标记：要么它后面跟一个长度 1 的段（吃掉两个位置，落到 <code>dp[2]</code>），要么它前面有一个长度 1 的段——可是前面什么都没有。所以「前 1 个解释完」这种事根本不存在。</p><p id="b67">再往下看：<code>i = 5</code> 时 <code>b[5] = 3</code>，push 一步就点亮了 <code>dp[9]</code>，也就是整个序列。</p><div class="dcheck"><b>验证 / 关键</b><p id="b68">如果 dp[1] 算出 1 来，说明你把「标记」和「元素」的身份搞混了——比如把「前 i 个」定义成了「前 i 个元素」，于是第一个数被当成了元素，整张表往后错一位，答案经常碰巧对、偶尔错，最难调。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b69"><b>布尔 DP 的三件套</b>：用分割点定义下标、push/pull 只选一种写清楚、滚动前先问「我读的是上一行还是本行」。</p><p id="b70">再加一条验收动作：跑完以后，挑一个你手算过的下标，看看表里的值和手算一样不一样。布尔表错一位，样例经常还是过的——只有手算能抓住它。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b71"><div class="tq">为什么 0/1 背包压成一维之后必须倒序，而子集和的 bitset 左移却不用？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为 <code>dp |= dp &lt;&lt; x</code> 里的右值是「移位前的整张表」，它天然就是上一行的样子，不存在被本行覆盖的问题。<b>理由</b>：数组版本是原地修改，<code>dp[j−w]</code> 可能已经被本行改过；位移版本先算出一个新的位图再或回去，读和写不在同一时刻。<b>常见错路</b>：以为 bitset 版本可以随便改成「先左移再或」，或者在数组版本里用正序却声称「我这个是 0/1 背包」——正序跑出来的是完全背包，物品 1 会被用无数次。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b72">0/1 背包一维滚动：为什么必须倒序</b><span class="cover">覆盖：二维转移 / 一维滚动 / 倒序 / 下界</span></div><div class="walk-req"><b>需求</b><p id="b73">玩具数据：<code>n = 4</code> 件物品，背包容量 <code>C = 6</code>，每件物品给出「重量 价值」：<code>(1,2) (2,4) (3,4) (4,5)</code>。</p><pre id="b74"><code>输入：
+<span class="n">4</span> <span class="n">6</span>
+<span class="n">1</span> <span class="n">2</span>
+<span class="n">2</span> <span class="n">4</span>
+<span class="n">3</span> <span class="n">4</span>
+<span class="n">4</span> <span class="n">5</span>
+输出：
+<span class="n">10</span></code></pre><p id="b75">手算一遍：拿第 1、2、3 件，重量 <code>1+2+3 = 6</code> 正好装满，价值 <code>2+4+4 = 10</code>；换成 1+2+4 重量 7 超了，2+4 只有 9，所以答案是 10。这个 10 后面会一直用来对表。</p><p id="b76">要求：时间 <code>O(nC)</code>，空间只要 <code>O(C)</code>——也就是必须把「前 i 件」这一维滚掉。题单见 <a href="https://codeforces.com/problemset?tags=knapsack" target="_blank" rel="noopener">Codeforces · knapsack</a>。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>先写二维：让「上一行」这个概念先存在</div><p id="b77">一维滚动是从二维压出来的，所以第一步不是省空间，而是<b>先把二维写对</b>。定义 <code>dp[i][j]</code> = 只考虑前 i 件物品、容量为 j 时能拿到的最大价值。每件物品两种命运：不拿，或者拿（拿之前得给重量腾出地方）。</p><pre id="b78"><code><span class="c">// dp[i][j]：前 i 件、容量 j 的最大价值</span>
+dp[i][j] = dp[i-<span class="n">1</span>][j];                       <span class="c">// 不拿第 i 件</span>
+<span class="k">if</span> (j &gt;= w[i])
+    dp[i][j] = <span class="k">max</span>(dp[i][j], dp[i-<span class="n">1</span>][j-w[i]] + v[i]);   <span class="c">// 拿第 i 件</span></code></pre><div class="ws-why"><b>为什么</b><p id="b79">注意右边两项都是 <code>i-1</code>：第 i 件的转移只读<b>上一行</b>，这就是后面能滚动的唯一依据。二维版本里这个「i-1」是写死在代码里的，所以方向不可能错——它是你压成一维之后的参照物，别跳过。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>把 i 这一维删掉：让它变成「反复覆盖同一行」</div><p id="b80">既然第 i 行只依赖第 i−1 行，那第 i−2 行及更早的行算完就再也没人看了。于是只留一行数组，让每件物品把这一行原地更新一遍。</p><pre id="b81"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+    <span class="k">for</span> (<span class="k">int</span> j = C; j &gt;= w[i]; --j)          <span class="c">// 先记住这里是倒序</span>
+        dp[j] = <span class="k">max</span>(dp[j], dp[j - w[i]] + v[i]);</code></pre><div class="ws-why"><b>为什么</b><p id="b82">压掉之后，<code>dp[j - w[i]]</code> 到底读到的是「上一行的旧值」还是「本行刚写的新值」，就完全取决于你的循环方向了。空间的优化，把「可读性问题」升级成了「正确性问题」。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>倒序：让 dp[j−w] 还停在上一行</div><p id="b83">假设你顺手写成正序 <code>for (j = w[i]; j &lt;= C; ++j)</code>。拿第 1 件物品 <code>(w=1, v=2)</code> 试：<code>j=1</code> 时 <code>dp[1]=2</code>；<code>j=2</code> 时读 <code>dp[1]</code>，可它已经变成 2 了，于是 <code>dp[2]=4</code>……一路下去 <code>dp[6]=12</code>。</p><p id="b84">12 比正确答案 10 还大，说明它把<b>同一件物品拿了 6 次</b>——这正是完全背包的转移。倒序就没这个问题：<code>j=6</code> 时读 <code>dp[5]</code>，而 <code>dp[5]</code> 还没被本件物品碰过，它仍然是「前 0 件」的值 0，所以 <code>dp[6]=2</code>，一件物品只用一次。</p><table><thead><tr><th id="b85">阶段</th><th id="b86">dp[0]</th><th id="b87">dp[1]</th><th id="b88">dp[2]</th><th id="b89">dp[3]</th><th id="b90">dp[4]</th><th id="b91">dp[5]</th><th id="b92">dp[6]</th></tr></thead><tbody><tr><td id="b93">初始</td><td id="b94">0</td><td id="b95">0</td><td id="b96">0</td><td id="b97">0</td><td id="b98">0</td><td id="b99">0</td><td id="b100">0</td></tr><tr><td id="b101">物品 (1,2)</td><td id="b102">0</td><td id="b103">2</td><td id="b104">2</td><td id="b105">2</td><td id="b106">2</td><td id="b107">2</td><td id="b108">2</td></tr><tr><td id="b109">物品 (2,4)</td><td id="b110">0</td><td id="b111">2</td><td id="b112">4</td><td id="b113">6</td><td id="b114">6</td><td id="b115">6</td><td id="b116">6</td></tr><tr><td id="b117">物品 (3,4)</td><td id="b118">0</td><td id="b119">2</td><td id="b120">4</td><td id="b121">6</td><td id="b122">6</td><td id="b123">8</td><td id="b124">10</td></tr><tr><td id="b125">物品 (4,5)</td><td id="b126">0</td><td id="b127">2</td><td id="b128">4</td><td id="b129">6</td><td id="b130">6</td><td id="b131">8</td><td id="b132">10</td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b133">这张表可以照着填一遍，尤其是第三行：处理物品 <code>(2,4)</code> 时 <code>dp[6]</code> 从 2 变成 6，来源是 <code>dp[4] + 4 = 2 + 4</code>，而 <code>dp[4]</code> 那时还是「只考虑第 1 件」的旧值。如果方向反了，你会看到 <code>dp[6]</code> 直接冲到 10 以上，一眼就能发现。</p><p id="b134">最后 <code>dp[6] = 10</code>，和手算一致。注意 <code>dp[5]</code> 是 8 不是 10——容量 5 装不下 1+2+3，只能退而求其次。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>完整程序：把上面的循环拼起来</div><p id="b135">加头文件、输入输出加速、<code>return 0;</code>，就是可提交版本。数组用 <code>vector</code>，多组数据只是重新构造，不会出现「上一组没清干净」。</p><pre id="b136"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n, C;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; C;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">w</span>(n + <span class="n">1</span>), <span class="f">v</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; w[i] &gt;&gt; v[i];
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">dp</span>(C + <span class="n">1</span>, <span class="n">0</span>);            <span class="c">// dp[j]：容量 j 能装的最大价值</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = C; j &gt;= w[i]; --j) { <span class="c">// 必须倒序：读到的是上一行的旧值</span>
+            dp[j] = <span class="k">max</span>(dp[j], dp[j - w[i]] + v[i]);
+        }
+    }
+
+    <span class="k">cout</span> &lt;&lt; dp[C] &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b137">这份代码里唯一「有思想」的一行就是 <code>j--</code> 的方向；其余都是模板。也正因为如此，赛场上写错这一行的人特别多——它看起来太无辜了。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b138"><b>识别信号</b>：一堆东西各有「重量/代价」和「收益」，要在总代价上限内选一批，每件最多选一次 → 0/1 背包。要求「恰好装满」「至少装到」都是它的变体。</p><p id="b139"><b>复杂度</b>：时间 <code>O(nC)</code>，空间 <code>O(C)</code>。<code>n = 2×10⁵</code>、<code>C = 10⁶</code> 这种量级就不能直接背包了，要么换维度（拿价值当容量），要么 meet-in-the-middle。</p><ul><li id="b140">内层循环必须<b>倒序</b>：<code>for (j = C; j &gt;= w[i]; --j)</code>。</li><li id="b141">下界是 <code>j &gt;= w[i]</code>，不是 0：否则 <code>dp[j-w[i]]</code> 下标为负。</li><li id="b142">「恰好装满」把 <code>dp</code> 初始化成 <code>-INF</code>、<code>dp[0]=0</code>，最后判 <code>dp[C] &lt; 0</code>。</li><li id="b143">多组数据用 <code>vector</code> 重建，别指望全局数组自己清空。</li></ul><div class="tags"><span>模型：0/1 背包</span><span>O(nC) 时间 · O(C) 空间</span><span>坑：滚动方向</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b144"><div class="tq">如果背包容量 C 大到 10⁹，这个 O(nC) 的做法还能用吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不能，循环次数直接爆掉；得换维度或者换算法。<b>理由</b>：0/1 背包的复杂度是「物品数 × 容量」，容量进了下标就逃不掉。常见出路有两条：一是把「价值和」当容量（价值和不大时），二是 n ≤ 40 时用 meet-in-the-middle 折半枚举。<b>常见错路</b>：硬开 <code>vector&lt;int&gt; dp(C+1)</code>，C=10⁹ 时连内存都申请不下来，程序直接 RE。</div></details></li><li id="b145"><div class="tq">如果题目要求「容量恰好装满」，代码要怎么改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把 <code>dp</code> 全部初始化成负无穷、只让 <code>dp[0]=0</code>，最后看 <code>dp[C]</code> 是不是还是负的。<b>理由</b>：负无穷表示「这个容量根本凑不出来」，这样 <code>max</code> 就不会把「装不满但价值不小」的非法方案当成合法解。<b>常见错路</b>：只把 <code>dp[0]</code> 设 0、其余设 0，于是任何容量都「可达」，答案是「不超过容量的最优」而不是「恰好装满的最优」。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b146">例题 · 先自己做，再看解析</div><p id="b147">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b148">例题 1 · Sending a Sequence Over the Network</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1741E</span><span class="badge diff">1600</span><a href="https://codeforces.com/problemset/problem/1741/E" target="_blank" rel="noopener">去 Codeforces 做这题 ↗</a></div><div class="st"><p id="b149">发送一个序列 <code>a</code> 的规则是这样的：先把 <code>a</code> 切成若干<b>连续段</b>（每个元素恰好属于一段）；然后对每一段，把它的<b>长度</b>写在段的左边或者右边（每段自己选一边）；最后把所有东西按原顺序接起来，得到要发送的序列 <code>b</code>。</p><p id="b150">举个例子：<code>a = [1,2,3,1,2,3]</code> 切成 <code>[1] + [2,3,1] + [2,3]</code>。如果第一段长度写左边、第二段长度写左边、第三段长度写右边，就得到 <code>b = [1,1,3,2,3,1,2,3,2]</code>；把某一段的长度改写到另一边，得到的 <code>b</code> 就不一样了。换句话说，同一个 <code>a</code>、同一种切法，也可能有好几种合法的 <code>b</code>。</p><p id="b151">现在给你 <code>b</code>，问：<b>是否存在</b>某个序列 <code>a</code> 和某种切法，使得按上面的规则发送它能正好得到这个 <code>b</code>？</p><p id="b152"><b>输入</b>：第一行 <code>t</code> 组数据。每组第一行 <code>n</code>，第二行 <code>n</code> 个整数 <code>b_1..b_n</code>。<code>1≤t≤10⁴</code>，<code>1≤n≤2×10⁵</code>，<code>1≤b_i≤10⁹</code>，所有 <code>n</code> 之和 ≤ <code>2×10⁵</code>。</p><p id="b153"><b>输出</b>：每组一行，<code>YES</code> 或 <code>NO</code>（大小写不限）。</p></div><div class="cap" id="b154">样例</div><div class="csample">输入：
+7
+9
+1 1 2 3 1 3 2 2 3
+5
+12 1 2 7 5
+6
+5 7 8 9 10 3
+4
+4 8 6 2
+2
+3 1
+10
+4 6 2 1 9 4 9 3 4 2
+1
+1
+
+输出：
+YES
+YES
+YES
+NO
+YES
+YES
+NO</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b155">b 里的每个数都有两个可能的身份：某个 <code>a</code> 的元素，或者某一段的长度。</p><p id="b156">一个合法的 b，其实是若干个「长度 + 这一段」或者「这一段 + 长度」的单元首尾接起来的。想想状态该记「切到哪」，还是记「每个位置是什么」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b157"><p>先别急着判断每一位。把镜头拉远：一个合法的 <code>b</code>，是由一个个<b>单元</b>接起来的，而单元只有两种形状——<code>[长度, 这一段的 x 个元素]</code>，或者 <code>[这一段的 x 个元素, 长度]</code>。长度标记的值 x 就等于那段里的元素个数，而段里的元素是 <code>a</code> 的值，可以任意大。</p><p>所以问题变成：<b>能不能把 b 从头到尾切成这样一串单元</b>？既然只关心「切到哪」，状态就只有一个下标：<code>dp[i]</code> = 前 i 个位置能否被切成完整的若干个单元。<code>dp[0]=1</code>（空前缀当然合法），答案是 <code>dp[n]</code>。</p><p>转移看位置 <code>i</code>（0 起，<code>x = b[i]</code>），两种身份各一条：</p><ul><li><b>b[i] 是写在左边的长度</b>：它后面跟 x 个元素，占位置 <code>i+1 .. i+x</code>，整个单元吃掉 <code>x+1</code> 个位置，所以从 <code>dp[i]</code> 可以推到 <code>dp[i+x+1]</code>（前提是 <code>i+x &lt; n</code>）。</li><li><b>b[i] 是写在右边的长度</b>：那一段在它左边，占 <code>i-x .. i-1</code>，而这一段之前的前缀必须已经归位，也就是要求 <code>dp[i-x]</code> 为真（前提是 <code>i-x ≥ 0</code>），于是 <code>dp[i+1]</code> 为真。</li></ul><p><b>为什么一个下标就够，不用记「上一段多长」？</b>因为段长就是标记本身的值——标记写着 x，段就一定是 x 个元素，没有第二种解释。也就是说，「怎么切的」这件事，已经被转移里的下标运算吸收掉了，状态里不需要再留。这正是「状态里该装什么」的典型判断：凡是能从现有信息唯一算出来的，都不该占一个维度。</p><p><b>为什么两条转移都要写？</b>因为单元的两个方向不一样：第一条是「从当前位置往后推」（push），第二条是「从前面往回看」（pull）。少了任何一条，就会漏掉一整类切法。样例 2 的 <code>b = [12,1,2,7,5]</code> 就是靠第二条活的：第一个数 12 太大，当不了长度，只能当元素；指望 <code>dp[1]</code> 是 1 就永远等不到。</p><figure class="dia dia-matrix"><figcaption>样例 1 的 b 与 dp 布尔表：dp[9]=1，说明整串可以被解释；注意 dp[1]=0</figcaption><div class="dmatrix" style="--cols:11"><div class="dmh"></div><div class="dmh">0</div><div class="dmh">1</div><div class="dmh">2</div><div class="dmh">3</div><div class="dmh">4</div><div class="dmh">5</div><div class="dmh">6</div><div class="dmh">7</div><div class="dmh">8</div><div class="dmh">9</div><div class="dmh dmhc">b</div><div class="dmc">—</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">2</div><div class="dmc">3</div><div class="dmc">1</div><div class="dmc">3</div><div class="dmc">2</div><div class="dmc">2</div><div class="dmc">3</div><div class="dmh dmhc">dp</div><div class="dmc">1</div><div class="dmc hl">0</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc hl">1</div></div><div class="dnote">第 0 行是 b（下标 1..9），第 1 行是 dp（下标 0..9）。dp[1]=0 是因为第一个位置的值 1 只能当长度标记，最少也要吃掉两个位置；dp[9]=1 来自 i=5 时 b[5]=3 的一次 push。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b158"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">cin</span> &gt;&gt; n;
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">b</span>(n);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; b[i];
+
+        <span class="c">// dp[i]：前缀 b[0..i-1]（共 i 个位置）能否切成完整的「段 + 长度」单元</span>
+        <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">dp</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+        dp[<span class="n">0</span>] = <span class="n">1</span>;
+
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">long</span> <span class="k">long</span> x = b[i];
+
+            <span class="c">// 身份一：b[i] 是「写在左边」的长度，段占 i+1 .. i+x</span>
+            <span class="k">if</span> (dp[i] &amp;&amp; i + x &lt; n)
+                dp[i + x + <span class="n">1</span>] = <span class="n">1</span>;
+
+            <span class="c">// 身份二：b[i] 是「写在右边」的长度，段占 i-x .. i-1</span>
+            <span class="k">if</span> (i - x &gt;= <span class="n">0</span> &amp;&amp; dp[i - x])
+                dp[i + <span class="n">1</span>] = <span class="n">1</span>;
+        }
+
+        <span class="k">cout</span> &lt;&lt; (dp[n] ? <span class="s">"YES"</span> : <span class="s">"NO"</span>) &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>dp[i]：前 i 个位置能否切成完整单元</code></td><td>用「分割点」定义下标，而不是「第 i 个元素」。这样 dp[0] 天然是空前缀，答案天然是 dp[n]。</td></tr><tr><td><code>if (dp[i] &amp;&amp; i + x &lt; n) dp[i + x + 1] = 1</code></td><td>b[i] 当左标记：单元 = 1 个标记位 + x 个元素位，共 x+1 个位置，所以落到 i+x+1。</td></tr><tr><td><code>if (i - x &gt;= 0 &amp;&amp; dp[i - x]) dp[i + 1] = 1</code></td><td>b[i] 当右标记：段在它左边占 i-x..i-1，段之前的前缀是 dp[i-x]。这一行不看 dp[i]。</td></tr><tr><td><code>long long x = b[i]</code></td><td>b_i 能到 10⁹，写 long long 让 i+x、i-x 的越界判断不容易写错。</td></tr><tr><td><code>for (int i = 0; i &lt; n; ++i)</code></td><td>i 从小到大：dp[i-x] 的下标小于 i，读的时候已经是最终值；push 出去的目标大于 i，之后再用。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把 <code>dp[i]</code> 定义成「第 i 个元素能不能配对」（1 起），转移会全乱；用 0 起的<b>分割点</b>，<code>dp[0]=1</code>。</li><li>在 pull 那条转移外面套 <code>if (dp[i])</code>：样例 2 里 <code>dp[1]=0</code>，但 <code>dp[2]</code> 必须由 <code>dp[0]</code> 拉过来，一加就漏解。</li><li>push 那条忘了判 <code>i + x &lt; n</code>：<code>dp[i+x+1]</code> 直接越界，RE 或者把内存写坏。</li><li>算成 <code>dp[i+x]</code>：忘了长度标记自己也占一个位置，整张表错一位。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b159">例题 2 · Zero Path</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1695C</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1695/C" target="_blank" rel="noopener">去 Codeforces 做这题 ↗</a></div><div class="st"><p id="b160">给一个 <code>n</code> 行 <code>m</code> 列的网格，第 <code>i</code> 行第 <code>j</code> 列的数 <code>a[i][j]</code> 只会是 <code>1</code> 或 <code>−1</code>。你从 <code>(1,1)</code> 出发，每次只能<b>向下</b>走一格或者<b>向右</b>走一格，最后要走到 <code>(n,m)</code>。</p><p id="b161">一条路径的「和」等于它经过的所有格子上的数之和，起点和终点都算进去。问：存不存在一条路径，使它的和恰好为 <code>0</code>？</p><p id="b162"><b>输入</b>：第一行 <code>t</code> 组数据。每组第一行 <code>n,m</code>，接下来 <code>n</code> 行每行 <code>m</code> 个整数（<code>1</code> 或 <code>−1</code>）。<code>1≤t≤10⁴</code>，<code>1≤n,m≤1000</code>，所有 <code>n·m</code> 之和 ≤ <code>10⁶</code>。</p><p id="b163"><b>输出</b>：每组一行，<code>YES</code> 或 <code>NO</code>（大小写不限）。</p></div><div class="cap" id="b164">样例</div><div class="csample">输入：
+5
+1 1
+1
+1 2
+1 -1
+1 4
+1 -1 1 -1
+3 4
+1 -1 -1 -1
+-1 1 1 -1
+1 1 1 -1
+3 4
+1 -1 1 1
+-1 1 -1 1
+1 -1 1 1
+
+输出：
+NO
+YES
+YES
+YES
+NO</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b165">不管怎么走，路径长度都是固定的 <code>n+m−1</code>。每个格子都是 ±1，那路径和的奇偶是不是也固定？</p><p id="b166">每个格子只要记「能走到它的最小和、最大和」。如果 0 落在这两端之间，中间的值真的都能取到吗？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b167"><p>第一个观察几乎白送：从 <code>(1,1)</code> 到 <code>(n,m)</code>，要向下走 <code>n−1</code> 步、向右走 <code>m−1</code> 步，所以不管怎么绕，路径上恰好有 <code>n+m−1</code> 个格子。每个格子是 ±1，因此路径和与 <code>n+m−1</code> 同奇偶。如果 <code>n+m−1</code> 是奇数，和永远不可能是 0——直接输出 NO。</p><p>剩下的情况里，我们要判断「和能不能恰好是 0」。最直白的 DP 是 <code>dp[i][j][s]</code>：走到 <code>(i,j)</code> 能不能凑出和 s。可 s 的范围是 <code>[−(i+j−1), i+j−1]</code>，状态数直接乘出一个 <code>O(n·m·(n+m))</code>，1e6 的格子乘上 2000 就彻底没戏了。</p><p>回头看这个 <code>dp[i][j][s]</code>，你会发现它是<b>一段连续的同奇偶值</b>：走到 <code>(i,j)</code> 的所有路径长度都一样（都是 <code>i+j−1</code>），所以所有可达和奇偶相同；而从最小的和到最大的和，中间每个同奇偶的值都能取到。既然是一段，记两端（<code>mn</code>、<code>mx</code>）就完整了。</p><p><b>为什么中间不会漏？</b>把一条路径看成一串拐角。任意两条路径之间，可以每次把一个「先右后下」的拐角换成「先下后右」——只换掉两个格子，一个变成另一个。两个格子各是 ±1，所以和的变化是 0 或者 ±2。从最小和的路径一步步换到最大和的路径，每一步和只动 0 或 ±2，中间不可能跳过任何同奇偶的值。所以 <code>[mn, mx]</code> 里每个与路径长度同奇偶的值都真的存在。</p><p>于是 DP 变成：<code>mn[i][j]</code> 和 <code>mx[i][j]</code> 分别记走到这个格子的最小、最大和，转移就是从上面和左边两个邻居里各取 min / max，再加上自己。最后判「<code>mn[n][m] ≤ 0 ≤ mx[n][m]</code> 且奇偶已经对过」。复杂度 <code>O(nm)</code>，1e6 的格子毫无压力。</p><figure class="dia dia-matrix"><figcaption>样例第 4 组的网格，每格写「最小和/最大和」：终点是 −4/2，0 落在里面，所以 YES</figcaption><div class="dmatrix" style="--cols:5"><div class="dmh"></div><div class="dmh">1</div><div class="dmh">2</div><div class="dmh">3</div><div class="dmh">4</div><div class="dmh dmhc">1</div><div class="dmc">1/1</div><div class="dmc">0/0</div><div class="dmc">-1/-1</div><div class="dmc">-2/-2</div><div class="dmh dmhc">2</div><div class="dmc">0/0</div><div class="dmc">1/1</div><div class="dmc">0/2</div><div class="dmc">-3/1</div><div class="dmh dmhc">3</div><div class="dmc">1/1</div><div class="dmc">2/2</div><div class="dmc">1/3</div><div class="dmc hl">-4/2</div></div><div class="dnote">路径长度固定 6（偶数），所以和必为偶数；终点区间 [−4,2] 含 0，答案 YES。右上角 −2/−2 说明走到那里只有一种和，而 (2,3) 那格是 0/2——同一格能取到两个不同的和（差 2）。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b168"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n, m;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+        <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(m));
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) <span class="k">cin</span> &gt;&gt; a[i][j];
+
+        <span class="c">// 路径恰好经过 n+m-1 个格子，和与它同奇偶；奇数长度不可能凑出 0</span>
+        <span class="k">if</span> (((n + m - <span class="n">1</span>) &amp; <span class="n">1</span>)) {
+            <span class="k">cout</span> &lt;&lt; <span class="s">"NO\n"</span>;
+            <span class="k">continue</span>;
+        }
+
+        <span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+        <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">mn</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(m, <span class="n">0</span>)), <span class="f">mx</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(m, <span class="n">0</span>));
+        mn[<span class="n">0</span>][<span class="n">0</span>] = mx[<span class="n">0</span>][<span class="n">0</span>] = a[<span class="n">0</span>][<span class="n">0</span>];
+
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+                <span class="k">if</span> (i == <span class="n">0</span> &amp;&amp; j == <span class="n">0</span>) <span class="k">continue</span>;
+                <span class="k">int</span> lo = INF, hi = -INF;
+                <span class="k">if</span> (i &gt; <span class="n">0</span>) { lo = <span class="k">min</span>(lo, mn[i-<span class="n">1</span>][j]); hi = <span class="k">max</span>(hi, mx[i-<span class="n">1</span>][j]); }
+                <span class="k">if</span> (j &gt; <span class="n">0</span>) { lo = <span class="k">min</span>(lo, mn[i][j-<span class="n">1</span>]); hi = <span class="k">max</span>(hi, mx[i][j-<span class="n">1</span>]); }
+                mn[i][j] = lo + a[i][j];
+                mx[i][j] = hi + a[i][j];
+            }
+        }
+
+        <span class="k">cout</span> &lt;&lt; (mn[n-<span class="n">1</span>][m-<span class="n">1</span>] &lt;= <span class="n">0</span> &amp;&amp; <span class="n">0</span> &lt;= mx[n-<span class="n">1</span>][m-<span class="n">1</span>] ? <span class="s">"YES"</span> : <span class="s">"NO"</span>) &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (((n + m - 1) &amp; 1))</code></td><td>路径固定 n+m−1 个 ±1，和为奇数时永远不是 0。先判这个，省掉一半数据。</td></tr><tr><td><code>vector&lt;vector&lt;int&gt;&gt; mn/mx</code></td><td>状态从 (i,j,和) 压到 (i,j) 这两个值：因为可达和是一段等差的区间，两端足够。</td></tr><tr><td><code>int lo = INF, hi = -INF; 再取两邻居</code></td><td>第一行、第一列只有一个邻居；用 INF 兜底，避免把不存在的邻居当成 0。</td></tr><tr><td><code>mn[i][j] = lo + a[i][j]</code></td><td>加的是自己的值：走到 (i,j) 的路径一定包含这个格子。</td></tr><tr><td><code>mn[n-1][m-1] &lt;= 0 &amp;&amp; 0 &lt;= mx[n-1][m-1]</code></td><td>0 落在两端之间，且奇偶前面已经验过，就说明存在一条和为 0 的路径。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>忘记判奇偶：2×2 网格 <code>1 1 / −1 −1</code> 的 <code>mn=−1</code>、<code>mx=1</code>，区间含 0，但所有路径和都是奇数，正确答案是 NO。</li><li>只维护最大值：和为 0 要求「够大」也要求「够小」，必须成对维护 min 和 max。</li><li>让没算过的邻居以 0 的身份参与 <code>min</code>：第一行、第一列的转移会把不存在的格子当成 0，得到一个假的更小值。要用 <code>INF</code> 兜底，并且起点单独赋值。</li><li>每组都开 1000×1000 的全局数组并 memset：<code>t</code> 能到 10⁴，光清空就超时。按 <code>n、m</code> 现开 <code>vector</code>。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b169">例题 3 · Yet Another Tournament</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1783C</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1783/C" target="_blank" rel="noopener">去 Codeforces 做这题 ↗</a></div><div class="st"><p id="b170">有一场 <code>n+1</code> 个人的锦标赛：你，加上编号 <code>1..n</code> 的 <code>n</code> 个对手。任意两个人之间都要打一场。两个对手之间很好算：<b>编号大的赢</b>，也就是 <code>i</code> 对 <code>j</code> 时，<code>i &gt; j</code> 则 <code>i</code> 赢。</p><p id="b171">对手 <code>i</code> 对你的时候规则变了：你要花 <code>a_i</code> 分钟准备才能赢他，没准备就输。你总共有 <code>m</code> 分钟，而且同一时刻只能准备一场，所以如果你想赢下集合 <code>S</code> 里的对手，就必须满足 <code>Σ_{i∈S} a_i ≤ m</code>。</p><p id="b172">最终名次的定义是：<b>胜场严格多于你的人数 + 1</b>。比如三个人都是 5 胜，那他们都并列第 1；一个 3 胜的人排第 4。求你最好能拿到第几名（数字越小越好）。</p><p id="b173"><b>输入</b>：第一行 <code>t</code> 组数据。每组第一行 <code>n,m</code>，第二行 <code>n</code> 个整数 <code>a_1..a_n</code>。<code>1≤n≤5×10⁵</code>，<code>0≤m≤Σa_i</code>，<code>0≤a_i≤1000</code>，所有 <code>n</code> 之和 ≤ <code>5×10⁵</code>。</p><p id="b174"><b>输出</b>：每组一行，你能拿到的最好名次。</p></div><div class="cap" id="b175">样例</div><div class="csample">输入：
+5
+4 401
+100 100 200 1
+3 2
+1 2 3
+5 0
+1 1 1 1 1
+4 0
+0 1 1 1
+4 4
+1 2 2 1
+
+输出：
+1
+2
+6
+4
+1</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b176">对手 <code>i</code> 赢几场？他赢所有编号比他小的对手，共 <code>i−1</code> 场；再加上对你这场的胜负。</p><p id="b177">如果你赢 <code>k</code> 场，哪些对手的胜场会「刚好」压过你？只有编号 <code>k+1</code> 的那一个，取决于你有没有赢他。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b178"><p>先把「别人的胜场」算清楚，这一步没有任何技巧：对手 <code>i</code> 跟编号 <code>1..i−1</code> 的人打，全赢；跟编号 <code>i+1..n</code> 的人打，全输。所以他对其他对手的战绩固定是 <code>i−1</code> 胜。唯一不确定的是对你这场：你准备了，他多一场败；你没准备，他多一场胜。</p><p>假设你最终赢了 <code>k</code> 场。名次要数「胜场严格大于 <code>k</code> 的人」，按编号分三段看：</p><ul><li><b><code>i ≤ k</code></b>：他的胜场最多是 <code>i−1+1 = i ≤ k</code>，永远压不过你。</li><li><b><code>i = k+1</code></b>：不赢他，他有 <code>k+1</code> 胜，正好压你一头；赢了他，他只有 <code>k</code> 胜，跟你<b>打平</b>——而名次只数「严格大于」，打平不算。</li><li><b><code>i ≥ k+2</code></b>：他至少有 <code>i−1 ≥ k+1</code> 胜，你赢不赢他都在你前面。</li></ul><p>所以名次被压成了一个只有两种可能的式子（<code>k &lt; n</code> 时）：<code>名次 = 1 + (n−k−1) + [你没赢 k+1 号] = n−k + [没赢 k+1 号 ? 1 : 0]</code>。换句话说，<b>全场只有一个对手的胜负会影响你的名次</b>，就是编号 <code>k+1</code> 的那位。这就是「状态里该装什么」的另一种形态：名次这个量看着要枚举所有人，实际上只跟两个量有关——你赢了几场、以及那个边界对手有没有被你赢下来。</p><p>接下来先让 <code>k</code> 尽量大：名次是 <code>n−k</code> 或 <code>n−k+1</code>，<code>k</code> 越大名次越靠前。用 <code>m</code> 分钟赢最多场，显然挑 <code>a_i</code> 最小的那些，排序加前缀和，找到最大的 <code>k</code> 使前 <code>k</code> 小的和 ≤ <code>m</code>。</p><p>但「<code>k</code> 最大」不一定是「名次最好」：同样赢 <code>k</code> 场，如果其中包含 <code>k+1</code> 号对手，名次还能再往前一名。于是再检查一次：能不能在 ≤ <code>m</code> 分钟内赢下 <code>k</code> 场、并且<b>必须包含</b> <code>k+1</code> 号？最小代价 = <code>a_{k+1}</code> 加上「除他以外最便宜的 <code>k−1</code> 个」，这个代价够小就把答案再减一。</p><p><b>为什么不用考虑 <code>k−1</code> 场？</b>因为少赢一场的最好的名次是 <code>n−(k−1) = n−k+1</code>，和「赢 <code>k</code> 场但没赢边界对手」一样，不会更优。所以只需要算最大 <code>k</code> 的两种情况，取小的那个。</p><figure class="dia dia-compare"><figcaption>样例 2（n=3, m=2, a=[1,2,3]）里，同样只赢 1 场，赢谁完全不一样</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">赢最便宜的对手 1（花 1 分钟）</div><ul><li>你：1 胜</li><li>对手 1：0 胜（被你赢了）</li><li>对手 2：1+1 = 2 胜</li><li>对手 3：2+1 = 3 胜</li><li>名次 = 1 + 2 = 3</li></ul></div><div class="dcmp r"><div class="dcmp-h">同样 1 胜，改赢对手 2（花 2 分钟）</div><ul><li>你：1 胜</li><li>对手 1：0+1 = 1 胜</li><li>对手 2：1 胜（被你赢了）</li><li>对手 3：2+1 = 3 胜</li><li>名次 = 1 + 1 = 2</li></ul></div></div><div class="dnote">两个方案胜场数一样，但右边赢的正好是编号 k+1 = 2 的那位，把唯一一个「可能压过你」的对手按成了平手，名次反而更好。这就是那个额外 check 的意义。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b179"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">long</span> <span class="k">long</span> m;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">a</span>(n);
+        <span class="k">for</span> (<span class="k">auto</span> &amp;x : a) <span class="k">cin</span> &gt;&gt; x;
+
+        <span class="c">// 1) 最多能赢几场：挑最便宜的</span>
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">s</span>(a);
+        <span class="k">sort</span>(s.<span class="k">begin</span>(), s.<span class="k">end</span>());
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">pre</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) pre[i + <span class="n">1</span>] = pre[i] + s[i];
+
+        <span class="k">int</span> k = <span class="n">0</span>;
+        <span class="k">while</span> (k &lt; n &amp;&amp; pre[k + <span class="n">1</span>] &lt;= m) ++k;
+
+        <span class="c">// 2) 名次 = n-k+1；若能赢下 k+1 号对手，再往前一名</span>
+        <span class="k">long</span> <span class="k">long</span> ans = (<span class="k">long</span> <span class="k">long</span>)n - k + <span class="n">1</span>;
+        <span class="k">if</span> (k &gt;= <span class="n">1</span> &amp;&amp; k + <span class="n">1</span> &lt;= n) {
+            <span class="k">long</span> <span class="k">long</span> x = a[k];              <span class="c">// 0 起下标 k = 编号 k+1 的对手</span>
+            <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; rest;
+            rest.<span class="f">reserve</span>(n - <span class="n">1</span>);
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+                <span class="k">if</span> (i != k) rest.<span class="k">push_back</span>(a[i]);
+            <span class="k">sort</span>(rest.<span class="k">begin</span>(), rest.<span class="k">end</span>());
+            <span class="k">long</span> <span class="k">long</span> cost = x;
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k - <span class="n">1</span>; ++i) cost += rest[i];
+            <span class="k">if</span> (cost &lt;= m) ans = (<span class="k">long</span> <span class="k">long</span>)n - k;
+        }
+
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>while (k &lt; n &amp;&amp; pre[k + 1] &lt;= m) ++k</code></td><td>排序后前缀和，k 就是「用 m 分钟最多能赢几场」。贪心：要数量最多，一定挑最便宜的。</td></tr><tr><td><code>long long ans = n - k + 1</code></td><td>1 + (n−k−1) + 1：你后面 n−k−1 个对手一定比你多胜，再加上「k+1 号没赢」的那一个。</td></tr><tr><td><code>long long x = a[k]</code></td><td>0 起下标 k 对应编号 k+1 的对手，也就是那个唯一可能被「赢下来」改变的边界。</td></tr><tr><td><code>cost = x + 除他外最便宜的 k-1 个</code></td><td>要赢 k 场且必须包含他，剩下 k−1 个当然挑最便宜的。这是该约束下的最小花费。</td></tr><tr><td><code>if (cost &lt;= m) ans = n - k</code></td><td>同样的胜场数，把边界对手按成平手，名次前进一名。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>只算最大 <code>k</code> 就输出 <code>n−k+1</code>：漏掉「赢下 <code>k+1</code> 号」的修正，样例 2 和样例 5 都会错。</li><li>把「打平」也算成压过你：名次数的是<b>严格</b>大于，胜场相等不扣名次。</li><li>修正时把 <code>k+1</code> 号又算进「最便宜的 <code>k−1</code> 个」里，导致他算了两次；要先把他的下标排除。</li><li><code>k = 0</code> 时也去做修正：赢 0 场却「必须赢 1 号」，逻辑上不成立，会算出比 <code>n+1</code> 还好的假名次。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b180">挑战 4 · Magic Will Save the World</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1862F</span><span class="badge diff">1800</span><a href="https://codeforces.com/problemset/problem/1862/F" target="_blank" rel="noopener">去 Codeforces 做这题 ↗</a></div><div class="st"><p id="b181">传送门里会依次钻出 <code>n</code> 个怪物，第 <code>i</code> 个的强度是 <code>s_i</code>。只有女巫 Vika 能处理：她有两种魔力，<b>水</b>和<b>火</b>，初始都是 0；每过一秒，她会自动获得 <code>w</code> 点水魔力和 <code>f</code> 点火魔力。</p><p id="b182">要击败强度为 <code>s_i</code> 的怪物，她需要施放一次<b>至少</b> <code>s_i</code> 点水魔力的水法术，或者一次至少 <code>s_i</code> 点火魔力的火法术。法术瞬间生效，一秒内可以放任意多次，只要魔力够。两种魔力不能混着用。</p><p id="b183">问她最少需要多少秒，才能把所有怪物全部击败。</p><p id="b184"><b>输入</b>：第一行 <code>t</code> 组数据。每组第一行 <code>w,f</code>，第二行 <code>n</code>，第三行 <code>n</code> 个整数 <code>s_1..s_n</code>。<code>1≤t≤100</code>，<code>1≤w,f≤10⁹</code>，<code>1≤n≤100</code>，<code>1≤s_i≤10⁴</code>，所有 <code>n</code> 之和 ≤ <code>100</code>。</p><p id="b185"><b>输出</b>：每组一行，最少秒数。</p></div><div class="cap" id="b186">样例</div><div class="csample">输入：
+4
+2 3
+3
+2 6 7
+37 58
+1
+93
+190 90
+2
+23 97
+13 4
+4
+10 10 2 45
+
+输出：
+3
+2
+1
+5</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b187">如果时间是 <code>T</code>，水最多有 <code>wT</code>、火最多有 <code>fT</code>。问题变成「能不能把怪物分成两堆」，一堆总血 ≤ <code>wT</code>，另一堆 ≤ <code>fT</code>。</p><p id="b188">这个「能不能」随着 <code>T</code> 变大只会越来越容易。二分 <code>T</code>，check 里做子集和。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b189"><p>先定住时间 <code>T</code>：到第 <code>T</code> 秒为止，水魔力一共攒了 <code>wT</code> 点，火魔力一共 <code>fT</code> 点，这是她能花的上限。因为法术随时能放、一秒内能放任意多次，所以「什么时候打哪只怪」根本不重要，重要的只有一件事：<b>把怪物分成两堆</b>，一堆用水打、一堆用火打，两堆的总血分别不超过容量。</p><p>设所有怪物的血量和是 <code>S</code>，用水打的那一堆和为 <code>s</code>。那么条件就是 <code>s ≤ wT</code> 且 <code>S−s ≤ fT</code>，也就是 <code>s</code> 必须落在区间 <code>[S−fT, wT]</code> 里。于是问题变成：<b>在所有可能的子集和里，有没有一个落在该区间里？</b></p><p>子集和用 0/1 背包的布尔版：<code>dp[j]</code> 表示「存在一组怪物血量和恰好为 j」。每来一只怪 <code>x</code>，新的可达集合 = 旧集合 ∪（旧集合里每个数都加 <code>x</code>），写成 C++ 就是一行 <code>dp |= dp &lt;&lt; x</code>。</p><p>这里用 <code>bitset</code> 不只是为了好看：<code>S ≤ 100×10⁴ = 10⁶</code>，如果开 <code>bool dp[10⁶]</code> 再套 100 只怪，就是 <code>10⁸</code> 次操作；换成位图，一次左移和一次或都是按 64 位字算的，只要 <code>10⁶/64 ≈ 1.6×10⁴</code> 个字，乘 100 只怪约 <code>1.6×10⁶</code> 次字操作。同一套逻辑，快了两个数量级。</p><p>外层二分 <code>T</code>：可行性是单调的——<code>T</code> 秒能打完，<code>T+1</code> 秒只会更宽裕。上界取 <code>⌈S / max(w,f)⌉</code>，意思是「所有怪都交给更快的那个魔法」，一定够。二分的次数是 <code>O(log(10⁶)) ≈ 20</code>，每次 check 扫一遍区间，总复杂度完全够。</p><p>最后确认一个小细节：题目说「至少 <code>s_i</code> 点魔力」，也就是允许浪费。但浪费永远不会让答案更优——把多花的魔力省下来给别的怪只会更好，所以按「恰好 <code>s_i</code>」来分配是不失最优性的。</p><figure class="dia dia-array"><figcaption>样例 1（s=[2,6,7]，总和 15）的所有子集和：可达的是 0,2,6,7,8,9,13,15</figcaption><div class="darr"><div class="dcell"><i>0</i><b>1</b></div><div class="dcell"><i>1</i><b>0</b></div><div class="dcell"><i>2</i><b>1</b></div><div class="dcell"><i>3</i><b>0</b></div><div class="dcell"><i>4</i><b>0</b></div><div class="dcell"><i>5</i><b>0</b></div><div class="dcell hl"><i>6</i><b>1</b><u>s=6</u></div><div class="dcell"><i>7</i><b>1</b></div><div class="dcell"><i>8</i><b>1</b></div><div class="dcell"><i>9</i><b>1</b></div><div class="dcell"><i>10</i><b>0</b></div><div class="dcell"><i>11</i><b>0</b></div><div class="dcell"><i>12</i><b>0</b></div><div class="dcell"><i>13</i><b>1</b></div><div class="dcell"><i>14</i><b>0</b></div><div class="dcell"><i>15</i><b>1</b></div></div><div class="dnote">下标就是「这堆怪的血量和」，1 表示这组怪存在。T=3 时窗口是 [15−3×3, 2×3] = [6,6]，正好 6 可达，所以 3 秒够；T=2 时窗口是 [15−2×3, 2×2] = [9,4]，空的，所以 2 秒不够。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b190"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXS = <span class="n">1000001</span>;
+bitset&lt;MAXS&gt; dp;                 <span class="c">// dp[j]=1：存在一组怪物，血量和恰好为 j</span>
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">long</span> <span class="k">long</span> w, f;
+        <span class="k">cin</span> &gt;&gt; w &gt;&gt; f;
+        <span class="k">int</span> n;
+        <span class="k">cin</span> &gt;&gt; n;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">s</span>(n);
+        <span class="k">int</span> total = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) { <span class="k">cin</span> &gt;&gt; s[i]; total += s[i]; }
+
+        <span class="c">// 子集和：O(n * total / 64)</span>
+        dp.<span class="f">reset</span>();
+        dp[<span class="n">0</span>] = <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> x : s) dp |= (dp &lt;&lt; x);   <span class="c">// 左移读的是旧位图，天然 0/1</span>
+
+        <span class="k">auto</span> ok = [&amp;](<span class="k">long</span> <span class="k">long</span> t) -&gt; <span class="k">bool</span> {
+            <span class="k">long</span> <span class="k">long</span> L = (<span class="k">long</span> <span class="k">long</span>)total - f * t;   <span class="c">// 火打得掉这么多，水这堆至少要有 total-L</span>
+            <span class="k">long</span> <span class="k">long</span> R = w * t;                      <span class="c">// 水最多打这么多</span>
+            <span class="k">if</span> (L &lt; <span class="n">0</span>) L = <span class="n">0</span>;
+            <span class="k">if</span> (R &gt; total) R = total;
+            <span class="k">if</span> (L &gt; R) <span class="k">return</span> <span class="k">false</span>;
+            <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> j = L; j &lt;= R; ++j)
+                <span class="k">if</span> (dp[j]) <span class="k">return</span> <span class="k">true</span>;
+            <span class="k">return</span> <span class="k">false</span>;
+        };
+
+        <span class="k">long</span> <span class="k">long</span> lo = <span class="n">0</span>, hi = ((<span class="k">long</span> <span class="k">long</span>)total + <span class="k">max</span>(w, f) - <span class="n">1</span>) / <span class="k">max</span>(w, f);
+        <span class="k">while</span> (lo &lt; hi) {
+            <span class="k">long</span> <span class="k">long</span> mid = (lo + hi) / <span class="n">2</span>;
+            <span class="k">if</span> (<span class="f">ok</span>(mid)) hi = mid;
+            <span class="k">else</span> lo = mid + <span class="n">1</span>;
+        }
+        <span class="k">cout</span> &lt;&lt; lo &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>bitset&lt;MAXS&gt; dp; dp[0] = 1</code></td><td>第 j 位为 1 表示「存在一组怪物血量和恰好为 j」。0 是空的子集，天然可达。</td></tr><tr><td><code>dp |= (dp &lt;&lt; x)</code></td><td>0/1 子集和：新集合 = 旧集合 ∪ (旧集合 + x)。左移先算出新图再或回去，不会把同一只怪用两次。</td></tr><tr><td><code>L = total - f*t, R = w*t</code></td><td>水这堆的和 s 要满足 s ≤ wT 且 total−s ≤ fT，两个不等式夹出来的就是 [L, R]。</td></tr><tr><td><code>if (L &lt; 0) L = 0; if (R &gt; total) R = total;</code></td><td>夹到合法范围：L 可能是负数，R 可能超过总和，越界访问位图会 UB。</td></tr><tr><td><code>hi = (total + max(w,f) - 1) / max(w,f)</code></td><td>上界：全部交给更快的那个魔法，一定来得及。二分 20 次左右。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>二分上界写成 <code>total×n</code> 这种量级：不影响正确性，但会白跑十几轮判断；用 <code>⌈total/max(w,f)⌉</code> 最紧——所有怪交给更快的那个魔法就够了。</li><li>位图开成 <code>10⁵</code>：<code>n=100</code>、<code>s_i=10⁴</code> 时总和能到 <code>10⁶</code>，开小一个数量级就直接越界。</li><li>用 <code>bool</code> 数组做子集和时写成正序 <code>for (j = x; j &lt;= total; ++j)</code>：同一只怪被反复使用，答案偏小。</li><li>多组数据忘了 <code>dp.reset()</code>：上一组的可达状态会污染这一组，样例都能过、随机数据全错。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b191">这一节最容易犯的 5 个错</div><p id="b192">下标语义混用：1741E 里 <code>dp[i]</code> 指的是「前 <code>i</code> 个位置」，而 <code>b[i]</code> 是「第 <code>i+1</code> 个数」。一个用长度、一个用下标，写混了整张表会整体错一位，样例还经常能过。</p><p id="b193">多测不清空：1741E、1695C、1862F 都是多组数据。<code>vector</code> 每组重建最省心；用全局数组就要每组 <code>memset</code>，用 <code>bitset</code> 就要每组 <code>reset()</code>——漏一次就是随机 WA。</p><p id="b194">1695C 忘记判奇偶：先算 <code>n+m−1</code> 的奇偶，再判区间。只判 <code>mn ≤ 0 ≤ mx</code> 会在 2×2 的 <code>1 1 / −1 −1</code> 上翻车。</p><p id="b195">1783C 把「打平」当成「压过」：名次数的是<b>严格</b>大于你胜场的人数，胜场相等的人和你并列，不占你的名次。</p><p id="b196">1862F 的位图开小：总和上界是 <code>n×max(s_i) = 10⁶</code>，不是 <code>10⁵</code>；而且二分上界要写 <code>⌈total/max(w,f)⌉</code>，别拿 <code>n</code> 去乘。</p></div><div class="mathcard"><div class="mt" id="b197">数学补给 · 状态数 × 转移数：这一节四道题的复杂度账</div><p id="b198">DP 的复杂度永远是一个乘法：<b>状态数 × 每个状态的转移数</b>。会算这笔账，你就能在写代码之前判断「这个状态定义到底能不能过」。下表是按最大数据算的，每一行都可以自己代进去核一遍。</p><table><thead><tr><th id="b199">题</th><th id="b200">状态数</th><th id="b201">每个状态的转移</th><th id="b202">总复杂度</th><th id="b203">最大数据下的操作数</th></tr></thead><tbody><tr><td id="b204">1741E</td><td id="b205"><code>n+1</code> 个布尔</td><td id="b206">2 条</td><td id="b207"><code>O(n)</code></td><td id="b208">约 <code>4×10⁵</code></td></tr><tr><td id="b209">1695C</td><td id="b210"><code>n·m</code> 个格子 × 2 个值</td><td id="b211">2 个邻居</td><td id="b212"><code>O(nm)</code></td><td id="b213">约 <code>2×10⁶</code></td></tr><tr><td id="b214">1783C</td><td id="b215">不是 DP，只有排序</td><td id="b216">—</td><td id="b217"><code>O(n log n)</code></td><td id="b218">约 <code>10⁷</code></td></tr><tr><td id="b219">1862F</td><td id="b220"><code>S/64</code> 个字（<code>S ≤ 10⁶</code>）</td><td id="b221">每只怪一次移位 + 一次或</td><td id="b222"><code>O(nS/64)</code></td><td id="b223">约 <code>1.6×10⁶</code> 字操作</td></tr></tbody></table><p id="b224">第三列和第四列要一起看。1695C 如果老老实实把「和」也做成第三维，状态数会变成 <code>n·m·(n+m) ≈ 10⁶×2000 = 2×10⁹</code>，直接出局；压成 min/max 之后只剩 <code>2×10⁶</code>。1862F 如果开 <code>bool dp[100][10⁶]</code>，那是 <code>10⁸</code> 个 bool（约 100MB），压成一维位图只剩 125KB。</p><p id="b225"><b>bitset 为什么正好快 64 倍？</b>一个 <code>unsigned long long</code> 装 64 位，一次左移、一次或都是对这 64 位一起做的。所以 10⁶ 位的表，一次操作只碰 <code>10⁶/64 ≈ 15625</code> 个字。这不是「常数优化」，是把 64 个布尔值塞进一个机器字，复杂度里的那个 64 是真省下来的。</p><p id="b226">最后是溢出账。1862F 里 <code>f×T</code> 能到 <code>10⁹×10⁶ = 10¹⁵</code>，必须 <code>long long</code>；1783C 的 <code>Σa_i</code> 能到 <code>5×10⁸</code>，虽然勉强塞得进 int，但和 <code>m</code> 比较时一旦写成 <code>int</code> 加法就危险，干脆全开 <code>long long</code>。<b>凡是「若干个数相加」的中间量，先想它最大能到多少，再决定类型</b>。</p><table><thead><tr><th id="b227">量</th><th id="b228">上界</th><th id="b229">类型</th></tr></thead><tbody><tr><td id="b230">1862F 的 <code>total</code></td><td id="b231"><code>100×10⁴ = 10⁶</code></td><td id="b232">int 够，但用 long long 更稳</td></tr><tr><td id="b233">1862F 的 <code>f×T</code></td><td id="b234"><code>10⁹×10⁶ = 10¹⁵</code></td><td id="b235">必须 long long</td></tr><tr><td id="b236">1783C 的 <code>Σa_i</code></td><td id="b237"><code>5×10⁵×10³ = 5×10⁸</code></td><td id="b238">long long</td></tr><tr><td id="b239">1741E 的 <code>i + b_i</code></td><td id="b240"><code>2×10⁵+10⁹</code></td><td id="b241">没超 int，但写 long long 更省心</td></tr></tbody></table><p id="b242">这两张表加起来就是一句话：<b>状态数决定你能不能存下，转移数决定你跑多久，数据类型决定你会不会在最后一步莫名其妙地 WA</b>。</p></div><div class="reproduce"><div class="rt" id="b243">自己动手复现</div><p id="b244">合上页面，把 1741E 的 dp 表在纸上手算一遍（样例 1），再和文中的图逐格对。然后故意在 pull 那条转移外面加上 <code>if (dp[i])</code>，重跑样例，看哪一组从 YES 变 NO。</p><p id="b245">给 1695C 写一个 8 行的暴力：枚举所有向右/向下的路径，把和塞进 <code>set</code>，然后随机生成 1000 个 4×4 的 ±1 网格对拍。重点盯住「奇偶不对」的那些组——如果只判区间不判奇偶，对拍会在 2×2 上立刻炸。</p><p id="b246">对 1783C 写暴力：<code>n ≤ 8</code> 时枚举所有准备子集（<code>2⁸</code> 个），按定义算名次取最小，和 <code>O(n log n)</code> 的做法对拍。再手动构造「最便宜的 k 个里不含 k+1 号」的数据，确认修正那一段真的会被执行。</p><p id="b247">把 1862F 的 <code>bitset</code> 换成 <code>bool dp[10⁶]</code>，用 <code>n=100</code>、<code>s_i</code> 全取 <code>10⁴</code> 的数据跑一遍，用 <code>clock()</code> 量时间，和位图版本比一比——你会看到那两个数量级。</p></div><div class="think"><div class="tt" id="b248">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b249"><div class="tq">1741E 的状态为什么只记「切到哪」就够了，不需要记「上一段有多长」？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为段长就是长度标记本身的值，标记写着 x，段就一定是 x 个元素，「上一段多长」这件事由标记唯一确定，不需要额外存。<b>理由</b>：状态的定义要求「同一状态同一未来」。前 i 个位置归位之后，后面能怎么切只跟 i 有关，跟前面切成了几段、每段多长都无关。<b>常见错路</b>：怕信息不够，硬加一维「上一段长度」，状态数变成 <code>n² = 4×10¹⁰</code>，连数组都开不出来——其实那一维永远等于某个 <code>b</code> 的值，白加。</div></details></li><li id="b250"><div class="tq">1695C 里「<code>mn ≤ 0 ≤ mx</code> 且奇偶正确」为什么等价于「存在和为 0 的路径」？如果路径长度不固定，这个结论还成立吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：成立，因为可达和是一段公差 2 的等差数列，两端夹住 0 且奇偶对，0 就一定在里面。但<b>路径长度必须固定</b>，否则「同奇偶」这一步就没了。<b>理由</b>：把一条路径的一个「右下」拐角翻成「下右」，只换两个格子，和变化 0 或 ±2；从最小和路径走到最大和路径，每一步只动 0 或 ±2，中间跳不过任何同奇偶的值。<b>常见错路</b>：把结论套到「可以上下左右随便走」的题上——那种题路径长度不固定，可达和可能是断的，必须老老实实做可达性 DP。</div></details></li><li id="b251"><div class="tq">1783C 里为什么只要盯住编号 <code>k+1</code> 的那一个对手，别人都不用管？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为别人对你的名次贡献是「死」的：<code>i ≤ k</code> 的人胜场不超过 k，永远压不过你；<code>i ≥ k+2</code> 的人至少 k+1 胜，你赢不赢他都在你前面。只有 <code>i = k+1</code> 的人，胜场会在 <code>k</code> 和 <code>k+1</code> 之间跳。<b>理由</b>：把对手胜场写成 <code>i−1 + [你没赢他]</code>，再拿它和 <code>k</code> 比，两段不等式一夹，就只剩边界那一个不确定。<b>常见错路</b>：想对每个可能的胜利集合都算一遍名次——那是 <code>2ⁿ</code>；或者只按「赢最便宜的」算完就交，漏掉边界修正。</div></details></li><li id="b252"><div class="tq">1862F 为什么能二分？如果题目改成「怪物按顺序出现，第 i 只必须在第 t_i 秒前打死」，还能二分吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：现在能二分，是因为「T 秒够」这件事对 T 单调；加上每只怪的死线之后，「T 秒够不够」不再只看总量，得排时间表，这个二分就废了。<b>理由</b>：当前版本里，怪什么时候出现、按什么顺序打都不影响结果——魔力是随时间线性累积的，只要 T 秒内总量够，就可以等到第 T 秒一次性清场。有了死线之后，早出现的怪必须先死，分配问题变成带截止时间的调度，check 得另想办法。<b>常见错路</b>：看到「依次出现」就以为顺序有影响，于是去模拟每一秒——那是指数级的思路；本题里顺序是干扰项。</div></details></li></ol></div><div class="box ok"><div class="t" id="b253">自测：能全部回答再进下一节</div><ul><li id="b254">不看笔记，能否说出 <b>Sending a Sequence Over the Network</b>（1741E）的：识别信号 → 关键转化 → 复杂度？</li><li id="b255">不看笔记，能否说出 <b>Zero Path</b>（1695C）的：识别信号 → 关键转化 → 复杂度？</li><li id="b256">不看笔记，能否说出 <b>Yet Another Tournament</b>（1783C）的：识别信号 → 关键转化 → 复杂度？</li><li id="b257">不看笔记，能否说出 <b>Magic Will Save the World</b>（1862F）的：识别信号 → 关键转化 → 复杂度？</li><li id="b258">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b259">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b260">延伸阅读 / 参考</div><ul><li id="b261">Codeforces 题单：<a href="https://codeforces.com/problemset?tags=dp" target="_blank" rel="noopener">dp</a>、<a href="https://codeforces.com/problemset?tags=knapsack" target="_blank" rel="noopener">knapsack</a>、<a href="https://codeforces.com/problemset?tags=bitmasks" target="_blank" rel="noopener">bitmasks</a>。</li><li id="b262">本课程《算竞教程》的「动态规划」一章：状态定义、滚动数组、子集和与位运算优化。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">DP 卡住的时候，十次有八次不是转移写错，而是状态里装错了东西。这一节用四道 1600–1800 的真题，把「状态缺什么就补一维」练成手上的动作：可达性布尔表、区间 min/max、按胜场压缩的状态、子集和 bitset。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b8" data-t="b8">状态缺什么，就补一维</a><a class="rt-i lv1" href="#b48" data-t="b48">可达性 DP 的布尔表怎么滚</a><a class="rt-i lv1" href="#b72" data-t="b72">0/1 背包一维滚动：为什么必须倒序</a><a class="rt-i lv2" href="#b146" data-t="b146">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b148" data-t="b148">例题 1 · Sending a Sequence Over the Network</a><a class="rt-i lv1" href="#b159" data-t="b159">例题 2 · Zero Path</a><a class="rt-i lv1" href="#b169" data-t="b169">例题 3 · Yet Another Tournament</a><a class="rt-i lv1" href="#b180" data-t="b180">挑战 4 · Magic Will Save the World</a><a class="rt-i lv2" href="#b191" data-t="b191">这一节最容易犯的 5 个错</a><a class="rt-i lv1" href="#b197" data-t="b197">数学补给 · 状态数 × 转移数：这一节四道题的复杂度账</a><a class="rt-i lv2" href="#b243" data-t="b243">自己动手复现</a><a class="rt-i lv1" href="#b248" data-t="b248">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b253" data-t="b253">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b260" data-t="b260">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="03.html">← 03 上一节</a><a href="05.html">05 下一节 →</a></div>
+<footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
+题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>
+</div>
+<script src="assets/toc.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/deep.js"></script>
+</body></html>
