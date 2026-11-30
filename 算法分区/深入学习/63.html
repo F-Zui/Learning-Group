@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>63 · 计算几何入门：向量与凸包 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="把图形翻译成代数：点积判角度、叉积判方向与面积，再给自定义类型重载运算符，最后用一个单调栈把 n 个点的最外圈（凸包）在 O(n log n) 内扫出来，并顺手拿到面积、点内判定与极角排序。">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/deep.css">
+</head><body data-lesson="63">
+<div class="topbar"><div class="inner">
+  <a href="index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark">⭐</span>
+  <span>第 63 / 80 节</span>
+  <span class="spacer"></span>
+  <a href="index.html">全部 80 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>63 · 计算几何入门：向量与凸包</h1><div class="sub">把图形翻译成代数：点积判角度、叉积判方向与面积，再给自定义类型重载运算符，最后用一个单调栈把 n 个点的最外圈（凸包）在 O(n log n) 内扫出来，并顺手拿到面积、点内判定与极角排序。</div><div class="meta"><span class="badge diff">提高</span><span>预计 70 分钟</span><span>3 道真题</span><span>向量</span><span>叉积</span><span>凸包</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">让「点」像 int 一样写 a - b</a><a href="#b42">「左拐还是右拐」怎么变成几次乘法</a><a href="#b81">把奶牛围起来：求凸包周长</a><a href="#b136">例题 1 · 【模板】二维凸包 / [USACO5.1] 圈奶牛 Fencing the Cows</a><a href="#b145">例题 2 · 多边形的面积</a><a href="#b155">挑战 3 · 平面最近点对</a><a href="#b172">数学补给 · 叉积是有向面积，鞋带公式是它的累加</a><a href="#b185">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 59 节「计算几何入门：向量与凸包」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2">计算几何的第一道坎不是算法，而是<b>把图形翻译成代数</b>。这件事只需要两个式子：<b>点积</b>管角度，<b>叉积</b>管方向。把这两个写好，「有没有拐弯」「在左边还是右边」「这块面积是多少」全都变成几次乘法和减法。</p><p id="b3">出发点是：<b>把点当成向量</b>。点 A、B 的差 A − B 是一条有向线段；两点的「位置」本身没有意义，只有「差」才有。于是整节代码里点与向量共用一个类型，减法得到向量，向量加减还得到向量。</p><div class="quote">叉积的符号就是「左拐还是右拐」，大小就是「面积的两倍」。凸包算法只是把这一句话重复 n 次。</div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">让「点」像 int 一样写 a - b</b><span class="dcover">覆盖：struct Vec / operator- / operator&amp;lt;</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">几何代码里到处是 <code>a.x - b.x</code>、<code>a.y - b.y</code>。写几十遍之后，代码又长又容易写错一处；而且 <code>sort(points.begin(), points.end())</code> 这种写法对自定义类型根本编译不过。</p><p id="b6">C++ 允许把「点」定义成一个结构体，再把 <code>-</code> 和 <code>&lt;</code> 重载上去——于是自定义类型也能像 int 一样参与运算和排序。<b>问题是：重载要写对哪几处，才不会悄悄出错？</b></p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b7">第一步：点与向量共用一个类型</span></div><p id="b8">计算几何里不区分「点」和「向量」：两点之差是向量，向量还叫点。所以一个 <code>struct Vec { double x, y; }</code> 就够，后面所有 <code>h[i] - h[j]</code> 都是在求向量。</p><div class="dcheck"><b>验证 / 关键</b><p id="b9">验证：三角形面积、转向判断、两点距离，全都是对“差向量”做运算——位置本身没有意义，只有差才有。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b10">第二步：重载减法与小于号</span></div><p id="b11">成员函数版重载：编译器把 <code>a - b</code> 翻译成 <code>a.operator-(b)</code>；返回类型写成 Vec，所以 <code>b - a</code> 还能继续参与运算。小于号给 sort 用，先比 x、x 相等再比 y。</p><div class="cap" id="b12">签名</div><pre id="b13"><code><span class="k">struct</span> Vec {
+    <span class="k">double</span> x, y;
+    Vec <span class="k">operator</span>-(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> {x - b.x, y - b.y}; }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> x != b.x ? x &lt; b.x : y &lt; b.y; }
+};</code></pre><table><thead><tr><th id="b14">写法</th><th id="b15">含义与格式</th></tr></thead><tbody><tr><td id="b16">struct Vec { double x, y; }</td><td id="b17">把“点”和“向量”统一成同一个类型。两点之差是向量，向量还叫点——计算几何里不区分这两个概念，共用一个类型最省事。</td></tr><tr><td id="b18">Vec operator-(const Vec&amp; b) const</td><td id="b19">成员函数版重载：编译器把 <code>a - b</code> 翻译成 <code>a.operator-(b)</code>。返回类型写成 Vec，所以 <code>b - a</code> 还能继续参与运算。</td></tr><tr><td id="b20">const Vec&amp; b</td><td id="b21">const 引用传参：不拷贝，并承诺不修改 b。漏掉 const，对 const 对象调用会编译失败。</td></tr><tr><td id="b22">结尾的 const</td><td id="b23">承诺这个函数不修改 <code>*this</code>。漏了它，对 const Vec 调用会报错；写了没有坏处。</td></tr><tr><td id="b24">return {x - b.x, y - b.y};</td><td id="b25">花括号初始化，等价于 <code>Vec{x - b.x, y - b.y}</code>，C++11 起可用。</td></tr><tr><td id="b26">bool operator&lt;(const Vec&amp; b)</td><td id="b27">给 <code>sort</code> 用：先比 x，x 相等再比 y。凸包的第一步就是按这个顺序排序，运算符写反整份代码都错。</td></tr><tr><td id="b28">重载与 cmp 只能选一个</td><td id="b29"><code>sort(v.begin(), v.end())</code> 用 operator&lt;，<code>sort(v.begin(), v.end(), cmp)</code> 用 cmp。两处定义不一致 → 凸包结果随机。</td></tr><tr><td id="b30">为什么一定要 operator&lt;</td><td id="b31">Andrew 算法的正确性依赖“按 x 单调”的顺序。没有这个顺序，扫描时弹出的点可能是该留的。</td></tr></tbody></table><div class="cap" id="b32">示例：减法与排序</div><pre id="b33"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Vec {
+    <span class="k">double</span> x, y;
+    Vec <span class="k">operator</span>-(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> {x - b.x, y - b.y}; }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> x != b.x ? x &lt; b.x : y &lt; b.y; }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    Vec a{<span class="n">3</span>, <span class="n">4</span>}, b{<span class="n">1</span>, <span class="n">1</span>};
+    Vec c = a - b;                       <span class="c">// (2, 3)</span>
+    <span class="k">cout</span> &lt;&lt; c.x &lt;&lt; <span class="s">" "</span> &lt;&lt; c.y &lt;&lt; <span class="s">"\n"</span>;
+
+    <span class="k">vector</span>&lt;Vec&gt; v{{<span class="n">2</span>, <span class="n">1</span>}, {<span class="n">1</span>, <span class="n">5</span>}, {<span class="n">1</span>, <span class="n">2</span>}};
+    <span class="k">sort</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>());            <span class="c">// 先按 x，再按 y</span>
+    <span class="k">for</span> (<span class="k">auto</span> p : v) <span class="k">cout</span> &lt;&lt; <span class="s">"("</span> &lt;&lt; p.x &lt;&lt; <span class="s">","</span> &lt;&lt; p.y &lt;&lt; <span class="s">") "</span>;
+    <span class="c">// (1,2) (1,5) (2,1)</span>
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b34">验证：<code>a - b</code> 得到 (2, 3)；<code>{2,1},{1,5},{1,2}</code> 排序后是 <code>(1,2) (1,5) (2,1)</code>——先按 x，x 相同再按 y。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b35">第三步：两个会咬人的细节</span></div><p id="b36">比较器里<b>不要塞 EPS</b>。写成 <code>fabs(x - b.x) &gt; EPS ? ... : ...</code> 会破坏严格弱序，libstdc++ 的 sort 在极端数据上可能越界 → RE。要判浮点相等，用 sgn 写在算法里，别放进比较器。</p><p id="b37">二元减法是 <code>operator-</code>；一元负号是 <code>operator-()</code>（无参）。两者能共存，别写混。</p><div class="dcheck"><b>验证 / 关键</b><p id="b38">验证：排序结果只依赖 operator&lt; 是否满足严格弱序（a&lt;b 与 b&lt;a 不能同时为真）。加了 EPS 之后 <code>a&lt;b</code> 与 <code>b&lt;a</code> 可能同时为假但不相等，sort 内部会越界。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b39">于是我们得到：<b>把点与向量定义成一个结构体，重载 <code>operator-</code> 与 <code>operator&lt;</code></b>，于是 <code>a - b</code>、<code>sort(v.begin(), v.end())</code> 都能直接作用在自定义类型上。</p><p id="b40">两条规矩：比较器里永远不要塞 EPS；operator&lt; 与 cmp 只能选一个，且定义必须一致。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b41"><div class="tq">Andrew 必须按 (x, y) 排序。Graham 扫描则要先选一个极点（一般取 y 最小、y 相同取 x 最小的点）再按极角排序。这个极点为什么一定要取「最下最左」的？换一个点当极点会错在哪？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">极点必须同时满足两件事：<b>它在凸包上</b>，而且<b>其余所有点都在它的同一侧（极角跨度 &lt; π）</b>。取“y 最小、y 相同取 x 最小”正好同时满足：它在凸包上，且所有点都在它的上方半平面内，极角落在 [0, π]，叉积的正负才能唯一表示“左转还是右转”。换一个凸包内部的点当极点就坏了：有些点的极角接近 π、有些接近 −π，排序后这两个点相邻，可它们的实际夹角接近 2π，叉积算出来的“左转”与扫描要求的“逆时针推进”对不上，弹出的点可能是本该保留的角点。Graham 的正确性完全依赖“按极角单调推进”这一条，极点选错，后面全错。常见错路是“只要极点在凸包上就行”——最左点、最右点作为极点其实也行（点都在同一侧），但要对应改半平面分组；另一条是直接用 <code>atan2</code> 排序，精度和常数都不划算。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b42">「左拐还是右拐」怎么变成几次乘法</b><span class="dcover">覆盖：点积 dot / 叉积 cross / 三点转向</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b43">几何题最先要回答的是三件事：这两条边夹角多大、这个点是左拐还是右拐、这块面积是多少。直接算角度要开三角函数，既有误差又慢。</p><p id="b44">能不能只用乘法和减法，就把角度、方向、面积一起解决？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b45">第一步：点积管角度</span></div><p id="b46">dot(a, b) = ax·bx + ay·by，几何上等于 |a||b|cosθ。所以它的<b>符号</b>直接给出夹角类型：&gt; 0 锐角、= 0 垂直、&lt; 0 钝角。判垂直就用它，因为 dot = 0 恰好等价于垂直。</p><p id="b47">顺带一个常用恒等式：<code>dot(a, a) = |a|²</code>。要长度就 <code>sqrt(dot(a, a))</code>，整份几何代码里通常只在这里出现一次根号。</p><div class="dcheck"><b>验证 / 关键</b><p id="b48">验证：<code>dot((1,0),(0,1)) = 0</code>（垂直）、<code>dot((1,0),(1,1)) = 1 &gt; 0</code>（锐角）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b49">第二步：叉积管方向与面积</span></div><p id="b50">cross(a, b) = ax·by − ay·bx。它的<b>符号</b>是“b 在 a 的逆时针一侧还是顺时针一侧”，<b>绝对值</b>是平行四边形面积。三项全部判断都靠这一句。</p><p id="b51">三点转向：<code>cross(b - a, c - a)</code> 判断“沿 a→b 走到 c，是左拐还是右拐”——左拐为正、右拐为负、共线为 0。注意两个向量都从同一个点 a 出发。</p><div class="cap" id="b52">签名</div><pre id="b53"><code><span class="k">double</span> <span class="f">dot</span>(Vec a, Vec b)   { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+<span class="k">double</span> <span class="f">cross</span>(Vec a, Vec b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }</code></pre><table><thead><tr><th id="b54">性质</th><th id="b55">含义与格式</th></tr></thead><tbody><tr><td id="b56">dot 的符号</td><td id="b57">&gt; 0 锐角，= 0 垂直，&lt; 0 钝角。判垂直就用它，因为 dot = 0 恰好等价于垂直。</td></tr><tr><td id="b58">dot(a, a)</td><td id="b59">等于 |a|²。开根号才得到长度：<code>sqrt(dot(a, a))</code>。</td></tr><tr><td id="b60">cross 的符号</td><td id="b61">&gt; 0：b 在 a 的逆时针一侧（左转）；&lt; 0：顺时针一侧（右转）；= 0：共线（同向或反向）。凸包的全部判断都是这一句。</td></tr><tr><td id="b62">三点转向</td><td id="b63"><code>cross(b - a, c - a)</code> 判断“沿 a→b 走到 c，是左拐还是右拐”。左拐为正、右拐为负、共线为 0。注意两个向量都从同一个点出发。</td></tr><tr><td id="b64">cross 的绝对值</td><td id="b65">等于以 a、b 为邻边的平行四边形面积。三角形 abc 的面积 = <code>fabs(cross(b - a, c - a)) / 2</code>。</td></tr><tr><td id="b66">反对称</td><td id="b67"><code>cross(a, b) = -cross(b, a)</code>，所以“转向”带正负号；<code>dot(a, b) = dot(b, a)</code>，所以“夹角”没有方向。</td></tr><tr><td id="b68">量级</td><td id="b69">坐标到 10⁶ 时叉积到 10¹²，int 必炸。整数坐标用 long long，实数坐标用 double。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b70">验证：A(0,0)、B(2,0)、C(1,1) 时 <code>cross(B−A, C−A) = 2×1 − 0×1 = 2 &gt; 0</code>，说明 A→B→C 是左转；而 <code>|2|/2 = 1</code> 正好是三角形面积。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b71">第三步：把式子敲进代码</span></div><p id="b72">两个式子都是“两次乘法、一次加减”，几乎不要钱。看到角度、旋转、面积、方向，先想这两个。</p><div class="cap" id="b73">示例：转向、面积、垂直、锐角</div><pre id="b74"><code>Vec A{<span class="n">0</span>, <span class="n">0</span>}, B{<span class="n">2</span>, <span class="n">0</span>}, C{<span class="n">1</span>, <span class="n">1</span>};
+<span class="k">double</span> s = <span class="f">cross</span>(B - A, C - A);              <span class="c">// 2*1 - 0*1 = 2 &gt; 0，A-&gt;B-&gt;C 是左转</span>
+<span class="k">cout</span> &lt;&lt; s &lt;&lt; <span class="s">"\n"</span>;                           <span class="c">// 2</span>
+<span class="k">cout</span> &lt;&lt; <span class="f">fabs</span>(s) / <span class="n">2</span> &lt;&lt; <span class="s">"\n"</span>;                 <span class="c">// 1：三角形面积</span>
+<span class="k">cout</span> &lt;&lt; <span class="f">dot</span>(Vec{<span class="n">1</span>, <span class="n">0</span>}, Vec{<span class="n">0</span>, <span class="n">1</span>}) &lt;&lt; <span class="s">"\n"</span>;   <span class="c">// 0：垂直</span>
+<span class="k">cout</span> &lt;&lt; <span class="f">dot</span>(Vec{<span class="n">1</span>, <span class="n">0</span>}, Vec{<span class="n">1</span>, <span class="n">1</span>}) &lt;&lt; <span class="s">"\n"</span>;   <span class="c">// 1 &gt; 0：锐角</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b75">验证：输出 2、1、0、1——依次是叉积、三角形面积、垂直点积、锐角点积。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b76">第四步：一处手滑就全错</span></div><p id="b77">cross 的顺序不能换：<code>ax·by − ay·bx</code>。手滑写成 <code>ax·bx − ay·by</code> 就是点积，程序照跑，结果全错——这是几何题最常见的“编译通过、答案离谱”。</p><div class="dcheck"><b>验证 / 关键</b><p id="b78">验证：把 cross 误写成点积后，(0,0)、(2,0)、(1,1) 会算出 2×1 + 0×1 = 2，符号仍为正，但换成右转的例子就会给出相反的符号——凸包立刻错。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b79">于是我们得到：<b>点积管角度、叉积管方向与面积</b>——两个式子撑起整节几何：<code>dot</code> 判垂直与投影，<code>cross(b−a, c−a)</code> 判三点转向，<code>|cross|/2</code> 是三角形面积。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b80"><div class="tq">用叉积算多边形面积时，如果顶点是按顺时针给出的，结果会怎样？写一行代码让它永远为正，并说清为什么取绝对值是安全的。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结果是<b>负数</b>，绝对值不变（每一项 <code>xᵢyᵢ₊₁ − xᵢ₊₁yᵢ</code> 全部变号）。一行修好：<code>if (s &lt; 0) s = -s;</code>。取绝对值安全，是因为鞋带公式的和恰好等于 <b>±2S</b>：符号只由“绕行方向”决定，绝对值就是 2S。而这个结论对<b>任意简单多边形</b>都成立（凸的凹的都行），因为它本质是“若干有向三角形面积相加、外侧部分正负抵消”，与原点在不在多边形内、多边形是否凸都没有关系——所以取绝对值不会把凹的面积算成凸包的面积，也不会丢掉凹进去的那几块。常见错路是以为“取绝对值只对凸多边形成立”，于是对凹多边形先求凸包、再算面积，答案偏大；另一条是取了绝对值却用 <code>fabs</code> 得到 double，最后除以 2 时引入浮点误差（本题面积必为整数，应该参与整数除法）。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b81">把奶牛围起来：求凸包周长</b><span class="cover">覆盖：洛谷 P2742 / 二维凸包（Andrew）</span></div><div class="walk-req"><b>需求</b><p id="b82">例题 · 【模板】二维凸包 / [USACO5.1] 圈奶牛 Fencing the Cows · <a href="https://www.luogu.com.cn/problem/P2742" target="_blank" rel="noopener">洛谷 P2742</a> <span class="badge diff">普及/提高-</span></p><p id="b83">农夫约翰要造一圈围栏，把奶牛喜欢吃草的所有地点都围进去，并且要最短。给定这些地点的坐标，求围栏的长度——也就是这些点的<b>凸包周长</b>。</p><p id="b84">输入格式：第一行一个整数 n，表示放牧点数目；第 2 到第 n+1 行，每行两个实数 xᵢ、yᵢ，表示第 i 个点的坐标。输出格式：一行一个实数，四舍五入保留两位小数，表示围栏长度。</p><p id="b85">数据范围：3 ≤ n ≤ 10<sup>5</sup>，−10⁶ ≤ xᵢ, yᵢ ≤ 10⁶，坐标小数点后最多两位。</p><div class="cap" id="b86">样例</div><pre id="b87"><code>自造样例（<span class="n">6</span> 个点，其中两个在矩形内部）：
+输入：
+<span class="n">6</span>
+<span class="n">0</span> <span class="n">0</span>
+<span class="n">4</span> <span class="n">0</span>
+<span class="n">4</span> <span class="n">3</span>
+<span class="n">0</span> <span class="n">3</span>
+<span class="n">2</span> <span class="n">1</span>
+<span class="n">1</span> <span class="n">2</span>
+
+输出：
+<span class="n">14.00</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>准备：类型、三个函数、按 x 排序</div><p id="b88">先把点和向量合成一个类型，再把 cross / dot / len / sgn 写好。排序是 Andrew 算法的第一步：按 (x, y) 字典序排完，最左和最右的点一定在凸包上，凸包被这两个点切成上下两条链。</p><div class="cap" id="b89">准备</div><pre id="b90"><code><span class="k">struct</span> Vec {
+    <span class="k">double</span> x, y;
+    Vec <span class="k">operator</span>-(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> {x - b.x, y - b.y}; }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> x != b.x ? x &lt; b.x : y &lt; b.y; }
+};
+
+<span class="k">double</span> <span class="f">cross</span>(Vec a, Vec b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">double</span> <span class="f">dot</span>(Vec a, Vec b)   { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+<span class="k">double</span> <span class="f">len</span>(Vec a)          { <span class="k">return</span> <span class="k">sqrt</span>(<span class="f">dot</span>(a, a)); }
+<span class="k">int</span> <span class="f">sgn</span>(<span class="k">double</span> x)          { <span class="k">return</span> x &gt; EPS ? <span class="n">1</span> : (x &lt; -EPS ? -<span class="n">1</span> : <span class="n">0</span>); }
+
+    <span class="k">sort</span>(p, p + n);                        <span class="c">// 凸包第一步：按 x 再按 y</span></code></pre><div class="ws-why"><b>为什么</b><p id="b91">依赖 <code>operator&lt;</code>。排好序后“从左到右”才有意义，弹出逻辑才成立。</p><p id="b92">点和向量共用一个类型，后面所有 <code>h[i] - h[j]</code> 都是在求向量。</p><p id="b93"><code>len</code> 用 <code>sqrt(dot(a, a))</code>：整份代码只在这里出现一次根号。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>下链：从左往右，只留左转</div><p id="b94">新点 c 加入时，检查“栈顶 b、栈顶之前一个 a”组成的三点转向 <code>cross(b−a, c−b)</code>：如果是右转或共线（≤ 0），说明 b 被包进 a、c 里了，永远当不了凸包顶点，弹掉；反复弹到出现左转，再压入 c。</p><div class="cap" id="b95">下链</div><pre id="b96"><code>    <span class="k">int</span> m = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {          <span class="c">// 下链：从左到右，只留左转</span>
+        <span class="k">while</span> (m &gt;= <span class="n">2</span> &amp;&amp; <span class="f">sgn</span>(<span class="f">cross</span>(h[m - <span class="n">1</span>] - h[m - <span class="n">2</span>], p[i] - h[m - <span class="n">1</span>])) &lt;= <span class="n">0</span>) --m;
+        h[m++] = p[i];
+    }</code></pre><figure class="dia dia-steps"><figcaption>下链扫描的每一次「弹」都是因为叉积 ≤ 0——用样例 6 个点走一遍</figcaption><div class="dsteps"><div class="ds" id="b97"><b>1</b><span>排序后：0,0 / 0,3 / 1,2 / 2,1 / 4,0 / 4,3</span></div><div class="dsa" aria-hidden="true"></div><div class="ds" id="b98"><b>2</b><span>压入 0,0 和 0,3；来 1,2 时 cross((0,3),(1,−1)) = −3 ≤ 0 → 弹掉 0,3</span></div><div class="dsa" aria-hidden="true"></div><div class="ds" id="b99"><b>3</b><span>压 1,2；来 2,1 时 cross((1,2),(1,−1)) = −3 ≤ 0 → 弹掉 1,2</span></div><div class="dsa" aria-hidden="true"></div><div class="ds" id="b100"><b>4</b><span>压 2,1；来 4,0 时 cross((2,1),(2,−1)) = −4 ≤ 0 → 弹掉 2,1</span></div><div class="dsa" aria-hidden="true"></div><div class="ds" id="b101"><b>5</b><span>压 4,0；来 4,3 时 cross((4,0),(0,3)) = 12 &gt; 0 → 保留，下链定稿 0,0→4,0→4,3</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b102"><code>m &gt;= 2</code> 才够组成三点转向；不足两点时无条件压栈。</p><p id="b103"><code>cross(h[m-1] - h[m-2], p[i] - h[m-1])</code>：第一个向量是“上一段”，第二个是“新一段”。</p><p id="b104"><b>注意是 ≤ 0 而不是 &lt; 0</b>：差一个等号决定共线点留不留。本题只求周长，两者等价；问顶点个数就有害了。</p><p id="b105">为什么弹掉不会错：cross ≤ 0 说明 b 在 a→c 这条有向直线的右侧或线上，是三角形里“凹进去”的角，任何包含 a、c 的凸集都不会把 b 当顶点。</p><p id="b106">每个点都会被压一次、最多被弹一次，所以下链是 O(n)。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>上链：从右往左，条件换成 m &gt; k</div><p id="b107">下链扫完得到 k 个点。上链从右往左再扫一遍，沿路同样只保留左转——但<b>弹出条件必须写成 m &gt; k</b>。</p><div class="cap" id="b108">上链</div><pre id="b109"><code>    <span class="k">int</span> k = m;                             <span class="c">// 下链的点数，上链不能把它们弹掉</span>
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {     <span class="c">// 上链：从右到左</span>
+        <span class="k">while</span> (m &gt; k &amp;&amp; <span class="f">sgn</span>(<span class="f">cross</span>(h[m - <span class="n">1</span>] - h[m - <span class="n">2</span>], p[i] - h[m - <span class="n">1</span>])) &lt;= <span class="n">0</span>) --m;
+        h[m++] = p[i];
+    }
+    --m;                                   <span class="c">// 末尾与起点重复，去掉</span></code></pre><div class="ws-why"><b>为什么</b><p id="b110">★ <code>m &gt; k</code> 不能写成 <code>m &gt;= 2</code>：否则上链会把下链刚建好的点弹光，凸包退化成两个点。这是整个算法唯一容易写错的地方。</p><p id="b111">从 <code>n − 2</code> 开始：<code>n − 1</code> 已经在下链末尾，不用重复加。</p><p id="b112"><code>--m</code>：上链一路扫到最左点，它的值和起点重复，所以数组末尾多了一个起点；去掉后剩下的 m 个点就是凸包顶点（逆时针）。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>周长：首尾相连绕一圈</div><p id="b113">顶点按逆时针给出，把相邻两点距离加起来，最后一条边从 <code>h[m−1]</code> 回到 <code>h[0]</code>。</p><div class="cap" id="b114">周长</div><pre id="b115"><code>    <span class="k">double</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i)
+        ans += <span class="f">len</span>(h[(i + <span class="n">1</span>) % m] - h[i]); <span class="c">// 首尾相连，最后一条边要绕回去</span>
+    <span class="k">printf</span>(<span class="s">"%.2f\n"</span>, ans);</code></pre><div class="ws-why"><b>为什么</b><p id="b116"><code>h[(i + 1) % m]</code> 取模实现首尾相连。</p><p id="b117">输出用 <code>printf("%.2f\n", ans)</code>：四舍五入交给 printf，不要手写 round。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>完整程序</div><p id="b118">排序 → 下链 → 上链 → 求和输出。</p><div class="cap" id="b119">完整代码</div><pre id="b120"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+
+<span class="k">struct</span> Vec {
+    <span class="k">double</span> x, y;
+    Vec <span class="k">operator</span>-(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> {x - b.x, y - b.y}; }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> x != b.x ? x &lt; b.x : y &lt; b.y; }
+};
+
+<span class="k">int</span> n;
+Vec p[N], h[N];
+
+<span class="k">double</span> <span class="f">cross</span>(Vec a, Vec b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">double</span> <span class="f">dot</span>(Vec a, Vec b)   { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+<span class="k">double</span> <span class="f">len</span>(Vec a)          { <span class="k">return</span> <span class="k">sqrt</span>(<span class="f">dot</span>(a, a)); }
+<span class="k">int</span> <span class="f">sgn</span>(<span class="k">double</span> x)          { <span class="k">return</span> x &gt; EPS ? <span class="n">1</span> : (x &lt; -EPS ? -<span class="n">1</span> : <span class="n">0</span>); }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">scanf</span>(<span class="s">"%lf%lf"</span>, &amp;p[i].x, &amp;p[i].y);
+
+    <span class="k">sort</span>(p, p + n);                        <span class="c">// 凸包第一步：按 x 再按 y</span>
+
+    <span class="k">int</span> m = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {          <span class="c">// 下链：从左到右，只留左转</span>
+        <span class="k">while</span> (m &gt;= <span class="n">2</span> &amp;&amp; <span class="f">sgn</span>(<span class="f">cross</span>(h[m - <span class="n">1</span>] - h[m - <span class="n">2</span>], p[i] - h[m - <span class="n">1</span>])) &lt;= <span class="n">0</span>) --m;
+        h[m++] = p[i];
+    }
+    <span class="k">int</span> k = m;                             <span class="c">// 下链的点数，上链不能把它们弹掉</span>
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {     <span class="c">// 上链：从右到左</span>
+        <span class="k">while</span> (m &gt; k &amp;&amp; <span class="f">sgn</span>(<span class="f">cross</span>(h[m - <span class="n">1</span>] - h[m - <span class="n">2</span>], p[i] - h[m - <span class="n">1</span>])) &lt;= <span class="n">0</span>) --m;
+        h[m++] = p[i];
+    }
+    --m;                                   <span class="c">// 末尾与起点重复，去掉</span>
+
+    <span class="k">double</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i)
+        ans += <span class="f">len</span>(h[(i + <span class="n">1</span>) % m] - h[i]); <span class="c">// 首尾相连，最后一条边要绕回去</span>
+    <span class="k">printf</span>(<span class="s">"%.2f\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b121">复杂度：排序 O(n log n)，两次扫描各 O(n)（每个点最多进栈一次、出栈一次）。n = 10<sup>5</sup> 时总操作约 10<sup>6</sup>。</p><p id="b122">样例 6 个点得 14.00：外圈是 (0,0)→(4,0)→(4,3)→(0,3) 这个矩形，周长 4+3+4+3 = 14；内部的 (2,1)、(1,2) 在扫描中被弹掉了。</p><p id="b123">坐标最多两位小数，如果想彻底避开浮点，可以把输入 ×100 存成 long long，叉积完全精确。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b124">题型特征：看到“包围所有点的最小多边形”“最远的点对”“凸包上点的个数”“判断点是否在多边形内”，就是凸包；先把点按 (x, y) 排序，再上下两条单调链各扫一遍。</p><p id="b125">复杂度：O(n log n)，瓶颈在排序；扫描本身 O(n)。</p><ul><li id="b126">排序依赖 operator&lt;，比较器里不要塞 EPS（破坏严格弱序）。</li><li id="b127">上链的弹出条件必须是 <code>m &gt; k</code>，写成 <code>m &gt;= 2</code> 会把下链弹光。</li><li id="b128">弹出用 <code>sgn(...) &lt;= 0</code>：差一个等号决定共线点留不留，求周长无害、求顶点数有害。</li><li id="b129">最后要 <code>--m</code> 去掉重复的起点，求和时用取模首尾相连。</li><li id="b130">坐标到 10⁶ 时叉积到 10¹²：整数坐标要 long long，别用 int。</li></ul><div class="tags"><span>模型：凸包 / Andrew 扫描</span><span>O(n log n)</span><span>坑：上链要用 m &gt; k</span><span>坑：叉积量级与 EPS</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b131"><div class="tq">如果要求输出「凸包上有几个顶点」而不是周长，代码要改哪一处？共线点应该留还是不留？两种弹法（&lt; 0 与 &lt;= 0）分别给出什么答案？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">要改两处，而且顺序不能反。第一处是两条链的弹出条件：<code>sgn(...) &lt;= 0</code> 必须改成 <code>sgn(...) &lt; 0</code>，否则边上的共线中间点会被弹掉，顶点数偏小；第二处是末尾把 <code>len(...)</code> 的累加换成直接输出 m。两种弹法的差别就是“最小顶点集”和“最大顶点集”：<code>&lt;= 0</code> 得到严格的角点（共线点全丢），<code>&lt; 0</code> 保留所有落在边上的点。本题只求周长，共线点留不留边长不变，所以两种写法都能过——换成顶点数，答案是 4 还是 6 就差出来了。还要补一步：坐标完全相同的点必须先 <code>sort + unique</code> 去重，否则重复点会变成零长度边、被当成两个顶点。常见错路是只改输出、忘了改弹出条件，顶点数系统性偏小；另一条是改了 <code>&lt; 0</code> 却没去重。</div></details></li><li id="b132"><div class="tq">如果所有点共线，<code>--m</code> 之后 m 等于几？周长输出多少？把这个值和「线段长度」比一比，解释为什么是两倍。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">所有点共线时，<code>--m</code> 之后 <b>m = 2</b>：下链弹到只剩两端，上链同样，最后去掉重复的那个起点，只剩最左点和最右点。周长输出 <b>2 × 两端距离</b>，也就是线段长度的两倍。原因直白：算周长是沿凸包边界“走一圈”，退化凸包是一条线段，从 A 到 B 再原路回 A，各走一遍，所以正好两倍——这不是算错。常见错路是以为“共线时答案应该是 |AB|”，于是特判除以 2，反而把标准输出改错；另一条是以为 m 只剩 1（忘了线段有两个端点）。</div></details></li><li id="b133"><div class="tq">判断点是否在凸包内，逐边扫是 O(m)。能不能做到 O(log m)？提示：凸包顶点按极角有序，可以先二分出 q 落在哪个扇形里。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能，O(log m)。凸包顶点逆时针给出后，以 h[0] 为原点，h[1..m−1] 的极角是单调递增的，于是可以二分。三步：① 先用两次叉积判 q 是否落在 h[0]→h[1] 与 h[0]→h[m−1] 这两条射线夹的扇形之外，是就直接判在外；② 二分出最大的 k 使 <code>cross(h[k]−h[0], q−h[0]) ≥ 0</code>，q 就落在扇形 (h[0], h[k], h[k+1]) 里；③ 再判一次 <code>cross(h[k+1]−h[k], q−h[k]) ≥ 0</code>，成立就在内部（含边界）。前提是凸包已经逆时针存好、没有重复点、m ≥ 3；退化情形（m ≤ 2）要单独特判。常见错路是“按 x 坐标二分”——凸包不是 x 的单调函数，同一条竖线上有上下两个交点；另一条是忘了第 ① 步，q 落在两条边界射线的外侧时二分照样会给出一个 k，然后就判错了。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b134">例题 · 先自己做，再看解析</div><p id="b135">下面 3 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b136">例题 1 · 【模板】二维凸包 / [USACO5.1] 圈奶牛 Fencing the Cows</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P2742</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P2742" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b137">农夫约翰要造一圈围栏，把奶牛喜欢吃草的所有地点都围进去，并且要最短。给定这些地点的坐标，求围栏的长度——也就是这些点的<b>凸包周长</b>。</p><p id="b138">输入格式：第一行一个整数 n，表示放牧点数目；第 2 到第 n+1 行，每行两个实数 xᵢ、yᵢ，表示第 i 个点的坐标。输出格式：一行一个实数，四舍五入保留两位小数，表示围栏长度。</p><p id="b139">数据范围：3 ≤ n ≤ 10<sup>5</sup>，−10⁶ ≤ xᵢ, yᵢ ≤ 10⁶，坐标小数点后最多两位。</p></div><div class="cap" id="b140">样例</div><div class="csample">输入：
+自造样例（6 个点，其中两个在矩形内部）：
+输入：
+6
+0 0
+4 0
+4 3
+0 3
+2 1
+1 2
+
+输出：
+14.00</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b141">先自己推一遍，别急着看代码。</p><p id="b142">提示：这题的关键是「依赖 operator&lt; 。排好序后“从左到右”才有意义，弹出逻辑才成立。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b143"><p>依赖 <code>operator&lt;</code>。排好序后“从左到右”才有意义，弹出逻辑才成立。</p><p>点和向量共用一个类型，后面所有 <code>h[i] - h[j]</code> 都是在求向量。</p><p><code>len</code> 用 <code>sqrt(dot(a, a))</code>：整份代码只在这里出现一次根号。</p><p><code>m &gt;= 2</code> 才够组成三点转向；不足两点时无条件压栈。</p><p><code>cross(h[m-1] - h[m-2], p[i] - h[m-1])</code>：第一个向量是“上一段”，第二个是“新一段”。</p><p><b>注意是 ≤ 0 而不是 &lt; 0</b>：差一个等号决定共线点留不留。本题只求周长，两者等价；问顶点个数就有害了。</p><p>为什么弹掉不会错：cross ≤ 0 说明 b 在 a→c 这条有向直线的右侧或线上，是三角形里“凹进去”的角，任何包含 a、c 的凸集都不会把 b 当顶点。</p><p>每个点都会被压一次、最多被弹一次，所以下链是 O(n)。</p><p>★ <code>m &gt; k</code> 不能写成 <code>m &gt;= 2</code>：否则上链会把下链刚建好的点弹光，凸包退化成两个点。这是整个算法唯一容易写错的地方。</p><p>从 <code>n − 2</code> 开始：<code>n − 1</code> 已经在下链末尾，不用重复加。</p><p><code>--m</code>：上链一路扫到最左点，它的值和起点重复，所以数组末尾多了一个起点；去掉后剩下的 m 个点就是凸包顶点（逆时针）。</p><p><code>h[(i + 1) % m]</code> 取模实现首尾相连。</p><p>输出用 <code>printf("%.2f\n", ans)</code>：四舍五入交给 printf，不要手写 round。</p><p>复杂度：排序 O(n log n)，两次扫描各 O(n)（每个点最多进栈一次、出栈一次）。n = 10<sup>5</sup> 时总操作约 10<sup>6</sup>。</p><p>样例 6 个点得 14.00：外圈是 (0,0)→(4,0)→(4,3)→(0,3) 这个矩形，周长 4+3+4+3 = 14；内部的 (2,1)、(1,2) 在扫描中被弹掉了。</p><p>坐标最多两位小数，如果想彻底避开浮点，可以把输入 ×100 存成 long long，叉积完全精确。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>依赖 operator&amp;lt; 。排好序后“从左到右”才有意义，弹出逻辑才成立。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>点和向量共用一个类型，后面所有 h[i] - h[j] 都是在求向量。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>len 用 sqrt(dot(a, a)) ：整份代码只在这里出现一次根号。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>m &amp;gt;= 2 才够组成三点转向；不足两点时无条件压栈。</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b144"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+
+<span class="k">struct</span> Vec {
+    <span class="k">double</span> x, y;
+    Vec <span class="k">operator</span>-(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> {x - b.x, y - b.y}; }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Vec&amp; b) <span class="k">const</span> { <span class="k">return</span> x != b.x ? x &lt; b.x : y &lt; b.y; }
+};
+
+<span class="k">int</span> n;
+Vec p[N], h[N];
+
+<span class="k">double</span> <span class="f">cross</span>(Vec a, Vec b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">double</span> <span class="f">dot</span>(Vec a, Vec b)   { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+<span class="k">double</span> <span class="f">len</span>(Vec a)          { <span class="k">return</span> <span class="k">sqrt</span>(<span class="f">dot</span>(a, a)); }
+<span class="k">int</span> <span class="f">sgn</span>(<span class="k">double</span> x)          { <span class="k">return</span> x &gt; EPS ? <span class="n">1</span> : (x &lt; -EPS ? -<span class="n">1</span> : <span class="n">0</span>); }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">scanf</span>(<span class="s">"%lf%lf"</span>, &amp;p[i].x, &amp;p[i].y);
+
+    <span class="k">sort</span>(p, p + n);                        <span class="c">// 凸包第一步：按 x 再按 y</span>
+
+    <span class="k">int</span> m = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {          <span class="c">// 下链：从左到右，只留左转</span>
+        <span class="k">while</span> (m &gt;= <span class="n">2</span> &amp;&amp; <span class="f">sgn</span>(<span class="f">cross</span>(h[m - <span class="n">1</span>] - h[m - <span class="n">2</span>], p[i] - h[m - <span class="n">1</span>])) &lt;= <span class="n">0</span>) --m;
+        h[m++] = p[i];
+    }
+    <span class="k">int</span> k = m;                             <span class="c">// 下链的点数，上链不能把它们弹掉</span>
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {     <span class="c">// 上链：从右到左</span>
+        <span class="k">while</span> (m &gt; k &amp;&amp; <span class="f">sgn</span>(<span class="f">cross</span>(h[m - <span class="n">1</span>] - h[m - <span class="n">2</span>], p[i] - h[m - <span class="n">1</span>])) &lt;= <span class="n">0</span>) --m;
+        h[m++] = p[i];
+    }
+    --m;                                   <span class="c">// 末尾与起点重复，去掉</span>
+
+    <span class="k">double</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i)
+        ans += <span class="f">len</span>(h[(i + <span class="n">1</span>) % m] - h[i]); <span class="c">// 首尾相连，最后一条边要绕回去</span>
+    <span class="k">printf</span>(<span class="s">"%.2f\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b145">例题 2 · 多边形的面积</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1183</span><span class="badge diff">普及-</span><a href="https://www.luogu.com.cn/problem/P1183" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b146">给出一个没有缺口的简单多边形，它的每条边都平行于坐标轴之一。顶点按<b>逆时针</b>方向逐个给出，坐标都是整数，因此面积也是整数。注意可能存在连续三个顶点共线。</p><p id="b147">求这个多边形的面积。</p><p id="b148">输入格式：第一行一个整数 n，表示顶点数；接下来 n 行，每行两个整数 x、y，表示一个顶点。多边形最后由最后一个顶点连回第一个顶点封闭。</p><p id="b149">输出格式：一行一个整数，表示面积。数据范围：1 ≤ n ≤ 100，−200 ≤ x, y ≤ 200。</p></div><div class="cap" id="b150">样例</div><div class="csample">输入：
+10
+0 0
+4 0
+4 1
+3 1
+3 3
+2 3
+2 2
+1 2
+1 3
+0 3
+
+输出：
+9</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b151">先自己推一遍，别急着看代码。</p><p id="b152">提示：这题的关键是「这是鞋带公式（Shoelace Formula）最直接的用法： S = |Σ (xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ)| / 2 ，下标 i+1 对 n 取模，保」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b153"><p>这是鞋带公式（Shoelace Formula）最直接的用法：<b>S = |Σ (xᵢ·yᵢ₊₁ − xᵢ₊₁·yᵢ)| / 2</b>，下标 i+1 对 n 取模，保证最后一条边连回首点。</p><p><b>为什么对。</b>对每条边 PᵢPᵢ₊₁，<code>xᵢyᵢ₊₁ − xᵢ₊₁yᵢ</code> 正好是 <code>cross(Pᵢ, Pᵢ₊₁)</code>，等于三角形 O、Pᵢ、Pᵢ₊₁ 的有向面积的两倍。把 n 个三角形加起来，落在多边形外面的部分正负抵消，剩下的正好是多边形本身，所以总和 = 2S。这与原点在不在多边形内部无关。</p><p><b>方向的处理。</b>逆时针给出时每一项的累加结果为正，直接取用即可。加一句 <code>if (s &lt; 0) s = -s;</code> 更保险：万一题目给的顺序反了，也不会输出负数。</p><p><b>为什么最后才除以 2。</b>过程中每一项都是整数，累加也是整数，只有最后一步可能是「半个」。本题保证面积是整数，所以总和一定是偶数，整数除法不会丢精度。若提前做除法，就会引入 .5 甚至浮点误差。</p><p><b>共线顶点怎么办。</b>不用管。三个点共线时，对应的两个三角形有向面积恰好相互抵消（或其中一个为 0），总和不变。这也是为什么题目特意提示「可能存在连续三个顶点共线」——它在提醒你<b>不要</b>去做去重。</p><p><b>规模。</b>n ≤ 100、坐标 ≤ 200，|s| ≤ 100 × 2 × 200 × 200 = 8×10⁶，int 就够；但养成习惯用 long long，坐标范围稍微大一点（10⁹）就会溢出。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>这是鞋带公式（Shoelace Formula）最直接的用法： S = |Σ (xᵢ·yᵢ₊₁ − xᵢ₊₁·y</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>为什么对。 对每条边 PᵢPᵢ₊₁， xᵢyᵢ₊₁ − xᵢ₊₁yᵢ 正好是 cross(Pᵢ, Pᵢ₊₁) ，</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>方向的处理。 逆时针给出时每一项的累加结果为正，直接取用即可。加一句 if (s &amp;lt; 0) s = -s;</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>为什么最后才除以 2。 过程中每一项都是整数，累加也是整数，只有最后一步可能是「半个」。本题保证面积是整数，所以</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b154"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">x</span>(n), <span class="f">y</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; x[i] &gt;&gt; y[i];
+
+    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;                        <span class="c">// 有向面积的两倍，一定是偶数</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> j = (i + <span class="n">1</span>) % n;                <span class="c">// 最后一条边：末点连回首点</span>
+        s += x[i] * y[j] - x[j] * y[i];     <span class="c">// 就是 cross(P_i, P_j)</span>
+    }
+    <span class="k">if</span> (s &lt; <span class="n">0</span>) s = -s;                      <span class="c">// 万一是顺时针给出，取绝对值</span>
+    <span class="k">cout</span> &lt;&lt; s / <span class="n">2</span> &lt;&lt; <span class="s">"\n"</span>;                  <span class="c">// 整数除法，答案必为整数</span>
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>vector&lt;long long&gt; x(n), y(n)</code></td><td><td>把所有点先全部读进来。首尾成环，必须在算之前知道全部坐标。</td></td></tr><tr><td><code>int j = (i + 1) % n</code></td><td><td>取模实现闭环。i = n−1 时 j = 0，最后一条边自动连回起点。</td></td></tr><tr><td><code>x[i] * y[j] - x[j] * y[i]</code></td><td><td>叉积 cross(P_i, P_j) 的展开，也就是三角形 O、Pᵢ、Pⱼ 的有向面积的两倍。顺序不能反，反了整体变号。</td></td></tr><tr><td><code>s += ...</code></td><td><td>把所有有向面积累加。多边形外侧的三角形贡献负值，抵消后剩下 2S。</td></td></tr><tr><td><code>if (s &lt; 0) s = -s;</code></td><td><td>逆时针时 s 本就为正；加这一句是为了防止题目顺序与预期不符。</td></td></tr><tr><td><code>cout &lt;&lt; s / 2</code></td><td><td>最后一步才除。本题保证面积为整数，所以 s 必为偶数，整数除法精确。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>提前做除法：写成 s += (x[i]*y[j] - x[j]*y[i]) / 2，每项都截断，答案差一大截。</li><li>累加时漏掉最后一条边（循环写成 i < n-1）→ 少了「末点连回首点」那一块，WA。</li><li>把叉积写成 x[i]*x[j] - y[i]*y[j]（点积的形式）→ 完全不对，但照样能跑。</li><li>用 int 且坐标范围很大时溢出。本题坐标只到 200 侥幸逃过，换一题就炸。</li><li>以为「共线顶点」需要去重，多写一段特判 → 反而把合法的重复顶点处理错。这题不需要任何去重。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b155">挑战 3 · 平面最近点对</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1429</span><span class="badge diff">普及+/提高</span><a href="https://www.luogu.com.cn/problem/P1429" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b156">给定平面上 n 个点（坐标是整数），求所有点对中距离的最小值，结果保留 4 位小数。</p><p id="b157">输入：第一行一个整数 n（2 ≤ n ≤ 2×10<sup>5</sup>）；接下来 n 行，每行两个整数 x、y，用空格隔开（0 ≤ x, y ≤ 10<sup>9</sup>）。</p><p id="b158">输出：一行一个实数，最短距离，精确到小数点后 4 位。</p><p id="b159">样例：3 个点 (1,1)、(2,2)、(2,0)。前两点距离 √2，第一与第三点距离 √2，后两点距离 2，最短是 1.4142。</p></div><div class="cap" id="b160">样例</div><div class="csample">输入：
+3
+1 1
+2 2
+2 0
+
+输出：
+1.4142</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b161">先自己推一遍，别急着看代码。</p><p id="b162">提示：这题的关键是「暴力 O(n²) = 2×10 10 ，必 TLE。用分治：点按 x 排序，solve(l, r) 返回区间内的最近距离。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b163"><p>暴力 O(n²) = 2×10<sup>10</sup>，必 TLE。用分治：点按 x 排序，solve(l, r) 返回区间内的最近距离。</p><p>答案 = min(solve(l, mid), solve(mid+1, r), 跨中线的点对)。若一对跨中线的点 (p, q) 满足|p.x − 中线| ≥ d 或 |q.x − 中线| ≥ d（d 是两半的较小答案），它到中线的距离已经不小于 d，不可能是更优解。所以只需检查竖条 |x − 中线| &lt; d 内的点。</p><p>条带内的点按 y 升序排列，对每个点只往后看「y 差 &lt; d」的点。因为条带里任意一个 d×2d 的矩形中，两两距离都 ≥ d 的点最多放常数个（大约 8 个），所以每个点最多比较常数次，扫描是 O(n)。</p><p>递归式 T(n) = 2T(n/2) + O(n) → O(n log n)。关键在于「按 y 有序」是归并排序的副产品：合并时顺手把区间按 y 归并好，就不用每层重新 sort（那样是 O(n log²n)）。</p><p>浮点：坐标用 long long 存，算距离时转 double 再平方、开方，输出用 %.4f。</p><p>复杂度 O(n log n)，n = 2×10<sup>5</sup> 时约 3.6×10<sup>6</sup> 次递归内的操作。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>暴力 O(n²) = 2×10 10 ，必 TLE。用分治：点按 x 排序，solve(l, r) 返回区间内的</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>答案 = min(solve(l, mid), solve(mid+1, r), 跨中线的点对)。若一对跨中线的</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>条带内的点按 y 升序排列，对每个点只往后看「y 差 &amp;lt; d」的点。因为条带里任意一个 d×2d 的矩形中</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>递归式 T(n) = 2T(n/2) + O(n) → O(n log n)。关键在于「按 y 有序」是归并排序</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b164"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">struct</span> P { <span class="k">long</span> <span class="k">long</span> x, y; } p[MAXN], t[MAXN];
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">dist</span>(<span class="k">const</span> P&amp; a, <span class="k">const</span> P&amp; b) {
+    <span class="k">double</span> dx = (<span class="k">double</span>)a.x - b.x, dy = (<span class="k">double</span>)a.y - b.y;
+    <span class="k">return</span> <span class="k">sqrt</span>(dx * dx + dy * dy);
+}
+<span class="k">bool</span> <span class="f">cmpx</span>(<span class="k">const</span> P&amp; a, <span class="k">const</span> P&amp; b) { <span class="k">return</span> a.x &lt; b.x || (a.x == b.x &amp;&amp; a.y &lt; b.y); }
+
+<span class="k">double</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> <span class="n">1e30</span>;                 <span class="c">// 只有一个点，不能配成对</span>
+    <span class="k">if</span> (r - l == <span class="n">1</span>) <span class="k">return</span> <span class="f">dist</span>(p[l], p[r]); <span class="c">// 只有两个点，直接返回</span>
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> mx = p[mid].x;                 <span class="c">// 中线（先存下来，后面 p 会被重排）</span>
+    <span class="k">double</span> d = <span class="k">min</span>(<span class="f">solve</span>(l, mid), <span class="f">solve</span>(mid + <span class="n">1</span>, r));
+
+    <span class="c">// 归并：让 [l, r] 按 y 升序，供上层和条带扫描共用，省掉每层重新排序</span>
+    <span class="k">int</span> i = l, j = mid + <span class="n">1</span>, k = l;
+    <span class="k">while</span> (i &lt;= mid &amp;&amp; j &lt;= r) t[k++] = (p[i].y &lt;= p[j].y) ? p[i++] : p[j++];
+    <span class="k">while</span> (i &lt;= mid) t[k++] = p[i++];
+    <span class="k">while</span> (j &lt;= r) t[k++] = p[j++];
+    <span class="k">for</span> (k = l; k &lt;= r; ++k) p[k] = t[k];
+
+    <span class="c">// 只留离中线小于 d 的点，此时它们已按 y 升序</span>
+    <span class="k">int</span> c = <span class="n">0</span>;
+    <span class="k">for</span> (k = l; k &lt;= r; ++k)
+        <span class="k">if</span> (<span class="f">fabs</span>((<span class="k">double</span>)p[k].x - (<span class="k">double</span>)mx) &lt; d) t[c++] = p[k];
+    <span class="k">for</span> (i = <span class="n">0</span>; i &lt; c; ++i)
+        <span class="k">for</span> (j = i + <span class="n">1</span>; j &lt; c &amp;&amp; (t[j].y - t[i].y) &lt; d; ++j) {   <span class="c">// y 差超过 d 就不用比</span>
+            <span class="k">double</span> nd = <span class="f">dist</span>(t[i], t[j]);
+            <span class="k">if</span> (nd &lt; d) d = nd;
+        }
+    <span class="k">return</span> d;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n;
+    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%lld%lld"</span>, &amp;p[i].x, &amp;p[i].y);
+    <span class="k">sort</span>(p + <span class="n">1</span>, p + n + <span class="n">1</span>, cmpx);
+    <span class="k">printf</span>(<span class="s">"%.4f\n"</span>, <span class="f">solve</span>(<span class="n">1</span>, n));
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (l == r) return 1e30;</code></td><td><td>★ 单点区间必须单独返回「无穷远」。不写这句，长度为 2 的区间会切出空半区间，无限递归。</td></td></tr><tr><td><code>if (r - l == 1) return dist(p[l], p[r]);</code></td><td><td>只有两个点时没有中点可切，直接算。</td></td></tr><tr><td><code>double d = min(solve(l, mid), solve(mid + 1, r));</code></td><td><td>先拿到两半的答案，它同时是条带剪枝的阈值。</td></td></tr><tr><td><code>t[k++] = (p[i].y &lt;= p[j].y) ? p[i++] : p[j++];</code></td><td><td>归并按 y：递归返回时区间已按 y 有序，条带扫描才能一趟走完。</td></td></tr><tr><td><code>if (fabs((double)p[k].x - (double)mx) &lt; d)</code></td><td><td>★ 只留竖条内的点，这是把 O(n²) 压到 O(n) 的关键剪枝。</td></td></tr><tr><td><code>(t[j].y - t[i].y) &lt; d</code></td><td><td>y 差超过 d 就 break：条带内每个点只需比较常数次。</td></td></tr><tr><td><code>printf("%.4f\n", ...)</code></td><td><td>输出四位小数。用默认精度或 %f 不指定小数位都会 WA。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>l == r 没单独处理：长度为 2 的区间会切出空区间，无限递归（栈溢出）。</li><li>每层对条带重新 sort：复杂度退化成 O(n log²n)，n = 2×105 的极限数据会 TLE。</li><li>中线用 p[(l+r)/2].x 现取：归并已经把 p 重排过，必须先把中线存进 mx。</li><li>输出格式：题目要求 4 位小数，写成 cout 默认精度会输出 6 位。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b165">这一节最容易犯的 6 个错</div><p id="b166">上链的弹出条件写成 <code>m &gt;= 2</code>（漏了 <code>m &gt; k</code>）→ 上链会把下链的点全部弹回去，凸包退化成两点一线 → <b>WA</b>，而且样例有时还能过。</p><p id="b167">叉积写成 <code>a.x * b.x - a.y * b.y</code>（把 by 打成 bx）→ 那是点积的式子，程序照跑，结果完全不对 → <b>WA</b>。编译期间发现不了，只能靠手算一个三角形验证。</p><p id="b168">弹出条件写成 <code>&lt; 0</code> 而不是 <code>&lt;= 0</code>：共线点会留在凸包里。本题只求周长，留着不影响答案；换成「凸包面积」「凸包顶点数」就会出事。</p><p id="b169">数组开小。<code>h</code> 的长度会涨到 <b>n+1</b>（凸包最多 n 个顶点，末尾再加一个与起点重复的点），所以 <code>p</code>、<code>h</code> 都要开到 10⁵+5 以上。只开 10⁵ → 越界 <b>RE</b>。</p><p id="b170">在比较器里塞 EPS（<code>fabs(x - b.x) &gt; EPS</code>）破坏严格弱序 → sort 越界 <b>RE</b>，或者顺序乱掉 <b>WA</b>。</p><p id="b171">用 <code>int</code> 读实数坐标：只读到整数部分，小数被丢掉 → <b>WA</b>，而样例恰好都是整数时完全看不出来。必须 <code>double</code> + <code>scanf("%lf")</code>。</p></div><div class="mathcard"><div class="mt" id="b172">数学补给 · 叉积是有向面积，鞋带公式是它的累加</div><p id="b173">把叉积写成行列式：<code>cross(a, b) = ax·by − ay·bx = |ax ay; bx by|</code>。行列式的绝对值等于以这两个向量为邻边的平行四边形面积，所以叉积的绝对值就是<b>面积</b>，而它的正负号由「b 在 a 的左边还是右边」决定。</p><p id="b174">由 <code>a·b = |a||b|cosθ</code>、<code>a×b = |a||b|sinθ</code> 两式之比可得 <code>tanθ = cross/dot</code>。这就是为什么「判角度」用点积、「判方向」用叉积：cos 是偶函数，分不清左右；sin 是奇函数，能分。</p><p id="b175"><b>三点转向。</b>取 <code>u = b − a</code>、<code>v = c − a</code>，则 <code>cross(u, v) = |u||v|sin∠bac</code>。sin 在 (0, π) 上为正、(π, 2π) 上为负，正好对应「c 在 a→b 左侧 / 右侧」。共线时 sin = 0。</p><p id="b176"><b>鞋带公式怎么来。</b>把多边形每条边 <code>PᵢPᵢ₊₁</code> 和原点 O 连成三角形，有向面积 <code>cross(Pᵢ, Pᵢ₊₁)/2</code> 全部相加。原点在多边形外部时，有些三角形是「负」的，它们的重叠部分恰好正负抵消，总和仍然等于多边形面积。这就是为什么它对任意位置的坐标系都成立，不需要把原点搬进多边形。</p><p id="b177"><b>叉积的双线性。</b><code>cross(a, b + c) = cross(a, b) + cross(a, c)</code>，<code>cross(ka, b) = k·cross(a, b)</code>。鞋带公式能一项项拆开累加，靠的就是这个性质。点积同样双线性，所以内积空间那套线性代数在这里全部通用。</p><p id="b178"><b>整数坐标的面积。</b>坐标全是整数时，<code>Σ(xᵢyᵢ₊₁ − xᵢ₊₁yᵢ)</code> 是整数，所以多边形面积一定是<b>整数或半整数</b>。P1183 保证面积是整数，于是这个和一定是偶数，<code>s / 2</code> 用整数除法不会丢精度。这是「整数几何」的核心事实，也是为什么能用 long long 全程避开浮点。</p><p id="b179"><b>精度从哪来。</b>double 有 53 位尾数，约 15.9 位十进制有效数字。坐标 ≤ 10⁶ 时叉积 ≤ 2×10¹²，此时 1 ulp ≈ 2×10¹² / 9×10¹⁵ ≈ 2×10⁻⁴。所以在这种量级下，1e-9 的 EPS 实际上不起任何作用；真要容差就得取 10⁻³ 甚至更大，但那会让「确实很小的左转」被判成共线。想让判断可靠，正确做法是把坐标缩放到整数，而不是调 EPS。</p></div><div class="reproduce"><div class="rt" id="b180">自己动手复现</div><p id="b181">关掉页面，把 P2742 的 40 行从零敲一遍，提交确认样例输出 14.00。</p><p id="b182">改一改①：把上链的 <code>m &gt; k</code> 改成 <code>m &gt;= 2</code>，先预测再跑。结果是 <b>12.00</b> 而不是 14.00——上链把角点 (4,3) 弹掉了，凸包变成一个缺角的三角形。</p><p id="b183">改一改②：在 <code>--m</code> 后面加一句 <code>cout &lt;&lt; m &lt;&lt; "\n";</code>，对样例（6 个点，2 个在内部）应该看到 <b>4</b>。再把 <code>&lt;= 0</code> 改成 <code>&lt; 0</code>，喂 5 个共线的点 (0,0)(1,0)(2,0)(3,0)(4,0) 进去：m 从 2 变成 <b>8</b>（正着数一遍、反着再数一遍），而周长仍然是 8.00 —— 顶点数变了，答案没变。</p><p id="b184">改一改③：把 <code>sort(p, p + n);</code> 注释掉，用同一组数据多跑几次，观察结果乱跳——这是「顺序决定正确性」最直观的现场。</p></div><div class="think"><div class="tt" id="b185">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b186"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能不看资料写出 struct Vec 的 operator- 和 operator&lt;，并说清两个 const 各约束什么。；能手算 <code>cross((2,0), (1,1))</code> 的符号，并说出 A(0,0)、B(2,0)、C(1,1) 这三点的转向。；能讲清 Andrew 算法里 <code>m &gt; k</code> 的作用，以及漏掉它会退化成什么形状。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b187"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b188"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b189">自测：能全部回答再进下一节</div><ul><li id="b190">不看笔记，能否说出 <b>【模板】二维凸包 / [USACO5.1] 圈奶牛 Fencing the Cows</b>（P2742）的：识别信号 → 关键转化 → 复杂度？</li><li id="b191">不看笔记，能否说出 <b>多边形的面积</b>（P1183）的：识别信号 → 关键转化 → 复杂度？</li><li id="b192">不看笔记，能否说出 <b>平面最近点对</b>（P1429）的：识别信号 → 关键转化 → 复杂度？</li><li id="b193">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b194">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b195">延伸阅读 / 参考</div><ul><li id="b196">《算法竞赛进阶指南》0x50 计算几何：凸包与半平面交</li><li id="b197">《算法竞赛试炼场：洛谷 300 题精析》二维凸包与旋转卡壳部分</li><li id="b198">洛谷 P2742、P1183 题解区关于 Andrew 单调链的图示</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把图形翻译成代数：点积判角度、叉积判方向与面积，再给自定义类型重载运算符，最后用一个单调栈把 n 个点的最外圈（凸包）在 O(n log n) 内扫出来，并顺手拿到面积、点内判定与极角排序。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">让「点」像 int 一样写 a - b</a><a class="rt-i lv1" href="#b42" data-t="b42">「左拐还是右拐」怎么变成几次乘法</a><a class="rt-i lv1" href="#b81" data-t="b81">把奶牛围起来：求凸包周长</a><a class="rt-i lv2" href="#b134" data-t="b134">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b136" data-t="b136">例题 1 · 【模板】二维凸包 / [USACO5.1] 圈奶牛 Fencing the Cows</a><a class="rt-i lv1" href="#b145" data-t="b145">例题 2 · 多边形的面积</a><a class="rt-i lv1" href="#b155" data-t="b155">挑战 3 · 平面最近点对</a><a class="rt-i lv2" href="#b165" data-t="b165">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b172" data-t="b172">数学补给 · 叉积是有向面积，鞋带公式是它的累加</a><a class="rt-i lv2" href="#b180" data-t="b180">自己动手复现</a><a class="rt-i lv1" href="#b185" data-t="b185">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b189" data-t="b189">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b195" data-t="b195">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="62.html">← 62 上一节</a><a href="64.html">64 下一节 →</a></div>
+<footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
+题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>
+</div>
+<script src="assets/toc.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/deep.js"></script>
+</body></html>

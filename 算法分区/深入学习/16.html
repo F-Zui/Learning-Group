@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>16 · 贪心入门：交换论证与排序贪心 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="把“能不能贪”变成一张可检验的清单：三信号三反信号；再用交换论证证明“接水问题按接水时间升序”唯一最优，并把贡献法 Σ T_i × (n − i) 写成三行代码。">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/deep.css">
+</head><body data-lesson="16">
+<div class="topbar"><div class="inner">
+  <a href="index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark">⭐</span>
+  <span>第 16 / 80 节</span>
+  <span class="spacer"></span>
+  <a href="index.html">全部 80 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>16 · 贪心入门：交换论证与排序贪心</h1><div class="sub">把“能不能贪”变成一张可检验的清单：三信号三反信号；再用交换论证证明“接水问题按接水时间升序”唯一最优，并把贡献法 Σ T_i × (n − i) 写成三行代码。</div><div class="meta"><span class="badge diff">普及-</span><span>预计 60 分钟</span><span>2 道真题</span><span>贪心</span><span>交换论证</span><span>排序</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">贪心策略写在代码的哪一行？</a><a href="#b43">数清搜索空间 → 改写成贡献 → 交换论证定顺序</a><a href="#b84">例题 1 · 排队接水</a><a href="#b94">例题 2 · 删数问题</a><a href="#b110">数学补给 · 排序不等式：为什么“大配小”一定最小</a><a href="#b122">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 16 节「贪心入门：交换论证与排序贪心」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2">贪心只有一句话：<b>每一步都选当前看起来最好的，并且永不回头。</b>难的不是“选最好的”，而是判断“这样选会不会毁掉全局”。本节把它变成一张 6 行的检查表，再用交换论证把“排序贪心”钉死——改一行 cmp 就换了一个算法，所以那一行必须有证明撑着。</p><div class="quote">贪心不是灵感，是“先猜结论，再交换证明”。没有证明之前，你的贪心只是一个等着被 hack 的猜测。</div><p id="b3">先看判断清单。它不能保证贪心一定对，但能让你在 5 分钟内决定：继续想贪心，还是立刻换成 DP / 搜索。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">贪心策略写在代码的哪一行？</b><span class="dcover">覆盖：cmp / 严格弱序 / 平手次键 / 贪心方向</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">接水问题想清楚了“时间短的先上”，可这句话要落到代码的哪里？写成一个循环里的 <code>if</code>？还是一行排序键？</p><p id="b6">更麻烦的是方向：题目要“总等待最小”，而 <code>cmp</code> 只回答“谁排前面”。把这两件事混在一起，改一个符号就会把最小变成最大，而代码看起来依然很合理。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b7">cmp 回答的不是“大小”，是“优先级”</span></div><p id="b8">比较函数返回 <code>bool</code>，只回答一个是非题：a 该不该排在 b 前面。它表达的是优先级，不是数值大小；参数用 <code>const T &amp;</code>，按引用传避免结构体拷贝，<code>const</code> 表示比较过程不修改数据。</p><div class="cap" id="b9">签名</div><pre id="b10"><code><span class="k">bool</span> <span class="f">cmp</span>(<span class="k">const</span> T &amp;a, <span class="k">const</span> T &amp;b);   <span class="c">// 返回 true 表示 a 应排在 b 前面</span></code></pre><table><thead><tr><th id="b11">组成部分</th><th id="b12">含义</th></tr></thead><tbody><tr><td id="b13">返回类型 bool</td><td id="b14">只回答一个是非题：a 该不该排在 b 前面。它表达的是“优先级”，不是“大小”。</td></tr><tr><td id="b15">参数 const T &amp;</td><td id="b16">按引用传，避免结构体拷贝；const 表示比较过程不修改数据。写值传递也能过，但慢一倍。</td></tr><tr><td id="b17">和贪心的关系</td><td id="b18">贪心的“选谁”在代码里就是这一行不等式。改贪心策略 = 改这一行，然后重新证明。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b19">接水题里 <code>x.t &lt; y.t</code> 让时间短的在前；把 <code>&lt;</code> 换成 <code>&gt;</code>，同一个程序就变成“求最大等待”。一行之差，两个算法。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b20">严格弱序 + 平手：两个不能省的约束</span></div><p id="b21"><code>std::sort</code> 只要求三件事：<code>cmp(a,a)</code> 为 false；<code>cmp(a,b)</code> 与 <code>cmp(b,a)</code> 不能同时为 true；可传递。用 <code>&lt;=</code> 就破坏了第一条，排序可能越界写内存。另外主键相等时必须给确定的次键，否则相同数据的输出顺序不稳定。</p><table><thead><tr><th id="b22">约束</th><th id="b23">含义 / 后果</th></tr></thead><tbody><tr><td id="b24">严格弱序</td><td id="b25">cmp(a, a) 必须返回 false，且 a、b 不能同时返回 true。写成 &lt;= 会破坏这一点，std::sort 可能越界写内存，症状是 RE 或随机 WA。</td></tr><tr><td id="b26">平手怎么办</td><td id="b27">主键相等时必须给确定的次键（如编号）。否则相同数据的输出顺序不稳定，本机过、交上去 WA。</td></tr><tr><td id="b28">方向记法</td><td id="b29">想让谁先出现，就 return 谁的键 更小。想反过来，就把 &lt; 换成 &gt;——“总等待最小”和“总等待最大”只差这一个符号。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b30"><code>cmp(a,a)</code> 对 <code>&lt;=</code> 版本返回 true，开 <code>-fsanitize=address</code> 跑一组有序数据，能直接看到越界；换成 <code>&lt;</code> 立刻正常。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b31">落成三行：主键 + 次键</span></div><p id="b32">把“接水时间短的优先、时间相同编号小的在前”翻译成代码，就是三层结构：主键判不同、次键兜底、整个函数只有比较、没有任何副作用。</p><div class="cap" id="b33">示例</div><pre id="b34"><code><span class="k">struct</span> Node { <span class="k">int</span> t, id; } a[<span class="n">1005</span>];
+
+<span class="k">bool</span> <span class="f">cmp</span>(<span class="k">const</span> Node &amp;x, <span class="k">const</span> Node &amp;y) {
+    <span class="k">if</span> (x.t != y.t) <span class="k">return</span> x.t &lt; y.t;   <span class="c">// 主键：接水时间短的优先</span>
+    <span class="k">return</span> x.id &lt; y.id;                 <span class="c">// 次键：时间相同按编号，输出稳定</span>
+}
+
+<span class="k">sort</span>(a + <span class="n">1</span>, a + n + <span class="n">1</span>, cmp);            <span class="c">// 排序只做一件事：把 cmp 认为"优先"的放前面</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b35">T = 56 12 1 99 1000 234 33 55 99 812 排序后是 1、12、33、55、56、99、99、234、812、1000，对应编号 3、2、7、8、1、4、9、6、10、5——与样例第一行完全一致。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b36"><b>贪心的“选谁”在代码里就是 cmp 的一行不等式</b>——返回 true 表示 a 排前面，必须满足严格弱序，主键相等时必须用次键兜底。改策略就是改这一行，然后重新证明。</p><div class="box warn"><div class="t" id="b37">两条容易忽略的规矩</div><p id="b38">cmp 返回 true 的意思是“a 排在 b 前面”，不是“a 小于 b”。在贪心里这两句话经常方向相反，比如“重的优先”就该写 <code>a.w &gt; b.w</code>。</p><p id="b39">比较函数里不要写自增、输入输出这类有副作用的代码：std::sort 会调用它 O(n log n) 次。</p></div></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b40"><div class="tq">如果目标是让总等待时间<b>最大</b>，代码要改哪一行？交换论证里的差值会变成什么符号？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">只改一行：cmp 主键从 <code>x.t &lt; y.t</code> 改成 <code>x.t &gt; y.t</code>，即按 T 降序，累加仍写 <code>1LL*a[i].t*(n-i)</code>。理由：系数列 (n−1,…,1,0) 依然是降序，要让乘积和最大就得让 T 也降序，这就是数学补给里排序不等式的“同序和最大”。交换论证的差值变成 <code>T_b − T_a</code>：只要出现“小的在前、大的在后”，交换后总等待变大，所以降序最优。常见错路：顺手把系数也改成 i——那会改变答案的数值，而题目要的是 ΣT_i(n−i)；另一种是把次键也一起反过来，而题面只规定“时间相同时编号小的在前”。</div></details></li><li id="b41"><div class="tq">硬币面值是 1、5、10、25 时，贪心为什么一定对？面值换成 1、3、4 就错——请说清“贪心正确”依赖的到底是题目的什么性质，而不是题目的名字。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能贪的原因不是“硬币题都贪心”，而是这套面值让每一档的枚数都有上界：5 枚 1 分换 1 枚 5 分、2 枚 5 分换 1 枚 10 分、3 枚 10 分（30）换 25+5 两枚，枚数都不增加，于是任何最优解都能被压成贪心的形状。1、3、4 断在这里：4 分币没有这样的兑换出口，凑 6 时贪心 4+1+1 要 3 枚，而 3+3 只要 2 枚，“拿最大”第一次不划算。所以贪心对不对取决于具体面值集合的兑换结构（术语：这套面值是规范货币系统），不是题目类别。常见错路：把“1、5、10、25 能贪”归因于“每档是前一档的倍数”——25 根本不是 10 的倍数，倍数链只是充分条件；用错理由，换一套面值就毫无预警。</div></details></li><li id="b42"><div class="tq">给定一道新题，你怎么在 2 分钟内判断该不该贪？把你实际会问自己的 3 个问题写下来。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">我会问三句：① 总代价能不能写成 Σ(某个值 × 只由位置决定的系数)，或者写出“交换相邻两项前后之差”？写不出，说明还没量化。② 这一步的选择会不会吃掉后面的资源、丢掉的东西以后还想拿回来？会，就换 DP 或搜索。③ 手算一组 n ≤ 6 的小数据，用暴力枚举的最优解对一遍，凑不出反例才敢写。这三问就是正文四步法的前 ③ 步：贡献式、交换论证、实现。常见错路：跳过 ①②，按“题面有最大值 / 最小值”这种表面特征猜一个排序键，再靠提交记录试出来——正文说得很直白，那是浪费生命。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b43">数清搜索空间 → 改写成贡献 → 交换论证定顺序</b><span class="cover">覆盖：洛谷 P1223 / 贡献法 + 交换论证 + 排序贪心</span></div><div class="walk-req"><b>需求</b><p id="b44">例题 · 排队接水 · <a href="https://www.luogu.com.cn/problem/P1223" target="_blank" rel="noopener">洛谷 P1223</a> <span class="badge diff">普及-</span></p><p id="b45">有 n 个人在一个水龙头前排队接水，第 i 个人接水需要 T_i 个单位时间。一个人的等待时间等于排在他前面的所有人接水时间之和，<b>不包括</b>他自己接水的时间。</p><p id="b46">请给出一种排队顺序，使 n 个人的平均等待时间最小；若两人接水时间相同，编号更小的人排在前面。</p><p id="b47">输入格式：第一行一个整数 n；第二行 n 个整数 T_1 … T_n。输出格式：第一行输出排队顺序（每人的原始编号，空格分隔），第二行为最小的平均等待时间，保留两位小数。</p><p id="b48">数据范围：1 ≤ n ≤ 1000，1 ≤ T_i ≤ 10⁶，T_i 可能重复。</p><div class="cap" id="b49">样例</div><pre id="b50"><code>输入：
+<span class="n">10</span>
+<span class="n">56</span> <span class="n">12</span> <span class="n">1</span> <span class="n">99</span> <span class="n">1000</span> <span class="n">234</span> <span class="n">33</span> <span class="n">55</span> <span class="n">99</span> <span class="n">812</span>
+输出：
+<span class="n">3</span> <span class="n">2</span> <span class="n">7</span> <span class="n">8</span> <span class="n">1</span> <span class="n">4</span> <span class="n">9</span> <span class="n">6</span> <span class="n">10</span> <span class="n">5</span>
+<span class="n">291.90</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>结构体：先把“谁”和“多久”绑在一起</div><div class="cap" id="b51">Node 与数组</div><pre id="b52"><code><span class="k">const</span> <span class="k">int</span> N = <span class="n">1005</span>;
+<span class="k">int</span> n;
+<span class="k">struct</span> Node {
+    <span class="k">int</span> t;      <span class="c">// 接水用时</span>
+    <span class="k">int</span> id;     <span class="c">// 原始编号：排序会打乱位置，编号必须跟着走</span>
+} a[N];</code></pre><div class="cap" id="b53">读入</div><pre id="b54"><code>    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i].t;
+        a[i].id = i;                    <span class="c">// 记住它原本是第几个人</span>
+    }</code></pre><div class="ws-why"><b>为什么</b><p id="b55">先数清搜索空间：n 个人的顺序有 n! 种，n = 11 时已经 4×10⁷，n = 1000 完全不可能枚举。所以必须找到一个只依赖“谁在谁前面”的量，而不是去搜索顺序。</p><p id="b56"><code>struct</code> 把“接水时间”和“原始编号”绑在一起。排序会打乱数组下标，编号必须跟着时间一起搬，否则最后无法输出“原来第几个人”——<code>id</code> 必须在排序<b>之前</b>写下。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>cmp：整个贪心只有这一行</div><div class="cap" id="b57">比较器</div><pre id="b58"><code><span class="c">// 贪心策略：接水时间短的先上</span>
+<span class="k">bool</span> <span class="f">cmp</span>(<span class="k">const</span> Node &amp;x, <span class="k">const</span> Node &amp;y) {
+    <span class="k">if</span> (x.t != y.t) <span class="k">return</span> x.t &lt; y.t;   <span class="c">// 主键：时间升序</span>
+    <span class="k">return</span> x.id &lt; y.id;                 <span class="c">// 次键：时间相同，编号小的在前</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b59">这一行就是整个贪心算法，改一个符号就变成“求最大等待时间”。<code>const Node &amp;</code> 只读比较，sort 会调用 O(n log n) 次，值传递每次多拷 8 字节；次键是题面明写的“时间相同则编号小的在前”，不写这一行会在重复数据上 WA。</p><p id="b60">为什么按 T 升序就最优？假设相邻两人 a 在前、b 在后，且 T_a &gt; T_b。只算这两个人的贡献：交换前 = (n−i)·T_a + (n−i−1)·T_b，交换后 = (n−i)·T_b + (n−i−1)·T_a，相减 = T_a − T_b &gt; 0。也就是说：<b>只要出现“大的在前、小的在后”的相邻对，交换一定让答案变小。</b>任何非升序排列都至少含一个这样的相邻对，所以升序就是最优——排序键只能是 T。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>贡献法：一次扫描算出总等待</div><div class="cap" id="b61">贡献法：一行顶掉一层循环</div><pre id="b62"><code>    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;                  <span class="c">// 总等待时间可达 5*10^11，int 装不下</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        sum += <span class="n">1LL</span> * a[i].t * (n - i);  <span class="c">// 第 i 位的人被后面 n-i 人各等一次</span></code></pre><div class="ws-why"><b>为什么</b><p id="b63">看排在位置 i（从 1 数）的那个人：他接水用掉 T，他后面还有 n − i 个人，每个人都要白白等这 T。所以这一个人对<b>总等待时间</b>的贡献是 T × (n − i)，总等待 = Σ T_i × (n − i)。这一步做完，题目已经不是“排队题”了：系数 (n−1, n−2, …, 1, 0) 是降序，要让乘积和最小，就让 T 升序去配它。</p><p id="b64"><code>sum</code> 必须是 <code>long long</code>：n = 1000、T = 10⁶ 时总等待约 5×10¹¹，超过 int 的 2.1×10⁹；<code>1LL *</code> 先把乘法提升到 64 位，避免 int × int 先溢出再赋给 long long。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>排序、按顺序输出编号、算平均</div><div class="cap" id="b65">排序与输出</div><pre id="b66"><code>    <span class="k">sort</span>(a + <span class="n">1</span>, a + n + <span class="n">1</span>, cmp);        <span class="c">// O(n log n)，n = 1000 时约 1 万次比较</span>
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {      <span class="c">// 按排好的顺序输出编号</span>
+        <span class="k">if</span> (i &gt; <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;         <span class="c">// 分隔符：第一个数前面不打空格</span>
+        <span class="k">cout</span> &lt;&lt; a[i].id;
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; <span class="n">1.0</span> * sum / n &lt;&lt; <span class="s">'\n'</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b67"><code>sort(a + 1, a + n + 1, cmp)</code> 是对 <code>a[1..n]</code> 排序，右端点写 <code>a + n + 1</code>；写成 <code>a + n</code> 会漏掉最后一个。空格放在数的前面而不是后面，行末就不会多出空格。分母乘 <code>1.0</code> 变成浮点除法，否则整数除法把 291.90 截成 291；<code>fixed</code> 才表示“小数位数”。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>完整程序</div><div class="cap" id="b68">完整可编译代码（C++17）</div><pre id="b69"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">1005</span>;
+<span class="k">int</span> n;
+<span class="k">struct</span> Node {
+    <span class="k">int</span> t;      <span class="c">// 接水用时</span>
+    <span class="k">int</span> id;     <span class="c">// 原始编号：排序会打乱位置，编号必须跟着走</span>
+} a[N];
+
+<span class="c">// 贪心策略：接水时间短的先上</span>
+<span class="k">bool</span> <span class="f">cmp</span>(<span class="k">const</span> Node &amp;x, <span class="k">const</span> Node &amp;y) {
+    <span class="k">if</span> (x.t != y.t) <span class="k">return</span> x.t &lt; y.t;   <span class="c">// 主键：时间升序</span>
+    <span class="k">return</span> x.id &lt; y.id;                 <span class="c">// 次键：时间相同，编号小的在前</span>
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i].t;
+        a[i].id = i;                    <span class="c">// 记住它原本是第几个人</span>
+    }
+    <span class="k">sort</span>(a + <span class="n">1</span>, a + n + <span class="n">1</span>, cmp);        <span class="c">// O(n log n)，n = 1000 时约 1 万次比较</span>
+
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;                  <span class="c">// 总等待时间可达 5*10^11，int 装不下</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        sum += <span class="n">1LL</span> * a[i].t * (n - i);  <span class="c">// 第 i 位的人被后面 n-i 人各等一次</span>
+        <span class="k">if</span> (i &gt; <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;         <span class="c">// 分隔符：第一个数前面不打空格</span>
+        <span class="k">cout</span> &lt;&lt; a[i].id;
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; <span class="n">1.0</span> * sum / n &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b70">这份程序可以直接提交，构建脚本会拿它做编译自检。样例输出 <code>3 2 7 8 1 4 9 6 10 5</code> 与 291.90。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b71">题型特征：题目说“给出一种顺序，使总代价最小”，而总代价能写成 Σ（某个值 × 由位置决定的系数）——这就是排序贪心。接水问题的系数是 <code>n − i</code>；同类还有“最小总完成时间”。</p><p id="b72">复杂度：一次 <code>sort</code> O(n log n) 加一遍扫描 O(n)；n = 1000 时约 1 万次比较。同样的写法换到 n = 10⁶ 也不用改。</p><ul><li id="b73"><b>坑</b>：总等待用 <code>int</code> 存，n = 1000、T = 10⁶ 时 5×10¹¹ 直接溢出成负数。</li><li id="b74"><b>坑</b>：系数方向写反（Σ T_i × i），等价于降序排序，样例都过不了。</li><li id="b75"><b>坑</b>：cmp 写 <code>return x.t &lt;= y.t;</code>，违反严格弱序，可能 RE。</li><li id="b76"><b>坑</b>：忘了记原始编号，输出的是排序后的位置。</li><li id="b77"><b>坑</b>：平均写成 <code>sum / n</code> 整数除法，291.90 变 291。</li><li id="b78"><b>坑</b>：行末多一个空格，严格比对会判 WA。</li></ul><div class="tags"><span>模型：排序贪心</span><span>O(n log n)</span><span>坑：long long / 整数除法</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b79"><div class="tq">如果每个人接水前还有一段与顺序无关的准备时间 s_i（准备时水龙头也被占着），排序键应该改成 T_i 还是 T_i + s_i？用贡献式 Σ (T_i + s_i)(n − i) 检验你的直觉。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">排序键要换成 <code>T_i + s_i</code>，不是 <code>T_i</code>。准备时水龙头被占用，第 i 位后面 n−i 个人每人要等的正是 <code>T_i + s_i</code>，贡献式变成 Σ(T_i+s_i)(n−i)，与正文的 ΣT_i(n−i) 同形，只是把“值”换成了“占用水龙头的总时长”。交换论证的差值同时变成 (T_a+s_a)−(T_b+s_b)，符号条件一字不改。验算：A 的 T=1、s=100，B 的 T=10、s=0，两人时按 T 排 A 在前总等待 101，按 T+s 排 B 在前只要 10。常见错路：只盯 T 排序——只要 s 的差异大于 T 的差异顺序就错，而且答案只是偏大，小样例未必暴露。</div></details></li><li id="b80"><div class="tq">如果改成两个水龙头（两台机器），让所有人接完的总时间最短，按 T 升序贪心还对吗？先试 4 个任务、2 台机器，看能不能造出反例。这说明“多加一个资源”为什么会把问题变难。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">不对。反例：4 个任务 T = 1、2、3、4，两台机器。按 T 升序、谁空闲给谁，机器一拿 1、3 得 4，机器二拿 2、4 得 6，最长 6；最优分配是 1+4 与 2+3，两台都只有 5。错因正是判据表里那条“挤占未来资源”：一台水龙头被占住的这段时间，无法用“当前这个人等待最短”来定价，局部最优拼不成全局最优。两台机器上最小化总完工时间本身是 NP 难的，n 大了只能 DP 或搜索，“多加一个资源”把一个排序题换成了另一类问题。常见错路：以为“多一台机器就是把数组劈成两半、各跑一遍单机贪心”——反例同上，劈法一错答案就偏大。</div></details></li><li id="b81"><div class="tq">如果目标是让最后一个人<b>尽早</b>接完水（总时长的最短化），任何顺序的结果都一样吗？为什么？这个现象对应判断清单里的哪一条？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">任何顺序结果都一样：最后一个人接完的时刻恒等于 ΣT_i，因为水龙头全程没空闲，谁排最后只是换了个名字。顺序能改变的只有“某个指定位置的人何时接完”，不是“全体接完的时刻”，所以最短总时长就是 ΣT_i。这对应正文那张“排序贪心四步”用法卡里的第一句“如果代价和顺序无关，这题不需要贪心，直接算”，也对应判据表里“总代价能写成值 × 位置系数”——这里根本没有位置系数。常见错路：以为“让最后一个人尽早”就该把最大的 T 放最后；放谁在最后都等到 ΣT_i，真正的差别落在别人身上。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b82">例题 · 先自己做，再看解析</div><p id="b83">下面 2 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b84">例题 1 · 排队接水</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1223</span><span class="badge diff">普及-</span><a href="https://www.luogu.com.cn/problem/P1223" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b85">有 n 个人在一个水龙头前排队接水，第 i 个人接水需要 T_i 个单位时间。一个人的等待时间等于排在他前面的所有人接水时间之和，<b>不包括</b>他自己接水的时间。</p><p id="b86">请给出一种排队顺序，使 n 个人的平均等待时间最小；若两人接水时间相同，编号更小的人排在前面。</p><p id="b87">输入格式：第一行一个整数 n；第二行 n 个整数 T_1 … T_n。输出格式：第一行输出排队顺序（每人的原始编号，空格分隔），第二行为最小的平均等待时间，保留两位小数。</p><p id="b88">数据范围：1 ≤ n ≤ 1000，1 ≤ T_i ≤ 10⁶，T_i 可能重复。</p></div><div class="cap" id="b89">样例</div><div class="csample">输入：
+10
+56 12 1 99 1000 234 33 55 99 812
+
+输出：
+3 2 7 8 1 4 9 6 10 5
+291.90</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b90">先自己推一遍，别急着看代码。</p><p id="b91">提示：这题的关键是「先数清搜索空间：n 个人的顺序有 n! 种，n = 11 时已经 4×10⁷，n = 1000 完全不可能枚举。所以必须找到一个只依赖“谁在谁前面”的量，而不是」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b92"><p>先数清搜索空间：n 个人的顺序有 n! 种，n = 11 时已经 4×10⁷，n = 1000 完全不可能枚举。所以必须找到一个只依赖“谁在谁前面”的量，而不是去搜索顺序。</p><p><code>struct</code> 把“接水时间”和“原始编号”绑在一起。排序会打乱数组下标，编号必须跟着时间一起搬，否则最后无法输出“原来第几个人”——<code>id</code> 必须在排序<b>之前</b>写下。</p><p>这一行就是整个贪心算法，改一个符号就变成“求最大等待时间”。<code>const Node &amp;</code> 只读比较，sort 会调用 O(n log n) 次，值传递每次多拷 8 字节；次键是题面明写的“时间相同则编号小的在前”，不写这一行会在重复数据上 WA。</p><p>为什么按 T 升序就最优？假设相邻两人 a 在前、b 在后，且 T_a &gt; T_b。只算这两个人的贡献：交换前 = (n−i)·T_a + (n−i−1)·T_b，交换后 = (n−i)·T_b + (n−i−1)·T_a，相减 = T_a − T_b &gt; 0。也就是说：<b>只要出现“大的在前、小的在后”的相邻对，交换一定让答案变小。</b>任何非升序排列都至少含一个这样的相邻对，所以升序就是最优——排序键只能是 T。</p><p>看排在位置 i（从 1 数）的那个人：他接水用掉 T，他后面还有 n − i 个人，每个人都要白白等这 T。所以这一个人对<b>总等待时间</b>的贡献是 T × (n − i)，总等待 = Σ T_i × (n − i)。这一步做完，题目已经不是“排队题”了：系数 (n−1, n−2, …, 1, 0) 是降序，要让乘积和最小，就让 T 升序去配它。</p><p><code>sum</code> 必须是 <code>long long</code>：n = 1000、T = 10⁶ 时总等待约 5×10¹¹，超过 int 的 2.1×10⁹；<code>1LL *</code> 先把乘法提升到 64 位，避免 int × int 先溢出再赋给 long long。</p><p><code>sort(a + 1, a + n + 1, cmp)</code> 是对 <code>a[1..n]</code> 排序，右端点写 <code>a + n + 1</code>；写成 <code>a + n</code> 会漏掉最后一个。空格放在数的前面而不是后面，行末就不会多出空格。分母乘 <code>1.0</code> 变成浮点除法，否则整数除法把 291.90 截成 291；<code>fixed</code> 才表示“小数位数”。</p><p>这份程序可以直接提交，构建脚本会拿它做编译自检。样例输出 <code>3 2 7 8 1 4 9 6 10 5</code> 与 291.90。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先数清搜索空间：n 个人的顺序有 n! 种，n = 11 时已经 4×10⁷，n = 1000 完全不可能枚举。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>struct 把“接水时间”和“原始编号”绑在一起。排序会打乱数组下标，编号必须跟着时间一起搬，否则最后无法输出</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>这一行就是整个贪心算法，改一个符号就变成“求最大等待时间”。 const Node &amp;amp; 只读比较，sor</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>为什么按 T 升序就最优？假设相邻两人 a 在前、b 在后，且 T_a &amp;gt; T_b。只算这两个人的贡献：交</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b93"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">1005</span>;
+<span class="k">int</span> n;
+<span class="k">struct</span> Node {
+    <span class="k">int</span> t;      <span class="c">// 接水用时</span>
+    <span class="k">int</span> id;     <span class="c">// 原始编号：排序会打乱位置，编号必须跟着走</span>
+} a[N];
+
+<span class="c">// 贪心策略：接水时间短的先上</span>
+<span class="k">bool</span> <span class="f">cmp</span>(<span class="k">const</span> Node &amp;x, <span class="k">const</span> Node &amp;y) {
+    <span class="k">if</span> (x.t != y.t) <span class="k">return</span> x.t &lt; y.t;   <span class="c">// 主键：时间升序</span>
+    <span class="k">return</span> x.id &lt; y.id;                 <span class="c">// 次键：时间相同，编号小的在前</span>
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i].t;
+        a[i].id = i;                    <span class="c">// 记住它原本是第几个人</span>
+    }
+    <span class="k">sort</span>(a + <span class="n">1</span>, a + n + <span class="n">1</span>, cmp);        <span class="c">// O(n log n)，n = 1000 时约 1 万次比较</span>
+
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;                  <span class="c">// 总等待时间可达 5*10^11，int 装不下</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        sum += <span class="n">1LL</span> * a[i].t * (n - i);  <span class="c">// 第 i 位的人被后面 n-i 人各等一次</span>
+        <span class="k">if</span> (i &gt; <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;         <span class="c">// 分隔符：第一个数前面不打空格</span>
+        <span class="k">cout</span> &lt;&lt; a[i].id;
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; <span class="n">1.0</span> * sum / n &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b94">例题 2 · 删数问题</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1106</span><span class="badge diff">普及-</span><a href="https://www.luogu.com.cn/problem/P1106" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b95">给定一个不超过 250 位的正整数 n 和一个整数 k，删去其中任意 k 个数字，剩下的数字按原左右次序拼成一个新的非负整数。要求剩下的数最小。</p><p id="b96">输入格式：第一行一个正整数 n（不超过 250 位，必须按字符串读入）；第二行一个整数 k（1 ≤ k &lt; n 的位数）。</p><p id="b97">输出格式：一行，剩下最小的数。前导零不输出；若结果全为 0，输出 0。</p></div><div class="cap" id="b98">样例</div><div class="csample">输入：
+175438 
+4
+
+
+输出：
+13</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b99">先自己推一遍，别急着看代码。</p><p id="b100">提示：这题的关键是「关键观察（交换论证）。 设相邻两位 a、b 满足 a &gt; b，前缀相同，删 a 得到的数是 …b…，删 b 得到的数是 …a…，第一个不同的就是这一位，而」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b101"><p><b>关键观察（交换论证）。</b>设相邻两位 a、b 满足 a &gt; b，前缀相同，删 a 得到的数是 …b…，删 b 得到的数是 …a…，第一个不同的就是这一位，而 b &lt; a，所以删 a 一定更小。于是“删第一个下降点”是唯一正确的单步操作。</p><p>若整个串单调不降，删任何非末位都会让那一位被更大的数顶替（变大），只有删末位不会。</p><p>重复 k 次即可。每轮 O(n)，总 O(k·n) ≤ 250 × 250 = 62500 次操作，远低于时限。</p><p>最后去掉前导零，但至少保留一位数字：n = 100、k = 1 时结果是 0，不能输出空行。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>关键观察（交换论证）。 设相邻两位 a、b 满足 a &amp;gt; b，前缀相同，删 a 得到的数是 …b…，删 b</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>若整个串单调不降，删任何非末位都会让那一位被更大的数顶替（变大），只有删末位不会。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>重复 k 次即可。每轮 O(n)，总 O(k·n) ≤ 250 × 250 = 62500 次操作，远低于时限。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>最后去掉前导零，但至少保留一位数字：n = 100、k = 1 时结果是 0，不能输出空行。</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b102"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">string</span> s;
+    <span class="k">int</span> k;
+    <span class="k">cin</span> &gt;&gt; s &gt;&gt; k;
+
+    <span class="c">// 删 k 次，每次删掉"第一个比后一位大的数字"</span>
+    <span class="k">for</span> (<span class="k">int</span> step = <span class="n">0</span>; step &lt; k; ++step) {
+        <span class="k">int</span> i = <span class="n">0</span>;
+        <span class="c">// 找第一个下降点 s[i] &gt; s[i+1]；找不到时 i 会停在最后一位</span>
+        <span class="k">while</span> (i + <span class="n">1</span> &lt; (<span class="k">int</span>)s.<span class="k">size</span>() &amp;&amp; s[i] &lt;= s[i + <span class="n">1</span>]) ++i;
+        s.<span class="f">erase</span>(s.<span class="k">begin</span>() + i);     <span class="c">// 删掉它（单调不降时删的就是末位）</span>
+    }
+
+    <span class="c">// 去前导零，但至少留一位</span>
+    <span class="k">int</span> p = <span class="n">0</span>;
+    <span class="k">while</span> (p + <span class="n">1</span> &lt; (<span class="k">int</span>)s.<span class="k">size</span>() &amp;&amp; s[p] == <span class="s">'0'</span>) ++p;
+
+    <span class="k">cout</span> &lt;&lt; s.<span class="f">substr</span>(p) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>while (i + 1 &lt; (int)s.size() &amp;&amp; s[i] &lt;= s[i + 1]) ++i;</code></td><td><td>从前往后扫，停在第一个下降点。加 (int) 是防止 size() 的无符号数与 -1 比较时出错。找不到下降点时 i 停在末位。</td></td></tr><tr><td><code>s.erase(s.begin() + i);</code></td><td><td>删第 i 位。前缀不变、后面整体左移一位，正好实现“删掉一个数字”。</td></td></tr><tr><td><code>for (int step = 0; step &lt; k; ++step)</code></td><td><td>删 k 次而不是一次。每轮都要重新从前往后找，因为删除后下降点的位置可能往前移。</td></td></tr><tr><td><code>while (p + 1 &lt; (int)s.size() &amp;&amp; s[p] == '0') ++p;</code></td><td><td>去前导零。p + 1 &lt; size 保证至少留一位，避免 100 删 1 位后输出空字符串。</td></td></tr><tr><td><code>cout &lt;&lt; s.substr(p);</code></td><td><td>从第一个非零位输出到尾。substr 是第 9 节学过的，这里正好用上。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>用 int / long long 读 n：250 位必然溢出，必须读成 string，否则连样例都过不了。</li><li>只删一次就输出：忘了 k 可能大于 1，答案会明显偏大。</li><li>忘记处理前导零：输入 1000、k = 1 时得到 000，正确输出是 0。</li><li>删除后没有重新从前往后扫，用了旧的下标位置，结果少了或多了数字。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b103">这一节最容易犯的 6 个错</div><p id="b104">总等待时间用 <code>int</code> 存：n = 1000、T = 10⁶ 时和可达 5×10¹¹，溢出成负数 → <b>WA</b>，而且小样例全过，只有大数据错。</p><p id="b105">系数方向写反（写成 Σ T_i × i）：等价于降序排序 → <b>WA</b>，样例都过不了，是最好发现的一种错。</p><p id="b106">cmp 写成 <code>return x.t &lt;= y.t;</code>：违反严格弱序，std::sort 可能越界写内存 → <b>RE</b>（段错误）或答案随机。平手必须用次键区分，绝不能用 &lt;=。</p><p id="b107">忘了记原始编号，直接输出排序后的位置：数值对、顺序错 → <b>WA</b>。</p><p id="b108">平均时间写成 <code>sum / n</code>：整数除法丢掉小数，291.90 变 291 → <b>WA</b>。必须 <code>1.0 * sum / n</code> 或 <code>(double)sum / n</code>。</p><p id="b109">行末多一个空格：部分严格比对（NOIP 系）会判 <b>WA</b>。用 <code>if (i &gt; 1) cout &lt;&lt; ' ';</code> 控制。</p></div><div class="mathcard"><div class="mt" id="b110">数学补给 · 排序不等式：为什么“大配小”一定最小</div><p id="b111">设 a₁ ≤ a₂ ≤ … ≤ a_n，b₁ ≤ b₂ ≤ … ≤ b_n，σ 是 1..n 的任意排列。排序不等式说：</p><p id="b112">Σ a_i · b_{n+1−i} ≤ Σ a_i · b_{σ(i)} ≤ Σ a_i · b_i。左边是“逆序和”（大配小），最小；右边是“同序和”（大配大），最大。</p><p id="b113"><b>证明只用一次相邻交换。</b>取两个位置，现在配的是 (a_j, b_k) 与 (a_k, b_j)，其中 j &lt; k。交换成 (a_j, b_j)、(a_k, b_k) 后，两者之差 = (a_j b_j + a_k b_k) − (a_j b_k + a_k b_j) = (a_k − a_j)(b_k − b_j) ≥ 0。所以“小 a 配大 b”的组合一旦存在，交换成同序一定不会变小——反过来读，逆序和最小。</p><p id="b114">回看接水问题：总等待 = Σ T_i × (n − i)。系数 (n−1, n−2, …, 0) 是一列已经降序排好的数，T 是另一列。要让乘积和最小，就必须让两列的排序方向相反：T 升序 ↔ 系数降序。这就是“按 T 升序排队”的全部数学。</p><p id="b115">用样例验一遍：T 升序为 1, 12, 33, 55, 56, 99, 99, 234, 812, 1000，系数 9, 8, …, 0。乘积和 = 9 + 96 + 231 + 330 + 280 + 396 + 297 + 468 + 812 + 0 = 2919，平均 291.90。</p><p id="b116">推论：<b>凡是“总代价 = Σ（某个值 × 某个由位置决定的系数）”的题，答案几乎都是排序。</b>同模型的还有“n 个任务，第 i 个耗时 t_i，求最小总完成时间”——同一个式子，同一份证明。看到这种结构，先写贡献式，再套排序不等式。</p></div><div class="reproduce"><div class="rt" id="b117">自己动手复现</div><p id="b118">关掉这一页，把上面那份程序从零敲一遍，交到 P1223，确认输出正好是 291.90。</p><p id="b119">改一改①：把贡献系数 (n − i) 换成 (n − i + 1)，也就是“等待时间包含自己接水的时间”（完成时间之和）。先预测答案会不会变、变成多少，再跑一遍验证。</p><p id="b120">改一改②：把所有 T_i 都加 1，答案会多多少？提示：多出来的部分是 Σ 1 × (n − i) = n(n−1)/2，与顺序无关。自己算一遍 n = 10 时是 45，再乘到平均值上验证。</p><p id="b121">能背出三信号三反信号，并对一道新题给出“能贪 / 不能贪”的判断和理由。</p></div><div class="think"><div class="tt" id="b122">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b123"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能背出三信号三反信号，并对一道新题给出“能贪 / 不能贪”的判断和理由。；能写出交换论证的差值 T_a − T_b，并解释为什么它 &gt; 0 就说明升序最优。；能不看题解推出 P1223 的贡献式 Σ T_i × (n − i)，并手算样例得到 291.90。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b124"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b125"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b126">自测：能全部回答再进下一节</div><ul><li id="b127">不看笔记，能否说出 <b>排队接水</b>（P1223）的：识别信号 → 关键转化 → 复杂度？</li><li id="b128">不看笔记，能否说出 <b>删数问题</b>（P1106）的：识别信号 → 关键转化 → 复杂度？</li><li id="b129">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b130">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b131">延伸阅读 / 参考</div><ul><li id="b132">《算法竞赛进阶指南》第 0x07 节：贪心（邻项交换）</li><li id="b133">《算法竞赛入门笔记》贪心章：排序不等式与排队问题</li><li id="b134">洛谷 P1223、P1106 题解区的高赞证明</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把“能不能贪”变成一张可检验的清单：三信号三反信号；再用交换论证证明“接水问题按接水时间升序”唯一最优，并把贡献法 Σ T_i × (n − i) 写成三行代码。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">贪心策略写在代码的哪一行？</a><a class="rt-i lv2" href="#b37" data-t="b37">两条容易忽略的规矩</a><a class="rt-i lv1" href="#b43" data-t="b43">数清搜索空间 → 改写成贡献 → 交换论证定顺序</a><a class="rt-i lv2" href="#b82" data-t="b82">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b84" data-t="b84">例题 1 · 排队接水</a><a class="rt-i lv1" href="#b94" data-t="b94">例题 2 · 删数问题</a><a class="rt-i lv2" href="#b103" data-t="b103">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b110" data-t="b110">数学补给 · 排序不等式：为什么“大配小”一定最小</a><a class="rt-i lv2" href="#b117" data-t="b117">自己动手复现</a><a class="rt-i lv1" href="#b122" data-t="b122">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b126" data-t="b126">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b131" data-t="b131">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="15.html">← 15 上一节</a><a href="17.html">17 下一节 →</a></div>
+<footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
+题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>
+</div>
+<script src="assets/toc.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/deep.js"></script>
+</body></html>

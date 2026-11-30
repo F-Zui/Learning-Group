@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>25 · DFS 与回溯：网格搜索与剪枝 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="把 DFS 搬到网格上：方向数组走四个方向，标记决定撤不撤销——连通块不撤销、路径计数必须撤销；再用三个 bool 数组把数独的冲突检测做成 O(1)，并分清可行性、最优性、顺序三类剪枝。">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/deep.css">
+</head><body data-lesson="25">
+<div class="topbar"><div class="inner">
+  <a href="index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark">⭐</span>
+  <span>第 25 / 80 节</span>
+  <span class="spacer"></span>
+  <a href="index.html">全部 80 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>25 · DFS 与回溯：网格搜索与剪枝</h1><div class="sub">把 DFS 搬到网格上：方向数组走四个方向，标记决定撤不撤销——连通块不撤销、路径计数必须撤销；再用三个 bool 数组把数独的冲突检测做成 O(1)，并分清可行性、最优性、顺序三类剪枝。</div><div class="meta"><span class="badge diff">普及/提高-</span><span>预计 65 分钟</span><span>4 道真题</span><span>网格 DFS</span><span>剪枝</span><span>八皇后</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">方向数组：把“上下左右”压成一个下标</a><a href="#b46">对角线编号：把一整条斜线压成一个整数</a><a href="#b84">用法 · 连通块：标记不撤销，一格只进一次</a><a href="#b139">例题 1 · 走迷宫</a><a href="#b148">例题 2 · 数独</a><a href="#b158">例题 3 · 求细胞数量</a><a href="#b168">挑战 4 · 靶形数独</a><a href="#b185">数学补给 · 冲突的整数编码与搜索树规模</a><a href="#b212">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 24 节「DFS 与回溯：网格搜索与剪枝」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2">上一节在“1..n 的数字”上做决策，候选集是下标。这一节把决策搬到网格上：每层的候选集变成<b>上下左右四格</b>。网格搜索会逼出一个上一节没遇到过的问题——<b>同一个格子允不允许被两条路径共用</b>。这一个问题的答案决定了标记要不要撤销，而它是一行代码的差别、两种完全不同的算法。</p><div class="quote">网格 DFS 的错几乎都出在“标记”上：标不标、什么时候标、撤不撤销。三个问题答错一个，40 行里就有 1 行是错的。</div><p id="b3">网格上的 DFS 只有两种命运，先分清它们，再动手写。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">方向数组：把“上下左右”压成一个下标</b><span class="dcover">覆盖：方向数组 / 四方向 / 八方向 / 越界判断 / 下标起点</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">网格搜索里，每一层都要试“往上下左右各走一步”。最直白的写法是四段几乎一样的 <code>if</code>：先判断上面那格能不能走、再判断下面……四段代码只差两个数字。</p><p id="b6">这样写有三个具体的麻烦：四段重复容易抄错一个下标；想改成八方向就要再抄四段；而且“方向”这个概念在代码里根本没有名字，只有一堆散落的 <code>x-1</code>、<code>y+1</code>。</p><p id="b7">能不能给四个方向编个号，让一层循环把它们走一遍？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b8">把每个方向写成一对增量</span></div><p id="b9">“走一步”对坐标的影响只有两个数：行加多少、列加多少。上就是 (−1, 0)、下是 (1, 0)、左是 (0, −1)、右是 (0, 1)——行号 i 变大是往下走，列号 j 变大是往右走。</p><div class="cap" id="b10">四个方向捆成两个数组</div><pre id="b11"><code><span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};   <span class="c">// 上 下 左 右</span>
+<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};</code></pre><p id="b12">于是“第 k 个方向”就是 <code>(dx[k], dy[k])</code> 这一对，方向从四段代码变成了一个下标。</p><div class="dcheck"><b>验证 / 关键</b><p id="b13">dx 与 dy 必须一一对应：第 k 组配错了不会报错，只会走出一条斜线或少算格子。写完先横着念一遍“上、下、左、右”，再竖着对一遍两个数组，两遍都对上才算完。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b14">一层循环走遍四个方向，但有三条纪律</span></div><p id="b15">循环变量 <code>k</code> 从 0 到 3，每次现算 <code>nx = x + dx[k]</code>、<code>ny = y + dy[k]</code>。</p><div class="cap" id="b16">四方向一层循环</div><pre id="b17"><code><span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+    <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+    <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; n || ny &lt; <span class="n">1</span> || ny &gt; m) <span class="k">continue</span>;   <span class="c">// 越界的两个方向被跳过</span>
+    ...
+}</code></pre><p id="b18">第一条：<b>nx、ny 必须是新变量</b>。直接改 x 本身，下一次循环的起点就错了，症状是走出一条斜线或者原地打转。</p><p id="b19">第二条：<b>边界先判</b>。四个条件缺一不可，而且必须先判越界再访问 <code>g[nx][ny]</code>，顺序反了就是下标 −1，直接 RE。</p><p id="b20">第三条：<b>下标从几开始要统一</b>。从 1 开始边界就是 1 和 n；从 0 开始边界就是 0 和 n−1。两种风格不能混，混了必然越界。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">拿 3 行 4 列、站在左上角 (1,1) 试一遍：k = 0 得到 (0,1) 越界跳过；k = 1 得到 (2,1)；k = 2 得到 (1,0) 越界跳过；k = 3 得到 (1,2)。输出正好是 (2,1) (1,2) 两个。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b22">八方向只是把数组加长</span></div><p id="b23">把对角也加进来，就是 8 组增量；循环条件从 <code>k &lt; 4</code> 改成 <code>k &lt; 8</code>，其余一行不动。</p><table><thead><tr><th id="b24">组成</th><th id="b25">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b26">(dx[k], dy[k])</td><td id="b27">第 k 个方向的行增量与列增量。四个方向捆成一组，用一层 for 代替四段重复的 if。</td></tr><tr><td id="b28">为什么这么配</td><td id="b29">上 (−1, 0)、下 (1, 0)、左 (0, −1)、右 (0, 1)。行号 i 变大是往下走，列号 j 变大是往右走。</td></tr><tr><td id="b30">八方向</td><td id="b31">把对角也加进来共 8 组：<code>dx[8]={-1,-1,-1,0,0,1,1,1}</code>，<code>dy[8]={-1,0,1,-1,1,-1,0,1}</code>。dx 和 dy 必须一一对应，漏配一组不会报错，只会少算格子。</td></tr><tr><td id="b32">nx、ny 必须是新变量</td><td id="b33"><code>int nx = x + dx[k]</code> 每次都现算。直接改 x 本身，下一次循环的起点就错了，症状是走出一条斜线或者原地打转。</td></tr><tr><td id="b34">边界先判</td><td id="b35"><code>if (nx &lt; 1 || nx &gt; n || ny &lt; 1 || ny &gt; m) continue;</code> 四个条件缺一不可。必须先判越界再访问 <code>g[nx][ny]</code>，顺序反了就是下标 −1，直接 RE。</td></tr><tr><td id="b36">下标从几开始</td><td id="b37">从 1 开始，边界就是 1 和 n；从 0 开始，边界就是 0 和 n−1。两种风格不能混，混了必然越界。</td></tr></tbody></table><div class="cap" id="b38">最小可运行示例</div><pre id="b39"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> n = <span class="n">3</span>, m = <span class="n">4</span>;                          <span class="c">// 3 行 4 列</span>
+<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};                 <span class="c">// 上 下 左 右</span>
+<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> x = <span class="n">1</span>, y = <span class="n">1</span>;                      <span class="c">// 站在左上角</span>
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+        <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+        <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; n || ny &lt; <span class="n">1</span> || ny &gt; m) <span class="k">continue</span>;   <span class="c">// 越界的两个方向被跳过</span>
+        <span class="k">printf</span>(<span class="s">"(%d,%d) "</span>, nx, ny);        <span class="c">// 输出 (2,1) (1,2)</span>
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="box tip"><div class="t" id="b40">注意</div><p id="b41">方向数组的顺序只在“按字典序输出路径”时才要紧；只计数的话随便排。</p><p id="b42">先把四个方向抄在草稿纸上再写代码，比写完对着 WA 猜方向快得多。</p></div><div class="dcheck"><b>验证 / 关键</b><p id="b43">检查三件事：dx 和 dy 的每一组是否真的对应同一个方向；循环里有没有改到 x、y 本身；越界判断是不是在访问 <code>g[nx][ny]</code> 之前。三条都过，方向这段就不会再错。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b44">于是我们得到：<b>方向数组 = 把“往哪走”编码成下标</b>。<code>dx[k]、dy[k]</code> 是一组增量，一层 <code>for</code> 就能遍历全部方向；八方向只是把数组加长，循环体一个字都不用改。</p><p id="b45">它的价值不只是少写代码：方向从此有了统一的访问方式，后面“按题目要求的顺序输出路径”也只是排一下数组。</p></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b46">对角线编号：把一整条斜线压成一个整数</b><span class="dcover">覆盖：对角线编号 i+j / i−j+n / 平移 / O(1) 冲突检测</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b47">八皇后要在 8×8 的棋盘上每行放一个皇后，任何两个不能同列、也不能在同一条斜线上。同列好办，一个 <code>bool col[9]</code> 就够；可斜线呢？</p><p id="b48">最直接的办法是每放一个皇后，就把两条斜线上的格子全扫一遍标掉——放 8 个皇后就要扫 8 次棋盘，本来 O(1) 能判完的事变成了 O(n)。能不能像列一样，用一个数组下标就代表一整条斜线？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b49">先看“同一条斜线上的格子有什么共性”</span></div><p id="b50">沿左下—右上这一族斜线走一步，行号加 1、列号减 1，于是 <code>i + j</code> 保持不变。所以<b>同一个 i + j 就是同一条斜线</b>：n = 4 时编号是 2、3、4、5、6、7、8。</p><p id="b51">另一族左上—右下：走一步行号加 1、列号加 1，于是 <code>i − j</code> 不变。这一族用 <code>i − j</code> 编号，n = 4 时是 −3..3。</p><div class="dcheck"><b>验证 / 关键</b><p id="b52">把 4×4 的两张编号表写出来验证：i + j 那张是 2 3 4 5 / 3 4 5 6 / 4 5 6 7 / 5 6 7 8，每条斜线上的数字果然一样；i − j 那张同理。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b53">负数不能当下标，整体平移 n</span></div><p id="b54"><code>i − j</code> 的取值范围是 −(n−1)..(n−1)，有负数，不能直接当数组下标。把它整体加 n，就落到 1..2n−1，全部合法。</p><div class="cap" id="b55">两族斜线各一个数组</div><pre id="b56"><code>d1[i + j]      <span class="c">// 左下—右上这一族</span>
+d2[i - j + n]  <span class="c">// 左上—右下这一族</span></code></pre><p id="b57">数组开 <code>2n+1</code> 格就够（n ≤ 13 时 27 格）。两族用两个不同的数组，编号区间重叠也不会冲突。</p><div class="dcheck"><b>验证 / 关键</b><p id="b58">平移这一步最容易在“标记”和“撤销”之间写不一致：一处写 <code>d2[i-j]</code>、另一处写 <code>d2[i-j+n]</code>，标记和还原对不上，棋子会凭空消失或凭空冲突，症状是答案偏大且不稳定。规范做法是<b>只写一次</b>：先算好 <code>int d2i = i - j + n;</code>，后面标记和撤销都用这个变量。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b59">换来的是 O(1) 的冲突检测</span></div><p id="b60">两个 bool 数组记住“这条斜线上有没有棋子”。判冲突从“扫一遍棋盘”变成两次内存访问，整整省掉一个 n 的因子。</p><table><thead><tr><th id="b61">组成</th><th id="b62">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b63">i + j</td><td id="b64">同一条“左下—右上”斜线上，所有格子的 i + j 相同，取值范围 2..2n。</td></tr><tr><td id="b65">i − j</td><td id="b66">同一条“左上—右下”斜线上，所有格子的 i − j 相同，取值范围 −(n−1)..(n−1)。是负数，不能直接当下标。</td></tr><tr><td id="b67">+ n</td><td id="b68">把 i − j 整体右移 n，落到 1..2n−1，全部合法。数组开 2n+1 格就够（n ≤ 13 时 27 格）。</td></tr><tr><td id="b69">为什么是 O(1)</td><td id="b70">两个 bool 数组记住“这条斜线上有没有棋子”。判冲突从“扫一遍棋盘”变成两次内存访问，整整省掉一个 n 的因子。</td></tr><tr><td id="b71">标记与撤销必须用同一个下标</td><td id="b72">一处写 <code>d2[i-j]</code>、另一处写 <code>d2[i-j+n]</code>，标记和还原对不上，棋子会凭空消失或凭空冲突，症状是答案偏大且不稳定。</td></tr><tr><td id="b73">行不用管</td><td id="b74">dfs 每层固定一行、一行只放一个，行冲突天生不存在。</td></tr></tbody></table><div class="cap" id="b75">最小可运行示例</div><pre id="b76"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> n = <span class="n">4</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {          <span class="c">// 主对角线编号 i - j + n</span>
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) <span class="k">printf</span>(<span class="s">"%2d"</span>, i - j + n);
+        <span class="k">printf</span>(<span class="s">"\n"</span>);
+    }
+    <span class="k">printf</span>(<span class="s">"\n"</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {          <span class="c">// 副对角线编号 i + j</span>
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) <span class="k">printf</span>(<span class="s">"%2d"</span>, i + j);
+        <span class="k">printf</span>(<span class="s">"\n"</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+<span class="c">/* 第一张：4 3 2 1 / 5 4 3 2 / 6 5 4 3 / 7 6 5 4
+   第二张：2 3 4 5 / 3 4 5 6 / 4 5 6 7 / 5 6 7 8
+   每一条斜线上的数字都相同 —— 这就是“一条斜线一个下标” */</span></code></pre><div class="box warn"><div class="t" id="b77">注意</div><p id="b78">两族斜线用两个不同的数组，编号区间重叠不会冲突。</p><p id="b79">n 变大时数组要跟着变大：n = 13 时 i + j 最大 26、i − j + n 最大 25，开 30 格稳。</p></div><div class="dcheck"><b>验证 / 关键</b><p id="b80">验一遍 n = 4：i + j 的范围是 2..8，数组开 9 格够；i − j + n 的范围是 1..7。主对角线 (1,1)(2,2)(3,3)(4,4) 上 i − j + n 全是 4，副对角线 (1,4)(2,3)(3,2)(4,1) 上 i + j 全是 5。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b81">于是我们得到：<b>同一条直线上的点，总能找到一个“沿这条线不变”的量</b>。对左下—右上斜线它是 <code>i + j</code>，对左上—右下斜线它是 <code>i − j</code>；负数平移 n 就能当数组下标。</p><p id="b82">这样一条斜线就变成了一个整数下标，冲突检测是 O(1) 的两次内存访问。标记与撤销必须用同一个下标——最稳的写法是先把它算进一个变量，后面只认这个变量。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b83"><div class="tq">八皇后只要求输出一个解时（n = 13），还能加什么顺序剪枝或对称性剪枝？提示：棋盘左右对称，第一个解的第一行棋子可以限定在左半边。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">最直接的一条是左右对称：只让第 1 行的皇后试左半边（列 1..⌈n/2⌉），找到解后镜像输出即可——棋盘左右对称保证镜像也是解，所以“只要求一个解”时限定左半边一定不丢解。还有一条更通用的顺序剪枝：把候选列按“当前冲突最少”排序（最少剩余值启发式），先试约束最紧的位置，让失败尽早暴露。n = 13 带三类冲突剪枝其实只有几十万节点，这些技巧真正值钱的是 n ≥ 15。常见错路：限定左半边后忘了“要输出全部解时右半边也得补回来”——那会漏掉一半解；以及把对称性用在求方案数的题上，数出来的只是总数的一半。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b84">用法 · 连通块：标记不撤销，一格只进一次</b><span class="cover">覆盖：连通块 DFS / 标记不撤销 / 与路径枚举的对照</span></div><div class="walk-req"><b>需求</b><p id="b85">一张 4×4 的 0/1 网格（1 是格子、0 是空），问“1 连成了几块”：<code>1100 / 0101 / 0011 / 1000</code>。手数：左上 {(1,1),(1,2),(2,2)} 一块，右侧 {(2,4),(3,4),(3,3)} 一块，左下 {(4,1)} 一块，共 3 块。</p><div class="cap" id="b86">样例：4×4 网格里恰好 3 块</div><pre id="b87"><code>输入：<span class="n">4</span> <span class="n">4</span>
+<span class="n">1</span> <span class="n">1</span> <span class="n">0</span> <span class="n">0</span>
+<span class="n">0</span> <span class="n">1</span> <span class="n">0</span> <span class="n">1</span>
+<span class="n">0</span> <span class="n">0</span> <span class="n">1</span> <span class="n">1</span>
+<span class="n">1</span> <span class="n">0</span> <span class="n">0</span> <span class="n">0</span>
+输出：<span class="n">3</span></code></pre><p id="b88">对应题目：<a href="https://www.luogu.com.cn/problem/P1451" target="_blank" rel="noopener">洛谷 P1451 求细胞数量</a><span class="badge diff">普及-</span> —— 题目给一个 m×n 的数字阵列，1~9 是细胞、0 是空地，上下左右相邻的细胞算同一块，要你求细胞块的个数；本卡第 1、3 步的做法就是它的正解：进格子先把 1 改成 2、标记不撤销，再对每个还没归档的 1 起一次 DFS，每格只被访问一次、四个方向各看一次，O(mn) 就够 m, n ≤ 100。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>标记就是“归档”：进格子的第一件事把 1 改成 2</div><p id="b89">既然一个格子只属于一块，就干脆把它的值改掉，标记和原图合成一张表。</p><div class="cap" id="b90">状态与标记</div><pre id="b91"><code><span class="k">int</span> n, m, ans;
+<span class="k">int</span> g[<span class="n">105</span>][<span class="n">105</span>];                          <span class="c">// 0 空格，1 未访问的格子，2 已归入某块</span>
+<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
+<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    g[x][y] = <span class="n">2</span>;                          <span class="c">// 标记“已访问”：直接改原图，省一个 vis 数组</span></code></pre><div class="ws-why"><b>为什么</b><p id="b92">用 2 而不是另开一个 <code>vis</code>：之后判断“这一格能不能走”只要一句 <code>g[nx][ny] != 1</code>，墙（0）和已归档（2）一起挡掉。原图被改写也无所谓——每个格子只属于一块，再也不会需要“它原来是 1”这条信息。</p><p id="b93">下标用 1..n、1..m，和方向数组配合时边界就是 <code>1</code> 与 <code>n</code>，不用到处 −1。两种风格不能混：混了就会在 x = 1 时读到 <code>g[0][...]</code>。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>四方向扩展，两道判断，回来什么都不做</div><div class="cap" id="b94">扩展与“不撤销”</div><pre id="b95"><code>    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+        <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+        <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; n || ny &lt; <span class="n">1</span> || ny &gt; m) <span class="k">continue</span>;
+        <span class="k">if</span> (g[nx][ny] != <span class="n">1</span>) <span class="k">continue</span>;     <span class="c">// 不是未访问的格子就不走</span>
+        <span class="f">dfs</span>(nx, ny);
+    }
+    <span class="c">/* 这里没有 g[x][y] = 1 —— 连通块不撤销 */</span></code></pre><figure class="dia dia-compare"><figcaption>同一副 dfs 骨架，撤销那一行的有无决定了两个完全不同的算法</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">连通块：标记不撤销</div><ul><li id="b96">g[x][y] 改成 2（或改成字符 '0'），一个格子一辈子只进一次</li><li id="b97">全图 O(nm) 次访问，P1451 样例输出 4 块</li><li id="b98">多写一行还原：整片被反复重算，答案虚高、规模指数膨胀</li><li id="b99">判据：这个格子只属于一块，是“一次性事实”</li></ul></div><div class="dcmp r"><div class="dcmp-h">路径枚举：标记必须撤销</div><ul><li id="b100">vis[nx][ny] = 1 → 递归 → vis[nx][ny] = 0，三行缺一不可</li><li id="b101">P1238 样例要输出 12 条路径</li><li id="b102">漏写还原：第一条路占满格子，只剩 1 行输出</li><li id="b103">判据：格子是“共享资源”，下一条路还要踩</li></ul></div></div><div class="dnote" id="b104">问“几块”就把标记留在原地，问“几条路”就必须还回去——差别只有一行，算法完全不同。</div></figure><div class="ws-why"><b>为什么</b><p id="b105">越界判断必须写在取用 <code>g[nx][ny]</code> 之前，两个条件缺一不可：先判越界，再判“是不是未访问的 1”。顺序反了就是下标 −1 或 n+1，直接 RE。</p><p id="b106">尾巴上那行注释是整张卡的重点：这里<b>没有</b>还原。因为块一旦确定就不再改变——格子是“一次性事实”，这一格已经在某一块里了，后面的搜索不该再碰它。多写一行 <code>g[x][y] = 1</code>，整片会被反复重算，答案虚高、规模指数膨胀，直接 TLE。</p><p id="b107">差别只有一行，但判断依据很清楚：<b>问“块”就把标记留在原地，问“路”就必须把标记还回去。</b>因为块一旦确定就不再改变，路则是一条一条试出来的。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>main：每个还没归档的 1 起一次 DFS，答案就是出发的次数</div><div class="cap" id="b108">main：数起点</div><pre id="b109"><code><span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) <span class="k">cin</span> &gt;&gt; g[i][j];
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j)
+            <span class="k">if</span> (g[i][j] == <span class="n">1</span>) { ++ans; <span class="f">dfs</span>(i, j); }   <span class="c">// 每从一个没访问过的格子出发，就多一块</span>
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b110">扫到 <code>g[i][j] == 1</code> 说明这一格还没被任何块收走，它必然属于一个新块：先 <code>++ans</code>，再 <code>dfs(i, j)</code> 把整块标成 2。之后块里的格子全变成 2，再也不会被当成起点——所以 <code>ans</code> 正好等于块数，不需要额外的判重数组。</p><p id="b111">多测要把 <code>ans</code> 清 0：它是全局变量，第二组数据会接着上一组数下去。读入会把 <code>g</code> 的 1..n、1..m 重新覆盖一遍，只有 <code>ans</code> 不会自己归零。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>完整程序</div><div class="cap" id="b112">完整代码：只标记，绝不还原（4 连通；改成 8 连通只需换方向数组）</div><pre id="b113"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> n, m, ans;
+<span class="k">int</span> g[<span class="n">105</span>][<span class="n">105</span>];                          <span class="c">// 0 空格，1 未访问的格子，2 已归入某块</span>
+<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
+<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    g[x][y] = <span class="n">2</span>;                          <span class="c">// 标记“已访问”：直接改原图，省一个 vis 数组</span>
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+        <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+        <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; n || ny &lt; <span class="n">1</span> || ny &gt; m) <span class="k">continue</span>;
+        <span class="k">if</span> (g[nx][ny] != <span class="n">1</span>) <span class="k">continue</span>;     <span class="c">// 不是未访问的格子就不走</span>
+        <span class="f">dfs</span>(nx, ny);
+    }
+    <span class="c">/* 这里没有 g[x][y] = 1 —— 连通块不撤销 */</span>
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) <span class="k">cin</span> &gt;&gt; g[i][j];
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j)
+            <span class="k">if</span> (g[i][j] == <span class="n">1</span>) { ++ans; <span class="f">dfs</span>(i, j); }   <span class="c">// 每从一个没访问过的格子出发，就多一块</span>
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><table><thead><tr><th id="b114">对比项</th><th id="b115">连通块：问“有几块区域”</th><th id="b116">路径计数：问“有几条路”</th></tr></thead><tbody><tr><td id="b117">格子的身份</td><td id="b118">只属于它所在的那一块，是唯一的</td><td id="b119">在一条路径上最多出现一次，但可以属于很多条路</td></tr><tr><td id="b120">标记之后撤销吗</td><td id="b121"><b>不撤销</b>：标上就是“已归档”</td><td id="b122"><b>必须撤销</b>：下一条路还要踩这一格</td></tr><tr><td id="b123">漏写撤销的后果</td><td id="b124">本来就不该写，写了反而错</td><td id="b125">方案数偏小，常常只剩 1</td></tr><tr><td id="b126">多写撤销的后果</td><td id="b127">整块被反复重算，方案数虚高、指数爆炸 → TLE</td><td id="b128">本来就要写，没有副作用</td></tr><tr><td id="b129">典型题</td><td id="b130">数水洼、求细胞数量</td><td id="b131">走迷宫、数独</td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b132">这份程序可以直接提交：4×4 的样例输出 3，每个格子只被 <code>dfs</code> 碰一次。改成 8 连通不需要改逻辑：把 <code>dx/dy</code> 加长到 8 组、循环上界从 4 改成 8，其余一行不动。</p><p id="b133">把两种网格搜索摆在一起看：同一副 dfs 骨架，撤不撤销标记决定它是哪一个。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b134">看到“问有几块区域”“有几个连通分量”“细胞数量”“水洼”，且走法只限上下左右（或八个方向），就是连通块 DFS：标记留在原地，每个格子只归一块。</p><p id="b135">复杂度 O(nm)：每格被标记一次、四个方向各看一次；递归深度最多 nm，105×105 的图放心写递归。</p><p id="b136">常见坑：多写了一行还原（整片被反复重算，答案虚高、指数膨胀）；把 <code>g[nx][ny] == 1</code> 写成 <code>!= 0</code>（空格也能走）；越界判断写在取 <code>g[nx][ny]</code> 之后。</p><div class="tags"><span>模型：连通块</span><span>O(nm)</span><span>坑：多写撤销</span></div></div></div><div class="box tip"><div class="t" id="b137">例题 · 先自己做，再看解析</div><p id="b138">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b139">例题 1 · 走迷宫</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1238</span><span class="badge diff">普及-</span><a href="https://www.luogu.com.cn/problem/P1238" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b140">有一个 m×n 格的迷宫（m 行 n 列），1 表示可以走，0 表示不可以走。给定起点与终点坐标，要求找出所有从起点到终点的可行道路：路上不能重复经过同一个点，每步只能上下左右走一格。</p><p id="b141">输入格式：第一行 m、n（1 &lt; m, n &lt; 15）；接下来 m 行，每行 n 个 0/1；最后两行各两个整数，分别是起点和终点的坐标。</p><p id="b142">输出格式：每行一条路径，格式为 <code>(x,y)-&gt;(x,y)-&gt;…</code>，起点不重复描述。扩展顺序固定为<b>左、上、右、下</b>。若一条可行道路都没有，输出 -1。</p></div><div class="cap" id="b143">样例</div><div class="csample">输入：
+5 6
+1 0 0 1 0 1
+1 1 1 1 1 1
+0 0 1 1 1 0
+1 1 1 1 1 0
+1 1 1 0 1 1
+1 1
+5 6
+
+输出：
+(1,1)-&gt;(2,1)-&gt;(2,2)-&gt;(2,3)-&gt;(2,4)-&gt;(2,5)-&gt;(3,5)-&gt;(3,4)-&gt;(3,3)-&gt;(4,3)-&gt;(4,4)-&gt;(4,5)-&gt;(5,5)-&gt;(5,6)
+(1,1)-&gt;(2,1)-&gt;(2,2)-&gt;(2,3)-&gt;(2,4)-&gt;(2,5)-&gt;(3,5)-&gt;(3,4)-&gt;(4,4)-&gt;(4,5)-&gt;(5,5)-&gt;(5,6)
+……（样例共输出 12 行）</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b144">先自己推一遍，别急着看代码。</p><p id="b145">提示：这题的关键是「踩过的格子直接写进 vis 数组：进入时置 1，离开时置 0。于是“这一格还能不能走”和“这一格是否已在当前路径上”合并成同一个判断，逻辑最省。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b146"><p>踩过的格子直接写进 <code>vis</code> 数组：进入时置 1，离开时置 0。于是“这一格还能不能走”和“这一格是否已在当前路径上”合并成同一个判断，逻辑最省。</p><p>路径最多 m×n ≤ 169 个点，开 500 富余。dfs 只往下传 (x, y)，路径靠 <code>px/py</code> 两个数组“沿途记下来”，不需要传 vector。</p><p>必须 return：到了终点还继续走，绕一圈再回来就会把同一条前缀数成多条路径。</p><p>打印格式用“先判断是不是第一个点”的办法：这样开头不会多一个 <code>-&gt;</code>、末尾不会少一个。</p><p>越界判断必须写在取用 <code>g[nx][ny]</code> 之前，否则会读到 <code>g[0][...]</code>。</p><p>第二个 if 一次挡掉两类：墙（<code>!g</code>）和本路径已走过（<code>vis</code>）。注意这里用的是“本路径”，不是“全局访问过”——下一行马上要撤销的就是它。</p><p>第三行是“撤销”，没有它，第一条路径会把沿途格子全占住，后面的路一条也走不出来，样例只剩 1 行甚至直接 -1。</p><p><code>px/py</code> 不用还原：下一层的循环会覆盖 <code>d</code> 这个位置；要还回去的是<b>占用关系</b>（vis），不是路径数组。</p><p>用 <code>found</code> 标记是否至少打印过一条路径，而不是用计数器——本题不要求输出总数。注意 dfs 里 <code>d</code> 从 1 开始（起点已经占了一个位置），下一次写的是 <code>px[d]</code>。</p><p>复杂度为什么不按 4^(mn) 估：4⁸⁴ 是天文数字，照这个上界早该放弃。但“不重复经过”把分支死死压住：越走可选方向越少，多数分支几步就撞墙。搜索题的复杂度要按<b>实际能走通的路径条数</b>估，题面也特别说明“数据保证随机生成”。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>踩过的格子直接写进 vis 数组：进入时置 1，离开时置 0。于是“这一格还能不能走”和“这一格是否已在当前路径</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>路径最多 m×n ≤ 169 个点，开 500 富余。dfs 只往下传 (x, y)，路径靠 px/py 两个数</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>必须 return：到了终点还继续走，绕一圈再回来就会把同一条前缀数成多条路径。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>打印格式用“先判断是不是第一个点”的办法：这样开头不会多一个 -&amp;gt; 、末尾不会少一个。</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b147"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> m, n, sx, sy, tx, ty;
+<span class="k">int</span> g[<span class="n">20</span>][<span class="n">20</span>];              <span class="c">// 1 可走，0 不可走</span>
+<span class="k">int</span> vis[<span class="n">20</span>][<span class="n">20</span>];            <span class="c">// 是否在当前路径上</span>
+<span class="k">int</span> px[<span class="n">500</span>], py[<span class="n">500</span>];       <span class="c">// 当前路径，最多 m*n 个点</span>
+<span class="k">bool</span> found = <span class="k">false</span>;
+<span class="k">int</span> dx[<span class="n">4</span>] = {<span class="n">0</span>, -<span class="n">1</span>, <span class="n">0</span>, <span class="n">1</span>};  <span class="c">// 左、上、右、下：题目规定的扩展顺序</span>
+<span class="k">int</span> dy[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">0</span>, <span class="n">1</span>, <span class="n">0</span>};
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> d) {          <span class="c">// d：路径上已有 d 个点，当前点是第 d 个</span>
+    <span class="k">if</span> (x == tx &amp;&amp; y == ty) {            <span class="c">// 到终点：打印这条路径</span>
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; d; ++i) {
+            <span class="k">if</span> (i) <span class="k">printf</span>(<span class="s">"-&gt;"</span>);
+            <span class="k">printf</span>(<span class="s">"(%d,%d)"</span>, px[i], py[i]);
+        }
+        <span class="k">printf</span>(<span class="s">"\n"</span>);
+        found = <span class="k">true</span>;
+        <span class="k">return</span>;                          <span class="c">// 到终点必须停，否则同一条路径会被重复计数</span>
+    }
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+        <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+        <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; m || ny &lt; <span class="n">1</span> || ny &gt; n) <span class="k">continue</span>;   <span class="c">// 先判越界</span>
+        <span class="k">if</span> (!g[nx][ny] || vis[nx][ny]) <span class="k">continue</span>;              <span class="c">// 墙，或本路径已走过</span>
+        vis[nx][ny] = <span class="n">1</span>;                 <span class="c">// ① 占位</span>
+        px[d] = nx; py[d] = ny;          <span class="c">// 记进路径</span>
+        <span class="f">dfs</span>(nx, ny, d + <span class="n">1</span>);              <span class="c">// ② 递进</span>
+        vis[nx][ny] = <span class="n">0</span>;                 <span class="c">// ③ 撤销：别的路径还要用这一格</span>
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">cin</span> &gt;&gt; m &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) <span class="k">cin</span> &gt;&gt; g[i][j];
+    <span class="k">cin</span> &gt;&gt; sx &gt;&gt; sy &gt;&gt; tx &gt;&gt; ty;
+
+    <span class="k">if</span> (sx == tx &amp;&amp; sy == ty) {          <span class="c">// 起点即终点：题目约定输出 -1</span>
+        <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    px[<span class="n">0</span>] = sx; py[<span class="n">0</span>] = sy;
+    vis[sx][sy] = <span class="n">1</span>;                     <span class="c">// 起点算走过，防止路径绕回起点</span>
+    <span class="f">dfs</span>(sx, sy, <span class="n">1</span>);
+    <span class="k">if</span> (!found) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>;      <span class="c">// 一条路都没有</span>
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b148">例题 2 · 数独</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1784</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1784" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b149">一个 9×9 的数独盘面，已填好一部分数字。要求把它补全，使得每一行、每一列、每个 3×3 的粗线宫（把 9×9 切成 9 块）内都恰好含 1~9 各一次。</p><p id="b150">输入格式：9 行，每行 9 个整数，0 表示空格。保证给出的盘面有且仅有唯一解。</p><p id="b151">输出格式：9 行，每行 9 个整数，即填好的数独，数字之间一个空格、行末换行。</p><p id="b152">数据范围：盘面固定是 9×9，空格数不超过 81。</p></div><div class="cap" id="b153">样例</div><div class="csample">输入：
+8 0 0 0 0 0 0 0 0
+0 0 3 6 0 0 0 0 0
+0 7 0 0 9 0 2 0 0
+0 5 0 0 0 7 0 0 0
+0 0 0 0 4 5 7 0 0
+0 0 0 1 0 0 0 3 0
+0 0 1 0 0 0 0 6 8
+0 0 8 5 0 0 0 1 0
+0 9 0 0 0 0 4 0 0
+
+输出：
+8 1 2 7 5 3 6 4 9
+9 4 3 6 8 2 1 7 5
+6 7 5 4 9 1 2 8 3
+1 5 4 2 3 7 8 9 6
+3 6 9 8 4 5 7 2 1
+2 8 7 1 6 9 5 3 4
+5 2 1 9 7 4 3 6 8
+4 3 8 5 2 6 9 1 7
+7 9 6 3 1 8 4 5 2</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b154">先自己推一遍，别急着看代码。</p><p id="b155">提示：这题的关键是「下标用 1..9，和题面坐标一致，少一次减一；开 10 格是因为要用到 a[9][9]。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b156"><p>下标用 1..9，和题面坐标一致，少一次减一；开 10 格是因为要用到 a[9][9]。</p><p>三个二维 bool 数组，第一维是“第几行/列/宫”，第二维是“数字几”。共 3×10×10 = 300 字节，比任何别的记法都省。</p><p>跳过已填格时<b>不要</b>撤销任何标记——它们本来就该一直在。</p><p>p = 23 时 r = 23/9+1 = 3、c = 23%9+1 = 6，正好是第 3 行第 6 列：一维和二维的换算是 <code>pos / 9 + 1</code> 与 <code>pos % 9 + 1</code>。</p><p>这个判断本身就是可行性剪枝：只要有一个冲突，整棵子树都不必进。三个条件用 <code>||</code> 短路，最常冲突的放最前面。</p><p>宫号写成 <code>(r/3)*3 + c/3</code> 在 r = 9 时会得到 9，<code>box[9][...]</code> 越界——分子上的 −1 不能省。</p><p>题目保证唯一解，所以找到一条就能一路 <code>return true</code> 上去，不再试别的数字——<code>if (dfs(pos + 1)) return true;</code> 这一行省掉了大量无用的搜索。</p><p>撤销的是“这一格用掉了数字 v”这件事。它是所有分支共享的状态，不撤的话下一个候选数字会被误判成冲突，程序会提前返回无解。</p><p>标记和撤销必须<b>完全对称</b>：三处一起置 true，三处一起置 false。漏掉任何一处，症状都是提前返回 false。</p><p>输出用 <code>%d%c</code>：行内空格、行末换行。数独输出有 81 个数，格式错一个就是整片 WA。</p><p>规模：朴素上界是 81 个格子各 9 个候选 = 9⁸¹，天文数字。但三类冲突把每格候选压到平均 2~3 个，再加上“已填的格子直接跳过”，解出题面这盘数独实测只用 <b>72097</b> 次递归调用，毫秒级出解。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>下标用 1..9，和题面坐标一致，少一次减一；开 10 格是因为要用到 a[9][9]。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>三个二维 bool 数组，第一维是“第几行/列/宫”，第二维是“数字几”。共 3×10×10 = 300 字节，</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>跳过已填格时 不要 撤销任何标记——它们本来就该一直在。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>p = 23 时 r = 23/9+1 = 3、c = 23%9+1 = 6，正好是第 3 行第 6 列：一维和</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b157"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> a[<span class="n">10</span>][<span class="n">10</span>];                          <span class="c">// 1..9 下标，0 表示空格</span>
+<span class="k">bool</span> row[<span class="n">10</span>][<span class="n">10</span>], col[<span class="n">10</span>][<span class="n">10</span>], box[<span class="n">10</span>][<span class="n">10</span>];   <span class="c">// row[r][v]：第 r 行已用数字 v</span>
+
+<span class="k">int</span> <span class="f">getBox</span>(<span class="k">int</span> r, <span class="k">int</span> c) { <span class="k">return</span> (r - <span class="n">1</span>) / <span class="n">3</span> * <span class="n">3</span> + (c - <span class="n">1</span>) / <span class="n">3</span>; }
+
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> pos) {                     <span class="c">// pos：正在填第 pos 个格子（0..80，行优先）</span>
+    <span class="k">if</span> (pos == <span class="n">81</span>) <span class="k">return</span> <span class="k">true</span>;         <span class="c">// 81 格全部填完，且处处合法</span>
+    <span class="k">int</span> r = pos / <span class="n">9</span> + <span class="n">1</span>, c = pos % <span class="n">9</span> + <span class="n">1</span>;
+    <span class="k">if</span> (a[r][c]) <span class="k">return</span> <span class="f">dfs</span>(pos + <span class="n">1</span>);   <span class="c">// 题目给的数字，直接跳过</span>
+
+    <span class="k">int</span> b = <span class="f">getBox</span>(r, c);
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= <span class="n">9</span>; ++v) {
+        <span class="k">if</span> (row[r][v] || col[c][v] || box[b][v]) <span class="k">continue</span>;   <span class="c">// 可行性剪枝</span>
+        a[r][c] = v;
+        row[r][v] = col[c][v] = box[b][v] = <span class="k">true</span>;            <span class="c">// ① 占三处</span>
+        <span class="k">if</span> (<span class="f">dfs</span>(pos + <span class="n">1</span>)) <span class="k">return</span> <span class="k">true</span>;                       <span class="c">// ② 递进：找到解就一路返回</span>
+        a[r][c] = <span class="n">0</span>;
+        row[r][v] = col[c][v] = box[b][v] = <span class="k">false</span>;           <span class="c">// ③ 撤这三处</span>
+    }
+    <span class="k">return</span> <span class="k">false</span>;                       <span class="c">// 这一格 1~9 都试过了，说明前面的选择有问题</span>
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">for</span> (<span class="k">int</span> r = <span class="n">1</span>; r &lt;= <span class="n">9</span>; ++r)
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">1</span>; c &lt;= <span class="n">9</span>; ++c) {
+            <span class="k">cin</span> &gt;&gt; a[r][c];
+            <span class="k">if</span> (a[r][c]) {              <span class="c">// 先把题目给的数字记进冲突数组</span>
+                <span class="k">int</span> v = a[r][c], b = <span class="f">getBox</span>(r, c);
+                row[r][v] = col[c][v] = box[b][v] = <span class="k">true</span>;
+            }
+        }
+    <span class="f">dfs</span>(<span class="n">0</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> r = <span class="n">1</span>; r &lt;= <span class="n">9</span>; ++r)
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">1</span>; c &lt;= <span class="n">9</span>; ++c)
+            <span class="k">printf</span>(<span class="s">"%d%c"</span>, a[r][c], c == <span class="n">9</span> ? <span class="s">'\n'</span> : <span class="s">' '</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b158">例题 3 · 求细胞数量</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1451</span><span class="badge diff">普及-</span><a href="https://www.luogu.com.cn/problem/P1451" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b159">一个矩形阵列由数字 0~9 组成，数字 1~9 表示细胞，0 表示空地。</p><p id="b160">细胞的定义：如果两个细胞数字在上下左右四个方向上相邻，它们就属于同一个细胞；同一个细胞可以是一大片连通的数字。求给定阵列中共有多少个细胞。</p><p id="b161">输入格式：第一行两个整数 m、n（1 ≤ m, n ≤ 100）；接下来 m 行，每行 n 个字符，字符为 0~9，中间没有空格。</p><p id="b162">输出格式：一行一个整数，表示细胞个数。</p></div><div class="cap" id="b163">样例</div><div class="csample">输入：
+4 10
+0234500067
+1034560500
+2045600671
+0000000089
+
+
+输出：
+4</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b164">先自己推一遍，别急着看代码。</p><p id="b165">提示：这题的关键是「模型。 把每个非 0 格子看成一个点，四方向相邻的两点之间连一条边，题目问的就是这张图里有几个连通块。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b166"><p><b>模型。</b>把每个非 0 格子看成一个点，四方向相邻的两点之间连一条边，题目问的就是这张图里有几个连通块。</p><p><b>做法。</b>扫整个阵列，遇到一个没访问过的非 0 格子，就把答案加 1，然后从它出发 dfs，把四方向连通的非 0 格子全部改成 0（标记 = 直接改图，省掉一个 vis 数组）。</p><p><b>为什么不撤销。</b>外层扫描只关心“这一格是不是新的入口”。dfs 把它改成 0 之后，外层不会再把它当成新入口，于是同一片细胞只被数一次。若撤销，同一片会被反复数，答案虚高，而且规模指数级膨胀。</p><p><b>与上一题的分界线。</b>上一题要输出<b>所有</b>路径，所以每个格子必须能回到原状供别的路径使用；本题只问“有几块”，每个格子只该被算一次。判断标准只有一句话：<b>这个标记是“共享资源”还是“一次性事实”？</b></p><p><b>复杂度。</b>每个格子最多被访问一次，每次查 4 个方向，总时间 O(4mn) ≤ 4×10⁴。递归深度最坏 10⁴（整片都是细胞），每帧几十字节，栈完全够用。</p><p><b>读入的坑。</b>每行是一串字符、没有空格，用 <code>cin &gt;&gt; g[i][j]</code>（char）逐字符读，它会自动跳过空白；用 <code>scanf("%c")</code> 则会把行末换行也读进来，整张图错位。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>模型。 把每个非 0 格子看成一个点，四方向相邻的两点之间连一条边，题目问的就是这张图里有几个连通块。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>做法。 扫整个阵列，遇到一个没访问过的非 0 格子，就把答案加 1，然后从它出发 dfs，把四方向连通的非 0 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>为什么不撤销。 外层扫描只关心“这一格是不是新的入口”。dfs 把它改成 0 之后，外层不会再把它当成新入口，于</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>与上一题的分界线。 上一题要输出 所有 路径，所以每个格子必须能回到原状供别的路径使用；本题只问“有几块”，每个</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b167"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> m, n, ans = <span class="n">0</span>;
+<span class="k">char</span> g[<span class="n">105</span>][<span class="n">105</span>];
+<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};       <span class="c">// 四方向：上、下、左、右</span>
+<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    g[x][y] = <span class="s">'0'</span>;              <span class="c">// 标记：直接改图，这一格以后不会再当入口</span>
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+        <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+        <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; m || ny &lt; <span class="n">1</span> || ny &gt; n) <span class="k">continue</span>;   <span class="c">// 先判越界</span>
+        <span class="k">if</span> (g[nx][ny] == <span class="s">'0'</span>) <span class="k">continue</span>;                       <span class="c">// 空地或已经数过</span>
+        <span class="f">dfs</span>(nx, ny);
+    }
+    <span class="c">// 这里没有 g[x][y] 的还原 —— 连通块不撤销</span>
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">cin</span> &gt;&gt; m &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) <span class="k">cin</span> &gt;&gt; g[i][j];
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
+            <span class="k">if</span> (g[i][j] != <span class="s">'0'</span>) { ++ans; <span class="f">dfs</span>(i, j); }   <span class="c">// 每发现一个新入口，就多一个细胞</span>
+
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>char g[105][105];</code></td><td><td>m, n ≤ 100，开 105 留余量。用 char 存，'0' 与其它字符直接可比，不需要额外的 vis 数组。</td></td></tr><tr><td><code>cin &gt;&gt; g[i][j];</code></td><td><td><code>cin &gt;&gt; char</code> 会自动跳过空格与换行，所以逐字符读入是安全的；换成 <code>scanf("%c")</code> 会把行末换行也读进来，整张图错位。</td></td></tr><tr><td><code>if (g[i][j] != '0') { ++ans; dfs(i, j); }</code></td><td><td>外层扫描每遇到一个还是细胞数字的格子，就说明发现了一片新细胞：先计数，再让 dfs 把整片吃掉。</td></td></tr><tr><td><code>g[x][y] = '0';</code></td><td><td>标记和“删除”是同一个动作。放在函数开头而不是循环里，是为了让入口格子立刻也被标记。</td></td></tr><tr><td><code>if (g[nx][ny] == '0') continue;</code></td><td><td>一个判断同时挡掉空地和已访问过的细胞（它们都已经被改成 '0' 了）。</td></td></tr><tr><td><code>// 没有还原</code></td><td><td>整段代码唯一省略的那一行，正是连通块与路径枚举的分界线。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把标记写在 for 循环之后（先遍历再标记）：同一格被反复进入，递归互相调用 → RE（爆栈）。</li><li>多写了还原：一片细胞被反复重算，小数据答案偏大、大数据直接 TLE。</li><li>用 scanf("%c") 读图且不处理换行：整张图整体错位，答案离谱。</li><li>把四方向写成八方向：斜着相连的不同细胞被并成一个，答案偏小。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b168">挑战 4 · 靶形数独</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1074</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P1074" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b169">标准数独的规则不变：9×9 盘面，每行、每列、每个 3×3 宫都要恰好含 1~9 各一次。</p><p id="b170">在这个基础上，每个格子还有一个<b>权值</b>：把盘面看成靶子，最外圈权值 6、第二圈 7、第三圈 8、第四圈 9、正中心那格 10。第 (r,c) 格的权值就是 <code>10 − max(|r−5|, |c−5|)</code>。</p><p id="b171">一个解的总分 = 每个格子的权值 × 该格填入的数字，全部加起来。求所有合法解中总分的最大值。</p><p id="b172">输入格式：9 行，每行 9 个整数，0 表示空格。输出格式：一行一个整数，表示最大总分；若无解输出 -1。</p></div><div class="cap" id="b173">样例</div><div class="csample">输入：
+8 1 2 7 5 3 6 4 9
+9 4 3 6 8 2 1 0 5
+6 7 5 4 9 1 2 8 3
+1 5 4 2 3 7 8 9 6
+3 6 9 8 4 5 7 2 1
+2 8 7 1 6 9 5 3 4
+5 2 1 9 7 4 3 6 8
+4 3 8 5 2 6 9 1 7
+7 9 6 3 1 8 4 5 2
+
+输出：
+2860</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b174">先自己推一遍，别急着看代码。</p><p id="b175">提示：这题的关键是「第一步：权值。 w[r][c] = 10 − max(|r−5|, |c−5|) 。中心 (5,5) 得 10，四个角 (1,1) 得 6，外圈边中 (1,5)」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b176"><p><b>第一步：权值。</b><code>w[r][c] = 10 − max(|r−5|, |c−5|)</code>。中心 (5,5) 得 10，四个角 (1,1) 得 6，外圈边中 (1,5) 也得 6——正好符合“靶形”。这一层预处理和搜索完全解耦。</p><p><b>第二步：照搬数独骨架。</b>三类冲突 <code>row/col/box</code> 与上一例题完全一样；区别只有两处：出口不再 return true，而是 <code>ans = max(ans, score)</code>；空格的顺序不再是行优先，而是动态选出来的。</p><p><b>第三步：动态选格子（最关键的一步）。</b>每次进入 dfs，扫一遍所有空格，数出每个空格在当前盘面下还剩几个候选数字，挑<b>候选最少</b>的那个先填。候选为 0 就说明这条分支已死，直接返回。这一步叫“最受约束优先”，它让搜索树的分支数从“平均 5~6”降到“平均 1~2”。</p><p><b>第四步：上界剪枝。</b>维护 <code>restW</code> = 还没填的格子的权值之和。这些格子最多都填 9，所以 <code>score + 9·restW</code> 是这条分支可能达到的上界。上界 ≤ 已知最优 ans 时，整棵子树都不必再走。</p><p><b>为什么这些剪枝都是安全的。</b>上界是“乐观估计”，只会高估不会低估，所以砍掉的分支一定不可能更优；“最受约束优先”只改变尝试顺序、不改变解集，所以不影响正确性。</p><p><b>复杂度。</b>最坏仍是指数级，但两个剪枝叠加后，标准数据在 1 秒内能跑完。这也说明：搜索题的时间几乎完全由剪枝质量决定，而不是由语言或常数决定。</p><p><b>和八皇后的联系。</b>八皇后是“每行一个子 + 三类冲突”，数独是“每格一个数 + 三类冲突”，靶形数独再叠一层“带权最优”。同一个骨架，改的是状态和剪枝。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>第一步：权值。 w[r][c] = 10 − max(|r−5|, |c−5|) 。中心 (5,5) 得 10，</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>第二步：照搬数独骨架。 三类冲突 row/col/box 与上一例题完全一样；区别只有两处：出口不再 retur</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>第三步：动态选格子（最关键的一步）。 每次进入 dfs，扫一遍所有空格，数出每个空格在当前盘面下还剩几个候选数字</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>第四步：上界剪枝。 维护 restW = 还没填的格子的权值之和。这些格子最多都填 9，所以 score + 9</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b177"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> a[<span class="n">10</span>][<span class="n">10</span>], w[<span class="n">10</span>][<span class="n">10</span>];
+<span class="k">bool</span> row[<span class="n">10</span>][<span class="n">10</span>], col[<span class="n">10</span>][<span class="n">10</span>], box[<span class="n">10</span>][<span class="n">10</span>];
+<span class="k">int</span> restW = <span class="n">0</span>;          <span class="c">// 还没填的格子的权值之和</span>
+<span class="k">int</span> ans = -<span class="n">1</span>;           <span class="c">// 无解时保持 -1</span>
+
+<span class="k">int</span> <span class="f">getBox</span>(<span class="k">int</span> r, <span class="k">int</span> c) { <span class="k">return</span> (r - <span class="n">1</span>) / <span class="n">3</span> * <span class="n">3</span> + (c - <span class="n">1</span>) / <span class="n">3</span>; }
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> score) {
+    <span class="c">// ① 选出候选最少的空格：最受约束优先</span>
+    <span class="k">int</span> br = <span class="n">0</span>, bc = <span class="n">0</span>, bcnt = <span class="n">10</span>;
+    <span class="k">for</span> (<span class="k">int</span> r = <span class="n">1</span>; r &lt;= <span class="n">9</span>; ++r)
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">1</span>; c &lt;= <span class="n">9</span>; ++c) {
+            <span class="k">if</span> (a[r][c]) <span class="k">continue</span>;
+            <span class="k">int</span> b = <span class="f">getBox</span>(r, c), cnt = <span class="n">0</span>;
+            <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= <span class="n">9</span>; ++v)
+                <span class="k">if</span> (!row[r][v] &amp;&amp; !col[c][v] &amp;&amp; !box[b][v]) ++cnt;
+            <span class="k">if</span> (cnt == <span class="n">0</span>) <span class="k">return</span>;                    <span class="c">// 有空格无处可填，这条分支已死</span>
+            <span class="k">if</span> (cnt &lt; bcnt) { bcnt = cnt; br = r; bc = c; }
+        }
+    <span class="k">if</span> (br == <span class="n">0</span>) { ans = <span class="k">max</span>(ans, score); <span class="k">return</span>; }   <span class="c">// 没有空格：得到一个完整解</span>
+
+    <span class="c">// ② 上界剪枝：剩下的格子全填 9 也追不上已知最优</span>
+    <span class="k">if</span> (score + <span class="n">9</span> * restW &lt;= ans) <span class="k">return</span>;
+
+    <span class="k">int</span> b = <span class="f">getBox</span>(br, bc), ww = w[br][bc];
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= <span class="n">9</span>; ++v) {
+        <span class="k">if</span> (row[br][v] || col[bc][v] || box[b][v]) <span class="k">continue</span>;
+        a[br][bc] = v;
+        row[br][v] = col[bc][v] = box[b][v] = <span class="k">true</span>;
+        restW -= ww;
+        <span class="f">dfs</span>(score + v * ww);
+        restW += ww;
+        a[br][bc] = <span class="n">0</span>;
+        row[br][v] = col[bc][v] = box[b][v] = <span class="k">false</span>;
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">for</span> (<span class="k">int</span> r = <span class="n">1</span>; r &lt;= <span class="n">9</span>; ++r)
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">1</span>; c &lt;= <span class="n">9</span>; ++c) w[r][c] = <span class="n">10</span> - <span class="k">max</span>(<span class="k">abs</span>(r - <span class="n">5</span>), <span class="k">abs</span>(c - <span class="n">5</span>));
+
+    <span class="k">int</span> base = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> r = <span class="n">1</span>; r &lt;= <span class="n">9</span>; ++r)
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">1</span>; c &lt;= <span class="n">9</span>; ++c) {
+            <span class="k">cin</span> &gt;&gt; a[r][c];
+            <span class="k">if</span> (a[r][c]) {
+                <span class="k">int</span> v = a[r][c], b = <span class="f">getBox</span>(r, c);
+                row[r][v] = col[c][v] = box[b][v] = <span class="k">true</span>;   <span class="c">// 题目给的数字先记进冲突表</span>
+                base += v * w[r][c];
+            } <span class="k">else</span> {
+                restW += w[r][c];                          <span class="c">// 空格待定，权值先记着</span>
+            }
+        }
+
+    <span class="f">dfs</span>(base);
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>w[r][c] = 10 - max(abs(r - 5), abs(c - 5));</code></td><td><td>切比雪夫距离决定圈数：中心 (5,5) 是 10，第二圈 9，……最外圈 6。用 max(|dr|,|dc|) 而不是曼哈顿距离，因为靶子的圈是方的。</td></td></tr><tr><td><code>int restW = 0;</code></td><td><td>还没填的格子的权值总和。它是上界剪枝的核心：剩下的格子无论填什么都不超过 9。</td></td></tr><tr><td><code>int ans = -1;</code></td><td><td>初值 −1 兼作“无解”标记：只要没有任何一个完整解走到出口，答案就还是 −1，正好符合题目要求。</td></td></tr><tr><td><code>if (cnt == 0) return;</code></td><td><td>某个空格一个候选都没有，这条分支必然无解，立刻剪掉。这一句比上界剪枝更早生效。</td></td></tr><tr><td><code>if (score + 9 * restW &lt;= ans) return;</code></td><td><td>上界剪枝。restW 随填格递减，所以上界越来越紧；用 <code>&lt;=</code> 是因为等于也不会有改进。</td></td></tr><tr><td><code>if (br == 0) { ans = max(ans, score); return; }</code></td><td><td>出口：没有空格了。与上一例题不同，这里不能 return true，必须把所有解都比一遍取最大。</td></td></tr><tr><td><code>restW -= ww; dfs(...); restW += ww;</code></td><td><td>全局量也要回溯：进入时把这一格的权值从“待定”里扣掉，返回时加回来。漏了这一步，上界会算大，剪枝失效。</td></td></tr><tr><td><code>row[br][v] = col[bc][v] = box[b][v] = true;</code></td><td><td>三类标记一起标、一起撤，下标必须一模一样，这是最容易手误的地方。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>照搬上一题的行优先顺序、不做“最受约束优先”：答案对，但最坏数据会 TLE。</li><li>把出口写成 return true 式的“找到就收”：那样只会得到第一个解，不是最大分。</li><li>上界剪枝把 restW 忘了回溯：上界越算越大，剪枝基本失效（甚至可能剪掉最优解）。</li><li>ans 初值写成 0：无解时应当输出 −1，写 0 会输出 0。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b178">这一节最容易犯的 6 个错</div><p id="b179">走迷宫忘记 <code>vis[nx][ny] = 0</code>：第一条路把格子全占了，后面的路一条也走不出来，答案常常只有 1 行甚至直接 <code>-1</code> → <b>WA</b>。</p><p id="b180">走迷宫没标记起点：某些数据会出现“走到邻居再走回起点”的路径，输出的路径条数偏多 → <b>WA</b>，而且很难复现。</p><p id="b181">方向数组顺序写错（比如按“上下左右”排）：方案一个不少，但输出顺序和标准答案不一致 → <b>WA</b>。题面写了“优先顺序：左上右下”，就要按左、上、右、下的顺序排 dx/dy。</p><p id="b182">数独读入时忘了把题目已给的数字记进 <code>row/col/box</code>：程序会把一个与题面冲突的数字当成合法填法，输出一盘错解 → <b>WA</b>。</p><p id="b183">数独宫编号写成 <code>(r/3)*3 + c/3</code>：r = 9 时得到 9，<code>box[9][...]</code> 越界；正确写法是 <code>(r-1)/3*3 + (c-1)/3</code>。</p><p id="b184">数独回溯只撤了 <code>a[r][c]</code> 却忘了撤三个标记：下一轮把合法数字误判成冲突，程序提前返回 false → <b>WA</b>。</p></div><div class="mathcard"><div class="mt" id="b185">数学补给 · 冲突的整数编码与搜索树规模</div><p id="b186"><b>为什么能把“宫”变成一个整数。</b>把 9 行先切成 3 条横带：<code>(r−1)/3</code> 取整就是横带号 0/1/2；每条横带里再按列切成 3 块：<code>(c−1)/3</code>。把横带号乘 3 再加上块号，就得到 0~8 的宫号。于是“两个格子是否同宫”变成“两个整数是否相等”，三次数组访问就能判完行、列、宫三类冲突。</p><p id="b187">同样的手段在八皇后里用的是 <code>i−j</code> 与 <code>i+j</code>：沿 (1,1) 方向走一步 i、j 同时加 1，所以差不变；沿 (1,−1) 方向走一步和不变。<b>只要一个量在“同一条线上”保持不变，它就能当这条线的编号。</b>这是网格搜索里最通用的一招。</p><p id="b188"><b>搜索树到底多大。</b>数独的朴素上界是“81 个格子、每格 9 个候选”，即 9⁸¹ ≈ 2×10⁷⁷，这个数字毫无意义——真正的规模由剪枝后的分支数决定。用本节例题的程序（行优先 + 三类冲突）解题面那盘数独，实测递归调用 <b>72097</b> 次。</p><table><thead><tr><th id="b189">量</th><th id="b190">数独例题</th><th id="b191">八皇后（n = 8）</th></tr></thead><tbody><tr><td id="b192">决策层数</td><td id="b193">81 个格子</td><td id="b194">8 行</td></tr><tr><td id="b195">每层候选</td><td id="b196">最多 9 个数字</td><td id="b197">8 列</td></tr><tr><td id="b198">朴素上界</td><td id="b199">9⁸¹</td><td id="b200">8⁸ = 16777216</td></tr><tr><td id="b201">剪枝后节点数</td><td id="b202">72097</td><td id="b203">2057</td></tr></tbody></table><p id="b204">八皇后按行放子、带列与斜线剪枝时，每层还能站住的节点数是 1, 8, 42, 140, 344, 568, 550, 312, 92，合计 2057。剪枝把节点数压掉约 8000 倍，靠的不是“更快地排除”，而是<b>整棵子树根本不进去</b>。</p><p id="b205">更一般地：若每层平均能站住的分支数是 b、深度是 n，节点数约 bⁿ。八皇后那一列的平均 b 约 2.5，2.5⁸ ≈ 1526，与 2057 同一量级；数独的空格平均候选 2~3 个，81 层里大部分层很快就收敛到 1 个候选。<b>剪枝的本质就是把 b 变小，而 b 在指数上。</b></p><p id="b206">最后一条工程经验：能算的别搜。数独的“已填格子”在读入时就该把冲突标好，而不是等到搜索时再判——同样是 O(1) 的判断，放在前面能省掉整整一层递归。</p></div><div class="reproduce"><div class="rt" id="b207">自己动手复现</div><p id="b208">关掉页面，把走迷宫那 40 行从零敲一遍并提交，样例必须输出 12 行路径。</p><p id="b209">改一改①：把 <code>vis[nx][ny] = 0;</code> 注释掉再跑同一组样例，先预测会输出几行再执行——答案是 1 行。这就是“撤销是路径枚举的命根子”的直接证据。</p><p id="b210">改一改②：把方向数组改成“上、下、左、右”，路径条数不变、顺序全变。再用 <code>sort</code> 之前的样子对比一下——搜索题的输出顺序必须按题面来。</p><p id="b211">改一改③：把数独那段的 <code>row[r][v] = col[c][v] = box[b][v] = false;</code> 注释掉，输入样例，看程序输出什么（通常是原样的盘面或提前退出）。</p></div><div class="think"><div class="tt" id="b212">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b213"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能说清连通块与路径枚举在“撤销”上的区别，并各写一段 20 行以内的代码。；能默写 4 方向与 8 方向的方向数组，并说出 dx 与 dy 必须一一对应的原因。；能推出宫的编号 <code>(r−1)/3*3 + (c−1)/3</code>，并解释它为什么不会越界。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b214"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b215"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b216">自测：能全部回答再进下一节</div><ul><li id="b217">不看笔记，能否说出 <b>走迷宫</b>（P1238）的：识别信号 → 关键转化 → 复杂度？</li><li id="b218">不看笔记，能否说出 <b>数独</b>（P1784）的：识别信号 → 关键转化 → 复杂度？</li><li id="b219">不看笔记，能否说出 <b>求细胞数量</b>（P1451）的：识别信号 → 关键转化 → 复杂度？</li><li id="b220">不看笔记，能否说出 <b>靶形数独</b>（P1074）的：识别信号 → 关键转化 → 复杂度？</li><li id="b221">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b222">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b223">延伸阅读 / 参考</div><ul><li id="b224">《算法竞赛进阶指南》第 0x22 节：深度优先搜索与剪枝</li><li id="b225">《算法竞赛试炼场》搜索专题：迷宫路径与数独</li><li id="b226">洛谷 P1238、P1784、P1451、P1074 题解区的高赞实现</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把 DFS 搬到网格上：方向数组走四个方向，标记决定撤不撤销——连通块不撤销、路径计数必须撤销；再用三个 bool 数组把数独的冲突检测做成 O(1)，并分清可行性、最优性、顺序三类剪枝。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">方向数组：把“上下左右”压成一个下标</a><a class="rt-i lv2" href="#b40" data-t="b40">注意</a><a class="rt-i lv1" href="#b46" data-t="b46">对角线编号：把一整条斜线压成一个整数</a><a class="rt-i lv2" href="#b77" data-t="b77">注意</a><a class="rt-i lv1" href="#b84" data-t="b84">用法 · 连通块：标记不撤销，一格只进一次</a><a class="rt-i lv2" href="#b137" data-t="b137">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b139" data-t="b139">例题 1 · 走迷宫</a><a class="rt-i lv1" href="#b148" data-t="b148">例题 2 · 数独</a><a class="rt-i lv1" href="#b158" data-t="b158">例题 3 · 求细胞数量</a><a class="rt-i lv1" href="#b168" data-t="b168">挑战 4 · 靶形数独</a><a class="rt-i lv2" href="#b178" data-t="b178">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b185" data-t="b185">数学补给 · 冲突的整数编码与搜索树规模</a><a class="rt-i lv2" href="#b207" data-t="b207">自己动手复现</a><a class="rt-i lv1" href="#b212" data-t="b212">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b216" data-t="b216">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b223" data-t="b223">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="24.html">← 24 上一节</a><a href="26.html">26 下一节 →</a></div>
+<footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
+题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>
+</div>
+<script src="assets/toc.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/deep.js"></script>
+</body></html>

@@ -43,6 +43,7 @@ MAX_PROSE = 600
 MIN_LEN = 2
 PLACE = "<!--BUILD:RTOC-->"
 RTOC_RE = re.compile(r'<aside class="rtoc".*?</aside>\s*', re.S)
+LOCAL_RE = re.compile(r'<nav class="local-toc".*?</nav>\s*', re.S)
 
 
 def esc(s):
@@ -197,12 +198,25 @@ def rtoc_html(summary, titles):
     )
 
 
+def local_toc_html(titles):
+    """页首可见的「本节目录」：取一级条目，最多 14 条。"""
+    items = [(i, t) for i, lv, t in titles if lv == 1]
+    if not items:
+        items = [(i, t) for i, lv, t in titles][:14]
+    items = items[:14]
+    links = "".join('<a href="#%s">%s</a>' % (i, esc(t)) for i, t in items)
+    return ('<nav class="local-toc" aria-label="本节目录">'
+            '<div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div>'
+            '<div class="lt-list">%s</div></nav>' % links)
+
+
 def build_page(path):
-    """重建一页：注入锚点 + 重建本节目录。返回 (块, 标题序列, 目录条目)。"""
+    """重建一页：注入锚点 + 重建本节目录 + 页首本节目录。返回 (块, 标题序列, 目录条目)。"""
     raw = open(path, encoding="utf-8").read()
     summary = page_summary(raw)
     has_rtoc = bool(RTOC_RE.search(raw))
     work = RTOC_RE.sub(PLACE + "\n", raw, count=1) if has_rtoc else raw
+    work = LOCAL_RE.sub("", work, count=1)
 
     new, blocks, headings, titles = scan(work)
     rtoc = rtoc_html(summary, titles)
@@ -210,6 +224,13 @@ def build_page(path):
         new = new.replace(PLACE + "\n", rtoc + "\n", 1)
     else:
         new = new.replace('<div class="nav">', rtoc + '\n<div class="nav">', 1)
+
+    local = local_toc_html(titles)
+    meta = re.search(r'<div class="meta">.*?</div>', new, re.S)
+    if meta:
+        new = new[:meta.end()] + local + new[meta.end():]
+    else:
+        new = new.replace('<div class="nav">', local + '\n<div class="nav">', 1)
 
     if new != raw:
         open(path, "w", encoding="utf-8", newline="\n").write(new)
@@ -283,7 +304,7 @@ def index_html():
 
     hero_sub = (C.MODULE.get("heroSub") or "").replace("CH2_FROM", str(C.CH2_FROM))
     ch2_note = ("第 %d 节起额外多一个 🌟 勾选框（挑战 2）" % C.CH2_FROM
-                if C.CH2_FROM <= total else "每节最后一题标为「挑战」，做完可以在目录里勾上 ⭐")
+                if C.CH2_FROM <= total else "每题都先自己做，做完可以在目录里勾上 ⭐")
     return """<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
@@ -301,9 +322,9 @@ def index_html():
   <a href="index.html">{title}</a>
 </div></div>
 <div class="wrap">
-<h1>{hero}</h1><div class="sub">{heroSub}</div><div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span><div class="bar"><i id="idxBar" style="width:0%"></i></div><div style="font-size:13px;color:#5b6577;margin-top:6px">下面的列表可以自己勾：勾「已学」→ 该节打 ⭐；{ch2note}。刷新、关掉浏览器都不会丢。</div></div><div class="legend"><b>图例</b>　⭐ 已学　·　<span class="badge diff">难度</span> 参考 Codeforces rating　·　每节 4 道真题　·　每 5 节一场 VP</div><form id="srForm" class="sr-bar" autocomplete="off"><input id="q" class="toc-search" type="search" placeholder="输入关键词后按回车检索，如：前缀和 / 二分 / 二分答案"><button type="submit" class="sr-go">检索</button><button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button></form><div class="sr-tip">回车检索 · Esc 退出 · <b>标题命中排在前面</b>，正文命中会显示所在节与上下文，点击直接跳到关键字位置</div><div id="srWrap" class="sr-wrap" hidden></div><div id="tocWrap">{parts}</div>
+<h1>{hero}</h1><div class="sub">{heroSub}</div><div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span><div class="bar"><i id="idxBar" style="width:0%"></i></div><div style="font-size:13px;color:#5b6577;margin-top:6px">下面的列表可以自己勾：勾「已学」→ 该节打 ⭐；{ch2note}。刷新、关掉浏览器都不会丢。</div></div><div class="legend"><b>图例</b>　⭐ 已学　·　<span class="badge diff">难度</span> 参考原题标签　·　基础复盘 1~4 题　·　进阶专题 4 题　·　每阶段一场 VP</div><form id="srForm" class="sr-bar" autocomplete="off"><input id="q" class="toc-search" type="search" placeholder="输入关键词后按回车检索，如：前缀和 / 二分 / 二分答案"><button type="submit" class="sr-go">检索</button><button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button></form><div class="sr-tip">回车检索 · Esc 退出 · <b>标题命中排在前面</b>，正文命中会显示所在节与上下文，点击直接跳到关键字位置</div><div id="srWrap" class="sr-wrap" hidden></div><div id="tocWrap">{parts}</div>
 <div class="box tip" style="margin-top:18px"><div class="t">怎么打开 / 怎么用</div><p>直接双击 <code>index.html</code> 用浏览器打开即可，全部是纯静态页面，不需要联网、不需要服务器。题目链接会跳到对应 OJ 的题面页（需联网）。</p><p>顶部检索框支持全文搜索：输入关键词按回车，标题命中的节排在前面，正文命中会列出上下各一行，点击结果直接跳到该节并定位到关键字处（会自动展开折叠的题解）。</p><p>左下角「☰ 章节」会拉出侧边栏：可以在任意一页直接跳到别的节，也能在侧边栏里勾选「已学 / 挑战2」，和这一页的勾选是同一份数据（存在浏览器 localStorage）。</p></div>
-<div class="legend" style="margin-top:26px"><b>怎么用这套教程</b><br>① 每节先读「本节训练目标」和推导卡，弄清这个信号长什么样；② 四道例题<strong>先自己做</strong>，卡住 20 分钟再看提示，提示不够再点开思路；③ 看懂思路后<strong>关掉页面自己敲一遍</strong>，不要复制；④ 每五节打一场 VP，限时、不看题解；⑤ 打完再回来看题解，重点对照「哪一步没想到」。</div>
+<div class="legend" style="margin-top:26px"><b>怎么用这套教程</b><br>① 每节先读「本节训练目标」和推导卡，弄清这个信号长什么样；② 本节例题<strong>先自己做</strong>，卡住 20 分钟再看提示，提示不够再点开思路；③ 看懂思路后<strong>关掉页面自己敲一遍</strong>，不要复制；④ 每个阶段结束打一场 VP，限时、不看题解；⑤ 打完再回来看题解，重点对照「哪一步没想到」。</div>
 <div class="nav"><a class="disabled">已经在这一页了</a></div>
 <footer>{footer}<br>
 转载请注明出处；模板代码可直接用于比赛</footer>

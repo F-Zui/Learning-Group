@@ -16,7 +16,7 @@ import diagrams  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 SITE = "深入学习 · 算法竞赛专题"
-TOTAL = 15
+TOTAL = 80
 
 # 原始题面里的样例是「一份输入/输出可能有多组样例块」，页面和验证都以它为准。
 _CORPUS_PATH = os.path.join(HERE, "data", "problems.json")
@@ -247,9 +247,9 @@ def render_problem(p, idx, label="例题"):
     h.append('<div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
              '<span class="oi ochip">%s %s</span>'
              '<span class="badge diff">%s</span>'
-             '<a href="%s" target="_blank" rel="noopener">去 Codeforces 做这题 ↗</a></div>'
+             '<a href="%s" target="_blank" rel="noopener">去 %s 做这题 ↗</a></div>'
              % (esc(p.get("oj", "CF")), esc(p["pid"]), esc(str(p["rating"])),
-                esc_attr(p["link"])))
+                esc_attr(p["link"]), esc(p.get("oj", "CF"))))
     h.append('<div class="st">%s</div>' % render_blocks(p["statement"]))
     h.append(_sample_html(p, p["pid"]))
     if p.get("hint"):
@@ -342,21 +342,24 @@ def render_section(s):
                 '先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。'
                 '每题都配了一张图，图在「完整思路」里。</p></div>' % len(s["problems"]))
     for i, p in enumerate(s["problems"], 1):
-        label = "挑战" if i == len(s["problems"]) else "例题"
+        label = "挑战" if (i == len(s["problems"]) and len(s["problems"]) >= 3) else "例题"
         body.append(render_problem(p, i, label))
 
     body.append('<div class="box warn"><div class="t">这一节最容易犯的 %d 个错</div>%s</div>'
                 % (len(s["warn"]), "".join("<p>%s</p>" % x for x in s["warn"])))
-    body.append('<div class="mathcard"><div class="mt">数学补给 · %s</div>%s</div>'
-                % (esc(s["math"]["title"]), render_blocks(s["math"]["body"])))
+    mt = s["math"]["title"]
+    if not mt.startswith("数学补给"):
+        mt = "数学补给 · " + mt
+    body.append('<div class="mathcard"><div class="mt">%s</div>%s</div>'
+                % (esc(mt), render_blocks(s["math"]["body"])))
     body.append('<div class="reproduce"><div class="rt">自己动手复现</div>%s</div>'
                 % "".join("<p>%s</p>" % x for x in s["reproduce"]))
 
-    # VP 提示：每五节一次
-    if lid in (5, 10, 15):
-        vp = {5: ("vp1.html", "VP 1 · Codeforces Round 987 (Div. 2)"),
-              10: ("vp2.html", "VP 2 · Codeforces Round 976 (Div. 2)"),
-              15: ("vp3.html", "VP 3 · Codeforces Round 986 (Div. 2)")}[lid]
+    # VP 提示：三个学习阶段结束时各一场
+    if lid in (20, 45, 80):
+        vp = {20: ("vp1.html", "VP 1 · Codeforces Round 987 (Div. 2)"),
+              45: ("vp2.html", "VP 2 · Codeforces Round 976 (Div. 2)"),
+              80: ("vp3.html", "VP 3 · Codeforces Round 986 (Div. 2)")}[lid]
         body.append('<div class="box tip"><div class="t">阶段测验 · 该打一场 VP 了</div>'
                     '<p>这一章结束，去 <a href="%s"><b>%s</b></a> 打一场限时 VP：'
                     '题面已经译成中文，先别看题解。做完再回来对答案。</p></div>' % (vp[0], vp[1]))

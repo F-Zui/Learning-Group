@@ -31,10 +31,13 @@ CORPUS = json.load(open(_CORPUS_PATH, encoding="utf-8")) if os.path.exists(_CORP
 INTERACTIVE = {"1762D"}
 # 构造题 / 多解题：样例只是其中一种合法输出，不能逐字符比对。
 SPECIAL = {"1762D", "1798D", "1948E", "1842D", "1845D", "2031C", "2020C",
-           "vp1C", "vp2C"}
+           "P1238", "vp1C", "vp2C"}
 
 
 def load_section(i):
+    if i <= 65:
+        from content import basic
+        return basic.get_section(i)
     mod = importlib.import_module("content.s%02d" % i)
     return mod.SECTION
 
@@ -144,7 +147,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     only_vp = "--vp" in sys.argv
     only_lesson = "--lesson" in sys.argv
-    ids = [int(x) for x in args] or list(range(1, 16))
+    ids = [int(x) for x in args] or list(range(1, 81))
     jobs = []
     if not only_vp:
         for i in ids:

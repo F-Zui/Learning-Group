@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>72 · 并查集与树：连通块、路径与离线 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="并查集不只是「连边判连通」：带权版本维护两个数的差，树上的逆序 DFS 维护子树，而「按位分组」本质也是在划等价类。这一节用四道真题，练怎么把一句话翻译成一个等价关系。">
+<script src="assets/theme.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/deep.css">
+</head><body data-lesson="72">
+<div class="topbar"><div class="inner">
+  <a href="index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark">⭐</span>
+  <span>第 72 / 80 节</span>
+  <span class="spacer"></span>
+  <a href="index.html">全部 80 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>72 · 并查集与树：连通块、路径与离线</h1><div class="sub">并查集不只是「连边判连通」：带权版本维护两个数的差，树上的逆序 DFS 维护子树，而「按位分组」本质也是在划等价类。这一节用四道真题，练怎么把一句话翻译成一个等价关系。</div><div class="meta"><span class="badge diff">CF1700–2000</span><span>预计 150 分钟</span><span>4 道真题</span><span>并查集</span><span>带权并查集</span><span>树上 DFS</span><span>按位分组</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b8">并查集维护的是等价类</a><a href="#b31">带权并查集的边权是差值</a><a href="#b57">带权并查集模板：5 个点、4 条边</a><a href="#b82">例题 1 · The Third Letter</a><a href="#b93">例题 2 · Ksyusha and Chinchilla</a><a href="#b104">例题 3 · Omsk Metro (simple version)</a><a href="#b118">挑战 4 · XOUR</a><a href="#b134">数学补给 · α(n) 有多小：并查集的复杂度与「可加」条件</a><a href="#b159">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节要解决的问题其实只有一个：<b>题目里的那句话，到底在说哪些元素「一样」</b>。并查集你早就会写了——<code>fa[]</code> 数组、<code>find</code>、<code>union</code>，十行代码。但赛场上难的从来不是写它，而是两件事：认出「这题在维护等价类」，以及决定「等价类里还要额外记什么」。</p><ul><li id="b2"><b>信号 1</b>：条件长成「<code>x</code> 比 <code>y</code> 前面 <code>d</code> 米」「两个数差 <code>d</code>」，问能不能同时满足。→ 带权并查集，边权是<b>差值</b>。</li><li id="b3"><b>信号 2</b>：一棵树上剪掉若干条边，让每个连通块满足某个大小。→ 自底向上，维护「还没被剪走的子树大小」。</li><li id="b4"><b>信号 3</b>：树上一条路径，问「路径上有没有一段连续子段和等于 <code>k</code>」。→ 路径压成前缀和之差，维护前缀的最小/最大。</li><li id="b5"><b>信号 4</b>：可以交换两个元素，条件写成了「异或小于 4」这种位运算。→ 先验证这个关系是不是等价关系，是的话直接按位分组。</li></ul><p id="b6">四道题按难度排下来：1850H 是带权并查集的模板题，1833G 换成树上的贪心，1843F1 把路径压成前缀，最后一道 1971G 是「挑战」——它一行并查集都不用写，但考的是同一件事：<b>先把「能互相换」证明成一个等价类，再想怎么在类里排</b>。把它放最后，是因为做完前三题你的手会自动去找 <code>fa[]</code>，而这道题恰好提醒你：等价类不一定非得用并查集来算。</p><p id="b7">两张推导卡分别回答两个「为什么」：为什么一个 <code>fa[]</code> 就能代表等价类；带权并查集里那条边的权为什么是「差值」而不是「坐标」。落地卡给一份能背下来的带权并查集模板，玩具数据就是 1850H 的前两组样例——五个士兵、四条条件，手算得出来。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b8">并查集维护的是等价类</b><span class="dcover">覆盖：等价关系三条 / 代表与 fa[] / 路径压缩 / 什么时候不必用 DSU</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b9">刚学并查集的时候，很多人以为它的用途是「判断图上两点连不连通」。可 1971G 里根本没有图，只有一句「<code>a_i XOR a_j &lt; 4</code> 就能交换」；1833G 里是一棵树。它们和并查集到底有什么关系？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b10">先看这个关系够不够「等价」</span></div><p id="b11">并查集能维护的关系，必须同时满足三条：<b>自反</b>（自己和自己有关系）、<b>对称</b>（<code>a</code> 和 <code>b</code> 有关系，<code>b</code> 和 <code>a</code> 也有）、<b>传递</b>（<code>a~b</code> 且 <code>b~c</code> 推出 <code>a~c</code>）。满足这三条的关系叫<b>等价关系</b>，它把元素切成一个个互不相交的类。</p><p id="b12">拿 1971G 的条件试一下：<code>a XOR b &lt; 4</code>。自反——自己异或是 0，0 小于 4；对称——异或可交换；传递——两个数的第 2 位及以上相同，这个性质当然能传下去。三条全过，所以可以合。</p><p id="b13">再看一个反例：「<code>a</code> 比 <code>b</code> 小」。自反就不成立，所以「谁比谁小」永远不能直接塞进并查集——真塞进去，它会把两个不可比的元素宣布成「同类」。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">这一步不是形式主义。很多题 WA 在「想当然地合并」，说到底就是关系不传递，而并查集把不该合的合了，后面对答案的判断全歪。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b15">一个类只留一个代表，其余全指向它</span></div><p id="b16">等价类里挑一个元素当<b>代表</b>（也就是树根）。同一类的其他元素不用互相认识，只要都指到同一个代表就够了——这就是 <code>fa[]</code> 那棵树的来历。</p><p id="b17"><code>find(x)</code> 沿 <code>fa</code> 一路往上走到根，返回的就是 <code>x</code> 所在类的编号。要知道两个元素在不在同一个类，只要比较两次 <code>find</code> 的返回值，完全不需要知道它们之间具体是怎么连起来的。</p><div class="dcheck"><b>验证 / 关键</b><p id="b18">「不需要知道具体怎么连」是并查集最值钱的地方：它只保留「同不同类」这一位信息，所以合并只是改一个指针，而不是把两个集合的元素两两连一遍。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b19">路径压缩：把这一次的代价摊到以后所有次</span></div><p id="b20">如果树退化成一条链，每次 <code>find</code> 都要一路走到根，最坏 O(n)。路径压缩的做法很直接：既然我这次已经走到根了，就顺手把路上每个点直接挂到根下面，以后再问同一个点，一步就到。</p><pre id="b21"><code><span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;      <span class="c">// 自己是根</span>
+    <span class="k">return</span> fa[x] = <span class="f">find</span>(fa[x]);    <span class="c">// 顺手把整条路压平</span>
+}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b22">单次操作最坏仍然是 O(n)，但<b>摊还</b>下来是 O(α(n))。α 是反阿克曼函数，n = 2×10⁵ 时也不超过 5，所以你可以放心地把它当成 O(1) 用。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b23">知道「谁和谁一类」之后，还要往里存东西</span></div><p id="b24">纯并查集只回答「同不同类」。可题目经常还要问「同类里这两个差多少」「这个类里最小的是谁」。这时候就得在每个点上额外挂一个值，让它在 <code>find</code> 的时候跟着一起维护——下一张推导卡讲的就是最常用的一种：<b>带权并查集</b>。</p><p id="b25">反过来，如果「同类」的判据能直接算出来（比如 1971G 的 <code>a &gt;&gt; 2</code>），那根本不用并查集，拿一个 map 按 key 分组就够了。判断标准很粗糙但很好用：<b>关系能用 O(1) 的 key 直接算 → 用 map；关系是一条条边喂给你的、要动态合并 → 用并查集</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b26">这也是为什么 1971G 放在最后一题：先想清楚「等价类是怎么来的」，再决定「要不要动并查集」。为了一个能直接算的 key 去写 DSU，属于把简单问题复杂化。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b27"><b>并查集维护的是等价类</b>：先验证关系满足自反、对称、传递，再用「一个代表 + 树形指针」表示整个类，用路径压缩把查询摊还到 O(α(n))。</p><p id="b28">识别信号：题目给出成对的约束或者「可以互换」的关系，并且这个关系有传递性。最典型的伪装就是「可以互相交换」——交换天然自反、对称、传递（换两次就换回来了），所以只要题目允许你交换，那些元素就自动被切成一个个可以任意重排的类。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b29"><div class="tq">「<code>a</code> 和 <code>b</code> 的差不超过 5」能不能直接用并查集合并？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不能，它不是等价关系——卡在传递性上。<b>理由</b>：取 <code>a=0, b=4, c=8</code>，<code>a</code> 和 <code>b</code> 差 4、<code>b</code> 和 <code>c</code> 差 4，可 <code>a</code> 和 <code>c</code> 差 8。并查集一旦把三个点合进一个类，就等于宣布「两两都满足」，直接错。<b>常见错路</b>：把「距离 ≤ d」当成「同类」硬合并，样例能过、随机数据全错。</div></details></li><li id="b30"><div class="tq">1971G 里为什么可以不用并查集，而 1850H 一定要用？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：1971G 的「同类」可以用 <code>a &gt;&gt; 2</code> 一次算出来；1850H 的「同类」要靠一条条条件动态拼出来。<b>理由</b>：前者是元素的静态属性，后者是元素之间的关系；前者一个 map 就够，后者只能一边读一边合并。<b>常见错路</b>：1971G 真的去两两判 XOR 再 union，n=2×10⁵ 时是 O(n²) 条边，必 TLE。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b31">带权并查集的边权是差值</b><span class="dcover">覆盖：差值约束 / w[x]=x−fa[x] / find 累加 / w[rb]=w[a]−w[b]−d</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b32">1850H 给了一堆「<code>a</code> 在 <code>b</code> 前面 <code>d</code> 米」的条件，问能不能同时满足。只用普通并查集，你最多知道「这几个士兵被条件串在一起了」，但串在一起之后谁在谁前面多少米，它一个字都答不上来。更麻烦的是：<b>绝对坐标根本确定不了</b>——整块士兵一起往右挪 100 米，所有条件照样成立。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b33">先数清楚「自由度」有几个</span></div><p id="b34">把一个连通块里的每个士兵看成一个未知数 <code>x_i</code>。条件全是 <code>x_a - x_b = d</code> 的形状，也就是<b>差值约束</b>。</p><p id="b35">差值约束有个好性质：只要定住块里<b>任意一个</b>点的坐标，其余所有点的坐标就被唯一确定（沿着条件一路加加减减）。所以一个连通块只剩 1 个自由度——整块平移。既然整体平移不影响任何条件，那<b>有解与否只取决于「块内部自不自洽」</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">这条观察直接决定了做法：绝对坐标完全不用管，只要维护「块内任意两点差多少」就够了。后面的 <code>w</code> 数组干的就是这件事。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b37">把「到父亲的差」记在边上</span></div><p id="b38">每个连通块挑一个根。定义 <code>w[x] = x 的坐标 - fa[x] 的坐标</code>，注意是到<b>父亲</b>的差，不是到根的差。</p><p id="b39">为什么偏偏记到父亲的差？因为父亲会变——合并的时候整棵树要挂到别人下面去，但「儿子减父亲」这个值不会因为合并而改变，它天生是稳定的。到根的差是会变的那种，所以不能存，只能现场算。</p><pre id="b40"><code><span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> old = fa[x];
+    <span class="k">int</span> r = <span class="f">find</span>(old);        <span class="c">// 先把 old 压到根，w[old] 变成「old 到根的差」</span>
+    w[x] += w[old];           <span class="c">// 再把自己那一段接上去</span>
+    <span class="k">return</span> fa[x] = r;
+}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b41">这样 <code>find(x)</code> 跑完，<code>w[x]</code> 就自动变成「<code>x</code> 到根的差」。想知道 <code>a</code> 和 <code>b</code> 差多少？同根的话直接 <code>w[a] - w[b]</code>，根自己的坐标被减掉了。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b42">合并：用两条已知的差，推出新的那条边</span></div><p id="b43">现在新来一条约束 <code>x_a - x_b = d</code>，而 <code>a</code>、<code>b</code> 分别待在两棵树里，根是 <code>ra</code>、<code>rb</code>。要把 <code>rb</code> 挂到 <code>ra</code> 下面，就得知道 <code>x_rb - x_ra</code> 等于多少。</p><p id="b44">把已知的两条写出来：<code>x_a = w[a] + x_ra</code>、<code>x_b = w[b] + x_rb</code>。代进 <code>x_a - x_b = d</code> 得 <code>w[a] - w[b] + x_ra - x_rb = d</code>，移项就是 <code>x_rb - x_ra = w[a] - w[b] - d</code>。这个值正好就是要写进 <code>w[rb]</code> 的东西。</p><pre id="b45"><code><span class="k">if</span> (ra == rb) <span class="k">return</span> w[a] - w[b] == d;   <span class="c">// 同根：直接对答案</span>
+<span class="k">long</span> <span class="k">long</span> g = w[a] - w[b] - d;           <span class="c">// g = x[rb] - x[ra]</span>
+fa[rb] = ra;  w[rb] = g;</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b46">如果同根，说明 <code>a</code>、<code>b</code> 的差早就被别的条件定死了，这时候只能比较：<code>w[a] - w[b]</code> 必须正好是 <code>d</code>，否则矛盾。这一步就是 1850H 的全部判据——同根之前的一切都只是「记账」，同根这一刻才真正验账。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b47">符号最容易错，用一组手算数据把它钉死</span></div><p id="b48">拿样例第一组的前两条条件代进去。<code>1 2 2</code> 要求 <code>x1 - x2 = 2</code>。一开始 1、2 都是根，<code>ra=1, rb=2</code>，<code>g = 0 - 0 - 2 = -2</code>，所以 <code>w[2] = -2</code>——读作「2 比 1 少 2」，对得上。</p><p id="b49">再加 <code>2 3 4</code>：<code>find(2)</code> 之后 <code>w[2] = -2</code>（2 到根 1 的差），<code>ra=1, rb=3</code>，<code>g = -2 - 0 - 4 = -6</code>，于是 <code>w[3] = -6</code>。手算验证：<code>x3 = x2 - 4 = x1 - 6</code>，一致。</p><p id="b50">把 <code>-2</code>、<code>-6</code> 这两个数记住。写模板的时候如果算出来是 <code>+2</code>、<code>+6</code>，说明 <code>d</code> 的符号用反了。带权并查集九成的 WA 都是符号问题，而符号问题用手算一组数据，十秒钟就能发现。</p><div class="dcheck"><b>验证 / 关键</b><p id="b51">这一步别跳过。带权并查集的公式很短，短到你可以「凭感觉」写出来，而感觉错了的时候，样例往往还是过的——因为它只错在少数几条路径上。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b52"><b>带权并查集的边权是「子减父」的差值</b>：路径压缩时把一路的差值累加成「到根的差」，合并时用两条已知的差推出新边 <code>w[rb] = w[a] - w[b] - d</code>，同根时比较两个差值就是判矛盾。</p><p id="b53">它成立的前提是「差值可加」：<code>x - z = (x - y) + (y - z)</code>。换成「两个数模 3 同余」照样能做（余数也可加）；但换成「谁比较大」就不行——那个关系既不传递，也加不起来。</p><p id="b54">还有两个工程细节：<code>d</code> 可以是负数，负号表达的就是「在后面」，别自己取绝对值；<code>w</code> 必须开 <code>long long</code>，一条 2×10⁵ 长的链能把差值累加到 2×10¹⁴。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b55"><div class="tq">为什么可以随便挑根？换一个根答案会不会变？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不会，根只是「记账的参照物」。<b>理由</b>：所有判据都写成 <code>w[a] - w[b]</code>，根本身的坐标在减法里被消掉了；换一个根，同一块里所有 <code>w</code> 同时平移同一个量，差不变。<b>常见错路</b>：以为要额外维护每个点的绝对坐标，写出一堆用不上的代码，还容易在合并时漏改某一半。</div></details></li><li id="b56"><div class="tq">同根但差值不对时，为什么可以直接判 NO，而不是「再想办法调一下」？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为这两个点的差已经被前面的条件唯一确定了，没有第二个自由度可调。<b>理由</b>：块内自由度只有 1，也就是整块平移；平移会同时改变 <code>x_a</code> 和 <code>x_b</code>，它们的差值纹丝不动。<b>常见错路</b>：试图「修一下」前面的某条边——那条边可能还被别的约束用着，改它只会把矛盾搬到别的地方去。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b57">带权并查集模板：5 个点、4 条边</b><span class="cover">覆盖：w 的定义 / find 的累加顺序 / 合并公式 / 按大小合并的符号</span></div><div class="walk-req"><b>需求</b><p id="b58">玩具数据直接借 1850H 的前两组：5 个士兵、4 条「谁在谁前面多少米」的条件。第一组自洽，第二组多了一条 <code>3 5 100</code> 就矛盾了。</p><pre id="b59"><code>输入：
+<span class="n">2</span>
+<span class="n">5</span> <span class="n">4</span>
+<span class="n">1</span> <span class="n">2</span> <span class="n">2</span>
+<span class="n">2</span> <span class="n">3</span> <span class="n">4</span>
+<span class="n">4</span> <span class="n">2</span> -<span class="n">6</span>
+<span class="n">5</span> <span class="n">4</span> <span class="n">4</span>
+<span class="n">5</span> <span class="n">4</span>
+<span class="n">1</span> <span class="n">2</span> <span class="n">2</span>
+<span class="n">2</span> <span class="n">3</span> <span class="n">4</span>
+<span class="n">4</span> <span class="n">2</span> -<span class="n">6</span>
+<span class="n">3</span> <span class="n">5</span> <span class="n">100</span>
+输出：
+YES
+NO</code></pre><p id="b60">要求：一边读一边合并，读完就知道是 YES 还是 NO，总复杂度 O((n+m)α(n))。原题见 <a href="https://codeforces.com/problemset/problem/1850/H" target="_blank" rel="noopener">CF 1850H The Third Letter</a>。顺便先在心里过一遍：如果令 <code>x1 = 0</code>，那么 <code>x2, x3, x4, x5</code> 分别是多少？——<code>-2, -6, -8, -4</code>。能自己算出这四个数，后面的公式就不会写错。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>把「权」定义成「我减我父亲」</div><p id="b61">先写数据结构：<code>fa[x]</code> 是父亲，<code>w[x]</code> 是「<code>x</code> 的坐标减父亲的坐标」。注意不是「到根的差」——到根的差是 <code>find</code> 跑完之后的产物，不是数组里存的原始值。</p><pre id="b62"><code><span class="k">vector</span>&lt;<span class="k">int</span>&gt; fa, sz;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; w;          <span class="c">// w[x] = x 的值 - fa[x] 的值</span>
+
+<span class="f">DSU</span>(<span class="k">int</span> n) : <span class="f">fa</span>(n + <span class="n">1</span>), <span class="f">sz</span>(n + <span class="n">1</span>, <span class="n">1</span>), <span class="f">w</span>(n + <span class="n">1</span>, <span class="n">0</span>) {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) fa[i] = i;   <span class="c">// 一开始每个点自成一类</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b63">为什么从「自成一类」开始？因为一条条件都还没有的时候，每个士兵想站哪就站哪，没有任何差值信息，<code>w</code> 当然是 0。而 <code>w</code> 开 <code>long long</code>，是因为差值会沿着链累加。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>find：先递归到底，再一路累加</div><p id="b64">这是整个模板里唯一有「顺序」的地方，也是错得最多的地方。</p><pre id="b65"><code><span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> old = fa[x];          <span class="c">// 先记住原来的父亲</span>
+    <span class="k">int</span> r = <span class="f">find</span>(old);        <span class="c">// 递归：old 被压到根，w[old] 变成 old 到根的差</span>
+    w[x] += w[old];           <span class="c">// 自己那一段接上去，w[x] 变成 x 到根的差</span>
+    <span class="k">return</span> fa[x] = r;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b66">三行的顺序是死的：<b>必须先递归，再累加</b>。如果写成 <code>w[x] += w[fa[x]]; fa[x] = find(x);</code>，你加到的是「父亲到它父亲」的半截值，链一长就会少加好几段，答案偏得莫名其妙。另外 <code>fa[x] = r</code> 要放在最后——先把 <code>w[x]</code> 算对，再动指针。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>unite：同根比差值，异根挂过去</div><p id="b67">所有条件都调用这一个函数。同根的时候它只做一件事：验证差值；异根的时候才是真的合并。</p><pre id="b68"><code><span class="k">bool</span> <span class="f">unite</span>(<span class="k">int</span> a, <span class="k">int</span> b, <span class="k">long</span> <span class="k">long</span> d) {   <span class="c">// 约束：x[a] - x[b] = d</span>
+    <span class="k">int</span> ra = <span class="f">find</span>(a), rb = <span class="f">find</span>(b);
+    <span class="k">if</span> (ra == rb) <span class="k">return</span> w[a] - w[b] == d;           <span class="c">// 同根：差值必须刚好吻合</span>
+    <span class="k">long</span> <span class="k">long</span> g = w[a] - w[b] - d;                   <span class="c">// g = x[rb] - x[ra]</span>
+    <span class="k">if</span> (sz[ra] &lt; sz[rb]) { <span class="k">swap</span>(ra, rb); g = -g; }   <span class="c">// 按大小合并，方向换了符号也要换</span>
+    fa[rb] = ra;  w[rb] = g;  sz[ra] += sz[rb];
+    <span class="k">return</span> <span class="k">true</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b69">按大小合并是为了让树高不超过 O(log n)，免得递归的 <code>find</code> 在链式数据上爆栈。但注意：一旦 <code>swap</code> 了 <code>ra</code>、<code>rb</code>，<code>g</code> 的语义就从「rb 减 ra」变成了「ra 减 rb」，所以必须 <code>g = -g</code>。这一行漏掉，样例照样能过，随机数据必挂。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>完整程序：拼起来跑样例</div><p id="b70">加上头文件、多组数据的循环和输出，就是一份可以直接提交的程序。</p><pre id="b71"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> DSU {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; fa, sz;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; w;              <span class="c">// w[x] = x 的坐标 - fa[x] 的坐标</span>
+
+    <span class="k">explicit</span> <span class="f">DSU</span>(<span class="k">int</span> n) : <span class="f">fa</span>(n + <span class="n">1</span>), <span class="f">sz</span>(n + <span class="n">1</span>, <span class="n">1</span>), <span class="f">w</span>(n + <span class="n">1</span>, <span class="n">0</span>) {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) fa[i] = i;
+    }
+    <span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+        <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+        <span class="k">int</span> old = fa[x];
+        <span class="k">int</span> r = <span class="f">find</span>(old);            <span class="c">// 先把 old 压到根，w[old] 变成「old 到根的差」</span>
+        w[x] += w[old];               <span class="c">// 再累加自己这一小段</span>
+        <span class="k">return</span> fa[x] = r;
+    }
+    <span class="c">// 新增约束 x[a] - x[b] = d；和已有信息冲突就返回 false</span>
+    <span class="k">bool</span> <span class="f">unite</span>(<span class="k">int</span> a, <span class="k">int</span> b, <span class="k">long</span> <span class="k">long</span> d) {
+        <span class="k">int</span> ra = <span class="f">find</span>(a), rb = <span class="f">find</span>(b);
+        <span class="k">if</span> (ra == rb) <span class="k">return</span> w[a] - w[b] == d;
+        <span class="k">long</span> <span class="k">long</span> g = w[a] - w[b] - d;        <span class="c">// g = x[rb] - x[ra]</span>
+        <span class="k">if</span> (sz[ra] &lt; sz[rb]) { <span class="k">swap</span>(ra, rb); g = -g; }
+        fa[rb] = ra;  w[rb] = g;  sz[ra] += sz[rb];
+        <span class="k">return</span> <span class="k">true</span>;
+    }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n, m;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+        DSU <span class="f">dsu</span>(n);
+        <span class="k">bool</span> ok = <span class="k">true</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">int</span> a, b;
+            <span class="k">long</span> <span class="k">long</span> d;
+            <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; d;
+            <span class="k">if</span> (!dsu.<span class="f">unite</span>(a, b, d)) ok = <span class="k">false</span>;
+        }
+        <span class="k">cout</span> &lt;&lt; (ok ? <span class="s">"YES"</span> : <span class="s">"NO"</span>) &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b72">把样例第一组跑完，五个士兵全都直接挂在 1 下面，<code>w</code> 分别是 <code>-2, -6, -8, -4</code>（对应 <code>x2,x3,x4,x5</code> 减 <code>x1</code>），和你手算的一模一样。第二组在处理 <code>3 5 100</code> 时同根，<code>w[3] - w[5] = -6 - (-4) = -2 != 100</code>，于是输出 NO。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b73"><b>题型特征</b>：条件能写成 <code>x_a - x_b = d</code>；或者「给一个点定了值，整块就被推出来了」。</p><p id="b74"><b>复杂度</b>：路径压缩 + 按大小合并，单次摊还 O(α(n))，总计 O((n+m)α(n))，空间 O(n)。</p><ul><li id="b75">同根时一定要比较差值；只判「同根」等于放弃矛盾检测。</li><li id="b76"><code>d</code> 和 <code>w</code> 都开 <code>long long</code>，差的累加会超 int。</li><li id="b77">多组数据时并查集要<b>重建</b>，别只清 <code>fa[1..n]</code>，<code>fa[0]</code> 和 <code>w</code> 还留着旧值。</li><li id="b78">如果题目真的要求输出坐标：随便给根赋 0，再用 <code>w[x]</code> 还原即可，不用改模板。</li></ul><div class="tags"><span>模型：带权并查集</span><span>O((n+m)α(n))</span><span>坑：符号与累加顺序</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b79"><div class="tq">为什么 <code>find</code> 里要先用 <code>int old</code> 把父亲存下来，不能直接写 <code>w[x] += w[fa[x]]</code>？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为 <code>w[fa[x]]</code> 在递归之前只是「父亲到它父亲」的一小段，不是到根的差。<b>理由</b>：<code>find(old)</code> 的作用就是沿着链把每一段的差累加起来，让 <code>w[old]</code> 升级成「old 到根的差」；这一步必须在 <code>w[x] += w[old]</code> 之前完成。<b>常见错路</b>：直接写 <code>w[x] += w[fa[x]]</code>，树浅的时候看不出来，链一长（比如 1-2-3-4-5 这样依次合并）就差得离谱。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b80">例题 · 先自己做，再看解析</div><p id="b81">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b82">例题 1 · The Third Letter</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1850H</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1850/H" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b83">有 <code>n</code> 个士兵，每人恰好住一个营地。营地分布在数轴的整数点上（<code>…,-2,-1,0,1,2,…</code>），每个整数点上都有一个营地，不同士兵可以住同一个营地。</p><p id="b84">给出 <code>m</code> 个条件，第 <code>i</code> 个条件是：士兵 <code>a_i</code> 的营地在士兵 <code>b_i</code> 的营地<b>前面</b> <code>d_i</code> 米处；如果 <code>d_i</code> 是负数，就表示它在后面 <code>-d_i</code> 米处。问是否存在一种安排，同时满足所有条件。</p><p id="b85"><b>输入</b>：第一行 <code>t</code> 组数据。每组第一行 <code>n m</code>；接下来 <code>m</code> 行，每行三个整数 <code>a_i b_i d_i</code>。</p><p id="b86"><b>输出</b>：每组一行，<code>YES</code> 或 <code>NO</code>。</p><p id="b87"><b>范围</b>：<code>1≤t≤100</code>，<code>2≤n≤2×10⁵</code>，<code>1≤m≤n</code>，<code>a_i≠b_i</code>，<code>|d_i|≤10⁹</code>，所有测试的 <code>n</code> 之和 ≤<code>2×10⁵</code>。</p></div><div class="cap" id="b88">样例</div><div class="csample">输入：
+4
+5 3
+1 2 2
+2 3 4
+4 2 -6
+6 5
+1 2 2
+2 3 4
+4 2 -6
+5 4 4
+3 5 100
+2 2
+1 2 5
+1 2 4
+4 1
+1 2 3
+
+输出：
+YES
+NO
+NO
+YES</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b89">把一个条件写成 <code>x_a - x_b = d</code>。<code>n</code> 个未知数、<code>m</code> 个差值约束——先问自己：一个连通块里还剩几个自由度？</p><p id="b90">整块士兵一起往右平移，所有条件还成立吗？如果成立，说明哪些信息其实是多余的？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b91"><p>第一步先翻译。把士兵 <code>i</code> 的营地坐标记成 <code>x_i</code>，那么「<code>a</code> 在 <code>b</code> 前面 <code>d</code> 米」就是 <code>x_a = x_b + d</code>，也就是 <code>x_a - x_b = d</code>。注意 <code>d</code> 的符号已经把方向表达完了，负数就是「在后面」，千万不要再自己取一次绝对值——取了绝对值，所有方向信息瞬间消失。</p><p>第二步看这个约束的性质。差值约束是<b>可以传递</b>的：1 比 2 前 2 米、2 比 3 前 4 米，那 1 就比 3 前 6 米。也就是说，只要这几个士兵被条件串在同一个连通块里，定住其中任意一个，其余的坐标就全被唯一确定了。</p><p>所以每个连通块只有 1 个自由度：<b>整块平移</b>。而整块平移不改变任何一条差值条件，因此「有没有解」跟绝对坐标一点关系都没有，只跟「每个块内部自不自洽」有关。块与块之间没有任何条件相连（相连就同块了），所以可以各自独立判断——只要有一块矛盾，整体就是 NO。</p><p>第三步才是数据结构。既然只关心块内的差值，就维护一棵以根为参照的树：<code>w[x]</code> 存「<code>x</code> 的坐标减父亲的坐标」，<code>find</code> 的时候把一路的 <code>w</code> 累加起来，就得到「<code>x</code> 减根」。新来一条 <code>a b d</code>：如果 <code>a</code>、<code>b</code> 同根，那它们的差 <code>w[a] - w[b]</code> 早就被定死了，直接和 <code>d</code> 比；如果不同根，就把 <code>rb</code> 挂到 <code>ra</code> 下面，边权写 <code>w[a] - w[b] - d</code>（上一张推导卡推过）。</p><p>复杂度：每条条件一次 <code>find</code>，摊还 O(α(n))，总计 O((n+m)α(n))，空间 O(n)。另一种同样正确的做法是把条件建成无向图，从每个点 DFS 推坐标、冲突就 NO——复杂度一样，但要存 2m 条边，而且必须先读完所有条件才能开始判。并查集的优势是<b>在线</b>：边读边判，读到矛盾立刻就能记下来。</p><figure class="dia dia-mtree"><figcaption>样例第一组三条条件处理完：根是 1，边上写的是「该点坐标 − 根坐标」</figcaption><svg class="btree" viewBox="0 0 294 234" width="294" height="234" role="img"><defs><marker id="bt-arrow-4" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M147.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow-4)"/><text class="bt-elab" x="108.0" y="73.0" text-anchor="middle">-2</text><path class="bt-edge" d="M147.0 48.0 L147.0 92.0" marker-end="url(#bt-arrow-4)"/><text class="bt-elab" x="156.0" y="73.0" text-anchor="middle">-6</text><path class="bt-edge" d="M147.0 48.0 L243.0 92.0" marker-end="url(#bt-arrow-4)"/><text class="bt-elab" x="204.0" y="73.0" text-anchor="middle">-8</text><rect class="bt-box" x="114.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="38.0" text-anchor="middle">1</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">2</text><rect class="bt-box" x="114.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="130.0" text-anchor="middle">3</text><rect class="bt-box" x="210.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="130.0" text-anchor="middle">4</text></svg><div class="dnote">x2−x1=−2、x3−x1=−6、x4−x1=−8。于是 x4−x2 = −8−(−2) = −6，正好是第三条条件 「4 在 2 后面 6 米」要求的 −6。根是谁无所谓，差值才是信息。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b92"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> DSU {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; fa, sz;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; w;              <span class="c">// w[x] = x 的位置 - fa[x] 的位置</span>
+
+    <span class="k">explicit</span> <span class="f">DSU</span>(<span class="k">int</span> n) : <span class="f">fa</span>(n + <span class="n">1</span>), <span class="f">sz</span>(n + <span class="n">1</span>, <span class="n">1</span>), <span class="f">w</span>(n + <span class="n">1</span>, <span class="n">0</span>) {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) fa[i] = i;
+    }
+    <span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+        <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+        <span class="k">int</span> old = fa[x];
+        <span class="k">int</span> r = <span class="f">find</span>(old);            <span class="c">// 先把 old 压到根，w[old] 变成「old 到根的差」</span>
+        w[x] += w[old];               <span class="c">// 再累加自己这一小段</span>
+        <span class="k">return</span> fa[x] = r;
+    }
+    <span class="c">// 新增约束 x[a] - x[b] = d；和已有信息冲突就返回 false</span>
+    <span class="k">bool</span> <span class="f">unite</span>(<span class="k">int</span> a, <span class="k">int</span> b, <span class="k">long</span> <span class="k">long</span> d) {
+        <span class="k">int</span> ra = <span class="f">find</span>(a), rb = <span class="f">find</span>(b);
+        <span class="k">if</span> (ra == rb) <span class="k">return</span> w[a] - w[b] == d;
+        <span class="k">long</span> <span class="k">long</span> g = w[a] - w[b] - d;        <span class="c">// g = x[rb] - x[ra]</span>
+        <span class="k">if</span> (sz[ra] &lt; sz[rb]) { <span class="k">swap</span>(ra, rb); g = -g; }
+        fa[rb] = ra;  w[rb] = g;  sz[ra] += sz[rb];
+        <span class="k">return</span> <span class="k">true</span>;
+    }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n, m;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+        DSU <span class="f">dsu</span>(n);
+        <span class="k">bool</span> ok = <span class="k">true</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">int</span> a, b;
+            <span class="k">long</span> <span class="k">long</span> d;
+            <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; d;
+            <span class="k">if</span> (!dsu.<span class="f">unite</span>(a, b, d)) ok = <span class="k">false</span>;
+        }
+        <span class="k">cout</span> &lt;&lt; (ok ? <span class="s">"YES"</span> : <span class="s">"NO"</span>) &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>int old = fa[x]; int r = find(old);</code></td><td>必须先递归到根，<code>w[old]</code> 才会从「old 到它父亲」升级成「old 到根」；顺序反了就会少加若干段。</td></tr><tr><td><code>w[x] += w[old]</code></td><td>把「x 到 old」和「old 到根」接起来，<code>w[x]</code> 变成「x 到根」。</td></tr><tr><td><code>return w[a] - w[b] == d</code></td><td>同根时两个差值相减，根的坐标被抵消，剩下的正好是 <code>a</code> 与 <code>b</code> 的差。</td></tr><tr><td><code>long long g = w[a] - w[b] - d</code></td><td>由 <code>x_a − x_b = d</code> 推出的 <code>x_rb − x_ra</code>，也就是挂过去要写的边权。</td></tr><tr><td><code>if (sz[ra] &lt; sz[rb]) { swap(ra, rb); g = -g; }</code></td><td>按大小合并把树高压到 O(log n)；换挂的方向，差值的符号也要跟着翻转。</td></tr><tr><td><code>vector&lt;long long&gt; w</code></td><td>差值沿链累加，2×10⁵ 条 10⁹ 的条件能累到 2×10¹⁴，int 早就爆了。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把 <code>d</code> 取绝对值再合并：负的 <code>d</code> 表示在后面，符号就是唯一的方向信息，取了绝对值全反。</li><li>同根时只判「同根」不比较差值：一个士兵被两条路径推出两个不同位置，本来该输出 NO。</li><li><code>w</code> 用 int：单条 <code>|d|</code> 就到 10⁹，链上累加直接溢出成负数。</li><li>路径压缩时先 <code>w[x] += w[fa[x]]</code> 再递归：加到的是半截值，链越长错得越多。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b93">例题 2 · Ksyusha and Chinchilla</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1833G</span><span class="badge diff">1800</span><a href="https://codeforces.com/problemset/problem/1833/G" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b94">给一棵 <code>n</code> 个点的树。你可以剪掉若干条边（也可以一条都不剪），使得剪完之后<b>每个连通块恰好有 3 个点</b>，并且每个点恰好属于一个块。求一种剪法，或者判断做不到。</p><p id="b95"><b>输入</b>：第一行 <code>t</code> 组数据。每组第一行 <code>n</code>；接下来 <code>n-1</code> 行，每行 <code>v_i u_i</code>，表示第 <code>i</code> 条边（边按输入顺序编号为 1 到 n−1）。</p><p id="b96"><b>输出</b>：每组输出第一行 <code>k</code>（剪掉的边数），第二行是 <code>k</code> 个边号（顺序任意）；如果 <code>k=0</code>，第二行输出一个空行。无解时只输出一行 <code>-1</code>。</p><p id="b97"><b>范围</b>：<code>1≤t≤10⁴</code>，<code>2≤n≤2×10⁵</code>，所有测试的 <code>n</code> 之和 ≤<code>2×10⁵</code>。</p></div><div class="cap" id="b98">样例 1</div><div class="csample">输入：
+4
+9
+1 2
+4 3
+7 9
+5 4
+4 6
+3 2
+8 7
+1 7
+6
+1 2
+1 3
+4 3
+1 5
+6 1
+6
+1 2
+3 2
+3 4
+4 5
+6 5
+5
+1 3
+5 3
+5 2
+3 4
+
+输出：
+2
+2 8 
+-1
+1
+3 
+-1</div><div class="cap" id="b99">样例 2</div><div class="csample">输入：
+4
+2
+1 2
+3
+1 2
+3 1
+6
+1 2
+3 1
+3 4
+3 5
+6 1
+9
+2 6
+6 9
+9 1
+9 7
+1 8
+7 3
+8 5
+4 7
+
+输出：
+-1
+0
+
+1
+2 
+2
+4 3 </div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b100">从叶子往上想：一个点的子树里，如果「还没被剪走的点」正好凑够 3 个，它连父亲的那条边该不该剪？</p><p id="b101">看起来只有两种选择：现在剪，或者留着和上面的点凑——后者会让这个块变成 4 个点以上。那还犹豫什么？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b102"><p>先算两个必要条件。<code>n</code> 必须是 3 的倍数，否则怎么分都分不出来；而且如果最后分成 <code>n/3</code> 块，块与块之间恰好剪了 <code>n/3 - 1</code> 条边（每剪一刀多一块）。这两个数先算出来，后面可以当哨兵用。</p><p>然后自底向上看。定义 <code>sz[v]</code> 为「<code>v</code> 的子树里，还没有被剪走的点数」——已经被剪走、自成一块的那些点记为 0，不再往上贡献。这个定义是整道题的核心，它把「剪过的部分」从视野里彻底抹掉了。</p><p>关键观察：<b><code>sz[v]</code> 一旦等于 3，就必须立刻剪掉 <code>v</code> 连父亲的那条边</b>。为什么是「必须」而不是「可以」？因为这 3 个点要自成一块；如果留着往上并，它们所在的块就会有 4 个点以上，而上面的点再多也没法把 4 个变回 3 个。既然如此，晚剪不如早剪。</p><p>反过来，如果 <code>sz[v] &gt; 3</code>，说明这棵子树里有些点永远凑不成 3 了——它内部的边已经全部做过决定，剩下的只能整体往上交，而整体交上去必然超过 3，所以直接判无解，不用再往上走。</p><p>根要特殊处理：根没有父亲，不能剪自己的边。所以最后根剩下的部分必须正好是 3（<code>n=3</code> 时就是整棵树，一条边都不用剪）。实现上用一个栈做迭代 DFS 拿到先序，再<b>逆着先序</b>处理——先序里儿子一定排在父亲后面，倒过来就是「儿子先于父亲」，正好是自底向上。为什么不用递归？<code>2×10⁵</code> 的链在 Windows 上会直接爆栈，这是很多人 RE 的原因。</p><figure class="dia dia-btree"><figcaption>样例第一组的树（以 1 为根），括号里是每棵子树「还没被剪走」的点数</figcaption><svg class="btree" viewBox="0 0 408 510" width="408" height="510" role="img"><defs><marker id="bt-arrow-5" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow-5)"/><path class="bt-edge" d="M102.0 140.0 L102.0 184.0" marker-end="url(#bt-arrow-5)"/><path class="bt-edge" d="M102.0 232.0 L102.0 276.0" marker-end="url(#bt-arrow-5)"/><path class="bt-edge" d="M102.0 324.0 L51.0 368.0" marker-end="url(#bt-arrow-5)"/><path class="bt-edge" d="M102.0 324.0 L153.0 368.0" marker-end="url(#bt-arrow-5)"/><path class="bt-edge" d="M204.0 48.0 L306.0 92.0" marker-end="url(#bt-arrow-5)"/><path class="bt-edge" d="M306.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow-5)"/><path class="bt-edge" d="M306.0 140.0 L357.0 184.0" marker-end="url(#bt-arrow-5)"/><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">1 (3)</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">2 (2)</text><rect class="bt-box" x="69.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="222.0" text-anchor="middle">3 (1)</text><rect class="bt-box" x="69.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="314.0" text-anchor="middle">4 (3) 剪边②</text><rect class="bt-box" x="18.0" y="388.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="406.0" text-anchor="middle">5 (1)</text><rect class="bt-box" x="120.0" y="388.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="406.0" text-anchor="middle">6 (1)</text><rect class="bt-box" x="273.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="130.0" text-anchor="middle">7 (3) 剪边⑧</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">9 (1)</text><rect class="bt-box" x="324.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="222.0" text-anchor="middle">8 (1)</text></svg><div class="dnote">5、6 各 1 个点，交给 4 之后正好凑成 3 → 剪掉边②（4 连 3）；9、8 交给 7 也凑成 3 → 剪掉边⑧（7 连 1）。最后根剩 3 个点，正好一块。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b103"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">cin</span> &gt;&gt; n;
+        <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>);      <span class="c">// (邻居, 边号)</span>
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+            <span class="k">int</span> u, v;
+            <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+            g[u].<span class="k">push_back</span>({v, i});
+            g[v].<span class="k">push_back</span>({u, i});
+        }
+        <span class="k">if</span> (n % <span class="n">3</span> != <span class="n">0</span>) { <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">continue</span>; }
+
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">par</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">pe</span>(n + <span class="n">1</span>, <span class="n">0</span>), order;
+        order.<span class="f">reserve</span>(n);
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; st{<span class="n">1</span>};
+        <span class="k">while</span> (!st.<span class="k">empty</span>()) {                        <span class="c">// 迭代 DFS，先拿到一个先序</span>
+            <span class="k">int</span> u = st.<span class="f">back</span>();
+            st.<span class="k">pop_back</span>();
+            order.<span class="k">push_back</span>(u);
+            <span class="k">for</span> (<span class="k">auto</span> [v, id] : g[u]) {
+                <span class="k">if</span> (v == par[u]) <span class="k">continue</span>;
+                par[v] = u;
+                pe[v] = id;                          <span class="c">// v 连父亲的那条边的编号</span>
+                st.<span class="k">push_back</span>(v);
+            }
+        }
+
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">sz</span>(n + <span class="n">1</span>, <span class="n">1</span>), cut;
+        <span class="k">bool</span> ok = <span class="k">true</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = (<span class="k">int</span>)order.<span class="k">size</span>() - <span class="n">1</span>; i &gt;= <span class="n">1</span>; --i) {   <span class="c">// 逆先序：儿子先于父亲</span>
+            <span class="k">int</span> u = order[i];
+            <span class="k">if</span> (sz[u] == <span class="n">3</span>) { cut.<span class="k">push_back</span>(pe[u]); sz[u] = <span class="n">0</span>; }
+            <span class="k">else</span> <span class="k">if</span> (sz[u] &gt; <span class="n">3</span>) { ok = <span class="k">false</span>; <span class="k">break</span>; }
+            sz[par[u]] += sz[u];
+        }
+        <span class="k">if</span> (!ok || sz[<span class="n">1</span>] != <span class="n">3</span>) { <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">continue</span>; }
+
+        <span class="k">cout</span> &lt;&lt; cut.<span class="k">size</span>() &lt;&lt; <span class="s">"\n"</span>;
+        <span class="k">for</span> (<span class="k">int</span> e : cut) <span class="k">cout</span> &lt;&lt; e &lt;&lt; <span class="s">" "</span>;
+        <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (n % 3 != 0) { cout &lt;&lt; -1; continue; }</code></td><td>每块恰好 3 个点，总点数不是 3 的倍数就绝无可能。</td></tr><tr><td><code>pe[v] = id;</code></td><td>记下 <code>v</code> 连父亲那条边在输入里的编号，最后要输出的就是它。</td></tr><tr><td><code>for (int i = order.size() - 1; i &gt;= 1; --i)</code></td><td>逆先序保证儿子先处理完；<code>i≥1</code> 是跳过根，根没有父边可剪。</td></tr><tr><td><code>if (sz[u] == 3) { cut.push_back(pe[u]); sz[u] = 0; }</code></td><td>凑满 3 就立刻剪断父边，并把自己清零——这一块不再往上贡献点数。</td></tr><tr><td><code>else if (sz[u] &gt; 3) { ok = false; break; }</code></td><td>超过 3 且内部的边已经定完，再怎么并都不可能变小，直接判死。</td></tr><tr><td><code>if (!ok || sz[1] != 3)</code></td><td>根剩下的一坨必须正好是一块；菊花图上这一句就是救命的那一句。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>递归 DFS：<code>2×10⁵</code> 的链会爆栈，必须用迭代 + 逆先序。</li><li>只判 <code>n%3</code> 不判根：<code>n=6</code> 的菊花图（1 连 2..6）根最后剩 6 个点，漏判就会输出「0 条边」这种假解。</li><li>输出端点编号而不是边号：边号是输入顺序 1..n−1，不是 <code>v</code>。</li><li><code>k=0</code> 时忘了第二行的空行：题面要求输出空串，少这一行直接 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b104">例题 3 · Omsk Metro (simple version)</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1843F1</span><span class="badge diff">1800</span><a href="https://codeforces.com/problemset/problem/1843/F1" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b105">一开始只有 1 号站，权值 <code>x=1</code>。接下来有 <code>n</code> 个事件，每个是下面两种之一：</p><ul><li id="b106"><code>+ v x</code>：在 <code>v</code> 号站上接一个新站，编号是当前站数 +1，权值 <code>x∈{-1,1}</code>；</li><li id="b107"><code>? u v k</code>：问 <code>u</code> 到 <code>v</code> 的路径上，是否存在一段<b>连续</b>子段（可以为空），使经过的站点权值之和正好等于 <code>k</code>。权值 −1 表示收 1 块钱，权值 1 表示赚 1 块钱。</li></ul><p id="b108"><b>简单版</b>：保证所有询问里 <code>u_i = 1</code>，也就是只问「根到 <code>v</code>」这一条链。（困难版会问任意两点之间的路径。）</p><p id="b109"><b>输入</b>：第一行 <code>t</code>；每组第一行 <code>n</code>，接下来 <code>n</code> 行事件。</p><p id="b110"><b>输出</b>：每个 <code>?</code> 输出一行 <code>YES</code> 或 <code>NO</code>。</p><p id="b111"><b>范围</b>：<code>1≤t≤10⁴</code>，<code>1≤n≤2×10⁵</code>，所有 <code>n</code> 之和 ≤<code>2×10⁵</code>，<code>|k|≤n</code>。</p></div><div class="cap" id="b112">样例 1</div><div class="csample">输入：
+1
+8
++ 1 -1
+? 1 1 2
+? 1 2 1
++ 1 1
+? 1 3 -1
+? 1 1 1
+? 1 3 2
+? 1 1 0
+
+输出：
+NO
+YES
+NO
+YES
+YES
+YES</div><div class="cap" id="b113">样例 2</div><div class="csample">输入：
+1
+10
++ 1 -1
++ 1 -1
++ 3 1
++ 3 -1
++ 3 1
+? 1 6 -1
+? 1 6 2
+? 1 2 0
+? 1 5 -2
+? 1 4 3
+
+输出：
+YES
+NO
+YES
+YES
+NO</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b114"><code>u</code> 恒为 1，所以问的是根到 <code>v</code> 的一条链。链上的子段和，能不能写成两个「根到某点」的前缀和之差？</p><p id="b115">元素只有 ±1，所以「能凑出来的子段和」不是一堆散点，而是一整段连续整数。你只需要这一段的两端。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b116"><p>先看清简单版省掉了什么：<code>u</code> 恒等于 1，所以每次问的都是「根到 <code>v</code>」这一条链。而且新站的父亲一定比它先存在、编号更小——因为编号只会往上加。这意味着<b>按编号从小到大处理，就等价于一次从根出发的 DFS</b>，连建图和递推顺序都不用操心。</p><p>再来看「子段和」怎么表示。记 <code>s[v]</code> 为根到 <code>v</code> 的权值和，并规定 <code>s[0] = 0</code> 表示根之前那个虚拟点。那么链上从 <code>u</code> 到 <code>v</code> 的一段子段和，就是 <code>s[v] - s[父亲(u)]</code>——<b>任意子段和都是两个前缀之差</b>。</p><p>于是「以 <code>v</code> 结尾的所有子段」，能取到的最大值就是 <code>s[v]</code> 减去链上所有前缀（含空的那个 0）的最小值；最小值同理，是减去最大值。所以只要维护两个东西：<code>mn[v]</code>、<code>mx[v]</code>，分别是「根到 <code>v</code> 路径上所有前缀和（含 0）的最小/最大值」。</p><p>再往上叠一层：整条链上的子段不一定以 <code>v</code> 结尾，它可能整个落在父亲那边。所以递推写成 <code>lo[v] = min(lo[fa], s[v] - mx[fa])</code>、<code>hi[v] = max(hi[fa], s[v] - mn[fa])</code>，两边的初值都是 0（空段）。</p><p>最后一个问题：<code>lo</code> 到 <code>hi</code> 之间的整数，是不是每个都能取到？这是本题最容易被跳过的一步，也是正确性的关键。答案是<b>能</b>，理由在下面「举一反三」里展开：从和最大的那段开始，每次从端点扔掉一个元素，和每次只变 ±1，一路走到空段，于是 <code>[0, hi]</code> 全取得到；从最小那段同理拿到 <code>[lo, 0]</code>。合起来就是 <code>[lo, hi]</code>。所以询问只要判 <code>lo[v] ≤ k ≤ hi[v]</code>。复杂度：每个事件 O(1)，每组 O(n)，空间 O(n)——每个点只在被添加的那一刻算一次，没有任何重复遍历。</p><figure class="dia dia-btree"><figcaption>样例第一组加点之后的三条链，每格依次是 s、lo、hi（能凑出的子段和范围）</figcaption><svg class="btree" viewBox="0 0 268 234" width="268" height="234" role="img"><defs><marker id="bt-arrow-6" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M134.0 64.0 L67.0 92.0" marker-end="url(#bt-arrow-6)"/><path class="bt-edge" d="M134.0 64.0 L201.0 92.0" marker-end="url(#bt-arrow-6)"/><text class="bt-lab" x="134.0" y="8.0" text-anchor="middle">1  a=+1</text><rect class="bt-box" x="91.0" y="20.0" width="86.0" height="30.0" rx="4"/><rect class="bt-cell" x="96.0" y="23.0" width="24" height="24" rx="3"/><text class="bt-cv" x="108.0" y="40.0" text-anchor="middle">1</text><rect class="bt-cell" x="122.0" y="23.0" width="24" height="24" rx="3"/><text class="bt-cv" x="134.0" y="40.0" text-anchor="middle">0</text><rect class="bt-cell" x="148.0" y="23.0" width="24" height="24" rx="3"/><text class="bt-cv" x="160.0" y="40.0" text-anchor="middle">1</text><text class="bt-lab" x="67.0" y="100.0" text-anchor="middle">2  a=−1</text><rect class="bt-box" x="24.0" y="112.0" width="86.0" height="30.0" rx="4"/><rect class="bt-cell" x="29.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="41.0" y="132.0" text-anchor="middle">0</text><rect class="bt-cell" x="55.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="67.0" y="132.0" text-anchor="middle">-1</text><rect class="bt-cell" x="81.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="93.0" y="132.0" text-anchor="middle">1</text><text class="bt-lab" x="201.0" y="100.0" text-anchor="middle">3  a=+1</text><rect class="bt-box" x="158.0" y="112.0" width="86.0" height="30.0" rx="4"/><rect class="bt-cell" x="163.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="175.0" y="132.0" text-anchor="middle">2</text><rect class="bt-cell" x="189.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="201.0" y="132.0" text-anchor="middle">0</text><rect class="bt-cell" x="215.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="227.0" y="132.0" text-anchor="middle">2</text></svg><div class="dnote">问 k=2 时看 1 号站：hi=1，取不到，答 NO；问 k=−1 时看 3 号站：lo=0，也取不到，答 NO。而问 k=0 时任何一条链都答 YES，因为空段的和就是 0。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b117"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">cin</span> &gt;&gt; n;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">par</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">s</span>(n + <span class="n">2</span>, <span class="n">0</span>);      <span class="c">// 根到点的路径和</span>
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">mn</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">mx</span>(n + <span class="n">2</span>, <span class="n">0</span>);      <span class="c">// 路径上前缀和（含空）的最小 / 最大</span>
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">lo</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">hi</span>(n + <span class="n">2</span>, <span class="n">0</span>);      <span class="c">// 路径上子段和的最小 / 最大（含空段）</span>
+        <span class="k">int</span> cnt = <span class="n">1</span>;
+        s[<span class="n">1</span>] = <span class="n">1</span>;
+        mn[<span class="n">1</span>] = <span class="k">min</span>(mn[<span class="n">0</span>], s[<span class="n">1</span>]);
+        mx[<span class="n">1</span>] = <span class="k">max</span>(mx[<span class="n">0</span>], s[<span class="n">1</span>]);
+        lo[<span class="n">1</span>] = <span class="k">min</span>(lo[<span class="n">0</span>], s[<span class="n">1</span>] - mx[<span class="n">0</span>]);
+        hi[<span class="n">1</span>] = <span class="k">max</span>(hi[<span class="n">0</span>], s[<span class="n">1</span>] - mn[<span class="n">0</span>]);
+
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">char</span> op;
+            <span class="k">cin</span> &gt;&gt; op;
+            <span class="k">if</span> (op == <span class="s">'+'</span>) {
+                <span class="k">int</span> v, x;
+                <span class="k">cin</span> &gt;&gt; v &gt;&gt; x;
+                ++cnt;
+                par[cnt] = v;
+                s[cnt] = s[v] + x;
+                mn[cnt] = <span class="k">min</span>(mn[v], s[cnt]);
+                mx[cnt] = <span class="k">max</span>(mx[v], s[cnt]);
+                lo[cnt] = <span class="k">min</span>(lo[v], s[cnt] - mx[v]);   <span class="c">// 以 cnt 结尾，或整段在父亲那边</span>
+                hi[cnt] = <span class="k">max</span>(hi[v], s[cnt] - mn[v]);
+            } <span class="k">else</span> {
+                <span class="k">int</span> u, v, k;
+                <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; k;
+                <span class="k">cout</span> &lt;&lt; (lo[v] &lt;= k &amp;&amp; k &lt;= hi[v] ? <span class="s">"YES"</span> : <span class="s">"NO"</span>) &lt;&lt; <span class="s">"\n"</span>;
+            }
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>s[cnt] = s[v] + x</code></td><td>根到新点的前缀和 = 根到父亲的前缀和 + 自己的权值。</td></tr><tr><td><code>mn[cnt] = min(mn[v], s[cnt])</code></td><td>维护链上最小的前缀和，注意 <code>mn</code> 初值 0 已经把「空前缀」算进去了。</td></tr><tr><td><code>lo[cnt] = min(lo[v], s[cnt] - mx[v])</code></td><td>两种可能：子段整段落在父亲那边（<code>lo[v]</code>），或者以 <code>cnt</code> 结尾（减去链上最大前缀）。</td></tr><tr><td><code>cout &lt;&lt; (lo[v] &lt;= k &amp;&amp; k &lt;= hi[v])</code></td><td>±1 序列的子段和是一段连续整数，落在区间里就一定凑得出；落在外面就一定凑不出。</td></tr><tr><td><code>int cnt = 1; s[1] = 1; ...</code></td><td>1 号点权值是 1，把它当成 0 号虚拟点的儿子来初始化，公式就能全程统一。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>只统计非空子段：题面明确允许空段，<code>k=0</code> 时全 +1 的链会被误判成 NO。</li><li>每次询问都从根重新走一遍：O(n²)，<code>2×10⁵</code> 直接 TLE。</li><li>把 <code>lo/hi</code> 当成前缀和的最小/最大：那是 <code>mn/mx</code>，差了一层。</li><li>以为必须建图做 DFS：「父亲编号一定更小」这个性质让按编号递推就够了，省掉一次建图和一次栈。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b118">挑战 4 · XOUR</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1971G</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1971/G" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b119">给 <code>n</code> 个非负整数。你可以交换位置 <code>i</code> 和 <code>j</code> 上的元素，当且仅当 <code>a_i XOR a_j &lt; 4</code>，操作可以做任意多次。求能得到的<b>字典序最小</b>的数组。</p><p id="b120"><b>输入</b>：第一行 <code>t</code> 组数据。每组第一行 <code>n</code>，第二行 <code>n</code> 个整数。</p><p id="b121"><b>输出</b>：每组一行 <code>n</code> 个整数。</p><p id="b122"><b>范围</b>：<code>1≤t≤10⁴</code>，<code>1≤n≤2×10⁵</code>，<code>0≤a_i≤10⁹</code>，所有 <code>n</code> 之和 ≤<code>2×10⁵</code>。</p></div><div class="cap" id="b123">样例</div><div class="csample">输入：
+4
+4
+1 0 3 2
+5
+2 7 1 5 6
+8
+1 2 1 2 1 2 1 2
+4
+16 4 1 64
+
+输出：
+0 1 2 3 
+1 5 2 6 7 
+1 1 1 1 2 2 2 2 
+16 4 1 64 </div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b124"><code>XOR &lt; 4</code> 用二进制去读：它只允许最低两位不同，第 2 位及以上必须完全一样。</p><p id="b125">所以「能不能换」只跟 <code>a_i &gt;&gt; 2</code> 有关。同一个 key 里的元素，是不是两两都能直接换？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b126"><p>先把条件拆开。<code>a XOR b &lt; 4</code> 等价于「<code>a XOR b</code> 的二进制里，第 2 位及以上全是 0」，也就等价于「<code>a</code> 和 <code>b</code> 在第 2 位及以上完全相同」，写成代码就是 <code>a &gt;&gt; 2 == b &gt;&gt; 2</code>。换句话说，一个数只有最低两位是「自由的」，高位是它的身份证。</p><p>于是「能换」只看 key：<code>a &gt;&gt; 2</code>。同一个 key 的两个元素可以直接一步换到位；不同 key 的两个元素永远换不了，因为它们的异或必然带着某个高位，至少是 4。这就把数组切成了若干个等价类，类内元素可以<b>任意排列</b>——想得到任何一种排列，用相邻交换一步步换过去就行，每步交换的两个元素都同属一类，合法。</p><p>接下来是纯贪心：要让字典序最小，从左往右，每个位置都应该放「本类当前还能用的最小值」。因为越靠前的位越重要，把小的数往后放只会让字典序变大。实现上等价于：对每个 key，把这一类所有的值排个序，再按位置从小到大依次填回去——第 <code>j</code> 小的值放到类内第 <code>j</code> 个位置上。</p><p>为什么这题不用并查集？因为「同类」的判据 <code>a &gt;&gt; 2</code> 可以直接 O(1) 算出来，一个 map 分组就够了。真去把「所有异或小于 4 的点对」都 <code>union</code> 起来，在 <code>n=2×10⁵</code> 时是 O(n²) 条边，必然 TLE。这也是本节最后一道题想说的：<b>等价类不等于并查集</b>，先看关系的来源，再挑工具。</p><p>复杂度：分组 O(n log n)（map 的 log），组内排序总共 O(n log n)，空间 O(n)。题目还保证所有测试的 n 之和 ≤2×10⁵，所以多测也不用担心。</p><figure class="dia dia-matrix"><figcaption>样例第二组 a=[2,7,1,5,6]：按 a&gt;&gt;2 分组，组内排序后按原位置填回</figcaption><div class="dmatrix" style="--cols:6"><div class="dmh"></div><div class="dmh">1</div><div class="dmh">2</div><div class="dmh">3</div><div class="dmh">4</div><div class="dmh">5</div><div class="dmh dmhc">a</div><div class="dmc hl">2</div><div class="dmc">7</div><div class="dmc hl">1</div><div class="dmc">5</div><div class="dmc">6</div><div class="dmh dmhc">a&gt;&gt;2</div><div class="dmc hl">0</div><div class="dmc">1</div><div class="dmc hl">0</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmh dmhc">答案</div><div class="dmc hl">1</div><div class="dmc">5</div><div class="dmc hl">2</div><div class="dmc">6</div><div class="dmc">7</div></div><div class="dnote">高亮的两列（第 1、3 位）高位都是 0，属于同一组，组内排好序后 1 放到前面、2 放到后面；剩下三列高位都是 1，同理把 5、6、7 按顺序填回原来的位置。</div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b127"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">cin</span> &gt;&gt; n;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(n);
+        <span class="k">for</span> (<span class="k">int</span> &amp;x : a) <span class="k">cin</span> &gt;&gt; x;
+
+        <span class="k">map</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; pos;                   <span class="c">// 高 30 位 -&gt; 这些位置可以互相换</span>
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) pos[a[i] &gt;&gt; <span class="n">2</span>].<span class="k">push_back</span>(i);
+
+        <span class="k">for</span> (<span class="k">auto</span> &amp;kv : pos) {
+            <span class="k">vector</span>&lt;<span class="k">int</span>&gt; val;
+            <span class="k">for</span> (<span class="k">int</span> i : kv.<span class="k">second</span>) val.<span class="k">push_back</span>(a[i]);
+            <span class="k">sort</span>(val.<span class="k">begin</span>(), val.<span class="k">end</span>());            <span class="c">// 组内从小到大</span>
+            <span class="k">for</span> (<span class="k">size_t</span> j = <span class="n">0</span>; j &lt; val.<span class="k">size</span>(); ++j)  <span class="c">// 位置本来就是升序的，直接按序填回</span>
+                a[kv.<span class="k">second</span>[j]] = val[j];
+        }
+
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cout</span> &lt;&lt; a[i] &lt;&lt; <span class="s">" \n"</span>[i + <span class="n">1</span> == n];
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>pos[a[i] &gt;&gt; 2].push_back(i)</code></td><td>按高 30 位分组；位置是顺次加入的，所以每个 vector 里的下标天然升序。</td></tr><tr><td><code>sort(val.begin(), val.end())</code></td><td>组内要让字典序最小，就按从小到大排。</td></tr><tr><td><code>a[kv.second[j]] = val[j]</code></td><td>组内第 j 小的值放到组内第 j 个位置，前面自然是最小的。</td></tr><tr><td><code>cout &lt;&lt; a[i] &lt;&lt; " \n"[i + 1 == n]</code></td><td>最后一位输出换行，其余输出空格。</td></tr><tr><td><code>a[i] &gt;&gt; 2</code></td><td>小于 4 只允许最低两位不同，把最低两位 shift 掉、剩下的高位就是这一组的「身份证」。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>按低两位分组（或者写 <code>a[i] % 4</code>）：方向正好反了，<code>XOR&lt;4</code> 看的是高位相同。</li><li>以为必须并查集：两两判 XOR 再 union 是 O(n²)，<code>2×10⁵</code> 必 TLE。</li><li>组内排序了但回填到错误的格子：位置序列和值序列必须一一对应，<code>j</code> 用错就是错位。</li><li>用 set 去重：相同的值本来就在同一组，去重会直接丢掉元素。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b128">这一节最容易犯的 5 个错</div><p id="b129">带权并查集的 <code>w</code> 必须 <code>long long</code>：一条 2×10⁵ 长的链、每条差 10⁹，累加能到 2×10¹⁴，int 存不下。</p><p id="b130"><code>find</code> 里必须「先递归、后累加」，顺序反了拿到的是半截的 <code>w[old]</code>；同理 <code>fa[x] = r</code> 要放在最末尾。</p><p id="b131">树题别用递归 DFS：<code>2×10⁵</code> 的链在默认栈上会爆，改成迭代 + 逆先序，代价只是多写四行。</p><p id="b132">多组数据要么每组重建容器，要么逐个清空；只清 <code>fa[1..n]</code> 会把 <code>fa[0]</code>、<code>w</code>、<code>sz</code> 的旧值留到下一组。</p><p id="b133">「同类」还得保证合并封闭。1833G 要求每块<b>恰好</b> 3 个点，两块一合就是 6 个点，本来合法的东西合完就不合法了——这种题只能用逆序 DFS 一次算清，不能边读边合。</p></div><div class="mathcard"><div class="mt" id="b134">数学补给 · α(n) 有多小：并查集的复杂度与「可加」条件</div><p id="b135">并查集的复杂度既不是 O(1)，也不是 O(log n)，而是<b>摊还</b> O(α(n))。α 是反阿克曼函数，长得极慢：<code>α(2×10⁵) ≤ 5</code>，n 再大几个数量级它也几乎不动。所以平常直接当 O(1) 用就行。</p><table><thead><tr><th id="b136">写法</th><th id="b137">单次操作</th><th id="b138">n = 2×10⁵ 时的上界</th></tr></thead><tbody><tr><td id="b139">只按大小合并</td><td id="b140">最坏 O(log n)</td><td id="b141">≤ 18 层</td></tr><tr><td id="b142">只路径压缩</td><td id="b143">摊还 O(log n)</td><td id="b144">理论上界 18，实测更小</td></tr><tr><td id="b145">两者都做</td><td id="b146">摊还 O(α(n))</td><td id="b147">α(n) ≤ 5</td></tr><tr><td id="b148">带权 + 两者都做</td><td id="b149">摊还 O(α(n))，每次多几次加法</td><td id="b150">同上</td></tr></tbody></table><p id="b151">为什么带权并查集能沿着路径累加？因为差值满足<b>可加性</b>：<code>x - z = (x - y) + (y - z)</code>。路径压缩时，每一段「子减父」都能这样一节节接起来，最后得到「到根的差」。判据里又用了一次减法把根消掉：<code>x_a - x_b = (x_a - x_r) - (x_b - x_r)</code>。</p><p id="b152">反过来，像「<code>max</code>」这种<b>不可逆</b>的运算就不能这么存：从 <code>max(max(a,b), c)</code> 里面没法「减掉」<code>c</code> 还原出 <code>max(a,b)</code>。所以并查集里挂的权值，必须是可以沿路径合并、并且能从两个合并结果里反解出关系的那种量。</p><p id="b153">最后记一条溢出线：本节带权并查集的差值最大是 <code>n × |d| = 2×10⁵ × 10⁹ = 2×10¹⁴</code>，而 <code>int</code> 上限只有 <code>2.1×10⁹</code>。差了两个数量级，所以 <code>w</code> 必须 <code>long long</code>——这不是保守，是硬性要求。</p></div><div class="reproduce"><div class="rt" id="b154">自己动手复现</div><p id="b155">合上页面，手算 1850H 样例第一组：令 <code>x1 = 0</code>，用四条条件依次算出 <code>x2 = -2, x3 = -6, x4 = -8, x5 = -4</code>，再回头验证每条条件。</p><p id="b156">把带权并查集 <code>find</code> 里的「先递归再累加」改成「先累加再递归」，拿 <code>1-2, 2-3, 3-4, 4-5</code> 这样依次合并的链跑一遍，打印每个点的 <code>w</code>，看它和正确值差了多少段。</p><p id="b157">1833G：<code>n=6</code> 的菊花图（1 连 2..6）应该输出 <code>-1</code>；<code>n=6</code> 的链 <code>1-2-3-4-5-6</code> 应该输出 1 条边（编号 3）。两个都跑一遍。</p><p id="b158">1971G：自己造 <code>[3,0,1,2]</code> 和 <code>[4,6,5,7]</code>，先手写分组和答案，再和程序对；然后把 key 改成 <code>a[i] % 4</code>，观察答案怎么变错。</p></div><div class="think"><div class="tt" id="b159">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b160"><div class="tq">1850H 里，为什么「整块平移」不会影响答案？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为所有条件都是差值，平移会同时改变块内每个点的坐标，差值原封不动。<b>理由</b>：<code>(x_a + t) - (x_b + t) = x_a - x_b</code>，所以块内只有 1 个自由度，而它恰好被所有条件忽略。<b>常见错路</b>：以为必须把坐标定死才能判，于是去猜某个点的坐标；猜错了整块跟着错，还会把本来有解的数据判成 NO。</div></details></li><li id="b161"><div class="tq">1833G 里，<code>sz[v] == 3</code> 时为什么必须<b>立刻</b>剪，而不是留到上面一起处理？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为留着只会让它和上面的点并成 4 个以上，而块大小只能更大不能更小。<b>理由</b>：块的大小是「并起来之后就不再拆」的，一旦超过 3 就没有任何操作能把它降回 3；所以「等于 3」是最后的机会。<b>常见错路</b>：想着「等上面看一下再决定」，结果整棵树都处理完了才发现有些块是 4 个点。</div></details></li><li id="b162"><div class="tq">1843F1 里，为什么 <code>[lo, hi]</code> 之间的每个整数都一定取得到？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为元素只有 ±1，相邻两个子段和之间只差 1，中间不会「跳空」。<b>理由</b>：从和最大的那段开始，每次从某一端扔掉一个元素，和就变化 ±1（扔的是 1 就减 1，扔的是 −1 就加 1），一路扔到空段（和为 0），途中必然走遍 <code>[0, hi]</code> 的每个整数；从最小那段同理拿到 <code>[lo, 0]</code>。<b>常见错路</b>：以为只有「最大子段和」有用，只判 <code>k ≤ hi</code>，于是把 <code>lo</code> 一侧的询问全判成 YES。</div></details></li><li id="b163"><div class="tq">1971G 和并查集到底什么关系？什么时候该用哪一个？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：1971G 的等价类可以直接用 <code>a>>2</code> 算出来，所以用 map 分组；1850H 的等价类要靠条件一条条拼，所以用并查集。<b>理由</b>：并查集解决的是「关系以边的形式给出、需要动态合并」；如果 key 是元素的静态属性，分组是 O(n) 的。<b>常见错路</b>：看到「可以交换」「同一类」就条件反射写 DSU，1971G 真去枚举点对会 TLE；反过来 1850H 想用 map 分组，又根本没 key 可算。</div></details></li></ol></div><div class="box ok"><div class="t" id="b164">自测：能全部回答再进下一节</div><ul><li id="b165">不看笔记，能否说出 <b>The Third Letter</b>（1850H）的：识别信号 → 关键转化 → 复杂度？</li><li id="b166">不看笔记，能否说出 <b>Ksyusha and Chinchilla</b>（1833G）的：识别信号 → 关键转化 → 复杂度？</li><li id="b167">不看笔记，能否说出 <b>Omsk Metro (simple version)</b>（1843F1）的：识别信号 → 关键转化 → 复杂度？</li><li id="b168">不看笔记，能否说出 <b>XOUR</b>（1971G）的：识别信号 → 关键转化 → 复杂度？</li><li id="b169">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b170">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b171">延伸阅读 / 参考</div><ul><li id="b172">路径压缩与按大小合并的推导：本课程《算竞教程》第 43 节《最小生成树与并查集》。</li><li id="b173">Codeforces 题单：<a href="https://codeforces.com/problemset?tags=dsu" target="_blank" rel="noopener">dsu</a>、<a href="https://codeforces.com/problemset?tags=trees" target="_blank" rel="noopener">trees</a>。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">并查集不只是「连边判连通」：带权版本维护两个数的差，树上的逆序 DFS 维护子树，而「按位分组」本质也是在划等价类。这一节用四道真题，练怎么把一句话翻译成一个等价关系。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b8" data-t="b8">并查集维护的是等价类</a><a class="rt-i lv1" href="#b31" data-t="b31">带权并查集的边权是差值</a><a class="rt-i lv1" href="#b57" data-t="b57">带权并查集模板：5 个点、4 条边</a><a class="rt-i lv2" href="#b80" data-t="b80">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b82" data-t="b82">例题 1 · The Third Letter</a><a class="rt-i lv1" href="#b93" data-t="b93">例题 2 · Ksyusha and Chinchilla</a><a class="rt-i lv1" href="#b104" data-t="b104">例题 3 · Omsk Metro (simple version)</a><a class="rt-i lv1" href="#b118" data-t="b118">挑战 4 · XOUR</a><a class="rt-i lv2" href="#b128" data-t="b128">这一节最容易犯的 5 个错</a><a class="rt-i lv1" href="#b134" data-t="b134">数学补给 · α(n) 有多小：并查集的复杂度与「可加」条件</a><a class="rt-i lv2" href="#b154" data-t="b154">自己动手复现</a><a class="rt-i lv1" href="#b159" data-t="b159">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b164" data-t="b164">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b171" data-t="b171">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="71.html">← 71 上一节</a><a href="73.html">73 下一节 →</a></div>
+<footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
+题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>
+</div>
+<script src="assets/toc.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/deep.js"></script>
+</body></html>

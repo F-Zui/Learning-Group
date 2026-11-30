@@ -22,11 +22,15 @@ VPDIR = os.path.join(HERE, "vp")
 
 
 def load_section(i):
-    mod = importlib.import_module("content.s%02d" % i)
-    importlib.reload(mod)
-    s = mod.SECTION
+    if i <= 65:
+        from content import basic
+        s = basic.get_section(i)
+    else:
+        mod = importlib.import_module("content.s%02d" % i)
+        importlib.reload(mod)
+        s = mod.SECTION
     if s["id"] != i:
-        raise SystemExit("content/s%02d.py 里 SECTION.id=%s，与文件名不一致" % (i, s["id"]))
+        raise SystemExit("第 %s 节 SECTION.id=%s，与编号不一致" % (i, s["id"]))
     return s
 
 
@@ -40,7 +44,7 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     only_vp = "--vp" in sys.argv
     only_lesson = "--lesson" in sys.argv
-    ids = [int(x) for x in args] or list(range(1, 16))
+    ids = [int(x) for x in args] or list(range(1, 81))
     if not only_vp:
         for i in ids:
             s = load_section(i)
