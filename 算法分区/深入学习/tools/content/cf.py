@@ -78,6 +78,42 @@ def _make_problem(pid, sol):
     return p
 
 
+def _short_idea(s, n=88):
+    s = _plain(s)
+    m = re.match(r"(.{8,}?[。！？])", s)
+    if m:
+        s = m.group(1)
+    return s[:n] + ("…" if len(s) > n else "")
+
+
+def _section_think(sec, problems, by_id):
+    """本组四题的专属追问：直接引用每题的中文思路第一句。"""
+    lines = []
+    for p in problems:
+        s = by_id.get(p["pid"], {})
+        idea = s.get("idea") or []
+        first = _short_idea(idea[0]) if idea else "先读题，把对象和操作各写一行。"
+        lines.append("<b>%s</b>（%s，%s）：%s"
+                     % (p["name"], p["pid"], p["rating"], first))
+    a1 = "<br>".join(lines)
+
+    hard = max(enumerate(problems), key=lambda x: (x[1]["rating"], x[0]))[1]
+    hs = by_id.get(hard["pid"], {})
+    hard_idea = _short_idea((hs.get("idea") or ["先复现关键转化。"])[0])
+    a2 = ("选 <b>%s</b>（%s，%s）：它是本组 rating 最高的一题（或并列里最后一道），转化最综合。"
+          "二刷先不看题解，重点复现「%s」。" % (hard["name"], hard["pid"], hard["rating"], hard_idea))
+
+    easy = min(enumerate(problems), key=lambda x: (x[1]["rating"], x[0]))[1]
+    a3 = ("先开 <b>%s</b>（%s，%s）：同档里它排在前面/最低档，先拿分、建立手感；"
+          "读完 10 分钟没思路就先跳，别在一题上耗死。"
+          % (easy["name"], easy["pid"], easy["rating"]))
+    return [
+        ("本组四题各自的第一反应是什么？", a1),
+        ("哪一道最值得二刷？为什么？", a2),
+        ("比赛里先开哪一道？", a3),
+    ]
+
+
 def get_section(i):
     sec = PLAN_BY_ID.get(i)
     if not sec:
@@ -126,7 +162,7 @@ def get_section(i):
             "给每题造一组 n=1 和一组全相同的小数据。",
             "对拍的 1000 组随机数据里，至少覆盖 2 种边界。",
         ],
-        think=cards["think"],
+        think=cards["think"] + _section_think(sec, problems, by_id),
         refs=["Codeforces 原题链接（每题卡上可点）",
               "难度分章：CF1500 起，每 200 分一章。"],
     )
