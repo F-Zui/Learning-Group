@@ -1,0 +1,176 @@
+{
+  "section": 50,
+  "problems": [
+    {
+      "id": "965/C",
+      "name_zh": "贪心分糖",
+      "zh": [
+        "n 颗糖要分给 k 个人（Arkady 是 1 号）。Arkady 先选定一个整数 x，然后开始循环发放：第一轮给 1 号 x 颗、2 号 x 颗……一直到 k 号；第二轮再给 1 号 x 颗、2 号 x 颗……如此反复，直到剩下的糖不够发完整的一次（不够 x 颗的零头直接扔掉）。",
+        "x 有两个限制：第一，x 不能超过 M，否则算贪心；第二，x 不能小到让某个人拿到糖的次数超过 D，否则算分得太慢。因为每个人每轮固定拿 x 颗，「某人拿了几次」就等于他参与了几轮，而 Arkady 排在第一个，所以他的次数一定不少于其他人。",
+        "输入只有一行四个整数 n, k, M, D，满足 2 ≤ n ≤ 10^18、2 ≤ k ≤ n、1 ≤ M ≤ n、1 ≤ D ≤ min(n, 1000)，并且保证 M·D·k ≥ n。",
+        "输出一行一个整数，表示 Arkady 在某个合法 x 下能拿到的最多糖果数。题目保证总存在合法选择（x = M 一定合法）。注意 n 最大到 10^18，所有运算都要用 64 位整数完成。"
+      ],
+      "hint": [
+        "别急着对 x 二分。先问自己：如果 Arkady 一共只拿到 d 次，d 最大能是多少？由于 D ≤ 1000，d 只有 1000 种可能，可以直接枚举。",
+        "固定 d 之后，x 能取多大就完全确定了：要让前 d−1 整轮和他这一次都发得出来，必须满足 x·((d−1)·k + 1) ≤ n；再叠加上限 x ≤ M，就得到了这个 d 下最大的 x。",
+        "固定 d 时他的收益是 x·d，关于 x 单调增，所以每个 d 只需试最大的那个 x，最后对所有 d 取最大值即可。"
+      ],
+      "idea": [
+        "设 Arkady 恰好拿到 d 次。前 d−1 轮是完整轮，每轮发掉 kx 颗，共 (d−1)kx 颗；第 d 轮开始先发给他 x 颗。所以需要的糖果总数是 x·((d−1)k + 1)，于是「x 能让他至少拿到 d 次」等价于 x·((d−1)k + 1) ≤ n。",
+        "为什么其他人的次数不会超过 Arkady？第 j 个人拿到第 t 次需要 n ≥ x·((t−1)k + j)，而 j ≥ 1，这个条件比 Arkady 拿到第 t 次（j = 1）更强。所以只要 Arkady 拿了 d 次，其他人最多也就 d 次——「某人超过 D 次」等价于「Arkady 超过 D 次」，限制只需要盯住 Arkady 一个人。",
+        "枚举 d = 1..D，取 x_d = min(M, ⌊n / ((d−1)k + 1)⌋)。这个 x_d 是「能让 Arkady 至少拿 d 次」的最大值，收益就按 x_d 真实的收取次数来算，比盲目用 x_d·d 更稳。",
+        "为什么不会漏掉最优解：设最优的 x* 对应的次数 d* = d(x*) ≤ D。若 x* = M，则 x_{d*} = M = x*；若 x* < M 且 ⌊n/((d*−1)k+1)⌋ > x*，那么 x*+1 依然在「恰为 d* 次」这一段里，收益会多出 d* > 0，与 x* 最优矛盾。所以必有 x_{d*} = x*，第 d* 个候选正好就是答案。",
+        "为什么不会多算：只有真实次数 ≤ D 的 x 才被接受，每个候选都是某个合法 x 的真实收益，故不会超过真正的最优值。两者合起来，取 max 就等于答案。",
+        "实现只有一层循环：d 从 1 到 D，分母 (d−1)k+1 在 d 最大 1000、k 最大 10^18 时会达到 10^21，必须用 __int128 算（或先判断分母已超过 n 就 break，因为分母随 d 单调增）。复杂度 O(D)，即 O(1000)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, k, M, D;\n    cin >> n >> k >> M >> D;\n\n    long long ans = 0;\n    for (long long d = 1; d <= D; ++d) {\n        // 想让 Arkady 第 d 次拿到 x 颗，需要 x*((d-1)*k + 1) <= n\n        __int128 need = (__int128)(d - 1) * k + 1;\n        if (need > n) break;              // 分母随 d 单调增，后面更不可能\n        long long x = (long long)(n / need);\n        if (x > M) x = M;                 // 单次最多 M 颗\n        // 这个 x 实际上能让 Arkady 拿几次（次数 = 满足 x*((t-1)k+1) <= n 的 t 的个数）\n        long long times = (long long)((n / x - 1) / k) + 1;\n        if (times > D) continue;          // 这个 x 不合法，跳过\n        long long cur = x * times;\n        if (cur > ans) ans = cur;\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+      "explain": [
+        [
+          "__int128 need = (__int128)(d - 1) * k + 1;",
+          "d 最大 1000、k 最大 10^18，分母能到 10^21，用 long long 直接乘会溢出成负数，n / need 就全错了。用 __int128 比较；一旦 need > n 就 break（分母随 d 单调增，后面的 d 只会更大）。"
+        ],
+        [
+          "long long times = (long long)((n / x - 1) / k) + 1;",
+          "把候选 x 的真实收取次数算出来：第 t 次能拿到要求 x·((t−1)k+1) ≤ n，解出 t ≤ (⌊n/x⌋−1)/k + 1。只有 times ≤ D 的 x 才合法，这一步保证不会把不合法的大收益算进答案。"
+        ],
+        [
+          "long long cur = x * times;",
+          "固定 x 后收益就是「每次的颗数 × 次数」；x 已经取到了这一 d 下的上界，所以直接拿它更新答案。答案不超过 n（x·times ≤ n），long long 足够。"
+        ]
+      ],
+      "pitfalls": [
+        "分母 (d−1)·k + 1 会溢出：d 到 1000、k 到 10^18 时乘积逼近 10^21，用 long long 算会把分母变成负数甚至 0，除法结果完全错乱。必须用 __int128，或者先判断分母是否已经大于 n 再 break。",
+        "候选 x 必须校验真实次数：只按 d 取 min(M, n/((d−1)k+1)) 而不检查这个 x 实际能拿几次，可能把「超过 D 次」的非法 x 算进答案。样例之外的小数据（比如 n=7,k=2,D=3 时 d=3 给出 x=1）就会暴露这个问题。",
+        "n 到 10^18，不要用 double 做除法来算 n/x：double 只有 53 位有效位，10^18 的整数除法会算错。全程整数运算，x·times 用 long long。"
+      ]
+    },
+    {
+      "id": "1359/E",
+      "name_zh": "模运算的稳定性",
+      "zh": [
+        "一个正整数数组 [a_1, a_2, …, a_k] 被称为「稳定的」，如果对 1..k 的任意排列 p 和任意非负整数 x，都有 (((x mod a_1) mod a_2) … ) mod a_k 的值与 (((x mod a_{p_1}) mod a_{p_2}) … ) mod a_{p_k} 的值相等。也就是说，链式取模的结果不随数组元素的重排而改变。",
+        "给定 n 和 k，统计满足 1 ≤ a_1 < a_2 < … < a_k ≤ n 的稳定数组个数。注意数组本身要求严格递增，同一个集合只有一种排列方式被计入。",
+        "输入只有一行两个整数 n, k，满足 1 ≤ n, k ≤ 5·10^5。",
+        "输出一个整数，表示稳定数组的个数对 998244353 取模的结果。答案可能很大（组合数级别），必须边算边取模。"
+      ],
+      "hint": [
+        "先从 k = 2 想：什么时候 (x mod a) mod b 和 (x mod b) mod a 对所有 x 都一样？取 x = b 代入试试，会发现必须 a | b 才行。",
+        "猜结论：数组稳定当且仅当所有元素都是最小元素的倍数。必要性取 x = 那个不能被最小值整除的元素，比较「原顺序」和「把它挪到最前面」两种重排：一个结果是它 mod 最小值（非零），另一个是 0。",
+        "有了结论，计数就简单了：枚举最小值 i，1..n 中 i 的倍数有 ⌊n/i⌋ 个，除最小值外还剩 ⌊n/i⌋−1 个可选，从中挑 k−1 个即可。"
+      ],
+      "idea": [
+        "充分性：设最小值是 m，且所有元素都是 m 的倍数。考察任意一个排列下的链式取模。对任意 a（m | a）有 (y mod a) mod m = y mod m：因为 y = qa + r，且 m | a，所以 r ≡ y (mod m)。于是链上每一步在 mod m 意义下都没改变原值；当链走到元素 m 时，结果被压成 x mod m，而之后所有元素都 ≥ m，对小值再取模不再变化。所以所有排列的最终结果都等于 x mod m。",
+        "必要性：设数组按递增给出，最小值是 a_1。若存在某个 a_i 不是 a_1 的倍数，取 x = a_i。按原顺序：x mod a_1 = a_i mod a_1 = r ≠ 0，而后面的元素都大于 r（因为 r < a_1 < a_j），对 r 再取模仍是 r，最终结果非零。再把 a_i 挪到最前面：x mod a_i = 0，后面怎么取模都是 0。两个结果不同，数组不稳定。",
+        "所以「稳定 ⟺ 所有元素都是最小值的倍数」得证。这一步把题目从「检查所有重排」变成了一句整除条件。",
+        "计数：枚举最小值 i（1 ≤ i ≤ n）。1..n 中 i 的倍数共有 d = ⌊n/i⌋ 个，最小值 i 已被选中，还剩下 d−1 个倍数（2i, 3i, …, d·i），要从中选 k−1 个，方案数是 C(d−1, k−1)。对所有 i 求和即为答案。",
+        "预处理阶乘与阶乘逆元（模数是质数，逆元用费马小定理 pow(x, MOD−2)），之后每个组合数 O(1)。总复杂度 O(n)，n ≤ 5·10^5。",
+        "边界：k = 1 时每个单元素数组都稳定，C(d−1, 0) = 1，求和恰好是 n；k > n 时所有 C(d−1, k−1) 都自动为 0，不需要特判，但阶乘表要开到 max(n, k)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MOD = 998244353;\n\nlong long modpow(long long b, long long e) {\n    long long r = 1;\n    b %= MOD;\n    while (e > 0) {\n        if (e & 1) r = r * b % MOD;\n        b = b * b % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    cin >> n >> k;\n\n    int N = max(n, k) + 5;\n    vector<long long> fact(N), invfact(N);\n    fact[0] = 1;\n    for (int i = 1; i < N; ++i) fact[i] = fact[i - 1] * i % MOD;\n    invfact[N - 1] = modpow(fact[N - 1], MOD - 2);\n    for (int i = N - 1; i > 0; --i) invfact[i - 1] = invfact[i] * i % MOD;\n\n    auto C = [&](int m, int r) -> long long {\n        if (r < 0 || m < 0 || r > m) return 0;\n        return fact[m] * invfact[r] % MOD * invfact[m - r] % MOD;\n    };\n\n    long long ans = 0;\n    // 稳定 <=> 所有元素都是最小值的倍数；枚举最小值 i\n    for (int i = 1; i <= n; ++i) {\n        int d = n / i;                  // 1..n 中 i 的倍数个数\n        ans += C(d - 1, k - 1);         // 最小值 i 已选，再从剩下 d-1 个倍数里挑 k-1 个\n        if (ans >= MOD) ans -= MOD;\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (r < 0 || m < 0 || r > m) return 0;",
+          "k > n 或者 d−1 < k−1 时组合数没有意义，直接返回 0。这让 k=7, n=3 之类的输入自动得到 0，不用写特判。"
+        ],
+        [
+          "ans += C(d - 1, k - 1);",
+          "枚举到最小值 i 时，d = n/i 是 i 的倍数个数；i 已经选为最小值，还要从剩下 d−1 个倍数里挑 k−1 个。每个最小值对应的方案数就是这样算出来的。"
+        ],
+        [
+          "invfact[N - 1] = modpow(fact[N - 1], MOD - 2);",
+          "模数 998244353 是质数，阶乘的逆元用费马小定理求；再从后往前推一遍 invfact[i−1] = invfact[i]·i，就得到所有阶乘逆元，之后组合数 O(1)。"
+        ]
+      ],
+      "pitfalls": [
+        "阶乘表要开到 max(n, k)：k 可以比 n 大（k ≤ 5·10^5 且 n 可能很小），只开 n 的话 C 的下标会越界。",
+        "求和时每加一项都要处理取模：ans += C(…); if (ans >= MOD) ans -= MOD; 别等全部加完再 %，中间可能溢出（尤其换成 int 时）。",
+        "别把结论写成「两两互相整除」：只需要所有元素被最小值整除。最小值在递增数组中就是 a_1，按最小值枚举天然满足这个结构，不需要真的检查每个数组。"
+      ]
+    },
+    {
+      "id": "711/D",
+      "name_zh": "有向道路定向",
+      "zh": [
+        "Udayland 有 n 个城镇，编号 1..n，共有 n 条有向道路：第 i 条从 i 通向 a_i（保证 a_i ≠ i）。ZS 可以把任意一些道路的方向翻转过来（翻转只是把 A→B 变成 B→A）。",
+        "如果最终的道路网络里存在一个有向环（互不相同的 A_1, A_2, …, A_k（k > 1），满足每对相邻之间都有道路 A_i → A_{i+1}，且有 A_k → A_1），就被认为「令人困惑」。求有多少种翻转方案（也就是选一个道路子集，共 2^n 种）使得翻转之后网络中不存在有向环。",
+        "输入：第一行一个整数 n（2 ≤ n ≤ 2·10^5）；第二行 n 个整数 a_1, a_2, …, a_n（1 ≤ a_i ≤ n，a_i ≠ i）。",
+        "输出：翻转方案数对 10^9 + 7 取模。允许翻转后一个点有多条出边、也允许某些点没有出边、也允许两点之间有多条路。"
+      ],
+      "hint": [
+        "每个点恰好有一条出边，所以图的形状非常固定：把它看成无向图，每个连通块恰好只有一个环（环上挂着若干棵树）。",
+        "把环外的边和环上的边分开看：环外的边怎么翻都不可能在树里造出有向环，因为底层图每个连通块只有那一个无向环，任何有向环都必须用满整个环。",
+        "环上有 L 条边，共 2^L 种定向，其中只有两种是清一色的有向环（顺时针一个、逆时针一个），所以合法定向数是 2^L − 2。各连通块答案相乘即可。"
+      ],
+      "idea": [
+        "结构观察：n 个点、n 条边、每点出度恰为 1。从任意点出发一直沿 a 走，必然进入一个环；而且沿着 a 走只能有一个入口方向，所以每个弱连通块有且仅有一个环，环外挂着的都是「最终汇入环」的内向树。把环去掉后，剩下的每个点仍然恰有一条出边，这条边指向环的方向。",
+        "先看无向图：每个连通块恰好一个环（单环图）。任何有向环都必须对应底层无向图中的一个环，因为沿有向边走一圈就会得到一个无向环。既然每个连通块只有一个无向环，那么有向环只可能来自环上那 L 条边——树边无论怎么定向都造不出环。",
+        "因此环外的每条边（也就是每个非环节点的那一条出边）可以随便翻，贡献因子 2^(n−C)，其中 C 是所有环长之和（环上的点数）。",
+        "环上 L 条边：一个环要变成有向环，只有顺时针和逆时针两种定向；其余 2^L − 2 种定向都会在这个环上留下「对撞」或「分叉」，不形成有向环。所以每个环贡献 2^L − 2，各连通块之间独立，用乘法原理乘起来。",
+        "找环：拓扑剥点法。初始把入度为 0 的点放进队列，弹出一个点就把它那条出边的终点入度减一，减到 0 继续入队。剥完之后仍然没有被剥掉的点，恰好是所有环上的点；再沿 a 指针走一圈就能数出每个环的长度。",
+        "最终答案 = 2^(非环节点数) × Π(2^{L_j} − 2) mod 10^9+7。复杂度 O(n)，只需预处理 2 的幂。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MOD = 1000000007;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    cin >> n;\n    vector<int> a(n), indeg(n, 0);\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i];\n        --a[i];\n        ++indeg[a[i]];\n    }\n\n    // 拓扑剥掉所有不在环上的点：剩下的节点恰好是每个连通块的唯一环\n    vector<int> stk;\n    stk.reserve(n);\n    for (int i = 0; i < n; ++i)\n        if (indeg[i] == 0) stk.push_back(i);\n    vector<char> onCycle(n, 1);\n    for (size_t h = 0; h < stk.size(); ++h) {\n        int u = stk[h];\n        onCycle[u] = 0;\n        if (--indeg[a[u]] == 0) stk.push_back(a[u]);\n    }\n\n    vector<long long> pw2(n + 1);\n    pw2[0] = 1;\n    for (int i = 1; i <= n; ++i) pw2[i] = pw2[i - 1] * 2 % MOD;\n\n    vector<char> vis(n, 0);\n    long long ans = 1;\n    int nonCycle = 0;\n    for (int i = 0; i < n; ++i) {\n        if (onCycle[i] && !vis[i]) {\n            int len = 0, u = i;\n            do {\n                vis[u] = 1;\n                u = a[u];\n                ++len;\n            } while (u != i);\n            // 环上 len 条边：2^len 种定向，去掉两个纯有向环\n            ans = ans * ((pw2[len] - 2 + MOD) % MOD) % MOD;\n        } else if (!onCycle[i]) {\n            ++nonCycle;\n        }\n    }\n    // 树上的边（每个非环节点一条）随便定向，都不会造出环\n    ans = ans * pw2[nonCycle] % MOD;\n    cout << ans << '\\n';\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (--indeg[a[u]] == 0) stk.push_back(a[u]);",
+          "拓扑剥点：剥掉 u 说明 u 不在环上，于是它那条出边的终点少了一个入边。入度减到 0 的点也可以剥掉。剥不掉的点恰好是「每个连通块的环」，因为环上每个点都有环内的一条入边撑着。"
+        ],
+        [
+          "ans = ans * ((pw2[len] - 2 + MOD) % MOD) % MOD;",
+          "环上 len 条边共 2^len 种定向，其中恰好两种是纯有向环，要减掉。+MOD 是为了 len = 1 时 (2−2) 之外不出现负数（题目保证 a_i ≠ i，故实际 len ≥ 2）。"
+        ],
+        [
+          "ans = ans * pw2[nonCycle] % MOD;",
+          "环外每个点恰好一条出边，这些边构成挂在环上的树；底层图每块只有一个环，这些树边怎么翻都造不出有向环，所以每条 2 种选择，共 2^(非环节点数)。"
+        ]
+      ],
+      "pitfalls": [
+        "要数的是「翻转方案」而不是最终图：每个道路子集对应一种翻转，环外每条边贡献 2 种，环上 L 条边贡献 2^L − 2 种，别漏了乘法原理。",
+        "减法取模要小心：pw2[len] − 2 在 len = 1 时是 −1，必须写成 (pw2[len] − 2 + MOD) % MOD；虽然 a_i ≠ i 保证了没有自环，但边界写法错了会直接 WA。",
+        "n 最大 2·10^5，2^n 不能直接算：先预处理 pw2[0..n]，乘积每一步取模，并且所有计数变量用 long long。"
+      ]
+    },
+    {
+      "id": "847/I",
+      "name_zh": "噪声水平",
+      "zh": [
+        "Berland 的首都是一个 n×m 的矩形，格子分三类：'.' 是普通住宅（不产生噪声，也不阻挡噪声）；'A'…'Z' 是噪声源（'A' 产生 q 单位噪声，'B' 产生 2q，……，'Z' 产生 26q）；'*' 是高楼区（完全隔音，噪声进不去，还会挡住传播）。",
+        "噪声沿上下左右四个方向传播，每跨一格数值减半，奇数向下取整；每个格子最终收到的噪声等于它到各个噪声源的最短距离决定的贡献之和。一个格子收到的总噪声是所有源贡献的和。",
+        "输入：第一行四个整数 n, m, q, p（1 ≤ n, m ≤ 250，1 ≤ q, p ≤ 10^6，单位分别为格子行数、列数、'A' 的噪声、允许的噪声上限）。接下来 n 行，每行 m 个字符描述城市。",
+        "输出：一行一个整数，表示总噪声严格大于 p 的格子数。'*' 格子因为完全隔音，噪声恒为 0，永远不会计入答案。"
+      ],
+      "hint": [
+        "题面已经说明：一个源传到一个格子的噪声只取决于两者的最短路径长度。所以可以对每个源做一次 BFS，把 value >> dist 累加到「总噪声」数组里。",
+        "注意剪枝：每跨一格就右移一位，当值变成 0 之后所有更远格子的贡献也是 0，可以不再扩散。最大初始值 26·10^6 < 2^25，所以 BFS 深度不超过 25 层。",
+        "障碍 '*' 既不能进入也不能穿越；判重时不要每个源都清空整个 vis 数组，用「时间戳」区分不同源的 BFS。"
+      ],
+      "idea": [
+        "噪声的传播只由最短路径长度决定，而 BFS 保证第一次到达某格时的距离就是最短距离，所以对每个源单独做 BFS，到达格子 u 时把 value >> dist 累加进总和数组，最后统计总和 > p 的格子数即可。",
+        "剪枝是这类题的关键：每次减半等价于整数右移一位，当 val >> d 变成 0 时，任何更远的格子收到的贡献都是 0。26·10^6 < 2^25，因此每个源的影响半径不超过 25，覆盖格子约 2·25² ≈ 1300 个；即使 250×250 全是源，总访问量也只有约 6.25·10^4 × 1300 ≈ 8·10^7。",
+        "障碍处理：'*' 格子既不是源也不能被进入，BFS 时直接跳过；这样噪声不会绕过隔音区。源所在格自身也要加上自己的噪声（距离为 0）。",
+        "判重：每个源是一次独立的 BFS，同一个格子需要被不同源分别加一次，但同一个源只能加一次。用 vis 数组存「最近一次 BFS 的时间戳」，每次 BFS 前 ++stamp，既不用 memset 也不会混淆。",
+        "最后线性扫描网格，统计非 '*' 且总噪声 > p 的格子。累加上限约 6.25·10^4 × 2.6·10^7 ≈ 1.6·10^12，必须用 long long。复杂度 O(#源 · 1300 + nm)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    long long q, p;\n    cin >> n >> m >> q >> p;\n    vector<string> g(n);\n    for (int i = 0; i < n; ++i) cin >> g[i];\n\n    const int SZ = n * m;\n    vector<long long> noise(SZ, 0);   // 每格累计噪声\n    vector<int> seen(SZ, -1);         // 每个源单独做 BFS 的重判数组（用时间戳免清空）\n    vector<int> qidx(SZ + 1), qval(SZ + 1);\n    int stamp = 0;\n\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < m; ++j) {\n            char c = g[i][j];\n            if (c < 'A' || c > 'Z') continue;\n\n            long long start = (long long)(c - 'A' + 1) * q;   // 该源自身的噪声\n            ++stamp;\n            int head = 0, tail = 0, s = i * m + j;\n            qidx[tail] = s;\n            qval[tail] = (int)start;\n            ++tail;\n            seen[s] = stamp;\n            noise[s] += start;\n\n            while (head < tail) {\n                int u = qidx[head];\n                int v = qval[head];\n                ++head;\n                int nv = v >> 1;               // 跨一格噪声减半，奇数向下取整\n                if (nv == 0) continue;         // 再远也全是 0，可以剪掉\n\n                int r = u / m, col = u - r * m;\n                if (r > 0) {\n                    int w = u - m;\n                    if (g[r - 1][col] != '*' && seen[w] != stamp) {\n                        seen[w] = stamp; noise[w] += nv;\n                        qidx[tail] = w; qval[tail] = nv; ++tail;\n                    }\n                }\n                if (r + 1 < n) {\n                    int w = u + m;\n                    if (g[r + 1][col] != '*' && seen[w] != stamp) {\n                        seen[w] = stamp; noise[w] += nv;\n                        qidx[tail] = w; qval[tail] = nv; ++tail;\n                    }\n                }\n                if (col > 0) {\n                    int w = u - 1;\n                    if (g[r][col - 1] != '*' && seen[w] != stamp) {\n                        seen[w] = stamp; noise[w] += nv;\n                        qidx[tail] = w; qval[tail] = nv; ++tail;\n                    }\n                }\n                if (col + 1 < m) {\n                    int w = u + 1;\n                    if (g[r][col + 1] != '*' && seen[w] != stamp) {\n                        seen[w] = stamp; noise[w] += nv;\n                        qidx[tail] = w; qval[tail] = nv; ++tail;\n                    }\n                }\n            }\n        }\n    }\n\n    long long ans = 0;\n    for (int i = 0; i < n; ++i)\n        for (int j = 0; j < m; ++j)\n            if (g[i][j] != '*' && noise[i * m + j] > p) ++ans;\n    cout << ans << '\\n';\n    return 0;\n}\n",
+      "explain": [
+        [
+          "int nv = v >> 1;",
+          "跨一格噪声减半、奇数向下取整，正好就是整除 2；v 始终是整数，所以传播 d 步后的值精确等于初始值右移 d 位。"
+        ],
+        [
+          "if (nv == 0) continue;",
+          "值已经归零，再往外扩散贡献也全是 0，直接停止；由于最大初始值 26·10^6 < 2^25，每个源的 BFS 深度被限制在 25 层以内，这是不超时的关键。"
+        ],
+        [
+          "if (g[r - 1][col] != '*' && seen[w] != stamp)",
+          "障碍格不入队，噪声才不会绕过隔音区；seen 用时间戳而不是每次 memset，避免 6.25·10^4 个源各清空一次 6.25·10^4 的数组（那是 3.9·10^9 次写）。"
+        ]
+      ],
+      "pitfalls": [
+        "判重不能只用一个全局 vis 而不区分源：不同源对同一格都要各加一次，同一个源对同一格只能加一次；用「每个源 ++stamp」的时间戳写法，既正确又免去 memset 的超时。",
+        "总噪声会到 10^12 量级（最多 62500 个源 × 26·10^6），累加数组必须是 long long；初始值 (c−'A'+1)·q 也要先转 long long 再乘，别在 int 里乘爆。",
+        "'*' 必须真正阻断传播：只在统计答案时跳过 '*' 是不够的，BFS 遇到 '*' 不能入队，否则噪声会穿过隔音区，样例 1 里 (2,2) 这类格子的值就会偏大。"
+      ]
+    }
+  ]
+}

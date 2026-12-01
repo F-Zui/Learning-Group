@@ -1,0 +1,177 @@
+{
+  "section": 75,
+  "problems": [
+    {
+      "id": "1153/F",
+      "name_zh": "随机线段覆盖期望",
+      "zh": [
+        "题意：一条长度为 l 的线段上，独立均匀地随机取 2n 个点，两两配成 n 条线段（端点可以取非整数坐标）。这 2n 个端点把大线段分成 2n+1 段，求“至少被 k 条随机线段覆盖”的那些小段的总长度期望。",
+        "输入：第一行三个正整数 n, k, l（1 ≤ k ≤ n ≤ 2000，1 ≤ l ≤ 10^9）。",
+        "输出：把期望写成最简分数 p/q 后，输出 p·q^{-1} mod 998244353（保证 q 不被模数整除）。",
+        "关键约束：n ≤ 2000，需要 O(n^2) 的 DP；l 只出现在最后的乘法里，可以先按 l = 1 求期望概率再乘 l。"
+      ],
+      "hint": [
+        "直接算每小段的长度很难；用期望的线性性：再随机取一个点 P，被覆盖部分总长的期望就等于 l × P(P 落在被覆盖的区间里)。",
+        "把 P 和 2n 个端点放在一起看它们的随机相对顺序（共 (2n+1)! 种等概率排列）。扫描到 P 时“左端点已出现、右端点还没出现”的线段数 j，就是覆盖 P 的线段数。",
+        "于是只要数排列：从左往右扫，状态记“当前开着 j 条线段”和“P 是否已经出现”，P 只能放在 j ≥ k 的时刻。"
+      ],
+      "idea": [
+        "由期望线性性，设 E 是被覆盖的点集，则 E[总长] = ∫ Pr[x ∈ E] dx = l · Pr[P ∈ E]，其中 P 在整条线段上均匀分布。所有点独立同分布，所以这个概率只与 2n+1 个点的相对顺序有关。",
+        "在任意一个相对顺序里，一条线段覆盖 P 当且仅当它的两个端点分别在 P 的两侧，也就是扫描到 P 时它“开着”。因此 P 被覆盖的线段数恰好是此时开着的线段数 j，条件就是 j ≥ k。",
+        "把整个过程看作从左到右依次放置事件：放一个左端点（开一条新线段）、放一个右端点（闭合一条开着的线段，有 j 种选法表示与哪条配对），或者放 P。用 f[i][j][x] 表示放了 i 个位置、开着 j 条线段、P 是否已经放过的方案数，三种转移都是 O(1)。",
+        "这样数出来的是“无标号线段 + 无向配对”的方案数：n 条线段有 n! 种标号、每条线段两端有 2 种朝向，所以真实排列数是 f·n!·2^n，而总排列数是 (2n+1)!。",
+        "答案 = f(2n+1,0,1)·n!·2^n/(2n+1)!·l（模 998244353）。“开新线段”的总数不能超过 n：已放端点数 = i − x，已开线段数 = (i − x + j)/2，据此判断。",
+        "复杂度 O(n^2) 时间、O(n) 空间。"
+      ],
+      "code": "#include <bits/stdc++.h>\n// 1153F Serval and Bonus Problem\nusing namespace std;\n\nstatic const long long MOD = 998244353;\n\nlong long pw(long long a, long long e) {\n    long long r = 1;\n    while (e > 0) {\n        if (e & 1) r = r * a % MOD;\n        a = a * a % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\nint main() {\n    int n, k;\n    long long l;\n    if (scanf(\"%d %d %lld\", &n, &k, &l) != 3) return 0;\n    int N = 2 * n + 1;\n    vector<vector<long long>> cur(2, vector<long long>(n + 2, 0)), nxt(2, vector<long long>(n + 2, 0));\n    cur[0][0] = 1;\n    for (int i = 0; i < N; i++) {\n        for (int x = 0; x < 2; x++)\n            for (int j = 0; j <= n + 1; j++) nxt[x][j] = 0;\n        for (int x = 0; x < 2; x++) {\n            for (int j = 0; j <= n; j++) {\n                long long v = cur[x][j];\n                if (!v) continue;\n                int endpoints = i - x;              // number of segment endpoints placed so far\n                int opens = (endpoints + j) / 2;    // segments already opened\n                // 1. put P here (P is covered by exactly j open segments)\n                if (x == 0 && j >= k) {\n                    nxt[1][j] = (nxt[1][j] + v) % MOD;\n                }\n                // 2. open a new segment\n                if (opens < n) {\n                    nxt[x][j + 1] = (nxt[x][j + 1] + v) % MOD;\n                }\n                // 3. close one of the j open segments\n                if (j > 0) {\n                    nxt[x][j - 1] = (nxt[x][j - 1] + v * (long long)j) % MOD;\n                }\n            }\n        }\n        cur.swap(nxt);\n    }\n    long long f = cur[1][0];\n    vector<long long> fact(2 * n + 2);\n    fact[0] = 1;\n    for (int i = 1; i <= 2 * n + 1; i++) fact[i] = fact[i - 1] * i % MOD;\n    long long ans = f * fact[n] % MOD * pw(2, n) % MOD;\n    ans = ans * pw(fact[2 * n + 1], MOD - 2) % MOD;\n    ans = ans * (l % MOD) % MOD;\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (x == 0 && j >= k) nxt[1][j] = (nxt[1][j] + v) % MOD;",
+          "把 P 放在当前位置：它被 j 条开着的线段覆盖，只有 j ≥ k 时这次放置才合法。"
+        ],
+        [
+          "int opens = (endpoints + j) / 2; if (opens < n) nxt[x][j + 1] = ...;",
+          "开新线段前要保证线段总数不超过 n：已放端点数 endpoints = i − x，开着的 j 条，所以已开线段数 = (endpoints + j)/2。"
+        ],
+        [
+          "nxt[x][j - 1] = (nxt[x][j - 1] + v * (long long)j) % MOD;",
+          "闭合一条线段有 j 种选择（和哪条开着的线段配对），因子 j 让 DP 数出的是配对方案而不是单纯的事件序列。"
+        ]
+      ],
+      "pitfalls": [
+        "P 只能放一次（x 从 0 变 1）；判据是 j ≥ k 而不是 j ≤ k，这里的 j 就是覆盖 P 的线段数。",
+        "开新线段要检查已开线段数 < n，否则会数出使用了多于 n 条线段的序列。",
+        "最后一步是模意义下的除法：答案要乘 (2n+1)! 的逆元，别忘了乘 n! 和 2^n，也别把 l 漏掉。"
+      ]
+    },
+    {
+      "id": "814/E",
+      "name_zh": "唯一最短路的树形计数",
+      "zh": [
+        "题意：n 个城镇（1 号是首都），给定每个城镇的度数 d_i ∈ {2,3}（度数和为偶数）。统计有多少种无重边、无自环的无向图满足：每个 i ≠ 1 到首都的最短路径存在且唯一；并且记 l_i 为 i 到首都的最短距离，要求 l_i ≥ l_{i−1} 对所有 2 ≤ i ≤ n 成立。",
+        "输入：第一行 n（3 ≤ n ≤ 50）；第二行 n 个整数 d_1..d_n（2 ≤ d_i ≤ 3，度数和为偶数）。",
+        "输出：方案数 mod 10^9+7。",
+        "关键约束：n ≤ 50，但度数只能是 2 或 3，这极大限制了图的形状，可以按“层”做多项式时间的 DP。"
+      ],
+      "hint": [
+        "先刻画形状：按 l_i 分层（1 号在第 0 层）。最短路唯一 ⇔ 每个 i ≠ 1 恰好有一条边连向上一层；跨 ≥2 层的边会造出更短的路，同层边不影响距离。所以图 = BFS 树 + 每层内部的边。",
+        "l_i 非降 ⇒ 每层是下标连续的一段，可以按 1..n 的顺序逐个加点。",
+        "加点时只需记住：上一层有几个点各剩 1 个 / 2 个空 stub，当前层有几个点各剩 1 个 / 2 个；只有上一层空位全部被用光时才能开新的一层。"
+      ],
+      "idea": [
+        "设 l_i 为 i 到 1 的最短距离。最短路唯一意味着 i 有且仅有一个邻居在 l_i−1 层（它是 i 的父亲）：两条边连向上一层会产生两条最短路，连向更低的层则 l_i 不是最短距离。同层边不影响任何点的最短路，连向下一层的边就是下一层点的父亲边。",
+        "l_i 非降说明同一层的下标是连续区间，层与层之间只通过“父亲边”相连：第 t 层每个点恰用一条边连到第 t−1 层，并且第 t−1 层剩下的所有 stub 必须恰好被第 t 层用完（多一个或少一个都不行）。",
+        "逐个加入顶点：状态 (p1,p2,c1,c2) 表示上一层有 p1 个点各剩 1 个空 stub、p2 个点各剩 2 个；当前层有 c1/c2 个点各剩 1/2 个。",
+        "情况 A：新点 v 加入当前层。父亲从上一层选：选 1-stub 点有 p1 种、选 2-stub 点有 p2 种（被选的 2-stub 点变成 1-stub）。v 剩下的 d_v−1 个 stub 可以连到当前层已有空位的点（不能连同一个点的两条边），也可以留给下一层。",
+        "情况 B：v 开新的一层。要求上一层已经关闭（p1 = p2 = 0），父亲从当前层选（c1 + c2 种），v 的全部 d_v−1 个 stub 都留给下一层（作为下一层点的父亲边）。",
+        "第 1 层必须恰好有 d_1 个点（首都的所有边都连向第 1 层），这一层的内部边直接暴力枚举作为初态；最后要求所有计数归零。状态数受“上一层剩余 stub 数 = 当前层还没加的点数”约束，规模很小，n = 50 时非常快。"
+      ],
+      "code": "#include <bits/stdc++.h>\n// 814E An unavoidable detour for home\nusing namespace std;\n\nstatic const int MOD = 1000000007;\nint n;\nint d[55];\n\nunordered_map<int, int> cur, nxt;\n\nstatic inline int enc(int p1, int p2, int c1, int c2) {\n    return ((p1 * 51 + p2) * 51 + c1) * 51 + c2;\n}\n\n// add value v to nxt state\nstatic inline void addState(int p1, int p2, int c1, int c2, long long v) {\n    if (p1 < 0 || p2 < 0 || c1 < 0 || c2 < 0) return;\n    if (v == 0) return;\n    int key = enc(p1, p2, c1, c2);\n    auto it = nxt.find(key);\n    if (it == nxt.end()) nxt[key] = (int)(v % MOD);\n    else it->second = (int)((it->second + v) % MOD);\n}\n\n// distribute r free stubs of the newly added vertex: e of them go to same-level vertices\n// (with free stubs cc1 / cc2), the rest stay free for the next level.\nstatic void addResidual(int p1, int p2, int c1, int c2, int r, long long v) {\n    // e = 0 : all r stubs stay free\n    {\n        int nc1 = c1 + (r == 1 ? 1 : 0);\n        int nc2 = c2 + (r == 2 ? 1 : 0);\n        addState(p1, p2, nc1, nc2, v);\n    }\n    // e = 1 : use one stub on one same-level vertex\n    if (c1 + c2 > 0) {\n        int leftr = r - 1;\n        if (c1 > 0) { // one of the c1 vertices becomes empty\n            int nc1 = c1 - 1 + (leftr == 1 ? 1 : 0);\n            int nc2 = c2 + (leftr == 2 ? 1 : 0);\n            addState(p1, p2, nc1, nc2, v * c1 % MOD);\n        }\n        if (c2 > 0) { // one of the c2 vertices goes from 2 free stubs to 1\n            int nc1 = c1 + 1 + (leftr == 1 ? 1 : 0);\n            int nc2 = c2 - 1 + (leftr == 2 ? 1 : 0);\n            addState(p1, p2, nc1, nc2, v * c2 % MOD);\n        }\n    }\n    // e = 2 : only possible when r == 2, use both stubs on two distinct same-level vertices\n    if (r == 2) {\n        if (c1 >= 2) {\n            addState(p1, p2, c1 - 2, c2, v * ((long long)c1 * (c1 - 1) / 2 % MOD) % MOD);\n        }\n        if (c1 >= 1 && c2 >= 1) {\n            addState(p1, p2, c1, c2 - 1, v * ((long long)c1 * c2 % MOD) % MOD);\n        }\n        if (c2 >= 2) {\n            addState(p1, p2, c1 + 2, c2 - 2, v * ((long long)c2 * (c2 - 1) / 2 % MOD) % MOD);\n        }\n    }\n}\n\nint main() {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 1; i <= n; i++) scanf(\"%d\", &d[i]);\n    int s1 = d[1];                     // level 1 has exactly d[1] vertices\n    if (1 + s1 > n) { printf(\"0\\n\"); return 0; }\n    int lv[4];\n    for (int i = 0; i < s1; i++) lv[i] = 2 + i;\n\n    // enumerate all same-level graphs inside level 1 (at most 3 vertices)\n    vector<pair<int, int>> cand;\n    for (int i = 0; i < s1; i++)\n        for (int j = i + 1; j < s1; j++) cand.push_back(make_pair(i, j));\n    int ec = (int)cand.size();\n    cur.clear();\n    for (int mask = 0; mask < (1 << ec); mask++) {\n        int deg[4] = {0, 0, 0, 0};\n        for (int t = 0; t < ec; t++) {\n            if ((mask >> t) & 1) { deg[cand[t].first]++; deg[cand[t].second]++; }\n        }\n        bool ok = true;\n        int c1 = 0, c2 = 0;\n        for (int i = 0; i < s1; i++) {\n            int r = d[lv[i]] - 1 - deg[i];   // one stub already used for the edge to the root\n            if (r < 0 || r > 2) { ok = false; break; }\n            if (r == 1) c1++; else if (r == 2) c2++;\n        }\n        if (!ok) continue;\n        int key = enc(0, 0, c1, c2);\n        auto it = cur.find(key);\n        if (it == cur.end()) cur[key] = 1;\n        else it->second++;\n    }\n\n    int uStart = 1 + s1;\n    for (int u = uStart; u < n; u++) {\n        nxt.clear();\n        int v = u + 1;\n        int r = d[v] - 1;   // residual stubs after the parent edge (1 or 2)\n        for (auto &kv : cur) {\n            int key = kv.first, val = kv.second;\n            int c2 = key % 51; key /= 51;\n            int c1 = key % 51; key /= 51;\n            int p2 = key % 51; key /= 51;\n            int p1 = key;\n            // Option A: v joins the current level; its parent is in the previous level\n            if (p1 > 0) {\n                addResidual(p1 - 1, p2, c1, c2, r, (long long)val * p1 % MOD);\n            }\n            if (p2 > 0) {\n                addResidual(p1 + 1, p2 - 1, c1, c2, r, (long long)val * p2 % MOD);\n            }\n            // Option B: v starts a new level; previous level must be fully consumed\n            if (p1 == 0 && p2 == 0) {\n                if (c1 > 0) {   // parent is one of the c1 vertices of the old current level\n                    int np1 = c1 - 1, np2 = c2;\n                    int nc1 = (r == 1 ? 1 : 0), nc2 = (r == 2 ? 1 : 0);\n                    addState(np1, np2, nc1, nc2, (long long)val * c1 % MOD);\n                }\n                if (c2 > 0) {   // parent is one of the c2 vertices\n                    int np1 = c1 + 1, np2 = c2 - 1;\n                    int nc1 = (r == 1 ? 1 : 0), nc2 = (r == 2 ? 1 : 0);\n                    addState(np1, np2, nc1, nc2, (long long)val * c2 % MOD);\n                }\n            }\n        }\n        cur.swap(nxt);\n    }\n    long long ans = 0;\n    auto it = cur.find(enc(0, 0, 0, 0));\n    if (it != cur.end()) ans = it->second;\n    printf(\"%lld\\n\", ans % MOD);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (p1 == 0 && p2 == 0) { /* 开新层，父亲从 c1/c2 里选 */ }",
+          "只有上一层的空位全部被当前层用光，才能把新的一层接在当前层下面；新点的父亲必须来自当前层。"
+        ],
+        [
+          "addResidual(p1 - 1, p2, c1, c2, r, (long long)val * p1 % MOD);",
+          "v 留在当前层时父亲的选法有 p1（或 p2）种；p2 里的点被选作父亲后从“剩 2 个”变成“剩 1 个”。"
+        ],
+        [
+          "if (c1 >= 1 && c2 >= 1) addState(p1, p2, c1, c2 - 1, v * c1 * c2 % MOD);",
+          "同层连两条边必须选两个不同的点：方案数是 C(c1,2) + c1·c2 + C(c2,2)，不能出现连向同一点的两条边。"
+        ]
+      ],
+      "pitfalls": [
+        "第 1 层的大小必须正好是 d_1；若 1 + d_1 > n 直接输出 0，否则初态会引用不存在的点。",
+        "父亲来源别弄反：v 加入当前层时父亲来自上一层；v 开新层时父亲来自当前层。",
+        "同层连两条边不能连到同一个点（不允许重边），要用 C(c1,2)、C(c2,2)、c1·c2 分别计数。"
+      ]
+    },
+    {
+      "id": "1679/F",
+      "name_zh": "交换等价类计数",
+      "zh": [
+        "题意：考虑 [0, 10^n) 内所有 n 位十进制数（允许前导零）。给定 m 对互不相同的数字 (u_i, v_i)。若某两个相邻位置的数字恰好是某一对（顺序不限），就可以交换它们。两个数等价当且仅当能通过若干次这样的交换互相得到。求最多能挑出多少个两两不等价的数，即等价类个数，对 998244353 取模。",
+        "输入：第一行 n（1 ≤ n ≤ 50000）；第二行 m（0 ≤ m ≤ 45）；接下来 m 行每行两个数字 u v（0 ≤ u < v ≤ 9，保证各对互不相同）。",
+        "输出：等价类个数 mod 998244353。",
+        "关键视角：把数字 0..9 看成图的点、给定的对看成边；“可以交换”就是相邻两位在图上相邻。"
+      ],
+      "hint": [
+        "每个等价类取字典序最小的串作代表，问题变成数极小代表有多少个。",
+        "极小 ⇔ 串里不存在片段 [x, d_1, …, d_s, y]，满足 x > y 且 y 与 x、d_1、…、d_s 都相邻（否则 y 可以一路左移、再和 x 交换，把串变小）。",
+        "从右往左填数，用 mask 记录“当前后缀里能够一路移动到最前面的数字集合”。新数字 c 能放 ⇔ mask 中不存在比 c 小、且与 c 相邻的数字。"
+      ],
+      "idea": [
+        "等价关系只取决于“哪些相邻位置可以交换”：把 0..9 建成无向图（给定对是边），相邻两位在图上相邻时可以交换。答案就是这些串在这个交换系统下的等价类数。",
+        "每个类取字典序最小的串。极小性判据：串是极小 ⇔ 不存在 x > y 以及它们之间的一段 d_1..d_s，使 y 与 x、d_1、…、d_s 都相邻。因为这时 y 可以依次和 d_s,…,d_1 交换（一路左移），再和 x 交换，得到字典序更小的串；反之，任何能“变小”的操作都必须对应这样的片段。",
+        "从右往左构造代表串：维护 mask = 后缀中所有“能连续与它左边每个数字交换、从而移动到后缀最前面”的数字。加入新数字 c 时先看合法性：若 mask 中存在 i < c 且 (c,i) 是边，那么把 c 放在前面后 i 就能越过中间所有数字再和 c 交换，串不再是极小，所以 c 不能放。",
+        "再算新 mask：{c} 本身在最前面；比 c 大且在 mask 中的 i，本来就能到后缀最前，再与 c 交换后仍能到新串最前，所以留在 mask 里；比 c 小的 i，若与 c 有边就违反判据，没边就被 c 挡住，都退出 mask。即 newMask = {c} ∪ {i ∈ mask : i > c 且 (c,i) 是边}。",
+        "DP：f[mask] 表示填完某个后缀、可移动集合为 mask 的方案数，初始 f[0] = 1（空前缀/空后缀）。每往左加一位做一次转移，把 n 位填满后所有 mask 的 f 值相加即答案。",
+        "复杂度 O(n·2^10·10)。(mask, c) 的合法性与 newMask 都只与 mask、c 有关，可以预处理，n = 50000 时运行很快。"
+      ],
+      "code": "#include <bits/stdc++.h>\n// 1679F Formalism for Formalism\nusing namespace std;\n\nstatic const int MOD = 998244353;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    int m;\n    if (scanf(\"%d\", &m) != 1) return 0;\n    bool edge[10][10];\n    memset(edge, 0, sizeof(edge));\n    for (int i = 0; i < m; i++) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        edge[u][v] = edge[v][u] = true;\n    }\n    // for every mask precompute the list of allowed next digits and the new mask\n    static vector<int> tr[1024];\n    for (int mask = 0; mask < 1024; mask++) {\n        for (int c = 0; c < 10; c++) {\n            bool ok = true;\n            for (int i = 0; i < c; i++) {\n                if (((mask >> i) & 1) && edge[c][i]) { ok = false; break; }\n            }\n            if (!ok) continue;\n            int nm = (1 << c);\n            for (int i = c + 1; i < 10; i++) {\n                if (((mask >> i) & 1) && edge[c][i]) nm |= (1 << i);\n            }\n            tr[mask].push_back(nm);\n        }\n    }\n    vector<int> dp(1024, 0), ndp(1024, 0), active;\n    dp[0] = 1;\n    active.push_back(0);\n    for (int step = 0; step < n; step++) {\n        fill(ndp.begin(), ndp.end(), 0);\n        vector<int> nactive;\n        for (size_t i = 0; i < active.size(); i++) {\n            int mask = active[i];\n            int v = dp[mask];\n            const vector<int> &t = tr[mask];\n            for (size_t t2 = 0; t2 < t.size(); t2++) {\n                int nm = t[t2];\n                int nv = ndp[nm] + v;\n                if (nv >= MOD) nv -= MOD;\n                ndp[nm] = nv;\n            }\n        }\n        for (int mask = 0; mask < 1024; mask++) {\n            if (ndp[mask]) { nactive.push_back(mask); }\n        }\n        dp.swap(ndp);\n        active.swap(nactive);\n    }\n    long long ans = 0;\n    for (size_t i = 0; i < active.size(); i++) {\n        ans += dp[active[i]];\n        if (ans >= MOD) ans -= MOD;\n    }\n    printf(\"%lld\\n\", ans % MOD);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "for (int i = 0; i < c; i++) if (((mask >> i) & 1) && edge[c][i]) { ok = false; break; }",
+          "判据：mask 中存在更小且与 c 相邻的数字 i 时，放 c 会让 i 越过 c 换到前面，破坏极小性。"
+        ],
+        [
+          "int nm = (1 << c); for (int i = c + 1; i < 10; i++) if (((mask >> i) & 1) && edge[c][i]) nm |= (1 << i);",
+          "新 mask 只保留 c 自己，以及“本来能到最前、比 c 大且与 c 相邻”的数字；比 c 小的全部退出。"
+        ],
+        [
+          "for (size_t t2 = 0; t2 < t.size(); t2++) { int nm = t[t2]; ndp[nm] += v; }",
+          "每种合法数字 c 只做一次转移；不同 c 可能得到同一个 newMask，但它们是不同的串，要分别累加。"
+        ]
+      ],
+      "pitfalls": [
+        "只有 0-1 一条边、n = 2 时 01 与 10 等价，其余 98 个串各自成类，答案是 99——判据里“比 c 小”的方向不能写反。",
+        "(mask, c) 的合法性与 newMask 必须预处理；n = 50000 时在 DP 里反复判边会超时。",
+        "滚动数组每轮要清零；答案对 998244353 取模。"
+      ]
+    },
+    {
+      "id": "883/D",
+      "name_zh": "派克曼吃星星",
+      "zh": [
+        "题意：一行 n 个格子，有些格子有派克曼（P），有些有星星（*），其余为空。游戏开始前给每个派克曼选定方向（左或右），之后所有派克曼每秒移动一格、不能改变方向，进入有星星的格子就立即吃掉；走到边界格后停下。要求先让吃掉的星星数最大，再让吃完这些星星所需的时间最小。",
+        "输入：第一行 n（2 ≤ n ≤ 10^6）；第二行一个长度为 n 的字符串，字符为 '.'、'*'、'P'，保证至少有一个 '*' 和至少一个 'P'。",
+        "输出：两个整数——最多能吃掉的星星数，以及达到该数量所需的最小时间（最后一颗要吃的星星被吃掉的时刻）。",
+        "关键约束：n 达到 10^6，只能 O(n log n) 或更优；时间用星星到派克曼的距离衡量。"
+      ],
+      "hint": [
+        "只有一个派克曼时，他要么一路向左、要么一路向右，只能吃到一侧的星星：答案是两侧数量的较大者。",
+        "至少两个派克曼时，所有星星都能吃到：最左边的 P 向右会吃光它右边的星星，最右边的 P 向左会吃光它左边的星星。于是最大数就是 '*' 的个数，只需最小化时间，可以二分。",
+        "判定固定时间 t：从左到右扫派克曼，用 (j, r) 表示最左边还没吃到的星星 j 和覆盖前沿 r；每个派克曼有向右、向左两种选择，维护状态集合。"
+      ],
+      "idea": [
+        "m = 1：方向固定后只能吃一侧。设左边有 L 颗、右边有 R 颗星星，取数量多的一侧；时间就是到该侧最远那颗星星的距离（左右相等时两种都试，取较小时间）。",
+        "m ≥ 2：设最左派克曼为 A、最右为 B。任一星星 s 要么在 A 右边（A 向右能吃到），要么在 B 左边（B 向左能吃到）——因为 A < B，s ≤ A 时必有 s < B，s > A 时由 A 负责，所以所有星星都被覆盖。因此最大数就是星星总数，只需最小化时间并二分 t。",
+        "判定状态 (j, r)：j = 最左边还没吃掉的星星（没有则 INF），r = 覆盖前沿（可能是一段已吃完的星星前缀的右端，也可能是某个向右走的派克曼能到达的最远位置）。",
+        "加入派克曼 p，向右覆盖 [p, p+t]：若 p > j，最左未吃星 j 不受影响，r ← max(r, p+t)；若 p < j 且 p+t ≥ j，则从 j 到前沿连成一片，j ← 第一个大于 max(p+t, r) 的星星；若 p+t < j 则只把 r 推到 max(r, p+t)。",
+        "向左覆盖 [p−t, p]：若 p < j，这段全在已吃前缀里，什么也没发生（也可以把 r 提到 p）；若 p > j，只有 p−j ≤ t 时才吃得到 j，此时 j..p 全部被吃，前沿变成 max(p, r)，j ← 第一个大于 max(p, r) 的星星；否则该选择非法。",
+        "为什么 (j, r) 够用：向右走时，能越过 r 的那个派克曼起点比之前所有派克曼都靠左，所以 [r, p+t] 与已有覆盖连通；向左走时一旦吃到 j 就把 [j, p] 全吃掉，再由“到达最远 r 的那个向右派克曼”把 (p, r] 连通补上。配合支配关系（j、r 都更大者更优），每步只保留帕累托前沿（常数个状态），判定 O(n)，总复杂度 O(n log n)。"
+      ],
+      "code": "#include <bits/stdc++.h>\n// 883D Packmen Strike Back\nusing namespace std;\n\nint n;\nstring s;\nvector<int> stars, packmen;\nvector<int> nxtStar;          // nxtStar[pos] = first star position >= pos, INF if none\nconst int INF = 1000000000;\n\nbool check(int T) {\n    // state: (j, r)  j = position of leftmost star not eaten (INF if all eaten)\n    //                r = coverage frontier (max reach of right-movers / covered prefix)\n    static vector<pair<int, int>> cur, nxtv, tmp;\n    cur.clear();\n    cur.push_back(make_pair(stars[0], 0));\n    for (size_t ip = 0; ip < packmen.size(); ip++) {\n        int p = packmen[ip];\n        nxtv.clear();\n        for (size_t k = 0; k < cur.size(); k++) {\n            int j = cur[k].first, r = cur[k].second;\n            if (j >= INF) { nxtv.push_back(make_pair(INF, r)); continue; }\n            // ---- go right: covers stars in [p, p+T]\n            if (p > j) {\n                nxtv.push_back(make_pair(j, max(r, p + T)));\n            } else if (p + T < j) {\n                nxtv.push_back(make_pair(j, max(r, p + T)));\n            } else {\n                int X = max(p + T, r);\n                int nj = (X >= n) ? INF : nxtStar[X + 1];\n                nxtv.push_back(make_pair(nj, X));\n            }\n            // ---- go left: covers stars in [p-T, p]\n            if (p < j) {\n                nxtv.push_back(make_pair(j, max(r, p)));\n            } else if (p - j <= T) {\n                int X = max(p, r);\n                int nj = (X >= n) ? INF : nxtStar[X + 1];\n                nxtv.push_back(make_pair(nj, X));\n            }\n        }\n        // Pareto prune: keep only states not dominated in both coordinates\n        sort(nxtv.begin(), nxtv.end(), [](const pair<int, int> &a, const pair<int, int> &b) {\n            if (a.first != b.first) return a.first > b.first;\n            return a.second > b.second;\n        });\n        tmp.clear();\n        int bestr = -1;\n        for (size_t k = 0; k < nxtv.size(); k++) {\n            if (nxtv[k].second > bestr) { tmp.push_back(nxtv[k]); bestr = nxtv[k].second; }\n        }\n        cur.swap(tmp);\n    }\n    for (size_t k = 0; k < cur.size(); k++) if (cur[k].first >= INF) return true;\n    return false;\n}\n\nint main() {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    static char buf[1000005];\n    if (scanf(\"%s\", buf) != 1) return 0;\n    s = string(buf, buf + n);\n    for (int i = 0; i < n; i++) {\n        if (s[i] == '*') stars.push_back(i + 1);\n        else if (s[i] == 'P') packmen.push_back(i + 1);\n    }\n    int q = (int)stars.size();\n    if (packmen.size() == 1) {\n        int p = packmen[0];\n        int left = (int)(lower_bound(stars.begin(), stars.end(), p) - stars.begin());\n        int right = q - left;\n        if (left > right) {\n            printf(\"%d %d\\n\", left, p - stars[0]);\n        } else if (right > left) {\n            printf(\"%d %d\\n\", right, stars[q - 1] - p);\n        } else {\n            int t1 = p - stars[0], t2 = stars[q - 1] - p;\n            printf(\"%d %d\\n\", left, min(t1, t2));\n        }\n        return 0;\n    }\n    // m >= 2: the leftmost packman goes right and the rightmost goes left => all stars eatable\n    nxtStar.assign(n + 2, INF);\n    {\n        vector<char> isStar(n + 2, 0);\n        for (int i = 0; i < q; i++) isStar[stars[i]] = 1;\n        for (int i = n; i >= 0; i--) nxtStar[i] = isStar[i] ? i : nxtStar[i + 1];\n    }\n    int lo = 0, hi = n;\n    while (lo < hi) {\n        int mid = (lo + hi) / 2;\n        if (check(mid)) hi = mid; else lo = mid + 1;\n    }\n    printf(\"%d %d\\n\", q, lo);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (p > j) nxtv.push_back(make_pair(j, max(r, p + T)));",
+          "派克曼右边还有没吃到的星星：向右吃不到最左的 j，只把覆盖前沿推到 p+T。"
+        ],
+        [
+          "else if (p - j <= T) { int X = max(p, r); int nj = ...; }",
+          "向左必须在 t 内碰到最左未吃的星星 j；一旦碰到，j..p 全被吃掉，前沿取 max(p, r)。"
+        ],
+        [
+          "if (nxtv[k].second > bestr) { tmp.push_back(nxtv[k]); bestr = nxtv[k].second; }",
+          "帕累托剪枝：按 j 从大到小扫，只保留 r 严格变大的状态，前沿规模保持常数。"
+        ]
+      ],
+      "pitfalls": [
+        "只有一个派克曼时必须单独处理：不可能“全部吃完”，不要直接套 m ≥ 2 的二分判定。",
+        "m ≥ 2 时最大星星数就是 '*' 总数，不要再去数；二分的是时间（0 ≤ t ≤ n）。",
+        "时间是最后一颗要吃的星星被吃掉的时刻，判定里都用星星到派克曼的距离，不要按派克曼走到边界来算。"
+      ]
+    }
+  ]
+}

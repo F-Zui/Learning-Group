@@ -1,0 +1,178 @@
+{
+ "section": 57,
+ "problems": [
+  {
+   "id": "821/E",
+   "name_zh": "受限高度行走",
+   "zh": [
+    "题意：城市是所有非负整点 (x, y)。Okabe 从原点 (0, 0) 出发，要走 (k, 0)。每走一步 x 加 1，y 变成 y+1、y 或 y-1（即向右上、向右、向右下），并且任何时刻 y ≥ 0。",
+    "另外有 n 条水平线段，第 i 条覆盖 x ∈ [a_i, b_i]、高度为 c_i，要求当 x 满足 a_i ≤ x ≤ b_i 时必须有 0 ≤ y ≤ c_i。也就是说，不同的 x 区间有不同的高度上限，走到路口时不能越界。",
+    "输入：第一行两个整数 n, k（1 ≤ n ≤ 100，1 ≤ k ≤ 10^18）；接下来 n 行每行 a_i b_i c_i（0 ≤ a_i < b_i ≤ 10^18，0 ≤ c_i ≤ 15），保证 a_1 = 0、a_n ≤ k ≤ b_n，且 a_i = b_{i-1}（相邻两段首尾相接）。",
+    "输出：从 (0, 0) 走到 (k, 0) 的合法走法数，对 10^9+7 取模。",
+    "约束要点：k 高达 10^18，按 x 逐列递推不可能；但 y 只有 0..15 共 16 种取值，同一段内的转移规则完全一样，这提示用 16×16 矩阵的快速幂按段推进。"
+   ],
+   "hint": [
+    "提示 1：先写出朴素 DP：f[x][y] 只由 f[x-1][y-1]、f[x-1][y]、f[x-1][y+1] 决定，并且要求 y 不超过当前位置的高度上限。",
+    "提示 2：高度上限在一整段 [a_i, b_i] 内是常数 c_i，转移规则与 x 无关；把 f[x] 看成 16 维列向量，走一步就是左乘一个固定的 0/1 矩阵。",
+    "提示 3：段长可以到 10^18，用二进制快速幂求矩阵的段长次幂；段与段的交界点同时受两端线段限制，进入新段前要先把超过 c_i 的分量清零。"
+   ],
+   "idea": [
+    "朴素做法：f[x][y] = f[x-1][y-1] + f[x-1][y] + f[x-1][y+1]，其中 y 必须满足 0 ≤ y ≤ cap(x)，cap(x) 是覆盖 x 的所有线段高度的最小值。答案就是 f[k][0]。问题只在 k 太大。",
+    "关键观察：在一条线段内部，转移规则（哪些 y 之间可以走）完全固定，只有高度上限 c_i 决定哪些状态合法。把 f[x] 写成 16 维列向量，那么从 x 走到 x+1 就是左乘矩阵 M_c：M_c[to][from] = 1 当且仅当 |to - from| ≤ 1 且 to ≤ c（目标点也要在上限内，这样超出上限的分量自然为 0）。",
+    "于是长度为 len = b_i - a_i 的一段内，向量恰好变成 M_c 的 len 次方乘上段首向量。用二进制快速幂先算矩阵幂再作用于向量，一段的代价是 O(16^3 log len)，n 段总计 O(n · 16^3 · log k)。",
+    "交界处要小心：当 a_i = b_{i-1} 时，这个 x 同时被前后两条线段覆盖，必须同时满足 y ≤ c_{i-1} 和 y ≤ c_i，也就是 y ≤ min(c_{i-1}, c_i)。实现上前一段结束时已经保证 y ≤ c_{i-1}，进入新段时再把 y > c_i 的分量清零，这样跨段的那一步不会从一个“在交界点已经违规”的状态出发。",
+    "最后一段的右端点可能超过 k，只需要算到 x = k 为止：用 pos 记录已经推进到的 x（它总等于当前线段的左端点，因为段首尾相接），每段实际长度取 min(b_i, k) - pos。走完所有段后输出 dp[0]。",
+    "复杂度：时间 O(n · 16^3 · log k)（实际可用向量乘矩阵把常数压到很低），空间 O(16^2)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MOD = 1000000007;\nconst int H = 16;\n\nstruct Mat {\n    long long a[H][H];\n    Mat() { memset(a, 0, sizeof(a)); }\n};\n\nMat mul(const Mat &x, const Mat &y) {\n    Mat z;\n    for (int i = 0; i < H; ++i)\n        for (int k = 0; k < H; ++k) {\n            if (!x.a[i][k]) continue;\n            long long v = x.a[i][k];\n            for (int j = 0; j < H; ++j) z.a[i][j] = (z.a[i][j] + v * y.a[k][j]) % MOD;\n        }\n    return z;\n}\n\nint main() {\n    int n;\n    long long k;\n    if (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    vector<long long> la(n), rb(n);\n    vector<int> cap(n);\n    for (int i = 0; i < n; ++i) scanf(\"%lld %lld %d\", &la[i], &rb[i], &cap[i]);\n\n    long long dp[H] = {0};\n    dp[0] = 1;\n    long long pos = 0;\n    for (int i = 0; i < n && pos < k; ++i) {\n        long long len = min(rb[i], k) - pos;\n        if (len <= 0) continue;\n        int c = cap[i];\n        for (int y = c + 1; y < H; ++y) dp[y] = 0;\n        Mat M;\n        for (int to = 0; to <= c; ++to)\n            for (int d = -1; d <= 1; ++d) {\n                int from = to + d;\n                if (from >= 0 && from <= c) M.a[to][from] = 1;\n            }\n        Mat P;\n        for (int t = 0; t < H; ++t) P.a[t][t] = 1;\n        long long e = len;\n        while (e) {\n            if (e & 1) P = mul(M, P);\n            M = mul(M, M);\n            e >>= 1;\n        }\n        long long nd[H] = {0};\n        for (int to = 0; to <= c; ++to) {\n            long long s = 0;\n            for (int from = 0; from <= c; ++from) s = (s + P.a[to][from] * dp[from]) % MOD;\n            nd[to] = s;\n        }\n        for (int y = 0; y < H; ++y) dp[y] = nd[y];\n        pos += len;\n    }\n    printf(\"%lld\\n\", dp[0] % MOD);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (int y = c + 1; y < H; ++y) dp[y] = 0;",
+     "交界点 x = a_i 同时被前一段和后一段覆盖，必须同时满足两个高度上限；进入新段前把超过 c_i 的 y 清零，否则会从“交界处已经越界”的状态继续转移，多算走法。"
+    ],
+    [
+     "M.a[to][from] = 1（当 |to - from| ≤ 1 且 0 ≤ from, to ≤ c）",
+     "矩阵元素表示“一步之内能否从 y=from 走到 y=to”。因为段内规则不变，这一步矩阵连乘 len 次就精确对应段内走 len 步的所有走法。"
+    ],
+    [
+     "while (e) { if (e & 1) P = mul(M, P); M = mul(M, M); e >>= 1; }",
+     "二进制快速幂把 M 的 len 次幂压到 O(log len)：len 最大 10^18，逐次相乘会超时；每轮把矩阵平方，只在需要的二进制位上累乘。"
+    ]
+   ],
+   "pitfalls": [
+    "k 最大 10^18，所有 x 坐标（a_i、b_i、k、当前 pos）都必须用 long long，并且读入用 %lld；用 int 会直接读错。",
+    "矩阵乘法里两个小于 10^9+7 的数相乘最多约 10^18，必须用 long long 存中间量；乘完立刻取模，不要先把一整行加起来再模。",
+    "最后一段可能越过 k（b_n ≥ k），每段实际推进长度是 min(b_i, k) - pos，不能用 b_i - a_i，否则会算到 k 右边去；同时别漏掉 k 恰好在段内的情形。"
+   ]
+  },
+  {
+   "id": "979/D",
+   "name_zh": "整除异或查询",
+   "zh": [
+    "题意：初始有一个空数组 a，需要处理 q 个操作。类型 1：把 u 加入 a。类型 2：给定 x, k, s，要在 a 中选一个 v，满足 k 整除 gcd(x, v)、x + v ≤ s，并且让 x ⊕ v 最大；输出这个 v，不存在则输出 -1。",
+    "输入：第一行 q（2 ≤ q ≤ 10^5）；接下来 q 行，类型 1 为 “1 u”，类型 2 为 “2 x k s”，其中 1 ≤ u, x, k, s ≤ 10^5。保证第一个操作是类型 1，且至少有一个类型 2 操作。",
+    "输出：对每个类型 2 操作输出一行，为选中的 v 或 -1。",
+    "约束要点：值域只有 10^5，操作数 10^5。k | gcd(x, v) 这个条件把候选集限定成“a 中被 k 整除的数”，因此可以按 k 预先分组，再在每组里做“最大异或 + 上界”的查询。"
+   ],
+   "hint": [
+    "提示 1：先把 k | gcd(x, v) 拆开——它等价于 k | x 且 k | v。所以 k 不整除 x 时直接输出 -1。",
+    "提示 2：最大化 x ⊕ v 的经典结构是二进制 trie，从高位往低位贪心，尽量走与 x 这一位相反的分支。",
+    "提示 3：还多了一个上界 v ≤ s - x。在每个 trie 节点上维护子树里的最小值，只有当最小值不超过 s - x 时，这个分支才允许走。"
+   ],
+   "idea": [
+    "先化简条件：gcd(x, v) 能被 k 整除，当且仅当 k | x 且 k | v（gcd 的因子必然同时出现在两个数里，反之亦然）。于是 k ∤ x 时答案一定是 -1，否则候选集合就是 a 中所有被 k 整除的数。",
+    "按 k 分组：为每个会被查询的 k 建一棵二进制 trie（值小于 2^17，所以深度 17 位）。加入 u 时枚举它所有约数 d，只要 d 可能被查询，就把 u 插进第 d 棵 trie。枚举约数只需 d = 1..√u，成对处理 d 与 u/d。",
+    "上界 x + v ≤ s 即 v ≤ s - x = lim。在 trie 的每个节点上存“子树里所有数的最小值 mn”，那么“子树中存在 ≤ lim 的数”就等价于 mn ≤ lim——这是 O(1) 的可行性判定。",
+    "查询：从根开始按位从高到低，设 x 当前位为 xb，优先走 xb 的反面（这一位异或得 1）；若该子节点不存在或 mn > lim，就退而走 xb 那边。因为当前节点的 mn ≤ lim 说明子树里确实有合法数，所以至少一边可行，贪心不会走空。",
+    "贪心的正确性：异或值的大小由最高位决定，只要能让高位变成 1，就比放弃它、在后面任意位补救都更优；所以按位取反是字典序最优的。走到底时，路径上的位拼起来就是那个 v（叶子上的 mn 就是它本身，最后一步的 mn ≤ lim 保证值是合法的）。",
+    "复杂度：插入 O(Σ_{插入的 u} d(u) · 17)（值域 10^5 时 Σd(u) ≈ 1.2 × 10^6），查询 O(17)，总时间与内存都能接受。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXV = 100000;\nconst int INF = 2000000000;\nconst int BITS = 16;\n\nvector<array<int, 2>> nxt;\nvector<int> mn;\nvector<int> root;\nvector<char> needed;\n\nint newNode() {\n    nxt.push_back({0, 0});\n    mn.push_back(INF);\n    return (int)nxt.size() - 1;\n}\n\nvoid insertNum(int k, int val) {\n    int u = root[k];\n    mn[u] = min(mn[u], val);\n    for (int b = BITS; b >= 0; --b) {\n        int bit = (val >> b) & 1;\n        int v = nxt[u][bit];\n        if (!v) {\n            v = newNode();\n            nxt[u][bit] = v;\n        }\n        u = v;\n        mn[u] = min(mn[u], val);\n    }\n}\n\nint main() {\n    int q;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    vector<int> typ(q), xv(q), kv(q), sv(q);\n    needed.assign(MAXV + 1, 0);\n    for (int i = 0; i < q; ++i) {\n        scanf(\"%d\", &typ[i]);\n        if (typ[i] == 1) {\n            scanf(\"%d\", &xv[i]);\n        } else {\n            scanf(\"%d %d %d\", &xv[i], &kv[i], &sv[i]);\n            if (xv[i] % kv[i] == 0) needed[kv[i]] = 1;\n        }\n    }\n\n    nxt.push_back({0, 0});\n    mn.push_back(INF);\n    root.assign(MAXV + 1, 0);\n    vector<char> present(MAXV + 1, 0);\n    bool anyRoot = false;\n    for (int k = 1; k <= MAXV; ++k)\n        if (needed[k]) {\n            root[k] = newNode();\n            anyRoot = true;\n        }\n\n    for (int i = 0; i < q; ++i) {\n        if (typ[i] == 1) {\n            int u = xv[i];\n            if (present[u]) continue;\n            present[u] = 1;\n            if (!anyRoot) continue;\n            for (int d = 1; d * d <= u; ++d) {\n                if (u % d) continue;\n                int d2 = u / d;\n                if (needed[d]) insertNum(d, u);\n                if (d2 != d && needed[d2]) insertNum(d2, u);\n            }\n        } else {\n            int x = xv[i], k = kv[i], s = sv[i];\n            if (x % k) {\n                printf(\"-1\\n\");\n                continue;\n            }\n            int lim = s - x;\n            if (lim < 0 || !needed[k] || mn[root[k]] > lim) {\n                printf(\"-1\\n\");\n                continue;\n            }\n            int u = root[k];\n            int res = 0;\n            for (int b = BITS; b >= 0; --b) {\n                int xb = (x >> b) & 1;\n                int want = xb ^ 1;\n                int v = nxt[u][want];\n                int chosen;\n                if (v && mn[v] <= lim) {\n                    chosen = want;\n                    u = v;\n                } else {\n                    chosen = xb;\n                    u = nxt[u][xb];\n                }\n                if (chosen) res |= (1 << b);\n            }\n            printf(\"%d\\n\", res);\n        }\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (int d = 1; d * d <= u; ++d) { if (u % d) continue; ... if (needed[d]) insertNum(d, u); ... }",
+     "枚举 u 的全部约数，并且只插入到“会被查询的 k”对应的 trie 里；d 与 u/d 成对处理，既不漏掉大因子，也省掉永远用不到的结构。"
+    ],
+    [
+     "if (v && mn[v] <= lim)",
+     "mn 记录子树内的最小值，mn ≤ lim 等价于这棵子树里存在一个不超过 s - x 的数；只有满足它的分支才允许贪心走下去，否则换另一支。"
+    ],
+    [
+     "chosen = want; u = v;  ……  if (chosen) res |= (1 << b);",
+     "从高位到低位优先选与 x 该位相反的分支（让异或这一位为 1），走不了才取相同位；沿路径把选中的位拼起来恰好就是最优的 v。"
+    ]
+   ],
+   "pitfalls": [
+    "k | gcd(x, v) 必须拆成两个条件：k | x 与 k | v，只判断 k | v 是错的；k ∤ x 时应直接输出 -1。",
+    "同一个 u 可能被重复加入，要先用 present 数组去重，否则既浪费插入时间，也可能把同一数值在 trie 里反复插（虽然不影响正确性，但会明显拖慢并浪费内存）。",
+    "上界用的是 s - x 而不是 s；s - x 可能为负，或者该 k 的 trie 里最小值已大于它，这两种情况都要输出 -1，注意判断顺序（先判 k | x，再访问对应 trie）。"
+   ]
+  },
+  {
+   "id": "1372/D",
+   "name_zh": "圆环收缩",
+   "zh": [
+    "题意：n（奇数）个非负整数排成一圈。一次操作：选一个数，把它替换成它左右两个相邻数之和，然后删掉这两个相邻数（圈的长度减少 2）。重复操作直到只剩一个数，这个数叫圆环值。求所有操作顺序中能得到的最大圆环值。",
+    "输入：第一行一个奇数 n（1 ≤ n < 2 · 10^5）；第二行 n 个整数 a_1..a_n（0 ≤ a_i ≤ 10^9）。",
+    "输出：一个整数，表示最大可能的圆环值。",
+    "关键结论：最终值等于初始数组中 (n+1)/2 个元素之和，并且可以实现的取法正好是“在圆上选 (n+1)/2 个位置、其中恰好有一对相邻”。所以问题变成：在圆上按这种模式取数，使和最大。"
+   ],
+   "hint": [
+    "提示 1：从最后一步反过来看：只剩三个数时，把中间那个换成左右之和，所以最终值里一定含有一对最初就相邻的元素。",
+    "提示 2：其余参与求和的元素都是“隔一个取一个”：对 i 操作之后紧接着操作 i+2，它的值会变成 a_{i-1} + a_{i+1} + a_{i+3} 这种交替形式。",
+    "提示 3：把圆按奇偶位置重新排成一条链 [a1, a3, ..., an, a2, a4, ..., a_{n-1}]，每种可行取法就是这条链（首尾相接）上连续 (n+1)/2 个元素，滑动窗口求最大即可。"
+   ],
+   "idea": [
+    "先弄清一次操作做了什么：a_i 被换成 a_{i-1} + a_{i+1}，同时 a_{i-1}、a_{i+1} 从圈上消失。参与最终求和的初始元素个数始终是 (n+1)/2（每操作一次，圈上“槽位”少 2 个，而每个槽位的值都是若干初始元素之和）。",
+    "结构：最后一次操作把当下相邻的两个数相加，而这两个数是由交替位置的元素堆出来的；除最后合并的那一对以外，其余被加进去的初始元素恰好是隔一个取一个。",
+    "于是可行取法可以描述成：在圆上取 (n+1)/2 个位置，其中恰有一对（圆环意义下）相邻——这一对就是最后一步合并的两个数，其余按交替模式排开。反过来每一种这样的取法也都能通过一系列操作构造出来。所有 a_i ≥ 0，而这一类取法已经覆盖了最优值，所以取它们的最大值就是答案。",
+    "转化：把奇数位（1, 3, 5, ..., n）和偶数位（2, 4, ..., n-1）依次拼成 b = [a1, a3, ..., an, a2, a4, ..., a_{n-1}]，长度 n。圆上的“断点”在任何位置，都对应 b 上连续 m = (n+1)/2 个元素；把 b 复制一份接在后面得到长度 2n 的数组，环状取法就变成普通的最大定长子段和。",
+    "实现：滑动窗口维护长度为 m 的窗口和，逐步右移，取最大值。注意 a_i 最大 10^9、n 最大 2 · 10^5，答案最大约 10^14，必须用 long long。",
+    "复杂度 O(n)，空间 O(n)。n = 1 时 m = 1，答案就是唯一的那个数。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; ++i) scanf(\"%lld\", &a[i]);\n\n    vector<long long> b;\n    b.reserve(2 * n);\n    for (int i = 0; i < n; i += 2) b.push_back(a[i]);\n    for (int i = 1; i < n; i += 2) b.push_back(a[i]);\n    for (int i = 0; i < n; ++i) b.push_back(b[i]);\n\n    int m = (n + 1) / 2;\n    long long sum = 0, ans = 0;\n    for (int i = 0; i < 2 * n; ++i) {\n        sum += b[i];\n        if (i >= m) sum -= b[i - m];\n        if (i >= m - 1) ans = max(ans, sum);\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (int i = 0; i < n; i += 2) b.push_back(a[i]);（之后再放 i = 1, 3, 5, ...）",
+     "先把 1 起编号的奇数位全部放前面、偶数位放后面；这样圆上“大多数元素隔一个取”的交替取法，就被拉直成这条链上的一段连续区间。"
+    ],
+    [
+     "for (int i = 0; i < n; ++i) b.push_back(b[i]);",
+     "把数组复制一份接在后面，圆环上跨过 a_1/a_n 的取法也能落在某段连续区间里，省掉所有取模运算。"
+    ],
+    [
+     "sum += b[i]; if (i >= m) sum -= b[i - m]; if (i >= m - 1) ans = max(ans, sum);",
+     "滑动窗口维护恰好 m = (n+1)/2 个元素的和，进出各 O(1)；窗口和第一次凑满就开始更新答案，即所有可行取法都枚举到了。"
+    ]
+   ],
+   "pitfalls": [
+    "n = 1 时没有任何操作，答案就是 a_1；窗口长度 m = (n+1)/2 = 1，代码必须能正常给出这个值，不要把答案初始成 0 之后就输出。",
+    "和最大可达约 10^5 × 10^9 = 10^14，窗口和与答案都要用 long long；用 int 会直接溢出得到错误结果。",
+    "窗口长度必须是 (n+1)/2（n 为奇数时最终值恰好含这么多个初始元素），写成 n/2 或 (n-1)/2 都会少算一个元素。"
+   ]
+  },
+  {
+   "id": "1312/E",
+   "name_zh": "合并等值元素",
+   "zh": [
+    "题意：给定数组 a_1..a_n。可以任意次执行操作：选一对相邻且相等的元素（值为 t），把它们替换成一个值为 t+1 的元素，数组长度减 1，元素重新编号。问最终数组的最小可能长度。",
+    "输入：第一行一个整数 n（1 ≤ n ≤ 500）；第二行 n 个整数 a_i（1 ≤ a_i ≤ 1000）。",
+    "输出：一个整数，表示经过任意多次操作后能得到的最小长度。",
+    "约束要点：n 只有 500，允许 O(n^3)；而 a_i ≥ 1 且合并只会让值变大，所以可以用 0 表示“这个区间不可能合并成一个数”这一特殊状态。"
+   ],
+   "hint": [
+    "提示 1：最终数组的每个元素都是原数组某一段连续区间“吸收”出来的结果；答案是把这些段拼起来所需的最少段数。",
+    "提示 2：判断一个区间 [l, r] 能否合并成一个数，用区间 DP：长度 1 直接可以；否则枚举分裂点 m，若 [l, m] 与 [m+1, r] 都能各自合成同一个值 x，就能合成 x+1。",
+    "提示 3：再做一个前缀 DP：f[i] 表示前 i 个元素最少分成几段，对每个能合并成一个数的 [l, i-1] 用 f[l] + 1 去更新 f[i]。"
+   ],
+   "idea": [
+    "关键观察：合并只在相邻位置之间发生，因此最终数组的每个元素都对应原数组的一段连续区间，并且这段区间里的元素全部被吸收进它；反过来，只要某段能被完整合并成一个数，它就完全可以充当最终数组的一个元素。于是最小长度 = 把 [1, n] 切成最少的“可合并段”的段数。",
+    "第一步求 one[l][r]：区间 [l, r] 能合并成的那个数（不能合并记为 0）。长度 1 时 one[l][l] = a_l。长度 ≥ 2 时，最后一次合并必然是把左边一段合成的数 x 和右边紧邻一段合成的数 x 合并成 x+1，所以只需枚举分裂点 m：若 one[l][m] 与 one[m+1][r] 都非 0 且相等，则 one[l][r] = one[l][m] + 1。",
+    "按区间长度从小到大递推，就能保证枚举分裂点时两个子区间的值都已算好。这一步是 O(n^3)，n = 500 时约两千万次判断，完全够用。",
+    "第二步：f[i] 表示前 i 个位置的最少段数，f[0] = 0，其余初始化为无穷大。转移：对所有满足 one[l][i-1] ≠ 0 的 l，f[i] = min(f[i], f[l] + 1)。答案就是 f[n]。",
+    "为什么用 0 当“不可合并”的标记是安全的：a_i ≥ 1，而合并只会把值变大，所以任何真实可合并区间的值都 ≥ 1，不会与 0 冲突。",
+    "复杂度 O(n^3) 时间、O(n^2) 空间。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) scanf(\"%d\", &a[i]);\n\n    vector<vector<int>> one(n, vector<int>(n, 0));\n    for (int i = 0; i < n; ++i) one[i][i] = a[i];\n    for (int len = 2; len <= n; ++len)\n        for (int l = 0; l + len - 1 < n; ++l) {\n            int r = l + len - 1;\n            for (int m = l; m < r; ++m)\n                if (one[l][m] && one[l][m] == one[m + 1][r]) {\n                    one[l][r] = one[l][m] + 1;\n                    break;\n                }\n        }\n\n    const int INF = 1000000000;\n    vector<int> f(n + 1, INF);\n    f[0] = 0;\n    for (int r = 0; r < n; ++r)\n        for (int l = 0; l <= r; ++l)\n            if (one[l][r] && f[l] + 1 < f[r + 1]) f[r + 1] = f[l] + 1;\n    printf(\"%d\\n\", f[n]);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "one[i][i] = a[i];",
+     "单个元素本身就已经“合并成一个数”，值就是它自己；这是区间 DP 的边界，也是所有更长区间递推的起点。"
+    ],
+    [
+     "if (one[l][m] && one[l][m] == one[m + 1][r]) { one[l][r] = one[l][m] + 1; break; }",
+     "最后一步只能是把左半段合成的 x 与右半段合成的同一个 x 合并成 x+1；枚举分裂点就等于枚举“最后一步在哪里合并”，存在这样的 m 就说明整个区间可合并。"
+    ],
+    [
+     "if (one[l][r] && f[l] + 1 < f[r + 1]) f[r + 1] = f[l] + 1;",
+     "前缀 DP：如果 [l, r] 能合并成一个元素，就让它作为最终数组的一个元素，用 f[l] + 1 更新 f[r+1]，全局取最小即最少段数。"
+    ]
+   ],
+   "pitfalls": [
+    "用 0 表示“该区间无法合并成一个数”，因为 a_i ≥ 1 且合并只会让值增大，真实可合并区间的值永远 ≥ 1，不会与 0 混淆；判等时要先确认非 0。",
+    "区间 DP 必须按长度从小到大枚举；如果按左端点从小到大、右端点任意枚举，枚举分裂点时子区间可能还没算出来。",
+    "n = 1 时答案是 1：f[0] = 0、其他为无穷大，最后输出 f[n] 而不是 f[n-1]；同时注意循环下标从 0 开始，one[l][i-1] 不能越界。"
+   ]
+  }
+ ]
+}

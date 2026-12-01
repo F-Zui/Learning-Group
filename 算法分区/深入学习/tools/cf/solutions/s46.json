@@ -1,0 +1,177 @@
+{
+ "section": 46,
+ "problems": [
+  {
+   "id": "1902/D",
+   "name_zh": "反转区间的路径查询",
+   "zh": [
+    "一条长度 n 的命令串 s（只含 U、D、L、R）驱动一个从 (0,0) 出发的机器人在无限二维网格上移动。每个查询给出 (x, y, l, r)：先把 s 的第 l 到第 r 个字符整段反转，再从头执行整条（被修改过的）命令，问机器人是否在某一时刻经过点 (x, y)。起点时刻和终点时刻都算在内。",
+    "输入格式：第一行两个整数 n 和 q；第二行是长度 n 的命令串；接下来 q 行，每行四个整数 x, y, l, r。",
+    "输出格式：每个查询输出一行 YES 或 NO（机器人经过 (x, y) 为 YES）。",
+    "数据范围：1 <= n, q <= 2*10^5，-n <= x, y <= n，1 <= l <= r <= n。n 与 q 同阶且都很大，单次查询必须做到 O(log n) 级别，不能对每个查询重新模拟一遍整条命令。"
+   ],
+   "hint": [
+    "反转只影响中间那一段：前 l-1 条命令完全没变，第 r 条之后那些命令留下的总增量也没有变，所以先把整条路径拆成「l 之前 / l..r 之间 / r 之后」三部分分别看。",
+    "记 pos_i 为原串执行完前 i 条命令后的位置（pos_0 = (0,0)）。反转段里机器人先执行 s_r，再 s_{r-1}、……、s_l；执行完 s_r..s_k 之后的位置可以用 pos_r 和 pos_{k-1} 表示出来。",
+    "三段最后都归结成同一个问题：某个固定点 P 有没有在原路径的某段下标 [L, R] 里出现过。把 pos_i 按坐标分组，每组存一组递增下标，二分即可。"
+   ],
+   "idea": [
+    "按「是否受反转影响」把路径拆开。前缀 s_1..s_{l-1} 完全没变，所以 pos_0, pos_1, …, pos_{l-1} 都会被走到，这是第一段。",
+    "后缀也几乎没变：反转只是打乱了 s_l..s_r 的顺序，这一段的总位移不变，所以走完中间段时位置正好是 pos_r；此后继续执行 s_{r+1}..s_i，位置等于 pos_r + (pos_i - pos_r) = pos_i。于是 pos_r, …, pos_n 都会被走到，这是第三段。",
+    "中间段要单独推：执行 s_r, s_{r-1}, …, s_k 的累计位移是 sum_{j=k}^{r} s_j = pos_r - pos_{k-1}，所以此刻位置是 pos_{l-1} + pos_r - pos_{k-1}；k 从 r 取到 l，也就是 k-1 遍历 [l-1, r-1]。于是中间段能到的点集是 { pos_{l-1} + pos_r - pos_i : i ∈ [l-1, r-1] }。",
+    "于是「(x,y) 落在中间段」等价于「存在 i ∈ [l-1, r-1] 使 pos_i 等于 P = pos_{l-1} + pos_r - (x,y)」。这就是一次「某个点在原路径的这段下标里出现过没有」的反查。",
+    "实现：用 map 把每个坐标映射到一串递增的下标（即所有满足 pos_i = 该坐标的 i）。查询时对目标点做 lower_bound(下标列表, L)，只要结果存在且 <= R 就命中。三段各查一次，任意一段命中就输出 YES。",
+    "复杂度：预处理 O(n log n)，每个查询最多 3 次二分，总 O((n + q) log n)。坐标虽然只有 [-n, n] 的范围，但不必开二维数组。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, q;\n    if (scanf(\"%d %d\", &n, &q) != 2) return 0;\n    char buf[200005];\n    scanf(\"%s\", buf);\n    string s(buf);\n\n    vector<int> px(n + 1, 0), py(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        px[i] = px[i - 1];\n        py[i] = py[i - 1];\n        char c = s[i - 1];\n        if (c == 'U') py[i]++;\n        else if (c == 'D') py[i]--;\n        else if (c == 'L') px[i]--;\n        else px[i]++;\n    }\n\n    map<pair<int, int>, vector<int>> mp;\n    for (int i = 0; i <= n; i++) mp[{px[i], py[i]}].push_back(i);\n\n    auto hasInRange = [&](int x, int y, int lo, int hi) -> bool {\n        auto it = mp.find({x, y});\n        if (it == mp.end()) return false;\n        const vector<int> &v = it->second;\n        auto jt = lower_bound(v.begin(), v.end(), lo);\n        return jt != v.end() && *jt <= hi;\n    };\n\n    while (q--) {\n        int x, y, l, r;\n        scanf(\"%d %d %d %d\", &x, &y, &l, &r);\n        bool ok = hasInRange(x, y, 0, l - 1)\n               || hasInRange(px[l - 1] + px[r] - x, py[l - 1] + py[r] - y, l - 1, r - 1)\n               || hasInRange(x, y, r, n);\n        printf(\"%s\\n\", ok ? \"YES\" : \"NO\");\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (int i = 1; i <= n; i++) { px[i] = px[i - 1]; py[i] = py[i - 1]; /* 再按 s[i-1] 加减 */ }",
+     "先求出原串每个前缀的位置 pos_i（i 从 0 到 n），后面三段的判断全部基于这条原路径。"
+    ],
+    [
+     "hasInRange(px[l-1] + px[r] - x, py[l-1] + py[r] - y, l-1, r-1)",
+     "把中间段的可达点集合改写成对 pos_i 的反查：目标点 = pos_{l-1} + pos_r - 查询点，i 的取值范围是 [l-1, r-1]。"
+    ],
+    [
+     "auto jt = lower_bound(v.begin(), v.end(), lo); return jt != v.end() && *jt <= hi;",
+     "同一坐标可能被经过多次，必须存下所有下标；二分找出第一个 >= 区间左端的下标，再判断它是否 <= 右端，就是 O(log n) 的区间存在性查询。"
+    ]
+   ],
+   "pitfalls": [
+    "下标要从 0 开始并把起点 pos_0 = (0,0) 算进第一段：查询 (0,0) 且 l >= 1 时答案一定是 YES，漏掉起点会直接判错。",
+    "中间段的目标点是 pos_{l-1} + pos_r - (x,y)，是「减」查询点；符号写反（写成加）方向完全相反，样例都过不了。",
+    "同一坐标可能出现在很多下标上，必须把每个坐标的所有出现下标都存下来；只记第一次出现的位置，当它在区间外、而后面某次出现才在区间内时会误判成 NO。"
+   ]
+  },
+  {
+   "id": "786/A",
+   "name_zh": "环上博弈胜负",
+   "zh": [
+    "n 个物体按顺时针编号 1..n 排成一圈，1 号是黑洞，其余是行星。怪物初始在某个行星上（不会是 1 号）。两人轮流行动：轮到谁，谁就从自己给定的数集里挑一个 x（1 <= x <= n-1），把怪物顺时针移动 x 格；如果移动后怪物落在 1 号黑洞，这个人立刻获胜。",
+    "两人都按最优策略行动，并且是「能赢就赢，赢不了就宁可拖成无限循环也不输」。对每一种「初始行星 + 谁先手」的组合，判断先手是必胜（Win）、必败（Lose），还是双方都逃避失败导致游戏永不结束（Loop）。",
+    "输入格式：第一行 n；第二行是 k1 和 Rick 的 k1 个互不相同的数；第三行是 k2 和 Morty 的 k2 个互不相同的数。",
+    "输出格式：两行，每行 n-1 个用空格分隔的单词。第一行对应 Rick 先手、初始位置 2..n；第二行对应 Morty 先手、初始位置 2..n；每个词是 Win / Lose / Loop。",
+    "数据范围：2 <= n <= 7000，1 <= k1, k2 <= n-1，集合内元素互不相同且都在 [1, n-1]。状态数只有 2n，但每个状态的出度可达 n-1，所以 O(n^2) 是可行也是预期的复杂度。"
+   ],
+   "hint": [
+    "把「怪物在哪个位置 + 现在轮到谁」当成状态，一共只有 2n 个；先找出显然已经结束的那些状态。",
+    "怪物落在 1 号黑洞时游戏已经结束，所以此刻轮到的那个人是输家——这 2 个状态（位置 1 与两种先后手）就是唯一已知的必败态，倒推从它们出发。",
+    "在状态图上做 BFS：能一步走到「对手必败」状态的状态是必胜；所有出边都通向「对手必胜」状态的状态才是必败；最后仍未被确定的状态都是 Loop。"
+   ],
+   "idea": [
+    "状态定义：(pos, turn)，pos ∈ [0, n-1]（0 就是黑洞），turn ∈ {0, 1} 表示现在轮到哪位玩家。pos = 0 意味着上一位玩家刚把怪物推进黑洞，也就是此刻轮到的人输了。",
+    "判定规则与「胜 > 平 > 负」的偏好一致：状态必胜 ⟺ 存在一步走到对手的必败态；必败 ⟺ 无论怎么走都走到对手的必胜态；两者都不成立（能拖成平局）就是 Loop。这条规则正是靠着「宁平不输」才成立的。",
+    "倒推需要的是前驱。若 (pos, turn) 的玩家走了一步 x，新位置是 (pos + x) mod n；反过来，对于已定状态 (np, t)，它的前驱是 (np - x mod n, 1-t)，其中 x 取遍另一名玩家（即 1-t 那位）的数集——每个 x 恰好对应一个前驱，直接枚举集合即可。",
+    "传播规则：每次取出一个已定状态 u。(a) 若 u 必败，则所有能一步走到 u 的前驱 v 都必胜（v 把局面交给必败的对手），标记 v 并入队；(b) 若 u 必胜，则给每个前驱 v 的「剩余未定出边数」减一，减到 0 说明 v 的所有走法都通向对手必胜，v 必败，入队。计数初值取「轮到的那位玩家集合的大小」。",
+    "队列跑完后仍未被确定的状态就是 Loop。总代价 O(n·(k1+k2)) <= O(n^2)：2n 个状态，每个状态只被枚举一次出度不超过 n-1 的前驱集合。取模只需一次条件加法，因为 1 <= x <= n-1。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n\n    int k1;\n    scanf(\"%d\", &k1);\n    vector<int> s1(k1);\n    for (auto &x : s1) scanf(\"%d\", &x);\n    int k2;\n    scanf(\"%d\", &k2);\n    vector<int> s2(k2);\n    for (auto &x : s2) scanf(\"%d\", &x);\n\n    const int WIN = 1, LOSE = 2;\n    int S = 2 * n;\n    vector<int> res(S, 0);\n    vector<int> cnt(S, 0);\n    queue<int> q;\n\n    for (int pos = 0; pos < n; pos++) {\n        for (int t = 0; t < 2; t++) {\n            int id = pos * 2 + t;\n            cnt[id] = (t == 0 ? k1 : k2);\n            if (pos == 0) {\n                res[id] = LOSE;\n                q.push(id);\n            }\n        }\n    }\n\n    while (!q.empty()) {\n        int id = q.front();\n        q.pop();\n        int pos = id >> 1, t = id & 1;\n        int pt = 1 - t;\n        const vector<int> &mv = (pt == 0 ? s1 : s2);\n        for (int x : mv) {\n            int ppos = pos - x;\n            if (ppos < 0) ppos += n;\n            int pid = ppos * 2 + pt;\n            if (res[pid] != 0) continue;\n            if (res[id] == LOSE) {\n                res[pid] = WIN;\n                q.push(pid);\n            } else if (--cnt[pid] == 0) {\n                res[pid] = LOSE;\n                q.push(pid);\n            }\n        }\n    }\n\n    for (int i = 1; i < n; i++) {\n        int r = res[i * 2 + 0];\n        printf(\"%s%c\", r == WIN ? \"Win\" : (r == LOSE ? \"Lose\" : \"Loop\"), i + 1 < n ? ' ' : '\\n');\n    }\n    for (int i = 1; i < n; i++) {\n        int r = res[i * 2 + 1];\n        printf(\"%s%c\", r == WIN ? \"Win\" : (r == LOSE ? \"Lose\" : \"Loop\"), i + 1 < n ? ' ' : '\\n');\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (pos == 0) { res[id] = LOSE; q.push(id); }",
+     "怪物已经在黑洞里说明轮到的人输了，这是唯一的初始已知状态，整个逆向传播从这里出发。"
+    ],
+    [
+     "if (res[id] == LOSE) { res[pid] = WIN; q.push(pid); } else if (--cnt[pid] == 0) { res[pid] = LOSE; q.push(pid); }",
+     "前驱若能把局面交给必败的对手就是必胜；否则说明这条出边通向对手必胜，把前驱的剩余出边数减一，减到 0 时它必败，两种结果都要入队继续传播。"
+    ],
+    [
+     "int ppos = pos - x; if (ppos < 0) ppos += n;",
+     "反推前驱位置：从 ppos 顺时针走 x 格到 pos，所以 ppos = pos - x (mod n)；x <= n-1 保证一次加法修正就够。"
+    ]
+   ],
+   "pitfalls": [
+    "输出只有 n-1 列：初始位置是 2..n，对应下标 1..n-1，不能把黑洞（下标 0）也输出；两行之间要换行，行内用单个空格分隔且行末不留多余空格。",
+    "计数 cnt 的初值必须是「轮到的那位玩家的集合大小」k1 或 k2，而不是 n-1；并且只有在遇到「对方必胜」的后继时才自减，遇到「对方必败」时应直接判必胜、不能再减。",
+    "有平局出边的状态既不是必胜也不是必败（只有所有出边都通向对方必胜才是必败），必须把队列跑完后仍未确定的状态输出成 Loop，不能默认判成 Lose。"
+   ]
+  },
+  {
+   "id": "1992/F",
+   "name_zh": "最少坏段划分",
+   "zh": [
+    "给定 n 张卡片，第 i 张上写着整数 a_i，再给定整数 x。要把这些卡片按原顺序划分成若干连续段（每张卡片恰好属于一段），并且「每一段都必须是坏段」：段内不存在任何非空子集，其元素乘积恰好等于 x。求最少需要划分成多少段。",
+    "输入格式：第一行 t 个测试点；每个测试点第一行 n 和 x，第二行 n 个整数 a_i。",
+    "输出格式：每个测试点输出一行，最少的坏段数量。",
+    "数据范围：1 <= t <= 1000，1 <= n <= 10^5，2 <= x <= 10^5，1 <= a_i <= 2*10^5 且 a_i != x，所有测试点的 n 之和不超过 10^5。x 很小是关键：能凑成 x 的元素只能是 x 的约数，而 10^5 以内约数个数最多 128 个。"
+   ],
+   "hint": [
+    "先想「一段是不是坏段」怎么判。x 很小，任何乘积等于 x 的子集里每个元素都必须是 x 的约数；不整除 x 的卡片永远用不上，可以直接无视。",
+    "试贪心：从左往右尽量把当前段拉长，一旦加入某张卡片后段内就能凑出 x，就在这张卡片之前断开，让它成为下一段的开头。",
+    "判定「段内能否凑出 x」只需维护当前段内所有可达的子集乘积（它们全是 x 的约数），加入新元素时用「已有乘积 × 新元素」更新；x 一旦出现就断开并重置。"
+   ],
+   "idea": [
+    "约数观察：若某个子集的乘积等于 x，那么子集中每个元素都整除 x（它是乘积 x 的因子）。所以 a_i 不整除 x 时它绝不可能参与任何乘积为 x 的子集，跳过它不改变任何一段的坏段性质。",
+    "对当前段维护集合 S = { d : d 是 x 的约数，且段内存在某个子集（允许空集）的乘积等于 d }。加入元素 v 后新的集合是 S ∪ { d·v : d ∈ S 且 d·v 整除 x }。",
+    "如果加进 v 之后 x 出现在集合里，说明这一段不再是坏段，必须让 v 另起一段。",
+    "贪心的正确性：设某个最优解的第一段比贪心的第一段短，那么贪心断点之前有个元素 e 在最优解里被分到了第二段。把 e 挪回第一段：贪心保证第一段在 e 之前仍是坏段，所以第一段依然坏；第二段少了元素只会更难凑出 x，也依然坏。于是段数不增加，反复调整就能把最优解变成贪心解。",
+    "断开的细节：v 进入新的一段，此后 v 是这一段的第一个元素，可达集合是 {1, v}（1 代表空乘积）。这里的 1 不能省，否则「不含 v 的子集」在后面无法继续组合，例如 x=3、段为 [2,3] 时会漏掉单独取 3 的情形。",
+    "复杂度：每加入一个元素最多遍历当前集合 |S| <= d(x) 次，x <= 10^5 时 d(x) 最多 128，总 O(sum n · d(x))。用 bool 数组 used[0..x] 加一个 vector 记录当前集合，重置时把 vector 里的标记清掉，避免 set 的 log 因子。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int t;\n    scanf(\"%d\", &t);\n    while (t--) {\n        int n, x;\n        scanf(\"%d %d\", &n, &x);\n        vector<int> a(n);\n        for (auto &v : a) scanf(\"%d\", &v);\n\n        vector<char> used(x + 1, 0);\n        vector<int> reach;\n        reach.reserve(256);\n        used[1] = 1;\n        reach.push_back(1);\n        int cnt = 1;\n\n        for (int i = 0; i < n; i++) {\n            int v = a[i];\n            if (x % v != 0) continue;\n            bool cut = false;\n            size_t sz = reach.size();\n            for (size_t j = 0; j < sz; j++) {\n                long long nd = 1LL * reach[j] * v;\n                if (nd > x || x % nd != 0) continue;\n                if (nd == x) { cut = true; break; }\n                if (!used[(int)nd]) { used[(int)nd] = 1; reach.push_back((int)nd); }\n            }\n            if (cut) {\n                cnt++;\n                for (int d : reach) used[d] = 0;\n                reach.clear();\n                used[1] = 1;\n                reach.push_back(1);\n                if (v != 1) { used[v] = 1; reach.push_back(v); }\n            }\n        }\n        printf(\"%d\\n\", cnt);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (x % v != 0) continue;",
+     "不整除 x 的卡片不可能出现在乘积为 x 的子集里，跳过它不会改变任何一段的坏段性质。"
+    ],
+    [
+     "long long nd = 1LL * reach[j] * v; if (nd > x || x % nd != 0) continue;",
+     "只有乘积仍然是 x 的约数才有意义；用 long long 算乘积防止溢出，同时把集合大小压在 d(x) 以内。"
+    ],
+    [
+     "if (cut) { cnt++; for (int d : reach) used[d] = 0; reach.clear(); used[1] = 1; reach.push_back(1); if (v != 1) { used[v] = 1; reach.push_back(v); } }",
+     "x 一旦可达这一段就只能到此为止，v 滚进下一段；新段的可达集合要重置成 {1, v}，这样后续既能接着用 v，也能不使用 v。"
+    ]
+   ],
+   "pitfalls": [
+    "断开后新段的集合必须重置为 {1, v} 而不是 {v}：漏掉空乘积 1，后面「不含 v 的子集」就无法组合（例如 x=3、段为 [2,3] 时会漏掉单独取 3）。",
+    "更新集合时必须先固定旧的集合大小（先记 sz = reach.size()，这一轮只遍历前 sz 个），否则刚加入的 d·v 会在同一轮里再被乘一次 v，等于同一个元素用了两次。",
+    "整除判断的方向是 x % nd == 0（nd 必须整除 x）；写成 nd % x == 0 时，在 nd <= x 的前提下只有 nd == x 才成立，会把所有正常组合误杀。另外 used 数组大小是 x+1，每个测试点都要重新开。"
+   ]
+  },
+  {
+   "id": "1102/F",
+   "name_zh": "行重排的最大间距",
+   "zh": [
+    "给定 n 行 m 列的矩阵 a。可以任意重排这 n 行的顺序（行内元素不能改）。排好后按列遍历：先从上到下访问第 1 列的 n 个格子，再从上到下访问第 2 列，……，把访问到的数依次记下来，得到长度 n·m 的序列 s。如果对每个 i 都有 |s_i - s_{i+1}| >= k，就称这次遍历是 k 可接受的。求最大的整数 k。",
+    "输入格式：第一行 n 和 m；接下来 n 行，每行 m 个整数。",
+    "输出格式：一个整数，即最大的 k（k 可以为 0）。",
+    "数据范围：1 <= n <= 16，1 <= m <= 10^4，2 <= n·m，1 <= a_ij <= 10^9。n 小到只有 16 行，提示用子集状压 DP 枚举行的排列；m 很大，但它只影响「两行之间最小差」的预处理。"
+   ],
+   "hint": [
+    "把「选一个行的排列」看成「在行之间找一条哈密顿路径」，n <= 16 正是状压 DP 的规模。",
+    "相邻关系只有两种：同一列里紧挨着的两行（用 min_c |a[i][c] - a[j][c]|），以及上一列的最后一行与下一列的第一行（用 min_c |a[i][c] - a[j][c+1]|）。",
+    "目标是「让路径上最小的一条边尽量大」：固定首行后 dp[mask][last] 记录瓶颈值的最大值，最后再补上「末行 -> 首行」那类跨列约束。"
+   ],
+   "idea": [
+    "先看相邻关系。同一列中相邻的两行 i, j 会在每一列都相邻一次，所以 k 不能超过 mn1[i][j] = min_c |a[i][c] - a[j][c]|。列与列的接口只有一处：第 c 列的末行 i 与第 c+1 列的首行 j 相邻，所以 k 不能超过 mn2[i][j] = min_c |a[i][c] - a[j][c+1]|（m = 1 时根本没有这种相邻，当作无穷大）。",
+    "于是问题变成：在完全图上选一条哈密顿路径 p_0..p_{n-1}，最大化 min( min_k mn1[p_k][p_{k+1}], mn2[p_{n-1}][p_0] )。注意 mn2 只出现在「末行 -> 首行」这一处、和普通行间边不同，所以不能直接当成最小哈密顿环来求。",
+    "固定首行 st 做状压 DP：dp[mask][last] = 从 st 出发、恰好走过 mask 里的行、最后停在 last 时，路径上所有 mn1 边权最小值的最大值。转移时把新边权与当前瓶颈取 min，同一状态保留最大的那个。",
+    "全掩码后对每个末行 last 算出 min(dp[full][last], mn2[last][st]) 并取最大；再对所有首行 st 取最大就是答案。枚举首行不会漏也不会重：任何排列都有唯一的首行。",
+    "复杂度：固定首行是 O(2^n · n^2)，首行有 n 种，总计 O(2^n · n^3) 的上界；n = 16 时实际内层转移约 1.3*10^8 次，加上预处理 mn1、mn2 的 O(n^2 · m)，可以过。",
+    "边界：n = 1 时没有任何行间相邻，答案只由列间相邻决定，就是 mn2[0][0] = min_c |a[0][c] - a[0][c+1]|（题目保证 n·m >= 2，所以此时必有 m >= 2）。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int INF = 2000000000;\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    vector<vector<int>> a(n, vector<int>(m));\n    for (int i = 0; i < n; i++)\n        for (int j = 0; j < m; j++) scanf(\"%d\", &a[i][j]);\n\n    vector<vector<int>> mn2(n, vector<int>(n, INF));\n    if (m >= 2) {\n        for (int i = 0; i < n; i++)\n            for (int j = 0; j < n; j++) {\n                int best = INF;\n                for (int c = 0; c + 1 < m; c++) best = min(best, abs(a[i][c] - a[j][c + 1]));\n                mn2[i][j] = best;\n            }\n    }\n\n    if (n == 1) {\n        printf(\"%d\\n\", mn2[0][0]);\n        return 0;\n    }\n\n    vector<vector<int>> mn1(n, vector<int>(n, 0));\n    for (int i = 0; i < n; i++)\n        for (int j = 0; j < n; j++) {\n            int best = INF;\n            for (int c = 0; c < m; c++) best = min(best, abs(a[i][c] - a[j][c]));\n            mn1[i][j] = best;\n        }\n\n    int full = (1 << n) - 1;\n    size_t total = (size_t)(1 << n) * n;\n    vector<int> dp(total, -1);\n    int ans = 0;\n\n    for (int st = 0; st < n; st++) {\n        fill(dp.begin(), dp.end(), -1);\n        dp[(size_t)(1 << st) * n + st] = INF;\n        for (int mask = 1 << st; mask <= full; mask++) {\n            if (!(mask & (1 << st))) continue;\n            int base = mask * n;\n            for (int last = 0; last < n; last++) {\n                if (!(mask & (1 << last))) continue;\n                int cur = dp[base + last];\n                if (cur < 0) continue;\n                for (int nxt = 0; nxt < n; nxt++) {\n                    if (mask & (1 << nxt)) continue;\n                    int val = min(cur, mn1[last][nxt]);\n                    int &cell = dp[(size_t)(mask | (1 << nxt)) * n + nxt];\n                    if (val > cell) cell = val;\n                }\n            }\n        }\n        int fbase = full * n;\n        for (int last = 0; last < n; last++) {\n            int cur = dp[fbase + last];\n            if (cur < 0) continue;\n            ans = max(ans, min(cur, mn2[last][st]));\n        }\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "mn1[i][j] = min over c |a[i][c] - a[j][c]|",
+     "行 i 紧接行 j 时两行在每一列都相邻，k 受每一列的差限制，取所有列的最小值就是这条边的容量。"
+    ],
+    [
+     "int val = min(cur, mn1[last][nxt]); if (val > cell) cell = val;",
+     "路径的瓶颈就是所有边权的最小值：新加一条边与当前瓶颈取 min，同一状态保留最好的那个，这就是状压 DP 的全部转移。"
+    ],
+    [
+     "ans = max(ans, min(cur, mn2[last][st]));",
+     "收尾时补上「末行 -> 首行」的跨列约束 mn2，再对每个末行、每个首行取最大。"
+    ]
+   ],
+   "pitfalls": [
+    "n = 1 必须单独处理：此时不存在任何 mn1 边，套状压 DP 会把答案算成哨兵值（无穷大）；正确答案是 min_c |a[0][c] - a[0][c+1]|。",
+    "m = 1 时没有列与列的相邻，mn2 必须是无穷大；如果写成按空循环求 min 得到 0，会把答案错误地压成 0（n=6、m=1 的样例答案应是 3）。",
+    "dp 的不可达状态要用 -1 这类负数标记：本题差值可以合法地等于 0，把 0 当成不可达会漏掉正确答案。"
+   ]
+  }
+ ]
+}

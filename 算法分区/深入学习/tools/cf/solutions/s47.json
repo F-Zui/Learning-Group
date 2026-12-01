@@ -1,0 +1,178 @@
+{
+ "section": 47,
+ "problems": [
+  {
+   "id": "1902/E",
+   "name_zh": "折叠字符串",
+   "zh": [
+    "给定 n 个小写字母串 s1..sn。定义 collapse C(a,b)：若 a 非空、b 非空且 a 的最后一个字母等于 b 的第一个字母，就同时删掉这两个字母继续递归；否则直接返回拼接 a+b。要求计算 sum_{i=1..n} sum_{j=1..n} |C(s_i, s_j)|。",
+    "输入格式：第一行一个整数 n（1 <= n <= 10^6）；接下来 n 行每行一个非空小写字母串，单个串长度不超过 10^6，且所有串的总长度不超过 10^6。",
+    "输出格式：一行一个整数，表示所有有序对折叠后长度的和。数据没有多测。",
+    "关键约束：n 与总长度都是 10^6 量级，任何逐对比较的 O(n^2) 做法都会超时，必须做到与总长度同阶；答案最大约为 2 * 10^6 * 10^6 = 2 * 10^12，需要 64 位整数。"
+   ],
+   "hint": [
+    "先想 |C(a,b)| 到底等于什么：折叠只会同时删掉 a 的一个后缀和 b 的一个前缀，而且这两个串逐字符相等，删到第一个不相等的位置为止。",
+    "把 a 反转过来，'删 a 的后缀' 就变成 '删 reverse(a) 的前缀'，于是 |C(a,b)| = |a| + |b| - 2 * LCP(reverse(a), b)。",
+    "剩下的问题是：对每个 b，求它与所有 reverse(s_i) 的 LCP 之和。把所有 reverse(s_i) 建成一棵 trie，路径上的计数就是答案。"
+   ],
+   "idea": [
+    "折叠过程可以看成两只手分别从 a 的末尾和 b 的开头往中间吃：每吃一对字符就必须相等，一旦不相等立刻停手。所以真正被删掉的，是 a 的一个长度为 L 的后缀和 b 的一个长度为 L 的前缀，且这两段完全相同，L 的最大值恰好是 reverse(a) 与 b 的最长公共前缀长度。由此 |C(a,b)| = |a| + |b| - 2 * LCP(reverse(a), b)。",
+    "把所有有序对加起来：sum_{i,j} (|s_i| + |s_j|) = 2n * sum_i |s_i|，这一项可以直接统计。问题因此归结为求 S = sum_{i,j} LCP(reverse(s_i), s_j)，再输出 2n * sum|s_i| - 2S。",
+    "把每个 reverse(s_i) 插入一棵 trie（根代表空前缀，每个节点代表一个前缀）。插入时每经过一个节点就给该节点的计数器加一，于是 cnt[u] 就等于「有多少个 reverse(s_i) 以 u 所代表的前缀为前缀」。",
+    "固定一个 s_j，让它在 trie 里沿着 s_j 的字符往下走。它走到的每个节点 u 都代表 s_j 的一个前缀；cnt[u] 个字符串与 s_j 共享这个前缀，也就是在 LCP 里恰好贡献 1。所以把路径上所有 cnt[u] 相加，就得到 sum_i LCP(reverse(s_i), s_j)，对全部 j 累加即得 S。",
+    "这里有一个极容易写错的方向问题：trie 是按 reverse(s_i) 建的，查询却必须按 s_j 的正向字符走。如果查询也走 reverse(s_j)，统计出的就不是 LCP(reverse(s_i), s_j)，样例 2 会得到 108 而不是 126。",
+    "复杂度：每个字符串的每个字符在插入和查询里各被处理一次，总代价 O(总长度)。字符集只有 26，用「每个节点挂一条出边链表」存 trie 即可，节点数不超过总长度 + 1，内存 O(总长度)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    vector<char> buf;\n    buf.reserve(1 << 21);\n    {\n        char tmp[1 << 16];\n        size_t r;\n        while ((r = fread(tmp, 1, sizeof(tmp), stdin)) > 0)\n            buf.insert(buf.end(), tmp, tmp + r);\n    }\n    size_t pos = 0, N = buf.size();\n    auto readInt = [&]() -> long long {\n        while (pos < N && (buf[pos] < '0' || buf[pos] > '9')) pos++;\n        long long v = 0;\n        while (pos < N && buf[pos] >= '0' && buf[pos] <= '9') { v = v * 10 + (buf[pos] - '0'); pos++; }\n        return v;\n    };\n    long long n = readInt();\n    if (n <= 0) { puts(\"0\"); return 0; }\n\n    vector<int> off((size_t)n), len((size_t)n);\n    vector<char> store;\n    store.reserve(1 << 21);\n    for (long long i = 0; i < n; i++) {\n        while (pos < N && !(buf[pos] >= 'a' && buf[pos] <= 'z')) pos++;\n        off[(size_t)i] = (int)store.size();\n        int L = 0;\n        while (pos < N && buf[pos] >= 'a' && buf[pos] <= 'z') { store.push_back(buf[pos]); pos++; L++; }\n        len[(size_t)i] = L;\n    }\n\n    int maxNodes = (int)store.size() + 1;\n    vector<int> head((size_t)maxNodes, -1);\n    vector<int> cnt((size_t)maxNodes, 0);\n    vector<int> eto, enxt;\n    vector<char> ech;\n    eto.reserve(store.size() + 1);\n    enxt.reserve(store.size() + 1);\n    ech.reserve(store.size() + 1);\n    int nodes = 1;\n\n    for (long long i = 0; i < n; i++) {\n        int u = 0;\n        const char *s = store.data() + off[(size_t)i];\n        for (int k = len[(size_t)i] - 1; k >= 0; k--) {\n            char ch = s[k];\n            int v = -1;\n            for (int e = head[u]; e != -1; e = enxt[e])\n                if (ech[e] == ch) { v = eto[e]; break; }\n            if (v < 0) {\n                v = nodes++;\n                eto.push_back(v);\n                ech.push_back(ch);\n                enxt.push_back(head[u]);\n                head[u] = (int)eto.size() - 1;\n            }\n            u = v;\n            cnt[u]++;\n        }\n    }\n\n    long long sumLCP = 0, totalLen = 0;\n    for (long long i = 0; i < n; i++) {\n        totalLen += len[(size_t)i];\n        int u = 0;\n        const char *s = store.data() + off[(size_t)i];\n        for (int k = 0; k < len[(size_t)i]; k++) {\n            char ch = s[k];\n            int v = -1;\n            for (int e = head[u]; e != -1; e = enxt[e])\n                if (ech[e] == ch) { v = eto[e]; break; }\n            if (v < 0) break;\n            u = v;\n            sumLCP += cnt[u];\n        }\n    }\n\n    long long ans = 2LL * n * totalLen - 2LL * sumLCP;\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (int k = len[(size_t)i] - 1; k >= 0; k--) / cnt[u]++;",
+     "倒着遍历 s_i，等价于把 reverse(s_i) 插进 trie；每经过一个节点计数加一，得到「有多少串以该前缀为前缀」。"
+    ],
+    [
+     "sumLCP += cnt[u];",
+     "查询时正着遍历 s_j：路径上每个节点 u 的 cnt 就是与多少 reverse(s_i) 共享该前缀，累加得到该 s_j 的 LCP 总和，再对全部 j 累加。"
+    ],
+    [
+     "2LL * n * totalLen - 2LL * sumLCP",
+     "答案 = sum(|a|+|b|) - 2 * sum LCP；n 与总长都是 10^6，乘积可达 2*10^12，必须用 long long。"
+    ]
+   ],
+   "pitfalls": [
+    "trie 建在 reverse(s_i) 上，查询必须让 s_j 正向走；两边都用 reverse 会重复计数，样例 2 会输出 108 而不是 126。",
+    "节点数上限是总长度 + 1 而不是 n，head / cnt 数组要按总长度开；单个串长度也可达 10^6，递归建树会爆栈，一律用迭代。",
+    "答案量级是 2 * n * sum|s_i| ≈ 2 * 10^12，用 int 会溢出；cnt 本身不超过 n，用 int 就够，但累加和必须 64 位。"
+   ]
+  },
+  {
+   "id": "757/C",
+   "name_zh": "宝可梦进化方案",
+   "zh": [
+    "喜马拉雅地区有 n 个道馆、m 种宝可梦。第 i 个道馆里有 g_i 只宝可梦，并给出每只的类型。一次进化对应一个 1..m 的排列 f：所有类型为 x 的宝可梦都变成类型 f(x)。进化后要求在每一个道馆里，每种类型的数量都与进化前完全相同（即对每个道馆 i 和每个类型 y，两种统计方式下数目一致）。",
+    "问有多少个排列 f 满足这个条件，答案对 10^9+7 取模。",
+    "输入格式：第一行 n 和 m（1 <= n <= 10^5，1 <= m <= 10^6）；接下来 n 行，每行先是一个整数 g_i（1 <= g_i <= 10^5），随后是 g_i 个 1..m 的类型编号。所有 g_i 之和不超过 5*10^5。",
+    "输出格式：一行一个整数，表示合法进化方案数 mod 10^9+7。",
+    "关键约束：类型数 m 可达 10^6，而实际出现过的「类型-道馆」对数不超过 5*10^5，所以只能按实际出现的信息处理，不能对每个类型开长度为 n 的数组。"
+   ],
+   "hint": [
+    "把每个类型 x 描述成一个长度为 n 的向量 c[x][1..n]，第 i 位是它在道馆 i 里出现的次数。若 f(x)=y，进化后道馆 i 中类型 y 的数目就是 c[x][i]。",
+    "条件「进化前后每个道馆每种类型数量不变」于是等价于 c[x][i] = c[y][i] 对所有 i 成立：x 只能进化成和它次数向量完全相同的类型。",
+    "所以把类型按次数向量分组，每组内部可以任意置换、组之间不能交换，答案就是各组大小的阶乘之积。"
+   ],
+   "idea": [
+    "记 c[x][i] 为类型 x 在道馆 i 中出现的次数。若 f(x)=y，进化后道馆 i 里类型 y 的数量恰好是原来类型 x 在该道馆的数量 c[x][i]；而协议要求进化前后每个道馆每种类型的数量都不变，所以必须 c[x][i] = c[y][i] 对所有 i 成立。",
+    "反过来，若两个类型次数向量完全相同，把它们互换（或在一个等价类内部做任意置换）不会改变任何道馆里任何类型的数量，方案合法。因此合法方案恰好是「每个等价类内部各做一次任意排列、类之间不动」，总数是 product(类大小!)。",
+    "实现上不需要真的把向量存下来：对每个道馆统计其中每种类型的出现次数，把 (类型, 道馆, 次数) 收集成三元组；三元组总数就是「类型-道馆」对数，不超过 5*10^5。按 (类型, 道馆) 排序后，同一类型的三元组序列就是它的次数向量的稀疏表示，序列相同的类型属于同一个等价类。",
+    "还有一个容易漏掉的等价类：从未出现过的那些类型，次数向量全为 0，它们彼此完全等价，必须合成一个大小为 (m - 出现过的类型数) 的组。",
+    "每组相等的判重用双 64 位滚动哈希：先按类型块顺序滚动 (道馆, 次数)，指纹相同即视为同一类。哈希初值只能依赖序列长度，绝不能掺入类型编号，否则同一个类的不同类型会得到不同指纹（样例 2 会被算成 1 而不是 6）。",
+    "复杂度：统计 O(总只数)，排序 O(总对数 log)，分组 O(出现类型数 log)，都在 5*10^5 量级，完全够用。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef unsigned long long ull;\nstatic const long long MOD = 1000000007LL;\n\nstatic inline ull splitmix64(ull x) {\n    x += 0x9E3779B97F4A7C15ULL;\n    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;\n    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;\n    return x ^ (x >> 31);\n}\n\nint main() {\n    vector<char> buf;\n    buf.reserve(1 << 21);\n    {\n        char tmp[1 << 16];\n        size_t r;\n        while ((r = fread(tmp, 1, sizeof(tmp), stdin)) > 0)\n            buf.insert(buf.end(), tmp, tmp + r);\n    }\n    size_t pos = 0, N = buf.size();\n    auto readInt = [&]() -> long long {\n        while (pos < N && (buf[pos] < '0' || buf[pos] > '9')) pos++;\n        long long v = 0;\n        while (pos < N && buf[pos] >= '0' && buf[pos] <= '9') { v = v * 10 + (buf[pos] - '0'); pos++; }\n        return v;\n    };\n\n    long long n = readInt();\n    long long m = readInt();\n    if (n <= 0 || m <= 0) { puts(\"1\"); return 0; }\n\n    vector<int> cnt((size_t)m + 1, 0);\n    vector<int> touched;\n    touched.reserve(1 << 12);\n    vector<long long> keys;\n    keys.reserve(1 << 20);\n\n    const int GB = 17, CB = 17;\n    for (long long gym = 0; gym < n; gym++) {\n        long long g = readInt();\n        touched.clear();\n        for (long long t = 0; t < g; t++) {\n            long long v = readInt();\n            if (v < 1 || v > m) continue;\n            if (cnt[(size_t)v] == 0) touched.push_back((int)v);\n            cnt[(size_t)v]++;\n        }\n        for (int v : touched) {\n            long long key = ((long long)v << (GB + CB)) | (gym << CB) | (long long)cnt[(size_t)v];\n            keys.push_back(key);\n            cnt[(size_t)v] = 0;\n        }\n    }\n    sort(keys.begin(), keys.end());\n\n    vector<pair<ull, ull> > sig;\n    sig.reserve(keys.size());\n    long long distinct = 0;\n    for (size_t i = 0; i < keys.size(); ) {\n        long long t = keys[i] >> (GB + CB);\n        size_t j = i;\n        while (j < keys.size() && (long long)(keys[j] >> (GB + CB)) == t) j++;\n        ull h1 = splitmix64((ull)(j - i) + 1), h2 = splitmix64((ull)(j - i) * 31ULL + 7ULL);\n        for (size_t p = i; p < j; p++) {\n            long long gym = (keys[p] >> CB) & ((1LL << GB) - 1);\n            long long c = keys[p] & ((1LL << CB) - 1);\n            ull pv = ((ull)gym << 17) | (ull)c;\n            h1 = h1 * 1000003ULL + splitmix64(pv ^ 0x1234567ULL);\n            h2 = h2 * 1125899906842597ULL + splitmix64(pv ^ 0x89ABCDEFULL);\n        }\n        sig.push_back(make_pair(h1, h2));\n        distinct++;\n        i = j;\n    }\n    sort(sig.begin(), sig.end());\n\n    vector<long long> fact((size_t)m + 2);\n    fact[0] = 1;\n    for (long long i = 1; i <= m + 1; i++) fact[(size_t)i] = fact[(size_t)i - 1] * i % MOD;\n\n    long long ans = 1;\n    for (size_t i = 0; i < sig.size(); ) {\n        size_t j = i;\n        while (j < sig.size() && sig[j] == sig[i]) j++;\n        ans = ans * fact[j - i] % MOD;\n        i = j;\n    }\n    long long absent = m - distinct;\n    if (absent > 0) ans = ans * fact[(size_t)absent] % MOD;\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "long long key = ((long long)v << (GB + CB)) | (gym << CB) | ...;",
+     "把 (类型, 道馆, 该道馆内出现次数) 压进一个 64 位整数并排序，等价于按类型分块、块内按道馆递增地存下稀疏次数向量。"
+    ],
+    [
+     "h1 = h1 * 1000003ULL + splitmix64(pv);",
+     "对稀疏次数向量做双 64 位滚动哈希（初值只与序列长度有关），指纹相同即认为次数向量相同，从而把 10^6 个类型排序分组。"
+    ],
+    [
+     "ans = ans * fact[j - i] % MOD;",
+     "同组内类型可以任意置换，贡献组大小的阶乘；最后再乘上「从未出现的类型」那一类的阶乘。"
+    ]
+   ],
+   "pitfalls": [
+    "不能按「该类型总共出现几次」分组，必须按「在每个道馆里各出现几次」分组；样例 4 里两个类型总次数分别是 2 和 3，但分布不同，正确答案是 1。",
+    "从未出现过的类型必须并成同一组并贡献 (m - 出现过的类型数)!，漏掉这一步会让 m 很大、实际只用到少数类型的测试被算成 1。",
+    "哈希初值不要掺入类型编号，否则同类类型指纹互不相同；另外每个道馆统计完成后要用 touched 列表精确清零，不能对长度为 m 的数组整体清空，否则会被 n 个道馆拖成 O(nm)。"
+   ]
+  },
+  {
+   "id": "819/B",
+   "name_zh": "循环移位的最小偏差",
+   "zh": [
+    "给定 1..n 的一个排列 p。定义排列的偏差为 sum_{i=1..n} |p[i] - i|。把 p 循环右移 k 位（k = 0..n-1）可以得到 n 个不同的循环移位，其中 k 表示右移的次数：k = 0 是原排列，k = 1 是 p_n, p_1, ..., p_{n-1}，依此类推。",
+    "要求找出偏差最小的那个循环移位，输出最小偏差与它的编号 k；如果有多解，输出任意一个即可。",
+    "输入格式：第一行 n（2 <= n <= 10^6）；第二行 n 个互不相同的整数 p_1..p_n（1 <= p_i <= n），即一个排列。",
+    "输出格式：两个整数，最小偏差和取得它的移位编号 k。",
+    "关键约束：n 到 10^6，枚举所有移位再重算是 O(n^2)，必须在 O(n) 内递推出全部 n 个偏差。"
+   ],
+   "hint": [
+    "直接从 shift k 推到 shift k+1：整体右移一位，除了从位置 n 绕回位置 1 的那一个元素，其余元素都只是位置加一。",
+    "某个值为 P 的元素位置从 i 变成 i+1 时，|P - i| 的变化只由 i 与 P 的大小关系决定：i < P 时减一，i >= P 时加一。",
+    "于是相邻两个移位的偏差差只取决于「当前有多少个元素满足 位置 >= 值」，而这个计数在移位过程中可以 O(1) 维护。"
+   ],
+   "idea": [
+    "从 shift k 到 shift k+1 相当于整体右移一位：原来在位置 i 的元素走到 i+1（i < n），只有位置 n 的元素绕回位置 1。因此 n-1 个元素只是位置加一，唯一特殊的是那个绕回的元素。",
+    "对值为 P、位置为 i（i < n）的元素，它的贡献变化是 |P - (i+1)| - |P - i|：i < P 时为 -1，i >= P 时为 +1。对位置在 n 的元素，真实变化是 |P - 1| - |P - n| = 2P - n - 1，而按上面的规则本该记 +1（因为 n >= P 恒成立），两者相差 2P - n - 2。",
+    "令 C_k 表示 shift k 下满足「位置 >= 值」的元素个数（把位置 n 的那个也计进去）。那么 n-1 个普通元素的总变化是 (#{位置>=值}) - (#{位置<值}) = 2C_k - n。再加上绕回元素的修正，就得到 d_{k+1} = d_k + (2C_k - n) + (2P0 - n - 2)，其中 P0 是 shift k 时位于位置 n 的元素的值，也就是 p[n-k]（k = 0 时取 p[n]）。这一步是 O(1)。",
+    "接下来的关键是 O(1) 维护 C。值为 P（P >= 2）的元素只在位置落在 [P, n] 时被计入：它在「位置恰好变成 P」的那次转变里进入集合，在「位置从 n 绕回 1」的那次转变里离开集合。用 j 表示该元素的下标，两个转变分别是 k -> k+1 且 k = (P-1-j) mod n，以及 k = (n-j) mod n。值为 1 的元素永远满足 位置 >= 值，不需要进出。把所有进出事件预先累加到两个长度为 n 的数组上，扫 k 时 O(1) 更新 C 即可。",
+    "最后按 k 递增扫描，用严格小于更新最优值，就能在并列时输出编号最小的那个移位（官方答案正是这么取的）。d_0 直接 O(n) 算一遍即可。整体 O(n) 时间、O(n) 内存。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    vector<char> buf;\n    buf.reserve(1 << 22);\n    {\n        char tmp[1 << 16];\n        size_t r;\n        while ((r = fread(tmp, 1, sizeof(tmp), stdin)) > 0)\n            buf.insert(buf.end(), tmp, tmp + r);\n    }\n    size_t pos = 0, N = buf.size();\n    auto readInt = [&]() -> long long {\n        while (pos < N && (buf[pos] < '0' || buf[pos] > '9')) pos++;\n        long long v = 0;\n        while (pos < N && buf[pos] >= '0' && buf[pos] <= '9') { v = v * 10 + (buf[pos] - '0'); pos++; }\n        return v;\n    };\n\n    int n = (int)readInt();\n    if (n <= 0) { puts(\"0 0\"); return 0; }\n    vector<int> p((size_t)n + 1);\n    for (int i = 1; i <= n; i++) p[i] = (int)readInt();\n\n    long long d0 = 0;\n    long long C = 0;  // #{ j : pos(j) >= p[j] } for shift 0\n    for (int j = 1; j <= n; j++) {\n        d0 += abs(p[j] - j);\n        if (j >= p[j]) C++;\n    }\n\n    vector<int> enter((size_t)n, 0), leave((size_t)n, 0);\n    for (int j = 1; j <= n; j++) {\n        int P = p[j];\n        if (P == 1) continue;               // 永远满足 pos >= P，不会进出\n        int ke = ((P - 1 - j) % n + n) % n; // 转变 ke -> ke+1 时 pos 变成 P\n        int kl = ((n - j) % n + n) % n;     // 转变 kl -> kl+1 时 pos 从 n 绕回 1\n        enter[ke]++;\n        leave[kl]++;\n    }\n\n    long long d = d0, best = d0;\n    int bestk = 0;\n    for (int k = 0; k < n - 1; k++) {\n        int j0 = n - k;  // shift k 中位于位置 n 的元素下标\n        long long delta = (2LL * C - n) + (2LL * p[j0] - n - 2);\n        d += delta;\n        C += enter[k] - leave[k];\n        if (d < best) { best = d; bestk = k + 1; }\n    }\n    printf(\"%lld %d\\n\", best, bestk);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (j >= p[j]) C++;",
+     "shift 0 下统计满足「位置 >= 值」的元素个数，作为维护量 C 的初值；C 是递推式里唯一的全局状态。"
+    ],
+    [
+     "int ke = ((P - 1 - j) % n + n) % n; int kl = ((n - j) % n + n) % n;",
+     "值为 P 的元素在转变 ke -> ke+1 时进入集合（位置正好变成 P），在转变 kl -> kl+1 时离开集合（位置从 n 绕回 1）；P = 1 永远在集合里，直接跳过。"
+    ],
+    [
+     "delta = (2LL * C - n) + (2LL * p[j0] - n - 2);",
+     "前半是 n-1 个元素位置加一的总变化，后半是绕回元素相对「普通公式」的修正；j0 = n - k 即 shift k 中位于位置 n 的元素下标。"
+    ]
+   ],
+   "pitfalls": [
+    "必须用更新前的 C（shift k 的值）算 delta，再用 enter[k] - leave[k] 更新 C；顺序写反会让所有偏差整体错一位。",
+    "位置 n 上的元素下标是 j0 = n - k（k = 0 时就是 p[n]），写成 p[n-k-1] 或 p[n-k+1] 会整体错位。",
+    "偏差最大约 n^2/2 ≈ 5*10^11，累加与比较必须用 long long；并列最小的时候只有严格小于才更新，才能输出编号最小的 k。"
+   ]
+  },
+  {
+   "id": "724/D",
+   "name_zh": "稠密子序列",
+   "zh": [
+    "给定一个由小写字母组成的字符串 s 和整数 m。要选出一些下标，使得任意一个长度为 m 的连续子段里都至少有一个被选中的下标；然后把选中位置上的字符取出来，允许按任意顺序重排，拼成一个新串。求所有可行选法能得到的字典序最小的串。",
+    "输入格式：第一行一个整数 m（1 <= m <= 100000）；第二行一个非空字符串 s（长度不超过 100000），保证 m 不超过 s 的长度。",
+    "输出格式：一行一个字符串，即通过上述过程能得到的最小字典序结果。",
+    "关键约束：答案只看「每种字母各选了几个」，因为字符可以任意重排，最终串一定是升序排列的多重集；比较两个答案就等价于按字母从小到大比较各自的数量。"
+   ],
+   "hint": [
+    "答案串是由小到大排列的，所以首先要决定的是「最大的字母取到哪个」，以及在它之前每种字母取几个。",
+    "从 'a' 开始逐个字母考虑：如果光靠比 'c' 小的字符就已经能满足密度要求，那就只需要尽量少地补一些 'c'；否则说明答案里必须出现比 c 更大的字符。",
+    "一旦确认只靠比 'c' 小的字符不够，这些更小的字符就全都该被选上（它们更小，多选只会让答案更小）；这时只要用最少的 'c' 把每个没被覆盖的窗口补上，补的时候选窗口里最靠右的 'c'。"
+   ],
+   "idea": [
+    "因为选中的字符可以任意重排，答案串就是所选字符的升序排列。所以比较两个可行解，等价于按 'a'、'b'、... 的顺序比较各自选了多少个。",
+    "贪心的方向：假设最终答案里最大的字母是 c。那么所有比 c 小的字符都应当被选中——因为答案里必然存在至少一个不小于 c 的字符（否则只靠比 c 小的字符就能满足密度，与 c 的最小性矛盾），此时每多选一个更小的字符，升序串就会在更靠前的位置变得更小。",
+    "于是对每个候选 c 做一次判定：把「所有比 c 小的字符所在位置」全部视为已选中，然后从左到右扫描每个长度为 m 的窗口；一旦发现窗口 [i-m+1, i] 内没有被选中的位置，就必须在这个窗口里额外选一个字符，而当前只允许选 c，为了让后面的窗口也尽量被覆盖，选窗口里最靠右的那个 c。",
+    "如果某个未覆盖窗口里根本没有 c，说明「比 c 小的字符 + c」也不够，需要换更大的 c 继续试。由于 c = 'z' 时所有位置都可用，循环一定会在 'z' 之内结束。",
+    "第一个可行的 c 就确定了答案的最大字母：答案是「所有比 c 小的字符」+「恰好 need 个 c」，need 就是上一步贪心补出来的个数。贪心的最优性在于：未覆盖窗口里的选择对更靠左的窗口毫无帮助，而选最靠右的位置能覆盖到最多的后续窗口，是标准的区间覆盖贪心。",
+    "复杂度：每个候选字母扫一遍串，26 * |s| 约 2.6*10^6，非常宽裕；实现上只需要一个「上一个被选位置」和「当前字母最靠右出现位置」两个游标。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int m;\n    if (!(cin >> m)) return 0;\n    string s;\n    cin >> s;\n    int n = (int)s.size();\n    if (n == 0) { cout << \"\\n\"; return 0; }\n\n    vector<int> cnt(26, 0);\n    for (int i = 0; i < n; i++) cnt[s[i] - 'a']++;\n\n    int chosen = -1;\n    long long needC = 0;\n    for (int c = 0; c < 26 && chosen < 0; c++) {\n        int L = 1 - m;   // 虚拟的“上一个被选中位置”\n        int lastc = -1000000000;\n        long long used = 0;\n        bool ok = true;\n        for (int i = 1; i <= n; i++) {\n            if (s[i - 1] - 'a' < c) L = i;\n            if (s[i - 1] - 'a' == c) lastc = i;\n            if (i >= m && i - L >= m) {          // 窗口 [i-m+1, i] 未被覆盖\n                if (lastc < i - m + 1) { ok = false; break; }\n                L = lastc;\n                used++;\n            }\n        }\n        if (ok) { chosen = c; needC = used; }\n    }\n    if (chosen < 0) { chosen = 25; needC = 0; }\n\n    string ans;\n    ans.reserve(n);\n    for (int c = 0; c < chosen; c++) ans.append(cnt[c], (char)('a' + c));\n    ans.append((size_t)needC, (char)('a' + chosen));\n    cout << ans << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (s[i - 1] - 'a' < c) L = i;",
+     "比 c 小的字符全部视为已选，L 记录当前最靠右的被选中位置，后面用它判断窗口是否已被覆盖。"
+    ],
+    [
+     "if (i >= m && i - L >= m) { if (lastc < i - m + 1) ok = false; else { L = lastc; used++; } }",
+     "窗口 [i-m+1, i] 未被覆盖时，必须在窗口内补一个 c；取窗口内最靠右的 c（lastc）能覆盖到最多的后续窗口，若窗口内没有 c 则当前字母不够用。"
+    ],
+    [
+     "for (int c = 0; c < chosen; c++) ans.append(cnt[c], 'a' + c); ans.append(needC, 'a' + chosen);",
+     "找到最小的可行字母后，所有更小的字母全部选中，再补上贪心确定的 need 个当前字母，得到升序的最小串。"
+    ]
+   ],
+   "pitfalls": [
+    "漏掉「所有比 c 小的字符都要选」这一步：样例 2（m = 2，s = abcab）会错成 ab，正确答案是 aab。",
+    "L 的初值要设成 1 - m（虚拟的上一个被选位置），设成 0 或 -1 会让第一个窗口的判定偏掉；判定未覆盖的条件是 i - L >= m，写成 > 会漏掉整整一段窗口。",
+    "补 c 时必须检查窗口内确实有 c（lastc >= i - m + 1），否则说明当前字母不够；另外 m = 1 时每个位置都必须选，答案就是整串排序，贪心不能跳过任何位置。"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,176 @@
+{
+  "section": 80,
+  "problems": [
+    {
+      "id": "1083/C",
+      "name_zh": "树上最大 MEX",
+      "zh": [
+        "题意：一棵 n 个点、以 1 为根的树，节点 i 上写着 0..n-1 的一个排列中的数 p_i（每个数恰好出现一次）。MEX(S) 表示不在非负整数集合 S 里的最小非负整数；对一条简单路径 l，V(l) 是路径上所有节点上的数字组成的集合。要支持两种操作：交换两个节点上的数；询问所有简单路径 l 中 MEX(V(l)) 的最大值。",
+        "输入：第一行 n（2 ≤ n ≤ 2·10^5）；第二行 n 个整数 p_1..p_n，是 0..n-1 的一个排列；第三行 n-1 个整数 d_2..d_n（1 ≤ d_i < i），d_i 是节点 i 的父亲；第四行 q（1 ≤ q ≤ 2·10^5），接下来 q 行，每行是 “1 i j”（交换节点 i 与 j 上的数）或者 “2”（询问）。",
+        "输出：对每个 t = 2 的询问输出一行一个整数，即所有路径里最大的 MEX。",
+        "关键约束：n、q 都是 2·10^5，需要 O((n+q) log n) 级别；排列保证每个值恰好出现一次，所以“值为 x 的节点”唯一，可以把问题从“按节点”改写成“按值”维护。"
+      ],
+      "hint": [
+        "先想清楚答案长什么样：若答案是 a，就说明值 0,1,...,a-1 对应的节点全部落在同一条简单路径上（这条路径的 MEX 至少是 a，而且不可能更好）。反过来，若这些节点共线，就能取到 a。于是问题变成“最大的 a，使值 0..a-1 的节点共线”。",
+        "「一堆节点能被一条简单路径串起来」这件事是可以合并的：只需记「包含这些节点的最短路径」的两个端点。加入或合并时只涉及端点，不必关心中间的节点。",
+        "线段树按值域建（下标就是值），每个节点存该值域区间内节点的路径端点（或者标记“不共线”）。询问时在线段树上二分找最长可行前缀，修改时只改两个叶子。"
+      ],
+      "idea": [
+        "把“求最大 MEX”改写成“求最长可行前缀”。设 S(a) = {节点 v | p_v ∈ [0,a)}。任何包含 S(a) 的路径，MEX 至少是 a；而 MEX 大于 a 的路径必须包含值 0..a 的全部节点。所以“最大值 = a”与“S(a) 共线”等价，并且 S(a) ⊆ S(a+1) 使这个性质对 a 单调，答案就是最大的可行 a。",
+        "如何维护共线。对任意节点集合，记 P 为包含它们的最短路径，用两个端点 (u,v) 表示。合并两段 P1=(u1,v1)、P2=(u2,v2) 时，只需检查 4 个端点 u1,v1,u2,v2 是否共线：取这 4 点里距离最大的一对 (a,b)，其余两点若都满足 dist(a,x)+dist(x,b)=dist(a,b)（即在 a-b 路径上），则合并后的最短路径就是 (a,b)；否则两个集合不可能落在同一条路径上，返回“不合法”。",
+        "为什么“距离最大的一对”就是答案：如果 4 点真能被一条路径包含，那么这条路径必须同时包含距离最大的 a 和 b，因此它包含 path(a,b)，而 path(a,b) 就是最短的那一条。所以失败即真的失败，成立即最短。",
+        "线段树：第 i 个叶子存值 i 所在节点 (pos_i, pos_i)。内部节点 = 左右儿子合并。交换 p_i、p_j 时，只有值 p_i 和值 p_j 对应的节点位置变了，改两个叶子再自底向上合并，O(log n) 次合并。",
+        "询问：从根开始，维护“已经吞下的前缀 [0,l) 对应的路径 cur”。对当前节点 [l,r)，尝试 merge(cur, 左儿子)：成功就把左半段整段吞下（答案长度推进到 mid）并走右儿子；失败就说明瓶颈在左半边，带着原来的 cur 走左儿子。走到叶子再判一次即可。",
+        "复杂度：欧拉序 + 稀疏表做 O(1) LCA（倍增的 log 因子乘上每次合并的十几次距离查询会超时），每次合并 O(1) 次距离查询，总复杂度 O((n+q) log n)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\n// 1083/C  Max Mex\n// 值 0..a-1 对应的节点能落在同一条简单路径上 <=> 存在一条路径的 MEX >= a\n// 线段树按「值」建：每个节点存该值域内所有节点构成的「最短包含路径」的两个端点\n// 合并两段路径 = 看 4 个端点能否共线；询问时在线段树上二分最长可行前缀\n\nconst int MAXN = 200005;\nint n;\nvector<int> adj[MAXN];\nint par_[MAXN];\nint valAt[MAXN];   // 节点上的值\nint posOf[MAXN];   // 值 -> 节点\n\nint dep[MAXN], firstOcc[MAXN];\nint euler[2 * MAXN], ecnt;\nint lg2[2 * MAXN];\nint st[20][2 * MAXN];   // 欧拉序上区间最小值的位置，用于 O(1) LCA\n\ninline int lca(int u, int v) {\n    int a = firstOcc[u], b = firstOcc[v];\n    if (a > b) swap(a, b);\n    int k = lg2[b - a + 1];\n    int i1 = st[k][a], i2 = st[k][b - (1 << k) + 1];\n    return dep[euler[i1]] <= dep[euler[i2]] ? euler[i1] : euler[i2];\n}\ninline int dist(int u, int v) { return dep[u] + dep[v] - 2 * dep[lca(u, v)]; }\n\nstruct Path { int u, v; bool ok; };\n\n// 合并两段路径：4 个端点里取距离最大的一对，其余点必须都在这条路径上\ninline Path mergePath(const Path &A, const Path &B) {\n    if (!A.ok || !B.ok) return {0, 0, false};\n    if (A.u < 0) return B;              // 空段\n    if (B.u < 0) return A;\n    int pt[4] = {A.u, A.v, B.u, B.v};\n    int bi = 0, bj = 1, bd = dist(pt[0], pt[1]);\n    for (int i = 0; i < 4; i++)\n        for (int j = i + 1; j < 4; j++) {\n            int d = dist(pt[i], pt[j]);\n            if (d > bd) { bd = d; bi = i; bj = j; }\n        }\n    for (int i = 0; i < 4; i++)\n        if (dist(pt[i], pt[bi]) + dist(pt[i], pt[bj]) != bd) return {0, 0, false};\n    return {pt[bi], pt[bj], true};\n}\n\nPath seg[4 * MAXN];\n\nvoid build(int node, int l, int r) {\n    if (r - l == 1) {                   // 值 l 所在节点，单点路径\n        int v = posOf[l];\n        seg[node] = {v, v, true};\n        return;\n    }\n    int mid = (l + r) >> 1;\n    build(node * 2, l, mid);\n    build(node * 2 + 1, mid, r);\n    seg[node] = mergePath(seg[node * 2], seg[node * 2 + 1]);\n}\n\nvoid update(int node, int l, int r, int idx) {\n    if (r - l == 1) {\n        int v = posOf[idx];\n        seg[node] = {v, v, true};\n        return;\n    }\n    int mid = (l + r) >> 1;\n    if (idx < mid) update(node * 2, l, mid, idx);\n    else update(node * 2 + 1, mid, r, idx);\n    seg[node] = mergePath(seg[node * 2], seg[node * 2 + 1]);\n}\n\n// 线段树上二分：求最大的 a，使值 0..a-1 的节点共线（答案就是 a）\nint queryMaxMex() {\n    Path cur = {-1, -1, true};          // 已经吞下的前缀 [0,l) 的路径\n    int node = 1, l = 0, r = n, ans = 0;\n    while (r - l > 1) {\n        int mid = (l + r) >> 1;\n        Path t = mergePath(cur, seg[node * 2]);   // 尝试整段吞下左儿子\n        if (t.ok) { cur = t; ans = mid; node = node * 2 + 1; l = mid; }\n        else { node = node * 2; r = mid; }        // 失败点一定在左半区\n    }\n    Path t = mergePath(cur, seg[node]);\n    if (t.ok) ans = r;\n    return ans;\n}\n\nint main() {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 1; i <= n; i++) {\n        int x; scanf(\"%d\", &x);\n        valAt[i] = x;\n        posOf[x] = i;\n    }\n    par_[1] = 0;\n    for (int i = 2; i <= n; i++) {\n        int d; scanf(\"%d\", &d);\n        par_[i] = d;\n        adj[d].push_back(i);\n        adj[i].push_back(d);\n    }\n    // 迭代式欧拉序遍历（递归深度可能到 n，会爆栈）\n    static int it[MAXN], stk[MAXN];\n    int sp = 0;\n    dep[1] = 0;\n    firstOcc[1] = ecnt; euler[ecnt++] = 1;\n    stk[sp++] = 1;\n    while (sp) {\n        int u = stk[sp - 1];\n        if (it[u] < (int)adj[u].size()) {\n            int v = adj[u][it[u]++];\n            if (v == par_[u]) continue;\n            dep[v] = dep[u] + 1;\n            firstOcc[v] = ecnt; euler[ecnt++] = v;\n            stk[sp++] = v;\n        } else {\n            sp--;\n            if (sp) euler[ecnt++] = stk[sp - 1];\n        }\n    }\n    lg2[1] = 0;\n    for (int i = 2; i <= ecnt; i++) lg2[i] = lg2[i / 2] + 1;\n    for (int i = 0; i < ecnt; i++) st[0][i] = i;\n    for (int k = 1; (1 << k) <= ecnt; k++)\n        for (int i = 0; i + (1 << k) <= ecnt; i++) {\n            int i1 = st[k - 1][i], i2 = st[k - 1][i + (1 << (k - 1))];\n            st[k][i] = dep[euler[i1]] <= dep[euler[i2]] ? i1 : i2;\n        }\n\n    build(1, 0, n);\n\n    int q; scanf(\"%d\", &q);\n    while (q--) {\n        int t; scanf(\"%d\", &t);\n        if (t == 1) {\n            int i, j; scanf(\"%d %d\", &i, &j);\n            int x = valAt[i], y = valAt[j];     // 节点 i、j 上的两个值互换\n            valAt[i] = y; valAt[j] = x;\n            posOf[x] = j; posOf[y] = i;\n            update(1, 0, n, x);\n            update(1, 0, n, y);\n        } else {\n            printf(\"%d\\n\", queryMaxMex());\n        }\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "int pt[4] = {A.u, A.v, B.u, B.v}; 取距离最大的一对 (a,b)，再检查其余点是否在 path(a,b) 上",
+          "合并两段路径的充要条件：4 个端点共线。用“最短包含路径的端点必是距离最大的一对”把候选缩成一个，再用距离等式判定，整个过程 O(1)。"
+        ],
+        [
+          "if (t.ok) { cur = t; ans = mid; node = node*2+1; l = mid; } else { node = node*2; r = mid; }",
+          "线段树上二分最长可行前缀：整段左儿子能并进来就吞下（前缀长度变成 mid），否则不合法点必在左半区，带着原来的 cur 往左走。"
+        ],
+        [
+          "valAt[i] = y; valAt[j] = x; posOf[x] = j; posOf[y] = i; update(x); update(y);",
+          "交换等价于值 x、y 的位置互换：节点上的值表 valAt 和“值->节点”的反查表 posOf 都要同步改，否则线段树叶子会指向旧节点。"
+        ]
+      ],
+      "pitfalls": [
+        "交换后要更新的是“被交换的值” x、y 两个叶子（不是节点下标），并且 valAt 与 posOf 两张表必须同时维护。",
+        "路径共线只能靠距离等式 dist(a,x)+dist(x,b)=dist(a,b) 判定；只比较距离大小或只看 LCA 会把“三岔 Y 形”误判成共线。",
+        "必须用 O(1) LCA（欧拉序 + 稀疏表）：2·10^5 次操作、每次 O(log n) 次合并、每次合并十几次距离查询，倍增多出的 log 因子会超时；另外 DFS 要写迭代版，链状树会爆递归栈。"
+      ]
+    },
+    {
+      "id": "1372/E",
+      "name_zh": "最后一层的品质",
+      "zh": [
+        "题意：n 行 m 列的网格初始全是 0。每一行被划分成若干个连续区间（首尾相接，覆盖整行）。对每一行的每一个区间，可以并且必须把区间内的恰好一个 0 改成 1。定义品质为各列 1 的个数的平方和：若第 i 列有 q_i 个 1，品质 = Σ q_i²，求最大值。",
+        "输入：第一行 n、m（1 ≤ n,m ≤ 100）。接下来 n 组描述，第 i 组先给 k_i（该行的区间数），随后 k_i 行每行 l、r，保证 l_{i,1}=1、区间依次首尾相接、r_{i,k_i}=m。",
+        "输出：一个整数，即最大品质。",
+        "关键约束：n、m ≤ 100，总区间数 ≤ n·m = 10^4，允许 O(n·m^3) 量级的做法；品质是平方和（凸函数），答案一定来自“把 1 尽量堆到同一列”。"
+      ],
+      "hint": [
+        "平方和是凸的：把两列的 1 挪成一列会让和变大。先试着用交换论证证明，存在最优方案使“1 最多的那一列”吃掉所有能放到它上面的 1。",
+        "一旦选定这一段的“峰值列” k，包含 k 的区间就都贡献给第 k 列；不包含 k 的区间被 k 分成左右两段，彼此毫无影响。于是可以按列区间 DP。",
+        "设 dp[l][r] 为只用列 l..r 时的最优品质，枚举峰值列 k：贡献 =（完全落在 [l,r] 内且包含 k 的区间个数）² + dp[l][k-1] + dp[k+1][r]。计数用差分与前缀和在枚举时增量维护。"
+      ],
+      "idea": [
+        "交换论证：设最优解里 1 最多的列是 k。若某个区间 [a,b] 包含 k，但它的 1 放在别的列 j，就把这个 1 挪到 k 列。移动后区间仍然只放了一个 1，合法；k 列 +1、j 列 -1，因为 q_k ≥ q_j，比较平方和变化：k 列增加 (q_k+1)²-q_k² = 2q_k+1，j 列减少 q_j²-(q_j-1)² = 2q_j-1，前者不小于后者，所以平方和不会变小。反复做下去就得到“包含 k 的区间全都在 k 列放 1”的最优解。",
+        "于是可以选一个“峰值列” k 作为这一段最贪心的位置：所有完全落在 [l,r] 内且包含 k 的区间都在 k 列放 1，对答案贡献 cnt²。不含 k 的区间要么整段在 k 左边、要么整段在 k 右边（区间是连续的，不含 k 就落在某一侧），两侧互不干扰，且与 k 列的列不相交，贡献可加。",
+        "所以 dp[l][r] = max_{k∈[l,r]} ( dp[l][k-1] + cnt(l,r,k)² + dp[k+1][r] )，答案是 dp[1][m]。子问题同构（半段内部的区间依然两两不重叠），可以递归。",
+        "cnt(l,r,k) 的增量维护：固定 l，让 r 从 l 增到 m。当 r 增加时，新“完全落入 [l,r]”的区间恰好是右端点等于 r 且左端点 ≥ l 的那些；它们会让 [a,r] 上每一列的覆盖数 +1，用差分数组做区间加，再每次求前缀和就得到所有列的 cnt。",
+        "依赖顺序：l 从 m 递减到 1；对固定 l，r 从 l 递增到 m。这样 dp[l][k-1]（同一个 l、更短的区间）已经算好，dp[k+1][r]（左端点更大、外层循环更早）也已经算好。复杂度 O(m³ + n·m²)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\n// 1372/E  Omkar and Last Floor\n// 结论：存在最优解，使得「1 最多的那一列」k 取走了所有能放在它上面的区间\n// => 区间 DP：dp[l][r] = max_k ( dp[l][k-1] + cnt(l,r,k)^2 + dp[k+1][r] )\n// cnt(l,r,k) = 完全落在 [l,r] 内且包含 k 的行区间个数\n\nint n, m;\nint dp[105][105];\nlong long cnt[105];\nvector<pair<int, int>> byR[105];   // 按右端点分组的区间\n\nint main() {\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    for (int i = 0; i < n; i++) {\n        int k; scanf(\"%d\", &k);\n        for (int j = 0; j < k; j++) {\n            int l, r; scanf(\"%d %d\", &l, &r);\n            byR[r].push_back({l, r});\n        }\n    }\n    // l 从大到小（dp[k+1][r] 的左端点更大，先算好），r 从小到大（dp[l][k-1] 更短，先算好）\n    for (int l = m; l >= 1; l--) {\n        long long diff[106];\n        memset(diff, 0, sizeof(diff));\n        for (int r = l; r <= m; r++) {\n            // 只有「右端点为 r 且左端点 >= l」的区间会新变成完全落在 [l,r] 内\n            for (auto &pr : byR[r])\n                if (pr.first >= l) { diff[pr.first]++; diff[pr.second + 1]--; }\n            long long cur = 0;\n            for (int k = 1; k <= m; k++) { cur += diff[k]; cnt[k] = cur; }\n            long long best = 0;\n            for (int k = l; k <= r; k++) {\n                long long v = cnt[k] * cnt[k];             // 全部堆到第 k 列\n                if (k > l) v += dp[l][k - 1];\n                if (k < r) v += dp[k + 1][r];\n                if (v > best) best = v;\n            }\n            dp[l][r] = (int)best;\n        }\n    }\n    printf(\"%d\\n\", dp[1][m]);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "long long v = cnt[k]*cnt[k]; v += dp[l][k-1] + dp[k+1][r];",
+          "区间 DP 转移：k 是这一段里的峰值列，所有能放到 k 上的区间都在 k 列放 1（个数 cnt，贡献平方），左右两段各自递归。"
+        ],
+        [
+          "for (auto &pr : byR[r]) if (pr.first >= l) { diff[pr.first]++; diff[pr.second+1]--; }",
+          "固定 l 让 r 递增时，只有“右端点 = r 且左端点 ≥ l”的区间会新变成完全落在 [l,r] 内；用差分数组一次性把它们对每一列的覆盖数加上去。"
+        ],
+        [
+          "for (int l = m; l >= 1; l--) ... for (int r = l; r <= m; r++)",
+          "枚举顺序保证转移所需的两个子区间都已算好：同 l 的更短区间（r 更小）、以及左端点更大的区间（l 更大、外层循环更早）。"
+        ]
+      ],
+      "pitfalls": [
+        "dp 值上界约（总 1 数）² ≈ 10^8，cnt·cnt 与累加都用 long long 写，避免中间溢出。",
+        "cnt(l,r,k) 统计的是“行区间”的个数（同一行最多一个区间覆盖 k 列），不是列数；只有同时满足 a ≥ l、b ≤ r、a ≤ k ≤ b 的区间才算。",
+        "注意 byR 的下标从 1 开始、diff 数组要开到 m+2；m=1 或某行只有一个区间时，dp[l][l] 也要能正确算出来。"
+      ]
+    },
+    {
+      "id": "1605/F",
+      "name_zh": "回文或式数组",
+      "zh": [
+        "题意：称长度 n 的数组 a 是 PalindORme，如果对每个 1 ≤ i ≤ n 都有前缀按位或等于后缀按位或：(a_1|...|a_i) = (a_{n-i+1}|...|a_n)。称数组 a 是好的，如果存在一个排列 p，使 a_{p_1},...,a_{p_n} 是 PalindORme。求长度为 n、每个元素都在 [0,2^k) 内的好数组的个数，对一个给定质数 m 取模。",
+        "输入：一行三个整数 n、k、m（1 ≤ n,k ≤ 80，10^8 < m < 10^9，保证 m 是质数）。",
+        "输出：一个整数，即好数组的个数 mod m。",
+        "关键约束：数组总数 (2^k)^n 是天文数字，不能枚举；n、k 都只有 80，允许 O(n^4) 级别的 DP；m 不是常见模数（可能是 10^9 附近的任意质数），整份做法只做加、减、乘，不依赖求逆元，也不能把模数写死。"
+      ],
+      "hint": [
+        "把“好”翻译成一个从两端往中间放的过程：已经形成的公共 OR 记作 val，每一步要找剩余元素 x、y 使 val|x = val|y（初始 val=0 时就是 x=y）。放完只剩一个元素时，它可以塞进正中间。",
+        "对坏数组，把这个过程做到不能做为止，会得到唯一的“最佳子序列”；剩下的每个元素都至少有一位不在 val 里，并且它们在 val 之外互为不同的非零模式（否则还能再配一对）。",
+        "按“最佳子序列的长度 a、用到的位数 b”做 DP，其余元素只用“位数”就能数清：在 val 之外的 j-b 位里取 i-a 个互不相同的非零模式且用尽这 j-b 位（容斥 / 下降幂），val 之内的 b 位随便取。"
+      ],
+      "idea": [
+        "先刻画“好”。若 a 能排成 PalindORme，最外层两个必须满足 val|x = val|y（val 是已经形成的公共 OR，初始为 0 时就要求两者相等），放好后 val 扩大为 val|x，中间剩余部分变成同一个问题（底色是新的 val）。所以判定可以贪心：val=0，不断在剩余元素中找 x、y 满足 val|x = val|y，删掉它们并 val|=x，直到剩不超过 1 个元素。这个贪心与配对顺序无关（因为 val|a=val|b 且 val|c=val|d 时 val|a|c = val|b|d），所以“好”是剩余元素多重集合本身的性质。",
+        "再看“坏”。贪心停下时得到的偶数长度子序列是唯一的最大偶长度好子序列；若剩余元素里恰有一个 x 满足 val|x = val（是子集，不影响 OR），把它放进正中间就得到奇数长度的“最佳子序列”。此后每个剩余元素都至少有一位在 val 之外，而且这些“val 之外的部分”两两不同、合起来恰好覆盖 val 之外的所有位——否则还能再配一对。于是每个坏数组都能由「最佳子序列 + 剩余元素」唯一地重建。",
+        "定义 tot[i][j]：长度 i、恰好用到 j 个二进制位的数组数，容斥：tot[i][j] = Σ_{t=0}^{j} (-1)^{j-t} C(j,t)·(2^t)^i。定义 f[i][j]：从 [1,2^j) 中取 i 个互不相同的数（有序）、且 OR 恰为 2^j-1 的方案数：先算“允许只用前 t 位”的下降幂 (2^t-1)(2^t-2)...(2^t-i)，再做容斥。",
+        "于是 bad[i][j] = Σ_{a<i} Σ_{b<j} C(i,a)·C(j,b)·f[i-a][j-b]·(tot[a][b]-bad[a][b])·2^{(i-a)b}。解释：先选出最佳子序列占的 a 个位置、以及它用到的 b 位；剩下的 i-a 个元素在“val 之外的 j-b 位”上必须是互不相同、且合起来用尽全部位的模式（f），在 val 之内的 b 位可以任意（每个元素 2^b 种）；而最佳子序列本身必须是好的，数量是 tot[a][b]-bad[a][b]。",
+        "一个容易漏的奇偶性特判：当 i 为奇数且 a = i-1 时，“长度 i-1 的偶长度好序列 + 任意一个元素放在正中间”本身就是 PalindORme，这种数组其实是好的、不该算进 bad。这个特判只在 i = n 那一行做（n 为偶数时不需要）——它正是本题最容易写错的地方，用 n=5、n=7 的小数据对拍可以确认。",
+        "最后答案 = Σ_{b=0}^{k} C(k,b)·(tot[n][b]-bad[n][b])：先数出“恰好用了 b 位”的好数组，再选出具体是哪 b 位。复杂度 O(n^2k^2)（约 10^7），全部是加减乘，不需要求逆元。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\n// 1605/F  PalindORme\n// tot[i][j]：长度 i、恰好用到 j 个二进制位的序列数（容斥）\n// f[i][j]  ：[1,2^j) 中取 i 个互不相同的数（有序）、OR 恰为 2^j-1 的方案数\n// bad[i][j]：长度 i、恰好用到 j 位、且是「坏」序列的个数\n//   bad[i][j] = Σ C(i,a)C(j,b)·f[i-a][j-b]·(tot[a][b]-bad[a][b])·2^((i-a)b)\n//   a、b 是最佳子序列的长度与位数；剩下的元素在 val 之外必须互不相同且用尽\n// 答案 = Σ_b C(k,b)·(tot[n][b]-bad[n][b])\n\nint n, m; ll mod;\nconst int KW = 81, MX = 6401;\nll pw[MX];\nll Cc[KW][KW];\nll f[KW][KW], tot[KW][KW], bad[KW][KW];\n\n// 下降幂 x*(x-1)*...*(x-y+1)，在 mod 下算（x 已经是 mod 意义下的值）\nll down(ll x, int y) {\n    ll r = 1;\n    for (int i = 0; i < y; i++) {\n        ll v = (x - i) % mod;\n        if (v < 0) v += mod;\n        r = r * v % mod;\n    }\n    return r;\n}\n\nint main() {\n    scanf(\"%d %d %lld\", &n, &m, &mod);\n    pw[0] = 1 % mod;\n    for (int i = 1; i < MX; i++) pw[i] = pw[i - 1] * 2 % mod;\n    for (int i = 0; i <= 80; i++) {\n        Cc[i][0] = 1 % mod;\n        for (int j = 1; j <= i; j++) Cc[i][j] = (Cc[i - 1][j - 1] + Cc[i - 1][j]) % mod;\n    }\n    // 容斥：先假设只用前 t 位，再保证 j 位全都出现\n    for (int i = 0; i <= n; i++)\n        for (int j = 0; j <= m; j++) {\n            ll t1 = 0, t2 = 0;\n            for (int k = 0; k <= j; k++) {\n                ll coef = Cc[j][k] * pw[i * k] % mod;\n                if ((j - k) & 1) t1 = (t1 - coef + mod) % mod; else t1 = (t1 + coef) % mod;\n                coef = Cc[j][k] * down((pw[k] - 1 + mod) % mod, i) % mod;\n                if ((j - k) & 1) t2 = (t2 - coef + mod) % mod; else t2 = (t2 + coef) % mod;\n            }\n            tot[i][j] = t1;\n            f[i][j] = t2;\n        }\n    for (int i = 0; i <= n; i++)\n        for (int j = 0; j <= m; j++) {\n            ll s = 0;\n            for (int a = 0; a < i; a++)\n                for (int b = 0; b < j; b++) {\n                    // n 为奇数时，长度为 n-1 的好序列 + 中间塞一个任意元素仍是好序列\n                    if ((n & 1) && i == n && a == n - 1) continue;\n                    ll v = Cc[i][a] * Cc[j][b] % mod * f[i - a][j - b] % mod\n                         * ((tot[a][b] - bad[a][b] + mod) % mod) % mod * pw[(i - a) * b] % mod;\n                    s = (s + v) % mod;\n                }\n            bad[i][j] = s;\n        }\n    ll ans = 0;\n    for (int i = 0; i <= m; i++)\n        ans = (ans + Cc[m][i] * ((tot[n][i] - bad[n][i] + mod) % mod)) % mod;\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "tot[i][j] = Σ_t (-1)^{j-t} C(j,t)·pw[i*t]",
+          "容斥：先允许只用前 t 位（(2^t)^i 个数组），再保证 j 位全部出现。pw[i*t] 就是 2^(i*t)，预处理到 n·k = 6400。"
+        ],
+        [
+          "f[i][j] = Σ_t (-1)^{j-t} C(j,t)·down(pw[t]-1, i)",
+          "下降幂 (2^t-1)(2^t-2)...(2^t-i) 是“i 个互不相同的数都取自 [1,2^t)”的方案数（第一个不能是 0），再容斥让 OR 用尽 j 位。"
+        ],
+        [
+          "if ((n & 1) && i == n && a == n - 1) continue;",
+          "i 为奇数、最佳子序列只差一个元素时，那个元素放进正中间就能构成 PalindORme，这样的数组是好的，必须从坏数组里去掉。"
+        ]
+      ],
+      "pitfalls": [
+        "下降幂里 (2^t - 1) 已经取模，再减 i 可能为负，必须 +mod 再取；每步乘法都要取模（m 可到 10^9，乘积到 10^18 还在 long long 内）。",
+        "bad 的转移里 (tot[a][b]-bad[a][b]) 必须 +mod 再取模；2 的幂要预处理到 n·k = 6400 以上，下标 (i-a)·b 最大正好 6400。",
+        "n 为奇数时只有 i = n、a = n-1 这一项要跳过；k=1、n=1 这类边界也不能特判错（n=1 时答案应是 2^k mod m）。"
+      ]
+    },
+    {
+      "id": "1796/F",
+      "name_zh": "奇异三元组",
+      "zh": [
+        "题意：称正整数三元组 (a,b,n) 是奇异的，如果 an/nb = a/b，其中 an 表示把 a 和 n 的十进制写法直接拼起来得到的数，nb 表示把 n 和 b 拼起来（拼接时数字都没有前导零）。给定 A、B、N，求满足 1 ≤ a < A、1 ≤ b < B、1 ≤ n < N 的奇异三元组个数。",
+        "输入：一行三个整数 A、B、N（1 ≤ A,B ≤ 10^5，1 ≤ N ≤ 10^9）。",
+        "输出：一个整数，即三元组个数。",
+        "关键约束：a、b 只有 10^5 级别，但 n 最大 10^9，逐个枚举 n 不可能；位数很少（|b| ≤ 5，|n| ≤ 9），所以按“位数”分类，再用整除关系把解参数化，把搜索空间压到只剩约 2·10^7 个候选。"
+      ],
+      "hint": [
+        "把拼接写成数学式：an = a·10^{|n|} + n，nb = n·10^{|b|} + b。交叉相乘整理得 a·b·(10^{|n|}-1) = n·(a·10^{|b|} - b)，于是 n 被 a、b 唯一确定。",
+        "约分：令 g = gcd(a,b)、a = x·g、b = y·g（x、y 互素）。因为 gcd(x, x·10^{|b|}-y) = 1，可以推出 x | n；写 n = x·n' 之后式子变成 y·g·(10^{|n|}-1) = n'·(x·10^{|b|}-y)。",
+        "记 D = x·10^{|b|}-y，关键结论是 D | b·(10^{|n|}-1)。对每个 |n| 枚举 P = 10^{|n|}-1 的因子、再枚举一个 d，就能用同余式 D ≡ -y (mod 10^{|b|}) 反解出 y 和 x。剩下的只有“倍数 g”，用区间求交一次算完。"
+      ],
+      "idea": [
+        "先做代数化简。把 an/nb = a/b 交叉相乘：(a·10^L + n)·b = a·(n·10^B + b)（L=|n|、B=|b|），展开约掉 ab 得 a·b·(10^L-1) = n·(a·10^B - b)，所以 n = ab(10^L-1)/(a·10^B-b)，n 由 (a,b,L) 唯一确定。",
+        "约分降维。g = gcd(a,b)，a = xg、b = yg，gcd(x,y)=1。代入得 x·y·g·(10^L-1) = n·(x·10^B-y)。因为 gcd(x, x·10^B-y) = gcd(x,y) = 1，所以 x | n，写 n = x·n'，得 y·g·(10^L-1) = n'·D，其中 D = x·10^B - y，并且 D | y·g·(10^L-1) = b·(10^L-1)。",
+        "参数化 D 的一次枚举。对固定的 L 令 P = 10^L-1，取 P 的因子 k2，r = P/k2；再枚举 d 并令 D = d·r。要求 gcd(d,k2) = 1，这等价于“r 就是 gcd(D,P)”，于是每个 D 只有唯一一种 (d,k2) 分解，不会重复计数。由 D = x·10^B - y 且 0 < y < 10^B 立刻反解出 y = (-D) mod 10^B、x = (D+y)/10^B。",
+        "剩下只剩倍数。为了让 d | y·g，g 必须是 delta = d/gcd(d,y) 的倍数，写成 g = delta·t（t ≥ 1）。于是 a = x·delta·t、b = y·delta·t、n = t·(x·k2·y/gcd(d,y)) 全是 t 的一次函数，所有限制（a<A、b<B、n<N、b 恰好 B 位、n 恰好 L 位）都化成 t 的上下界，一次区间求交就得到该模板贡献的个数。",
+        "位数约束不能省：10^{|b|} 用的是 b 的十进制位数，所以枚举 B 时必须要求 10^{B-1} ≤ b < 10^B（漏掉会多算 b 位数不同的解）；同理 n 必须恰好 L 位，即 10^{L-1} ≤ n < 10^L。",
+        "复杂度：Σ_L d(10^L-1) 约 185 个 k2，每个 k2 下 Σ_B 10^B ≈ 1.1·10^5 个 d，总共约 2·10^7 次枚举（每次几个 gcd），实测 1 秒出头；正确性（每个解恰被数一次）可以用小范围暴力对拍验证。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\ntypedef __int128 lll;\n\n// 1796/F  Strange Triples\n// (a*10^L + n)b = a(n*10^B + b)  =>  a*b*(10^L - 1) = n*(a*10^B - b)\n// 取 g = gcd(a,b)、a = x*g、b = y*g，得 y*g*(10^L-1) = n'*(x*10^B - y)，n = x*n'\n// 于是 D = x*10^B - y 必须整除 b*(10^L-1)；按 (L, k2 | 10^L-1, B, d) 枚举 D = d*(P/k2)，\n// 用同余式反解出 y、x，剩下的倍数 g 用区间求交 O(1) 计数\n\nll A, B, N;\nll p10[12];\n\nint main() {\n    if (scanf(\"%lld %lld %lld\", &A, &B, &N) != 3) return 0;\n    p10[0] = 1;\n    for (int i = 1; i <= 10; i++) p10[i] = p10[i - 1] * 10;\n    ll ans = 0;\n    for (int L = 1; L <= 9; L++) {                 // n 的位数\n        ll P = p10[L] - 1;\n        vector<ll> divs;                            // P 的所有因子\n        for (ll t = 1; t * t <= P; t++)\n            if (P % t == 0) { divs.push_back(t); if (t * t != P) divs.push_back(P / t); }\n        for (ll k2 : divs) {\n            ll r = P / k2;\n            for (int Bn = 1; Bn <= 5; Bn++) {       // b 的位数\n                ll mod = p10[Bn];\n                ll dmax = min(mod - 1, B - 1);      // d | b 且 b < 10^Bn、b < B\n                for (ll d = 1; d <= dmax; d++) {\n                    if (std::gcd(d, k2) != 1) continue;    // 保证 r = gcd(D,P) 的分解唯一\n                    ll D = d * r;\n                    ll y = (mod - D % mod) % mod;          // b' = b/gcd(a,b)，y ≡ -D (mod 10^Bn)\n                    if (y == 0) continue;\n                    ll x = (D + y) / mod;                  // a' = a/gcd(a,b)\n                    if (x < 1) continue;\n                    if (std::gcd(x, y) != 1) continue;\n                    ll G = std::gcd(d, y);\n                    ll delta = d / G;                      // 因为 d | y*g，g 必须是 delta 的倍数\n                    lll xd = (lll)x * delta;\n                    if (xd > A - 1) continue;\n                    lll c = (lll)x * k2 * (y / G);         // n = t*c\n                    if (c >= (lll)N || c >= (lll)p10[L]) continue;\n                    ll lo = 1, hi = (ll)4e18;\n                    ll ydelta = y * delta;                 // b = y*delta*t\n                    ll blo = (p10[Bn - 1] + ydelta - 1) / ydelta;\n                    ll bhi = (p10[Bn] - 1) / ydelta;\n                    lo = max(lo, blo); hi = min(hi, bhi);              // b 恰好 Bn 位\n                    hi = min(hi, (B - 1) / ydelta);                    // b < B\n                    hi = min(hi, (A - 1) / (x * delta));               // a < A\n                    hi = min(hi, (N - 1) / (ll)c);                     // n < N\n                    lo = max(lo, (p10[L - 1] + (ll)c - 1) / (ll)c);     // n >= 10^(L-1)\n                    hi = min(hi, (p10[L] - 1) / (ll)c);                // n <= 10^L - 1\n                    if (hi >= lo) ans += hi - lo + 1;\n                }\n            }\n        }\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "ll y = (mod - D % mod) % mod; ll x = (D + y) / mod;",
+          "由 D = x·10^B - y 且 0 < y < 10^B 反解：y 是 -D 在模 10^B 下的代表元（落在 1..10^B-1），x = (D+y)/10^B 自动是整数。"
+        ],
+        [
+          "if (std::gcd(d, k2) != 1) continue;",
+          "D = d·r、P = r·k2 时 gcd(D,P) = r·gcd(d,k2)，要求 r 恰是 gcd(D,P) 就必须 gcd(d,k2)=1。这保证同一对 (D,P) 只被一种分解枚举到，避免重复计数。"
+        ],
+        [
+          "hi = min(hi, (B - 1) / ydelta); hi = min(hi, (N - 1) / (ll)c); lo = max(lo, (p10[L-1] + (ll)c - 1) / (ll)c);",
+          "把 b<B、n<N 和位数条件全部化成对倍数 t 的上下界，区间求交直接得到个数，不用逐个试 t。"
+        ]
+      ],
+      "pitfalls": [
+        "b 的位数约束（10^{B-1} ≤ b < 10^B）不能漏：它是 10^{|b|} 成立的前提，漏掉会把 (a,b,n)=(2,56,7) 这类 b 位数不对的解算进去（样例 2 会算成 41 而不是 29）。",
+        "D = d·r 最大约 10^14，x = (D+y)/10^B 也可能很大，c = x·k2·(y/gcd(d,y)) 会超 long long；先和 N、10^L、A-1 比较（或用 __int128）再相乘。",
+        "n 必须恰好 L 位（t 的下界 ceil(10^{L-1}/c)、上界 (10^L-1)/c），否则同一个 n 会被更短的 L 重复统计；L 只枚举 1..9（n < 10^9），k2 只取 10^L-1 的因子。"
+      ]
+    }
+  ]
+}

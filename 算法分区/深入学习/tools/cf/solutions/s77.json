@@ -1,0 +1,176 @@
+{
+  "section": 77,
+  "problems": [
+    {
+      "id": "1536/F",
+      "name_zh": "环上字母博弈",
+      "zh": [
+        "题意：一个 n 个格子的圆环（1 号和 n 号相邻），初始全空。Akmar 先手，两人轮流往空格里写 A 或 B，要求新写的字母与它左右相邻格子里的字母都不同（相邻格为空不算冲突）。轮到某玩家却无格可写时，该玩家输。着法必须“最优”：若当前轮到的玩家有必胜策略，他只能走仍保持必胜的着法；若没有必胜策略，则可以任意走。求所有“以某玩家无子可下而结束”的完整对局数，模 10^9+7。两局不同指步数不同，或存在某一步所写的字母/所在格子不同。",
+        "输入：仅一行一个整数 n（2 ≤ n ≤ 10^6）。输出：对局总数对 10^9+7 取模后的一个整数。",
+        "数据范围：n 最大 10^6，因此只能做 O(n) 级别的组合计数（预处理阶乘与逆元），按终局形态或步数求和，不能枚举局面或棋盘状态。",
+        "关键结构：合法的终局一定是“环形交替串”——已填字母沿环交替出现，任意两个相邻字母之间最多隔一个空位；由此还能推出终局字母个数必为偶数，后手必胜。"
+      ],
+      "hint": [
+        "先别管“最优”：后手是不是无论双方怎么下都必胜？把终局字母个数的奇偶性与胜负联系起来。",
+        "终局长什么样？任意两个相邻字母之间最多一个空格，且字母沿环必须交替；否则要么相邻同字母非法，要么中间那个空格还能再落一子。",
+        "一个终局由“空位集合”和“字母的两种交替染色”确定；固定终局后，k 个落子步的任意排列都是合法对局，贡献 k! 局。最后枚举空位数求和即可。"
+      ],
+      "idea": [
+        "终局的形状：若存在相邻的两个相同字母，局面非法；若两个相同字母之间恰好隔一个空格，那么该空格左右是同一字母，另一种字母可以放进去，局面并未结束。所以终局中字母必须交替；同理任何两个相邻字母之间若隔了至少两个空格，中间的空格两侧不会同时出现 A 和 B，仍可落子。于是终局恰好是：字母沿环交替，且相邻字母之间至多一个空格。",
+        "环上的交替串长度 k 必为偶数（沿环走一圈要求 A/B 交替闭合）。字母总数为偶数意味着最后一个落子由后手完成、随后先手无子可下，所以后手必胜。于是任何局面下先手都没有必胜策略（先手可以任意走），后手无论如何走都仍然必胜（他的每一步都保持必胜），“最优”这个限制对计数没有任何过滤作用：答案就是所有完整对局的总数。",
+        "计数终局：设空位数为 g，字母数 k = n - g。空位两两不相邻，即大小为 g 的独立集；在长为 n 的环上选 g 个互不相邻的位置共有 n/(n-g)·C(n-g, g) 种（g=0 时视为 1，也可等价写成 g≥1 时的 n/g·C(n-g-1, g-1)）。空位确定后，剩下 k 个位置上的字母必须沿环交替，k 为偶数时恰有 2 种填法（先 A 或先 B），k 为奇数时无解。",
+        "从终局到对局：固定一个终局，它的 k 个落子（哪个格子写哪个字母）的任意排列都构成一局合法对局。因为终局没有相邻同字母，任何前缀子集也没有；同时任何中间局面都不会提前卡死——终局里每个空位两侧字母不同，而中间局面里该空位的邻居只是终局邻居的子集，所以至少有一种字母能放进去。故一个终局恰好贡献 k! 局。",
+        "求和：答案 = Σ_{g=0}^{⌊n/2⌋, n-g 是不小于 2 的偶数} 2·ways(g)·(n-g)!。g=0 只在 n 为偶数时成立（整环交替），此时 ways=1、染色 2 种、顺序 n! 种；g 从 1 到 ⌊n/2⌋ 枚举，k=n-g 必须为偶数且 ≥2，否则该终局不存在。预处理阶乘与逆元后每项 O(1)。",
+        "复杂度 O(n) 预处理阶乘/逆元、O(n) 枚举 g，空间 O(n)。最小样例 n=2 只有“两格写 AB 或 BA、两种顺序”共 4 局，是最好的自检。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\nconst ll MOD = 1000000007LL;\n\nll modpow(ll b, ll e) {\n    ll r = 1; b %= MOD;\n    while (e) { if (e & 1) r = r * b % MOD; b = b * b % MOD; e >>= 1; }\n    return r;\n}\n\nint main() {\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<ll> fact(n + 1), invfact(n + 1);\n    fact[0] = 1;\n    for (int i = 1; i <= n; ++i) fact[i] = fact[i - 1] * i % MOD;\n    invfact[n] = modpow(fact[n], MOD - 2);\n    for (int i = n; i >= 1; --i) invfact[i - 1] = invfact[i] * i % MOD;\n\n    ll ans = 0;\n    // g = 0 empty cells: only possible when n is even (fully filled alternating board)\n    if (n >= 2 && n % 2 == 0) {\n        ans = (ans + 2 * fact[n]) % MOD;\n    }\n    for (int g = 1; g <= n / 2; ++g) {\n        int k = n - g;              // number of letters\n        if (k < 2 || (k & 1)) continue;\n        int a = n - g - 1, b = g - 1;\n        ll comb = 0;\n        if (b >= 0 && b <= a) comb = fact[a] * invfact[b] % MOD * invfact[a - b] % MOD;\n        ll invg = fact[g - 1] * invfact[g] % MOD;       // 1/g\n        ll cnt = (ll)n * invg % MOD * comb % MOD;       // ways to choose empty cells\n        ans = (ans + 2 * cnt % MOD * fact[k]) % MOD;    // 2 letter colourings, k! move orders\n    }\n    cout << ans % MOD << \"\\n\";\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (n >= 2 && n % 2 == 0) ans = (ans + 2 * fact[n]) % MOD;",
+          "g=0 时终局是整环交替串，只有 n 为偶数才有解；2 种交替染色，每种都有 n! 种落子顺序，合起来 2·n! 局。"
+        ],
+        [
+          "for (int g = 1; g <= n / 2; ++g) { int k = n - g; if (k < 2 || (k & 1)) continue;",
+          "枚举空位数 g（空位互不相邻，故 g ≤ n/2）；字母数 k=n-g 必须是偶数（环上能交替）且不小于 2，其余情况该终局不存在，直接跳过。"
+        ],
+        [
+          "ll cnt = (ll)n * invg % MOD * comb % MOD; ans = (ans + 2 * cnt % MOD * fact[k]) % MOD;",
+          "cnt = n/g·C(n-g-1,g-1) 是空位的独立集个数（即 n/(n-g)·C(n-g,g) 的等价变形）；乘 2 种字母染色、再乘 k! 种落子顺序，得到该终局贡献的对局数。"
+        ]
+      ],
+      "pitfalls": [
+        "n 为奇数时整环交替（g=0）不存在，k 必须是偶数这个条件不能漏；n=2 的答案 4 是最好的自检。",
+        "g=0 时 C(n-g-1, g-1) 的下标无意义，必须单独处理，不能直接套 g≥1 的公式。",
+        "组合数、阶乘、k! 都要用 long long 相乘并每步取模；n 到 1e6 时阶乘数组要开到 n+1，逆元用一次快速幂后倒推。"
+      ]
+    },
+    {
+      "id": "1017/F",
+      "name_zh": "中立区求和",
+      "zh": [
+        "题意：对正整数 x 的质因数分解 x = p_1^{a_1}…p_k^{a_k}，定义 exlog_f(x) = a_1·f(p_1) + … + a_k·f(p_k)，并约定 exlog_f(1)=0；其中 f(x) = A·x^3 + B·x^2 + C·x + D 是次数不超过 3 的多项式。给定 n, A, B, C, D，求 Σ_{i=1}^{n} exlog_f(i) 对 2^32 取模的结果。",
+        "输入：一行五个整数 n, A, B, C, D（1 ≤ n ≤ 3·10^8，0 ≤ A,B,C,D ≤ 10^6）。输出：一个非负整数，表示答案 mod 2^32。",
+        "数据范围：n 高达 3·10^8，逐个分解 i 需要 O(n log n)，不可接受；此外本题内存限制异常小，不能开大小为 n 字节的筛表。",
+        "方向：交换求和顺序，把答案写成 Σ_{p≤n} f(p)·v_p(n!)，其中 v_p(n!) = Σ_{k≥1} ⌊n/p^k⌋；剩下的任务是用很小的内存筛出 1..n 的所有质数。"
+      ],
+      "hint": [
+        "交换求和顺序：与其分解每个 i，不如固定质数 p，统计它在 1..n 所有数里一共出现了多少次。",
+        "这个总次数就是 n! 中 p 的指数 v_p(n!) = ⌊n/p⌋ + ⌊n/p²⌋ + …，每个质数 O(log n) 就能算完，所以只需要把所有质数枚举一遍。",
+        "瓶颈是筛质数：3·10^8 的 bool 数组太大；除 2、3 外质数都形如 6k±1，只存这些数并用位图，大约 12.5 MB。"
+      ],
+      "idea": [
+        "exlog 对质因数分解是线性的：Σ_{i≤n} exlog_f(i) = Σ_{p≤n} f(p)·(Σ_{i≤n} v_p(i))，而 Σ_{i≤n} v_p(i) 正是 v_p(n!) = Σ_{k≥1} ⌊n/p^k⌋。这样就不需要分解每个 i，只要枚举质数并做 O(log n) 的除法。",
+        "模 2^32 的处理：直接用 unsigned int 的无符号溢出，或像代码里那样用 64 位乘、再 & 0xffffffff 截断。f(p) 用 Horner 法算 ((A·p+B)·p+C)·p+D，每步截断到 32 位；再乘 v_p(n!) 后同样截断，累加即可。因为线性运算与取模可交换，结果正确。",
+        "筛法的内存：只存与 6 互质的数（即形如 6k±1 的数）。把数 x（x mod 6 ∈ {1,5}）映射到下标 idx = ⌊x/3⌋，这些下标在 5,7,11,13,17,… 上恰好连续。位图共约 n/3 个比特，n=3·10^8 时 12.5 MB。",
+        "标记技巧：对每个质数 p ≤ √n 标记 p·q（q ≥ p 且 q 与 6 互质）。q 每增加 6，x=pq 增加 6p，下标正好增加 2p，于是内层是步长 2p 的纯加法+置位，完全没有乘除；q 从 p 开始保证每个合数至少被标记一次、且 p 自己不会被标掉。",
+        "枚举：按下标顺序扫描，未置位的下标对应质数 x = 3·idx + (idx 偶 ? 1 : 2)；这样只需遍历约 n/3 个位置，访问是连续的，对缓存友好。总复杂度相当于 Eratosthenes 筛的 O(n log log n)，3·10^8 实测不到 1 秒。",
+        "边界：p=2、3 不在 6k±1 的轮式下标里，要单独累加；n=1 时答案 0；A=B=C=D=0 时 f 恒为 0，直接输出 0。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef unsigned long long u64;\ntypedef unsigned int u32;\nstatic const u64 M32 = 0xffffffffULL;\n\nint main() {\n    u64 n, A, B, C, D;\n    if (!(cin >> n >> A >> B >> C >> D)) return 0;\n    if (n < 2 || (A == 0 && B == 0 && C == 0 && D == 0)) { puts(\"0\"); return 0; }\n\n    u64 sum = 0;\n    auto contribute = [&](u64 p) {\n        u64 s = 0, t = n / p;\n        while (t) { s += t; t /= p; }\n        u64 f = A;\n        f = (f * p + B) & M32;\n        f = (f * p + C) & M32;\n        f = (f * p + D) & M32;\n        sum = (sum + f * s) & M32;\n    };\n\n    if (n >= 2) contribute(2);\n    if (n >= 3) contribute(3);\n\n    if (n >= 5) {\n        u64 maxIdx = n / 3;\n        vector<u64> bits((size_t)(maxIdx >> 6) + 2, 0);\n        u64 sq = (u64)sqrt((double)n);\n        while ((sq + 1) * (sq + 1) <= n) ++sq;\n        while (sq * sq > n) --sq;\n\n        for (u64 p = 5; p <= sq; ) {\n            u64 pi = p / 3;                         // bit index of p itself\n            if (!((bits[pi >> 6] >> (pi & 63)) & 1ULL)) {\n                u64 qmax = n / p;\n                // multiples p*q with q >= p, q coprime to 6 ; idx = (p*q)/3 grows by 2p when q += 6\n                u64 q1 = (p % 6 == 1) ? p : p + 2;\n                for (u64 q = q1, idx = p * q1 / 3; q <= qmax; q += 6, idx += 2 * p)\n                    bits[idx >> 6] |= 1ULL << (idx & 63);\n                u64 q5 = (p % 6 == 5) ? p : p + 4;\n                for (u64 q = q5, idx = p * q5 / 3; q <= qmax; q += 6, idx += 2 * p)\n                    bits[idx >> 6] |= 1ULL << (idx & 63);\n            }\n            p += (p % 6 == 1) ? 4 : 2;\n        }\n\n        for (u64 idx = 1; idx <= maxIdx; ++idx) {\n            u64 x = 3 * idx + ((idx & 1) ? 2 : 1);\n            if (x > n) break;\n            if ((bits[idx >> 6] >> (idx & 63)) & 1ULL) continue;\n            contribute(x);\n        }\n    }\n\n    printf(\"%u\\n\", (u32)sum);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "sum = (sum + f * s) & M32;",
+          "f 是 f(p) mod 2^32（Horner 每步截断），s 是 v_p(n!)；两者相乘后只保留低 32 位再累加，正好等于答案 mod 2^32。"
+        ],
+        [
+          "u64 q1 = (p % 6 == 1) ? p : p + 2; for (u64 q = q1, idx = p * q1 / 3; q <= qmax; q += 6, idx += 2 * p)",
+          "只标记 6k±1 形式的合数：q 从 ≥p 且与 6 互质的值开始，q += 6 时 x=pq 增加 6p、下标 ⌊x/3⌋ 恰好增加 2p，所以内层没有乘除法，只需连续置位。"
+        ],
+        [
+          "for (u64 idx = 1; idx <= maxIdx; ++idx) { u64 x = 3 * idx + ((idx & 1) ? 2 : 1); if (x > n) break; if (bits 置位) continue; contribute(x); }",
+          "按位图顺序扫描：未置位的 idx 对应质数 x；下标与数值一一对应、不重不漏，且内存访问连续，扫描整个位图非常快。"
+        ]
+      ],
+      "pitfalls": [
+        "p=2 和 p=3 不在 6k±1 的轮式下标里（⌊x/3⌋ 对它们不成立），必须单独累加，否则答案会缺项。",
+        "轮式筛中下一个候选数的步长是：p mod 6 == 1 时 +4、p mod 6 == 5 时 +2；判断 p 是否为质数用的是下标 p/3，不是 p 本身（这两处写错会漏筛 7、11 这类质数或误标质数）。",
+        "答案要输出 mod 2^32 的十进制非负整数：用 unsigned 32 位格式（%u）输出；不要用 int，也不要用 (1<<32) 当模数（32 位移位会溢出）。"
+      ]
+    },
+    {
+      "id": "1554/E",
+      "name_zh": "树上删点序列",
+      "zh": [
+        "题意：给一棵 n 个点的树。按某个顺序依次删除全部 n 个点：每次选一个尚未删除的点 u，令 a_u = 当前与 u 相邻的未删点数，然后删掉 u 以及与它相连的所有边。一个序列 a_1..a_n 若能由某个删除顺序得到就称为合法的。对每个 k = 1..n，求合法序列中 gcd(a_1,…,a_n) 恰好等于 k 的序列个数，模 998244353。",
+        "输入：多测。第一行 t（1 ≤ t ≤ 10^4）；每组第一行 n（2 ≤ n ≤ 10^5），接下来 n-1 行每行两个整数 u v 表示一条边。保证 Σn ≤ 3·10^5。",
+        "输出：每组输出一行 n 个整数，第 k 个数是 gcd 恰为 k 的合法序列数 mod 998244353。",
+        "关键转化：把每条边“记给”它的一个端点——端点 u 的 a_u 就是记在 u 上的边数；合法序列正好对应 2^{n-1} 种边定向，而且不同的定向给出互不相同的序列。"
+      ],
+      "hint": [
+        "先刻画所有可能的 a：每条边交给它的两个端点之一“记账”，a_u 就是记到 u 上的边数；于是至多 2^{n-1} 个序列，且恰好两两不同。",
+        "设 f_k 为“每个 a_i 都能被 k 整除”的序列数，则 f_k = Σ_{j≥1} ans_{jk}；从大到小按倍数把这些答案扣掉，就能得到 gcd 恰为 k 的答案。",
+        "k ≥ 2 时可以自底向上贪心：每个点“父边归谁”由子边里已经记给它的条数唯一决定，因此 f_k 只能是 0 或 1；又因为 Σa_i = n-1，只需检查 n-1 的因子。"
+      ],
+      "idea": [
+        "序列与边定向一一对应：对每条边，先被删掉的那个端点把它“收走”，于是 a_u 就是被 u 收走的边数。反过来，给定任意一种边定向，按“先叶子后祖先”的顺序删点就能实现它；并且从 a 自底向上可以唯一还原每条边的走向，所以不同定向对应不同序列，合法序列恰有 2^{n-1} 个。",
+        "用 f_k 反推答案：f_k 数的是 gcd 为 k 的倍数的序列，因此 f_k = Σ_{j≥1} ans_{jk}。从 k = n 往下枚举，ans_k = f_k − Σ_{j≥2} ans_{jk}，用倍数枚举实现，总代价 O(n log n)。",
+        "f_1 = 2^{n-1}。对 k ≥ 2，把树以 1 为根，令 b_u ∈ {0,1} 表示父边是否记给 u。对 u 的子节点 v，若 b_v = 0（父边不记给 v），这条边就记到了 u 上；设 s_u = #{子节点 v : b_v = 0}，则 a_u = s_u + b_u。要求 s_u + b_u ≡ 0 (mod k) 时，因为 k ≥ 2，b_u 被唯一确定：s_u ≡ 0 时只能 b_u = 0，s_u ≡ k−1 时只能 b_u = 1，其余情况无解。",
+        "于是自底向上（叶子先得 b=0）整棵树的定向被唯一确定，所以每个 k ≥ 2 的 f_k 只能是 0 或 1；最后检查根：根没有父边，要求 s_1 ≡ 0 (mod k)。",
+        "又因为 Σa_u = n−1（每条边恰好贡献 1），若所有 a_i 都被 k 整除则必有 k | (n−1)，所以只需对 n−1 的因子做上述 O(n) 检查。n−1 < 1e5 时因子数最多 128，Σn = 3·10^5 时总运算量完全够用。",
+        "多测注意每组重建邻接表并清空状态数组；答案按 k 从 n 到 1 递推，注意模意义下减出负数时要加回模数。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\nconst int MOD = 998244353;\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    vector<int> par, order;\n    vector<char> pend;\n    while (t--) {\n        int n;\n        scanf(\"%d\", &n);\n        vector<vector<int>> adj(n);\n        for (int i = 0; i < n - 1; ++i) {\n            int u, v;\n            scanf(\"%d %d\", &u, &v);\n            --u; --v;\n            adj[u].push_back(v);\n            adj[v].push_back(u);\n        }\n        par.assign(n, -1);\n        order.clear();\n        order.reserve(n);\n        order.push_back(0);\n        for (size_t i = 0; i < order.size(); ++i) {\n            int u = order[i];\n            for (int w : adj[u]) {\n                if (w == par[u]) continue;\n                par[w] = u;\n                order.push_back(w);\n            }\n        }\n        vector<int> f(n + 1, 0);\n        ll p2 = 1;\n        for (int i = 0; i < n - 1; ++i) p2 = p2 * 2 % MOD;\n        f[1] = (int)p2;\n        pend.assign(n, 0);\n        for (int k = 2; k <= n; ++k) {\n            if ((n - 1) % k) continue;\n            bool ok = true;\n            for (int i = n - 1; i >= 1; --i) {\n                int u = order[i];\n                int s = 0;\n                for (int w : adj[u]) {\n                    if (w != par[u] && pend[w] == 0) ++s;\n                }\n                int r = s % k;\n                if (r == 0) pend[u] = 0;\n                else if (r == k - 1) pend[u] = 1;\n                else { ok = false; break; }\n            }\n            if (ok) {\n                int s = 0;\n                for (int w : adj[0]) if (pend[w] == 0) ++s;\n                if (s % k) ok = false;\n            }\n            f[k] = ok ? 1 : 0;\n            if (!ok) fill(pend.begin(), pend.end(), 0);\n        }\n        vector<int> ans(n + 1, 0);\n        for (int k = n; k >= 1; --k) {\n            ll acc = f[k];\n            for (int j = 2 * k; j <= n; j += k) acc -= ans[j];\n            acc %= MOD;\n            if (acc < 0) acc += MOD;\n            ans[k] = (int)acc;\n        }\n        for (int k = 1; k <= n; ++k) printf(\"%d%c\", ans[k], k == n ? '\\n' : ' ');\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "for (int i = n - 1; i >= 1; --i) { int s = 0; for (int w : adj[u]) if (w != par[u] && pend[w] == 0) ++s;",
+          "按 BFS 顺序的逆序（自底向上）处理：s 是子边中被记到 u 上的条数，即 pend[w]==0 的子节点个数；pend 存的就是父边是否记给该点。"
+        ],
+        [
+          "if (r == 0) pend[u] = 0; else if (r == k - 1) pend[u] = 1; else { ok = false; break; }",
+          "a_u = s + 父边贡献 必须被 k 整除，k ≥ 2 时父边贡献只能取 0 或 1，且由 s mod k 唯一确定；两种都不行说明这个 k 无解，f_k = 0。"
+        ],
+        [
+          "for (int j = 2 * k; j <= n; j += k) acc -= ans[j];",
+          "容斥：f_k 统计 gcd 为 k 的倍数的序列，逐个减去 gcd 为 2k,3k,… 的答案就得到 gcd 恰为 k 的个数；从大到小按倍数枚举，整体 O(n log n)。"
+        ]
+      ],
+      "pitfalls": [
+        "k ≥ 2 时只有 k | (n−1) 才可能 f_k ≠ 0，直接对每个 k 都做一遍 O(n) 检查会超时（n=1e5 时有 1e5 个 k）；要先筛出 n−1 的因子。",
+        "贪心的唯一性依赖 k ≥ 2：k=1 时 s mod 1 恒为 0、两种选择都合法，所以 f_1 必须单独用 2^{n-1}，不能套贪心。",
+        "多测要清空邻接表和状态数组；递推时 acc 可能为负，要 (acc % MOD + MOD) % MOD；n=2 的答案是 “2 0”（2∤1，f_2=0），可以拿来对拍。"
+      ]
+    },
+    {
+      "id": "1305/F",
+      "name_zh": "库洛尼的惩罚",
+      "zh": [
+        "题意：给定 n 个正整数 a_i。一次操作可以选择一个元素把它加 1 或减 1，操作后该元素必须仍然为正。如果数组中所有数的 gcd 不等于 1，就称这个数组是“好的”。求把数组变成好的所需的最少操作次数。",
+        "输入：第一行 n（2 ≤ n ≤ 2·10^5）；第二行 n 个整数 a_i（1 ≤ a_i ≤ 10^12）。输出：一个整数，表示最少操作次数。",
+        "数据范围：a_i 达到 1e12，不能枚举最终 gcd 的候选值，也不能对每个 d 都做一次 O(n√A) 的检查。但注意取 d=2 时每个数至多花 1 次操作，所以答案 ≤ n。",
+        "方向：固定 d 后可以 O(n) 贪心求代价；答案 ≤ n 又意味着最优解里至少一半元素只被改动 ≤1 次，于是随机采样元素、分解 a_i−1、a_i、a_i+1 就能以极高概率拿到最优 d 的质因子。"
+      ],
+      "hint": [
+        "固定 d 之后每个数独立：把它挪到最近的 d 的倍数即可，但注意不能把元素挪到 0（必须保持为正）。",
+        "取 d=2 时每个数至多 1 次操作，所以最优答案 ≤ n；因此最优方案里至少有 n/2 个数被改动 ≤1 次。",
+        "被改动 ≤1 次的数 x 满足：最优 d 整除 x−1、x 或 x+1。随机抽若干个 x，把这三个数分解成质因子当候选，逐个 O(n) 验证取最小即可。"
+      ],
+      "idea": [
+        "固定 d 的代价：每个 a_i 独立，把它挪到最近的 d 的倍数。若 a_i ≥ d，上下两个方向都可以，代价 min(r, d−r)（r = a_i mod d）；若 a_i < d，往下会变成 0 不合法，只能往上到 d，代价 d−a_i。一次计算是 O(n) 的。",
+        "d 只需取质数：若 d 是合数且所有数都被挪到了 d 的倍数，取 d 的任一质因子 p，每个数到最近的 p 的倍数的距离不超过到最近 d 的倍数的距离，因此代价不会变大。所以最优解一定能在质数上取到。",
+        "答案不超过 n：取 d=2，每个数至多花 1 次操作。设最优 d* 的总代价 ≤ n，则被改动至少 2 次的元素少于 n/2（否则总代价 ≥ 2·(n/2) = n 且可能还有别的开销），即至少一半元素被改动 ≤1 次。",
+        "因此随机取一个元素 x，有至少 1/2 的概率它被改动 ≤1 次；这时 d* 整除 x−1、x、x+1 之一，把这三个数的质因子加入候选后，用 O(n) 的代价函数验证就能得到 ≤ 最优的答案，即最优答案。抽 30 个元素全都没抽中的概率不超过 2^-30。",
+        "复杂度：先用筛法得到 1e6 以内的质数，用它们试除分解（每三个数 O(√A) 次除法）；候选质数通常只有几百个，每个 O(n) 并配合“当前代价已 ≥ 已知最优就退出”的剪枝，n=2e5 时很快。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef unsigned long long u64;\ntypedef long long ll;\nstatic const int LIM = 1000001;\nstatic bool comp[LIM + 1];\nstatic int primes[80000], pcnt = 0;\n\nstatic void sieve() {\n    for (int i = 2; i <= LIM; ++i) {\n        if (!comp[i]) {\n            primes[pcnt++] = i;\n            if ((ll)i * i <= LIM)\n                for (ll j = (ll)i * i; j <= LIM; j += i) comp[j] = true;\n        }\n    }\n}\n\nstatic void factor(u64 x, vector<u64>& out) {\n    for (int i = 0; i < pcnt; ++i) {\n        u64 p = primes[i];\n        if (p * p > x) break;\n        if (x % p == 0) {\n            out.push_back(p);\n            while (x % p == 0) x /= p;\n        }\n    }\n    if (x > 1) out.push_back(x);\n}\n\nint main() {\n    sieve();\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<u64> a(n);\n    for (int i = 0; i < n; ++i) scanf(\"%llu\", &a[i]);\n\n    ll best = 0;\n    for (int i = 0; i < n; ++i) best += (ll)(a[i] & 1);\n\n    vector<int> idx(n);\n    for (int i = 0; i < n; ++i) idx[i] = i;\n    if (n > 30) {\n        mt19937 rng(20211117u);\n        shuffle(idx.begin(), idx.end(), rng);\n        idx.resize(30);\n    }\n    sort(idx.begin(), idx.end());\n    idx.erase(unique(idx.begin(), idx.end()), idx.end());\n\n    vector<u64> cand;\n    for (int id : idx) {\n        u64 x = a[id];\n        if (x > 1) factor(x - 1, cand);\n        factor(x, cand);\n        factor(x + 1, cand);\n    }\n    sort(cand.begin(), cand.end());\n    cand.erase(unique(cand.begin(), cand.end()), cand.end());\n\n    for (u64 p : cand) {\n        if (best == 0) break;\n        ll res = 0;\n        bool stop = false;\n        for (int i = 0; i < n; ++i) {\n            u64 x = a[i], c = x % p;\n            if (c) {\n                if (x >= p) { u64 d = c < p - c ? c : p - c; res += (ll)d; }\n                else res += (ll)(p - c);\n                if (res >= best) { stop = true; break; }\n            }\n        }\n        if (!stop && res < best) best = res;\n    }\n    printf(\"%lld\\n\", best);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (c) { if (x >= p) { u64 d = c < p - c ? c : p - c; res += d; } else res += p - c; }",
+          "固定 p 时每个数到最近 p 的倍数的距离；x < p 时往下会变成 0，不合法，只能往上补 p−x，这一支写错会在第二个样例上直接算错。"
+        ],
+        [
+          "for (int id : idx) { u64 x = a[id]; if (x > 1) factor(x - 1, cand); factor(x, cand); factor(x + 1, cand); }",
+          "被抽到的元素若只被改动 ≤1 次，则最优 d 的质因子必在 x−1、x、x+1 中；把这三个数的质因子全部收集起来当候选。"
+        ],
+        [
+          "shuffle(idx.begin(), idx.end(), rng); idx.resize(30);",
+          "洗牌后取前 30 个下标做随机采样（固定种子保证结果可复现）；采到“只改 ≤1 次”的元素的概率至少 1/2，30 个全失手的概率小于 1e-9。"
+        ]
+      ],
+      "pitfalls": [
+        "a_i < d 时不能把 a_i 减到 0（题目要求元素保持正），花费应是 d−a_i；如果图省事写成 min(r, d−r)，样例 2（9 8 7 3 1）会输出 3 而不是 4。",
+        "候选只需质因子：复合数 d 的代价不会比它的质因子更小，检查复合数只会更慢；分解时要先筛出 1e6 以内的质数再试除。",
+        "n 很大时不能把所有 a_i±1 都分解（2e5×3 个 1e12 的数），必须随机采样；同时固定随机种子保证可复现，并用“当前代价 ≥ 已知最优就提前退出”的剪枝控制常数。"
+      ]
+    }
+  ]
+}

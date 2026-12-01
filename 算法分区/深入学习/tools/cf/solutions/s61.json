@@ -1,0 +1,171 @@
+{
+ "section": 61,
+ "problems": [
+  {
+   "id": "748/E",
+   "name_zh": "分橘子",
+   "zh": [
+    "题意：圣诞老人有 n 个橘子，第 i 个橘子由 a_i 瓣组成，学校里有 k 个学生。他要给每个学生一份：要么一整只橘子，要么由橘子对半切出来的一份，每份必须至少 1 瓣。切法是唯一的——把一只橘子或已有的某一份切成两半；瓣数为偶数时两半相等，为奇数时一半比另一半多 1 瓣，只有 1 瓣的份不能再切。切剩下的部分可以留着不送人。设第 i 个学生拿到 b_i 瓣，圣诞老人的快乐值是 min b_i，求快乐值的最大值。",
+    "输入格式：第一行两个整数 n 和 k（1 ≤ n ≤ 10^6，1 ≤ k ≤ 2·10^9）。第二行 n 个整数 a_1, a_2, ..., a_n（1 ≤ a_i ≤ 10^7），表示每个橘子的瓣数。",
+    "输出格式：输出一个整数，表示最大可能的快乐值；如果无论如何都无法让每个学生都拿到至少一份，输出 -1。",
+    "关键约束：n 到 10^6、a_i 到 10^7，而 k 可以远大于 n（最大 2·10^9），所以答案的判定必须能高效统计“每个橘子最多能切出多少份 ≥ x 的块”，不能真的模拟每一次切割；所有份数之和最大约 10^13，计数必须用 64 位整数。"
+   ],
+   "hint": [
+    "提示 1：把“快乐值至少是 x”当成判定问题：只需要知道能否凑出至少 k 份、每份瓣数都 ≥ x。x 越大越难满足（每份的要求变严，能用的份只会变少），所以判定关于 x 单调，可以二分答案。",
+    "提示 2：对一只瓣数为 s 的橘子，只要某一份 ≥ 2x，把它对半切开后两半都 ≥ x，份数只增不减，切开永远不亏；一旦所有份都 < 2x，再切就必然出现 < x 的废份，收益不会超过 1。因此“从 a 出发最多能得到多少份 ≥ x 的块”是唯一确定的。",
+    "提示 3：从 a 一层层切到第 d = ⌊log2(a/x)⌋ 层时共有 2^d 份，最小的一份 ⌊a/2^d⌋ 仍 ≥ x；如果这一层较大的那份恰好等于 2x，它还能再对半切成两份 x，每块净赚 1 份。"
+   ],
+   "idea": [
+    "先看判定：答案 x 可行当且仅当所有橘子能切出的“瓣数 ≥ x 的份”总数 ≥ k。x 变小时限制放宽、可用份数只会变多，所以可行集是 [1, X] 的形式，二分 x 即可；另外只有 ∑a_i ≥ k 时才有解，否则直接输出 -1。",
+    "单只橘子的最优切法：切分是一棵二叉树，一份大小 s 切开得到 ⌊s/2⌋ 与 ⌈s/2⌉。若 s ≥ 2x，两半都 ≥ x，切开后每半至少还能贡献 1 份，所以切比不切好；若 x ≤ s < 2x，切开后必有一半 < x 作废，另一份最多贡献 1，收益不超过 1 份，所以不再切。于是“切到底”时叶子（真正送人的份）全部落在 [x, 2x) 内，份数固定，与切割顺序无关。",
+    "但直接递归展开会退化到枚举 2^d 个叶子，需要闭式公式。设 q = ⌊a/x⌋、d = ⌊log2 q⌋，则 2^d ≤ a/x < 2^{d+1}：第 d 层恰好 2^d 份，大小是 ⌊a/2^d⌋（≥ x）与 ⌈a/2^d⌉（≤ 2x），其中 ⌈a/2^d⌉ 共有 a mod 2^d 份。若 ⌈a/2^d⌉ = 2x，这些较大的份每份还能再对半切成两份 x，每份多出 1 份叶子，所以该橘子的总贡献是 2^d + (a mod 2^d)；否则贡献就是 2^d。",
+    "实现：答案在 [1, max a_i] 上二分，每轮 O(n) 扫一遍数组，用上面的公式累加份数，一旦 ≥ k 立刻返回 true。复杂度 O(n log max a)，10^6 × 24 次除法足够快；累计份数用 long long（最多 10^13，虽然 k 只有 2·10^9，但提前截断更稳）。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint n;\nlong long k;\nvector<int> a;\n\ninline bool ok(int x) {\n    long long cnt = 0;\n    for (int i = 0; i < n; ++i) {\n        int v = a[i];\n        if (v < x) continue;\n        int q = v / x;                       // 最大可切层数满足 2^d <= v/x\n        int d = 31 - __builtin_clz((unsigned)q);\n        long long p = 1LL << d;              // 第 d 层恰好 2^d 块，全部 >= x\n        long long s1 = (v + p - 1) / p;      // 第 d 层较大的那块\n        cnt += p;\n        if (s1 == 2LL * x) cnt += v % p;     // 较大的那块还能再对半分，多出 ceil 块\n        if (cnt >= k) return true;\n    }\n    return false;\n}\n\nint main() {\n    if (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    a.resize(n);\n    int maxA = 0;\n    long long total = 0;\n    for (int i = 0; i < n; ++i) {\n        scanf(\"%d\", &a[i]);\n        if (a[i] > maxA) maxA = a[i];\n        total += a[i];\n    }\n    if (total < k) { puts(\"-1\"); return 0; }\n    int lo = 1, hi = maxA, ans = 1;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (ok(mid)) { ans = mid; lo = mid + 1; }\n        else hi = mid - 1;\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "int q = v / x;\n        int d = 31 - __builtin_clz((unsigned)q);",
+     "q = ⌊v/x⌋（v ≥ x 时 q ≥ 1），d = ⌊log2 q⌋ 就是能被切到的最深合法层数（保证 2^d ≤ v/x），__builtin_clz 取最高位，O(1) 得到。"
+    ],
+    [
+     "long long p = 1LL << d;\n        long long s1 = (v + p - 1) / p;",
+     "p = 2^d 是第 d 层的份数，s1 = ⌈v/p⌉ 是这一层较大的那份；因为 2^d ≤ v/x，这一层最小的一份 ⌊v/p⌋ 仍然 ≥ x，全部可用。"
+    ],
+    [
+     "if (s1 == 2LL * x) cnt += v % p;",
+     "较大的那份恰好是 2x 时还能对半切成两份 x；第 d 层共有 v mod p 份这种较大的块，每块再赚 1 份，贡献从 p 提升到 p + v mod p。"
+    ]
+   ],
+   "pitfalls": [
+    "无解判定：必须用 ∑a_i 与 k 比较（∑a_i 最大约 10^13，要开 long long），不满足直接输出 -1；例如 n=2, k=3, a={1,1} 时输出 -1，不能因为能切就认为有解。",
+    "份数会超过 int：一只橘子最多切出 a_i 份，全部加起来可达 10^13，而 k 也有 2·10^9，累加必须用 long long，并在 ≥ k 时提前返回，避免无谓的整轮扫描。",
+    "x = 1 时公式要能正确退化成 a（把所有层都切到 1 瓣）：此时 d = ⌊log2 a⌋、⌈a/2^d⌉ = 2 只在 a 不是 2 的幂时成立，若漏写 s1 == 2x 这个特判，就会把 3 瓣算成 2 份，答案偏小。"
+   ]
+  },
+  {
+   "id": "748/D",
+   "name_zh": "回文拼接",
+   "zh": [
+    "题意：k 个朋友各送了一个长度同为 n 的字符串 s_i，第 i 个字符串的美观度是 a_i（可能为负）。圣诞老人可以把其中若干个字符串（每个最多用一次）按任意顺序拼接起来，问能拼出的回文串的最大总美观度（总美观度是所用字符串的 a_i 之和）。空串也算回文，因此答案不会是负数。",
+    "输入格式：第一行两个整数 k 和 n（1 ≤ k, n ≤ 10^5 且 n·k ≤ 10^5）。接下来 k 行，每行一个长度为 n 的小写英文字符串 s_i 和它的美观度 a_i（−10^4 ≤ a_i ≤ 10^4）。字符串可能重复，相同的串可以有不同的美观度。",
+    "输出格式：输出一个整数，表示能得到的回文串的最大总美观度。",
+    "关键约束：n·k ≤ 10^5 说明所有字符串的总长度很小，可以按字符串分组处理；k 到 10^5，所以每组内部排序的总代价可以接受，但答案要把整组选完，总美观度可能达到 10^9 量级。"
+   ],
+   "hint": [
+    "提示 1：所有块长度相同，拼接结果回文当且仅当第 i 块与倒数第 i 块互为反转。于是除了至多一个“中心块”，其余块都必须成对出现：S 与 rev(S)；中心块必须自己就是回文串。",
+    "提示 2：把字符串按 min(S, rev(S))（字典序较小者）分组。非回文组里只能拿 S 与 rev(S) 各一个配对；回文组内部任意两个同串可以配对。每组内的值降序排列后相邻配对，累加所有和为正的对。",
+    "提示 3：中心只有一个。候选要么是配对后剩下的第一个（正的）回文块直接当中心，要么把某一对 (a, b)（a + b > 0 且 b < 0）拆开、只留 a 当中心，相对已计入的 a + b 收益是 −b。取最大候选加进答案。"
+   ],
+   "idea": [
+    "结构：拼接串是若干等长块按顺序连接，回文意味着第 i 个字符等于倒数第 i 个字符，由于块长相同，这等价于块序列满足 b_i = rev(b_{m+1−i})。所以除正中间那一块外，每块都必须有一个“反转配对”；中间块必须自己回文。于是问题拆成“尽量多配正值对”+“选一个回文块当中心”两件事。",
+    "非回文分组：同一个非回文串 S 不能和自己配对（S+S 不是回文），只能 S 配 rev(S)。用 canon = min(S, rev(S)) 作组 key，把等于 canon 的值放一列、等于 rev(canon) 的值放另一列，两列各取一个才能配对。把两列都降序，第 i 大配第 i 大最优：若最大的一对之和都 ≤ 0，则任何一对之和都 ≤ 它，全部不配对更好；否则先取最大一对一定不亏（交换论证：任何最优配对里若 a_1 配 b_2、a_2 配 b_1，交换成 a_1 配 b_1、a_2 配 b_2 总和不变或更大）。因此从大到小累加，遇到和 ≤ 0 就停。",
+    "回文分组：组内元素都能两两配对，按降序相邻配对（v[0]+v[1], v[2]+v[3], …），同样遇到和 ≤ 0 就停。注意单个正值虽然不能和同组的负值配对产生正收益，却可以留着当中心。",
+    "中心：最多占一个回文块。情况一：配对停止后剩下第一个元素 v[i] > 0，它没被计入答案，当中心直接贡献 v[i]。情况二：某个已计入答案的对 (a, b) 满足 a ≥ b、a + b > 0、b < 0，把 b 丢掉、让 a 当中心，总收益从 a + b 变成 a，净增 −b > 0。两种候选对所有回文组取最大值，加到配对总和上。",
+    "实现：unordered_map<string, ...> 分组（字符串总长 ≤ 10^5，哈希代价可控），每组排序，总复杂度 O(总字符数 + k log k)；空串合法，所以答案从 0 开始取最大。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic bool isPal(const string& s) {\n    int i = 0, j = (int)s.size() - 1;\n    while (i < j) {\n        if (s[i] != s[j]) return false;\n        ++i;\n        --j;\n    }\n    return true;\n}\n\nint main() {\n    int k, n;\n    if (scanf(\"%d %d\", &k, &n) != 2) return 0;\n    // 非回文：canon -> {原串等于 canon 的价值, 反串等于 canon 的价值}\n    unordered_map<string, array<vector<long long>, 2>> g;\n    unordered_map<string, vector<long long>> pal;\n    static char buf[100005];\n    for (int i = 0; i < k; ++i) {\n        long long val;\n        if (scanf(\"%s %lld\", buf, &val) != 2) return 0;\n        string s(buf);\n        if (isPal(s)) {\n            pal[s].push_back(val);\n            continue;\n        }\n        string r = s;\n        reverse(r.begin(), r.end());\n        if (s < r) g[s][0].push_back(val);\n        else g[r][1].push_back(val);\n    }\n\n    long long total = 0, best = 0;\n    for (auto& e : g) {\n        vector<long long>& v0 = e.second[0];\n        vector<long long>& v1 = e.second[1];\n        sort(v0.begin(), v0.end(), greater<long long>());\n        sort(v1.begin(), v1.end(), greater<long long>());\n        size_t m = min(v0.size(), v1.size());\n        for (size_t i = 0; i < m; ++i) {\n            long long s = v0[i] + v1[i];\n            if (s <= 0) break;               // 后面的对只会更差\n            total += s;\n        }\n    }\n\n    for (auto& e : pal) {\n        vector<long long>& v = e.second;\n        sort(v.begin(), v.end(), greater<long long>());\n        size_t i = 0;\n        for (; i + 1 < v.size(); i += 2) {\n            long long s = v[i] + v[i + 1];\n            if (s <= 0) break;\n            total += s;\n            if (v[i + 1] < 0) best = max(best, -v[i + 1]); // 拆开这对，拿大的当中心\n        }\n        if (i < v.size() && v[i] > 0) best = max(best, v[i]); // 剩下一个单独当中心\n    }\n\n    printf(\"%lld\\n\", total + best);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (s < r) g[s][0].push_back(val);\n        else g[r][1].push_back(val);",
+     "用字典序较小的那个（canon）当组 key：等于 canon 的串进第 0 列，等于反转的进第 1 列，这样同一组的两列正好可以互相配对，也顺便区分了“原串”与“反串”。"
+    ],
+    [
+     "sort(v0...);\n        sort(v1...);\n        for (size_t i = 0; i < m; ++i) {\n            long long s = v0[i] + v1[i];\n            if (s <= 0) break;",
+     "两列都降序后第 i 大与第 i 大配对最优；当前最大一对的和都 ≤ 0 时，后面所有对的和只会更小，直接停止，不再选。"
+    ],
+    [
+     "if (v[i + 1] < 0) best = max(best, -v[i + 1]);",
+     "已计入答案的这对是 (v[i], v[i+1])，把小的负数踢掉、让大的当中心，收益从 v[i]+v[i+1] 变成 v[i]，净增 −v[i+1]；对所有组取最大即可得到“拆一对做中心”的最优方案。"
+    ]
+   ],
+   "pitfalls": [
+    "非回文串不能自我配对也不存在自配对：两个相同的非回文串拼起来不是回文（如两条 \"abcde\"，答案 0）。必须一列取 S、另一列取 rev(S)，只统计两列都有元素的对。",
+    "中心最多一个，且必须是回文块：不能同时把“剩下的单个正回文块”和“拆一对的 −b 收益”相加，二者只能取最大值；另外拆对只能在 a + b > 0 且 b < 0 的对上进行。",
+    "答案从 0 开始（空串合法，全负时为 0）；总美观度可到 10^9 用 long long；停止配对的条件是当前一对的和 ≤ 0，而不是单个元素 ≤ 0（单个正值仍可能留作中心）。"
+   ]
+  },
+  {
+   "id": "1216/F",
+   "name_zh": "宿舍 Wi-Fi",
+   "zh": [
+    "题意：一条走廊上有 n 个房间，编号 1..n，第 i 个房间可以直接拉网线，花费 i 枚硬币；也可以在第 i 个房间装路由器（仅当 s_i = '1' 时有位置），同样花费 i 枚硬币，该路由器覆盖编号在 [max(1, i−k), min(n, i+k)] 内的所有房间（k 对所有路由器相同）。每个房间只要被自己直连或被某个路由器覆盖就算连上网络。求让所有房间都连上网的最小总花费。",
+    "输入格式：第一行两个整数 n 和 k（1 ≤ n, k ≤ 2·10^5）。第二行一个长度为 n 的 01 字符串 s，s_i = '1' 表示第 i 个房间可以放路由器。",
+    "输出格式：输出一个整数，表示最小总花费。",
+    "关键约束：n 到 2·10^5，答案量级约 2·10^10（需要 64 位），路由器的布置方案是指数级的，必须用 O(n log n) 的 DP 而不是枚举；题目保证带路由器位置的房间数不超过路由器数量，所以不存在“想放但路由器不够”的限制。"
+   ],
+   "hint": [
+    "提示 1：按前缀做 DP。dp[i] 表示让房间 1..i 全部连上网的最小花费。考虑“覆盖房间 i 的最后一个动作”：要么是直连房间 i，要么是一个覆盖了 i 的路由器。",
+    "提示 2：如果覆盖 i 的路由器放在 j，则必须 |j − i| ≤ k，并且它同时覆盖了 [j−k, i] 这一整段，前面只剩 1..j−k−1 要处理，于是候选代价是 dp[max(0, j−k−1)] + j。注意 j−k−1 < i，dp 已经算过。",
+    "提示 3：i 递增时，合法的 j 窗口 [i−k, i+k] 单调右移：每次只需加入新位置 j = i+k，并删掉 j < i−k 的过期项。用 multiset 存候选代价 dp[max(0, j−k−1)] + j 并取最小值即可。"
+   ],
+   "idea": [
+    "DP 定义：dp[i] = 覆盖房间 1..i 的最小花费，dp[0] = 0。最终答案是 dp[n]。转移只看“房间 i 是怎么被覆盖的”：直接花费 i 连通，或者被某个路由器覆盖。",
+    "路由器方案：设覆盖房间 i 的路由器放在 j。路由器覆盖 [j−k, j+k]，要盖住 i 必须 j−k ≤ i ≤ j+k，即 j ∈ [i−k, i+k]。它顺带把 [j−k, i] 全部盖住，因此剩下的问题就是覆盖 1..max(0, j−k−1)，代价为 dp[max(0, j−k−1)] + j（路由器自身花费 j）。",
+    "完备性：在任意一个覆盖 1..i 的最优方案中，取覆盖房间 i 的最右路由器 j。j 只覆盖到 j−k 开始，所以房间 1..j−k−1 必须由其余手段覆盖，其代价不小于 dp[j−k−1]；于是该方案的代价 ≥ dp[j−k−1] + j，一定被某个候选包含。反过来每个候选都能构造出合法方案，所以 dp[i] = min(dp[i−1] + i, min_j {dp[max(0,j−k−1)] + j})。",
+    "滑动窗口：候选集合对应 j ∈ [i−k, i+k] 且 s_j = '1' 的位置。i 增加 1 时，右端新增一个位置 i+k（截到 n），它的代价 dp[max(0, i+k−k−1)] + (i+k) = dp[i−1] + i + k 在此时已经可以计算；左端把 j < i−k 的候选删掉。用 multiset<pair<代价, j>> 按代价取最小、按位置判过期，均摊 O(log n)。",
+    "复杂度 O(n log n)，dp 与总花费最大约 n(n+1)/2 ≈ 2·10^10，全部用 long long。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    long long k;\n    if (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    static char buf[200005];\n    if (scanf(\"%s\", buf) != 1) return 0;\n    string s(buf);\n\n    vector<long long> dp(n + 1, 0);\n    multiset<pair<long long, int>> ms;   // (代价, 路由器位置)\n    int added = 0;\n    for (int i = 1; i <= n; ++i) {\n        long long upto = min<long long>(n, (long long)i + k);\n        while (added < upto) {\n            ++added;                     // added 位置上的路由器第一次进入窗口\n            if (s[added - 1] == '1') {\n                long long idx = added;\n                long long leftRooms = idx - k - 1;   // 路由器左边还剩下的房间数\n                long long base = (leftRooms <= 0) ? 0 : dp[leftRooms];\n                ms.insert({base + idx, added});\n            }\n        }\n        while (!ms.empty() && ms.begin()->second < i - k) ms.erase(ms.begin());\n\n        dp[i] = dp[i - 1] + i;           // 第 i 间直接连\n        if (!ms.empty()) dp[i] = min(dp[i], ms.begin()->first);\n    }\n    printf(\"%lld\\n\", dp[n]);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "long long leftRooms = idx - k - 1;\n                long long base = (leftRooms <= 0) ? 0 : dp[leftRooms];\n                ms.insert({base + idx, added});",
+     "把新进入窗口的位置 idx = i+k 作为路由器候选：路由器盖住 idx 左边 k 格以及 i，剩下 1..idx−k−1 独立覆盖（base），再加上路由器自身价格 idx，得到选它的总贡献。"
+    ],
+    [
+     "while (!ms.empty() && ms.begin()->second < i - k) ms.erase(ms.begin());",
+     "位置 j < i−k 的路由器已经覆盖不到房间 i，滑出窗口；multiset 按代价排序，最小值若是过期项就直接删掉，每条候选最多被删一次，均摊 O(log n)。"
+    ],
+    [
+     "dp[i] = dp[i - 1] + i;\n        if (!ms.empty()) dp[i] = min(dp[i], ms.begin()->first);",
+     "两种转移取最小：房间 i 直接连（前 i−1 间最优 + i），或用窗口内最便宜的可行路由器一次盖住 i 及其左侧一段。"
+    ]
+   ],
+   "pitfalls": [
+    "j−k−1 可能为负（路由器左边没有房间要处理），此时必须取 dp[0] = 0，不能负下标访问；dp 数组要多开一位并让 dp[0]=0。",
+    "窗口左边界是 i−k（覆盖房间 i 要求路由器中心离 i 不超过 k），过期判断写成 j < i−k；写成 j ≤ i−k 会丢掉恰好放在 i−k 的合法最优解（如 n=4, k=1, s=0011 的答案 4）。",
+    "答案量级约 2·10^10：dp 与候选代价必须用 long long；k 也可以到 2·10^5，用 long long 保存避免 i+k 的边界讨论出错。"
+   ]
+  },
+  {
+   "id": "797/D",
+   "name_zh": "失效的二叉搜索树",
+   "zh": [
+    "题意：给一棵 n 个节点的二叉树（每个节点至多两个儿子），每个节点上写一个整数。把树上出现过的每个值分别拿去执行标准的 BST 查找：从根开始，当前节点值等于目标就返回成功；目标更小就走向左儿子，目标更大就走向右儿子；要走向不存在的儿子则返回失败。由于这棵树不一定是二叉搜索树，有些值会查不到。求有多少次查找会失败——同一个值出现在多个节点上时，每个值分别执行一次查找，失败就各算一次。",
+    "输入格式：第一行一个整数 n（1 ≤ n ≤ 10^5）。接下来 n 行，第 i 行三个整数 v, l, r（0 ≤ v ≤ 10^9），依次表示节点 i 上的值、左儿子编号、右儿子编号；没有儿子时用 −1 表示。节点编号为 1..n，树的根是唯一没有父亲的节点。",
+    "输出格式：输出一个整数，表示查找失败的次数。",
+    "关键约束：n 到 10^5，值域 0..10^9 且值可以重复；对每个值都模拟一遍查找是 O(n^2)，必须一遍 DFS 统计。"
+   ],
+   "hint": [
+    "提示 1：与其对每个值模拟查找，不如从根往下走一遍，算出每个节点“能被哪些目标值访问到”。路径上每一次向左转都要求目标小于该祖先的值，每一次向右转都要求目标大于该祖先的值。",
+    "提示 2：用 lo 记录所有“向右转”经过的祖先值中的最大值，hi 记录所有“向左转”经过的祖先值中的最小值。目标 x 能到达当前节点当且仅当 lo < x < hi（严格，因为 x 等于某个祖先时在祖先处就已经成功返回了）。",
+    "提示 3：节点值为 v 且 lo < v < hi 时，把 v 记入“能被搜到的值”集合（去重）；最后答案 = 值不在集合里的节点个数。树可能是一条 10^5 层的链，DFS 要写迭代版。"
+   ],
+   "idea": [
+    "查找路径的形状完全由比较决定：目标 x 走到节点 u 时，路径上每一次“向左”都要求 x 小于该祖先的值，每一次“向右”都要求 x 大于该祖先的值；而如果 x 恰好等于某个祖先的值，查找在祖先处就已经返回成功了。",
+    "把这些约束压缩成两个数：向右走时 lo = max(lo, 当前值)（x 必须比它大），向左走时 hi = min(hi, 当前值)（x 必须比它小）。初始 lo = −1、hi = 2·10^9（值域是 0..10^9，这两个哨兵表示无约束）。目标 x 能走到节点 u 当且仅当 lo < x < hi。",
+    "所以节点 u 上的值 v 会在 u 处被查找命中当且仅当 lo < v < hi。把所有这样的 v 放进一个集合；一个查找成功当且仅当它停在某个值等于目标 x 的节点上，因此“能被搜到的值”恰好就是集合里的所有值，重复出现的值只需记录一次。",
+    "答案就是值不在集合中的节点个数（每个节点对应一次查找，重复值分别计数）。实现上用显式栈做 DFS 传递 (u, lo, hi)，根是没有父亲的那个节点；值域 10^9 用 long long/int 比较都不会溢出。复杂度 O(n) 计算 + O(n) 哈希查集合。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<long long> val(n + 1);\n    vector<int> L(n + 1), R(n + 1);\n    vector<char> hasPar(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        scanf(\"%lld %d %d\", &val[i], &L[i], &R[i]);\n        if (L[i] != -1) hasPar[L[i]] = 1;\n        if (R[i] != -1) hasPar[R[i]] = 1;\n    }\n    int root = 1;\n    for (int i = 1; i <= n; ++i)\n        if (!hasPar[i]) { root = i; break; }\n\n    unordered_set<long long> found;\n    vector<array<long long, 3>> st;\n    st.push_back({(long long)root, -1LL, 2000000000LL});\n    while (!st.empty()) {\n        array<long long, 3> cur = st.back();\n        st.pop_back();\n        int u = (int)cur[0];\n        long long lo = cur[1], hi = cur[2];\n        long long v = val[u];\n        if (lo < v && v < hi) found.insert(v);   // 这个值能被搜到\n        if (L[u] != -1) st.push_back({(long long)L[u], lo, min(hi, v)});\n        if (R[u] != -1) st.push_back({(long long)R[u], max(lo, v), hi});\n    }\n\n    int bad = 0;\n    for (int i = 1; i <= n; ++i)\n        if (!found.count(val[i])) ++bad;\n    printf(\"%d\\n\", bad);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "st.push_back({(long long)root, -1LL, 2000000000LL});",
+     "从根开始，可行值区间取 (−1, 2·10^9)：值域是 0..10^9，这两个哨兵表示“暂无约束”，同时用迭代栈避免链状树递归爆栈。"
+    ],
+    [
+     "if (lo < v && v < hi) found.insert(v);",
+     "节点值 v 落在访问路径允许的严格区间内，说明用 v 做目标会一路走到这个节点并返回成功，v 因此是可被搜到的值（集合自动去重）。"
+    ],
+    [
+     "if (L[u] != -1) st.push_back({(long long)L[u], lo, min(hi, v)});\n        if (R[u] != -1) st.push_back({(long long)R[u], max(lo, v), hi});",
+     "递归下传约束：向左走要求目标小于 v，所以 tighten 上界 hi；向右走要求目标大于 v，所以收紧下界 lo。"
+    ]
+   ],
+   "pitfalls": [
+    "树可能退化成一条 10^5 层的链（每个节点只有左儿子或只有右儿子），递归 DFS 会爆栈，必须写显式栈的迭代 DFS。",
+    "根不一定是 1 号节点：输入给的是儿子编号，要先扫一遍找出没有父亲的节点作为根，直接从 1 号节点开始 DFS 会漏掉大半棵树。",
+    "统计的是失败查找次数 = 值不可达的节点个数，重复值要分别计数（集合只存“哪些值可被搜到”，最后再对每个节点查一次集合），不能直接输出“不同值的个数”。"
+   ]
+  }
+ ]
+}

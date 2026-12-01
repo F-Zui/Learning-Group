@@ -1,0 +1,178 @@
+{
+  "section": 74,
+  "problems": [
+    {
+      "id": "1396/C",
+      "name_zh": "枪战闯关",
+      "zh": [
+        "题意：有 n 个关卡排成一排，第 i 关有 a_i 只 1 点血的小怪和 1 只 2 点血的 boss。手枪对单体造成 1 点伤害，装弹耗时 r1；激光对本关所有怪物造成 1 点伤害（包括 boss），装弹耗时 r2；AWP 直接秒杀任意一只怪物，装弹耗时 r3。三把枪初始都没装弹，且一次只能装一把。在一关的小怪全部被杀掉之前，不能用手枪或 AWP 打该关的 boss。",
+        "关键机制：如果对 boss 造成了伤害却没有当场杀死它，就必须立刻离开本关，移动到相邻关卡。任意时刻也可以主动移动到相邻关卡，每次移动耗时 d，而且移动途中不能装弹、不能开枪。玩家从第 1 关出发，目标是杀光所有关卡的 boss，求所需的最短时间。",
+        "输入：第一行五个整数 n, r1, r2, r3, d（2 ≤ n ≤ 10^6，1 ≤ r1 ≤ r2 ≤ r3 ≤ 10^9，1 ≤ d ≤ 10^9）；第二行 n 个整数 a_1..a_n（1 ≤ a_i ≤ 10^6）。",
+        "输出：一个整数，表示杀光所有 boss 的最短时间。",
+        "数据范围提示：n 高达 10^6，所以只能做 O(n) 的线性 DP；单项代价可达 10^15 量级，必须全程用 long long。"
+      ],
+      "hint": [
+        "每一关只有两种有价值的处理形态：要么一次进场全部清完，要么第一次进场把小怪清完、把 boss 打到只剩 1 点血（随后被迫离场），下次回来再补一发手枪。",
+        "2 点血的 boss 不可能在一趟里用两发手枪打死——第一发打完就被强制离场。所以“一趟清完”唯一可行的方式是小怪用手枪点掉、boss 用 AWP 秒杀。",
+        "把“被迫离场”看成多走一趟：单独一关要额外 +2d；而相邻两关都欠最后一发时，可以一趟把两关都收掉，合计只多花 2d。最后还可以从第 n-1 关收尾，省掉返回第 n 关的那一段路。"
+      ],
+      "idea": [
+        "记 p1[i] = a_i·r1 + r3，表示一次进场彻底清掉第 i 关：手枪点掉 a_i 只小怪，再一枪 AWP 秒掉 boss。注意 (a_i+2)·r1 并不是合法的一趟清完——boss 挨过第一发手枪后就被强制离场，那笔钱实际上是两趟的代价。",
+        "记 p2[i] = min((a_i+1)·r1, r2)，表示第一次进场把小怪全清并把 boss 打掉 1 点血：手枪顺带补一刀，或者用一发激光（1 点伤害同时清掉所有 1 血小怪并打到 boss）。之后回来补一发手枪（r1）即可收掉，此时 boss 只剩 1 血，一枪必死。",
+        "设 F[i] 为前 i 关全部清完、人站在第 i 关的最小时间。三条转移：单趟清完 F[i-1] + d + p1[i]；单关留血再回来 F[i-1] + 3d + p2[i] + r1；相邻两关都留血合并处理 F[i-2] + 4d + p2[i-1] + p2[i] + 2·r1。",
+        "为什么相邻两关要合并：如果两关各自“出去再回来”，一共要 4d；而先在第 i-1 关留血、走到第 i 关也留血、再退回 i-1 补刀、最后回到 i 补刀，整条路线只需 3d（i-1→i→i-1→i），比分开做省下 d。",
+        "收尾单独处理：全局最后一次击杀不一定要回到第 n 关。若第 n-1 关留了 1 血、第 n 关一趟清完，可以先去第 n 关清完再退回 n-1 补刀，比“回到第 n 关”少走一段 d，所以答案是 min(F[n], F[n-2] + 3d + p2[n-1] + p1[n] + r1)。",
+        "复杂度 O(n)，每个位置只做常数次 long long 运算；F[0] 初始化为 -d，等价于“站在第 0 关”，这样第一次走到第 1 关的 d 才不会被重复计算。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long LL;\n\n// 1396C Monster Invaders\n// p1[i]: 一次进场把第 i 关全部清完（小怪用枪打，boss 用 AWP 秒）\n// p2[i]: 第一次进场把小怪清完并把 boss 打掉 1 点血（之后被迫离场），下次回来再补一发手枪\n// F[i]: 前 i 关全部清完，人站在第 i 关\n//   F[i] = min( F[i-1] + d + p1[i]                                  单关速清\n//               F[i-1] + 3d + p2[i] + r1                            单关两趟（出去再回来）\n//               F[i-2] + 4d + p2[i-1] + p2[i] + 2r1 )               相邻两关两趟合并\n// 结尾可以从 n-1 收尾：第 n-1 关留 1 血、去 n 关一次清完、回 n-1 补刀\nint main() {\n    int n;\n    LL r1, r2, r3, d;\n    if (scanf(\"%d %lld %lld %lld %lld\", &n, &r1, &r2, &r3, &d) != 5) return 0;\n    vector<LL> a(n + 1), p1(n + 1), p2(n + 1);\n    for (int i = 1; i <= n; i++) scanf(\"%lld\", &a[i]);\n    for (int i = 1; i <= n; i++) {\n        p1[i] = a[i] * r1 + r3;\n        p2[i] = min((a[i] + 1) * r1, r2);\n    }\n    const LL INF = (LL)4e18;\n    vector<LL> F(n + 1, INF);\n    F[0] = -d;   // 假装站在第 0 关，第一次走到第 1 关不用花时间\n    for (int i = 1; i <= n; i++) {\n        LL best = F[i - 1] + d + p1[i];\n        best = min(best, F[i - 1] + 3 * d + p2[i] + r1);\n        if (i >= 2) best = min(best, F[i - 2] + 4 * d + p2[i - 1] + p2[i] + 2 * r1);\n        F[i] = best;\n    }\n    LL ans = F[n];\n    if (n >= 2) ans = min(ans, F[n - 2] + 3 * d + p2[n - 1] + p1[n] + r1);\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "p2[i] = min((a[i] + 1) * r1, r2);",
+          "两种“把小怪清完并把 boss 打掉 1 点血”的方式：手枪 a_i+1 发，或一发激光（同时干掉所有 1 血小怪）。"
+        ],
+        [
+          "best = min(best, F[i - 1] + 3 * d + p2[i] + r1);",
+          "3d = 走到第 i 关 + 被迫出去一趟 + 再回来；r1 是回来后补掉 1 血 boss 的那一枪。"
+        ],
+        [
+          "ans = min(ans, F[n - 2] + 3 * d + p2[n - 1] + p1[n] + r1);",
+          "收尾特判：先去第 n 关一次清完、再退回 n-1 补刀，比回到第 n 关少走一段 d。"
+        ]
+      ],
+      "pitfalls": [
+        "不要把“一趟清完”写成 (a_i+2)·r1：boss 挨过第一发手枪后会被强制离场，这个值对应的是两趟的代价，直接当成 p1 会算小。",
+        "F[0] 必须初始化成 -d（假装人站在第 0 关），否则从第 0 关走到第 1 关会白加一次 d，样例就会差 3。",
+        "答案量级到 4·10^15，全程用 long long；a_i·r1 单个乘积就有 10^15，int 会直接溢出。"
+      ]
+    },
+    {
+      "id": "1582/F2",
+      "name_zh": "递增子序列异或",
+      "zh": [
+        "题意：给定长度为 n 的数组 a，找出所有整数 x ≥ 0，使得存在 a 的一个子序列（下标严格递增）同时满足：数值序列严格递增（s_1 < s_2 < ... < s_m），且这些数的按位异或和等于 x。要求把所有这样的 x 从小到大输出。",
+        "输入：第一行 n（1 ≤ n ≤ 10^6）；第二行 n 个整数 a_1..a_n（0 ≤ a_i ≤ 5000）。",
+        "输出：第一行一个整数 k 表示个数，第二行 k 个严格递增的 x（0 ≤ x_1 < x_2 < ... < x_k）。",
+        "关键约束：a_i ≤ 5000 < 2^13，所以任何异或和都小于 8192；n 很大但取值很小，做法必须把复杂度压到与 max(a) 而不是与 n 的乘积相关。",
+        "注意 a_i 可以是 0，而子序列要求严格递增，所以 0 之后不能接 0。"
+      ],
+      "hint": [
+        "不要关心“用了哪些数”，只关心“用末元素最小的递增子序列能凑出 x 吗”——末元素越小，后面能接的数就越多。",
+        "记 mn[x] 为所有能凑出异或和 x 的严格递增子序列中，最小可能的末元素（空子序列记 -1）。扫到元素 v 时，凡是 mn[x] < v 的 x 都可以接上 v，于是 mn[x^v] 可以更新为 v。",
+        "每次扫 8192 个状态是 O(n·8192)，太慢。利用“have[t] = {x : mn[x] < t} 关于 t 单调”这一点，把一次插入摊还成 O(1)，再用一趟“没变化就跳过”的标记把 n 的开销降下来。"
+      ],
+      "idea": [
+        "状态定义 mn[x] = 能凑出 x 的严格递增子序列的最小末元素（空子序列异或为 0，末元素记 -1）。它具有清晰的最优子结构：若某条子序列末元素为 u、异或和为 x，那么任何 v > u 都能直接接在后面，得到异或和 x^v、末元素 v。",
+        "扫到元素 v 时，对所有满足 mn[x] < v 的 x 做松弛 mn[x^v] = min(mn[x^v], v)。这里有个重要细节：松弛后的新值恰好是 v，而条件要求严格小于 v，所以同一个元素不可能被同一次扫描用两次（等价于“下标递增”），也不需要做顺序上的额外处理。",
+        "把“所有 mn[x] < t 的 x”维护成位集 have[t]（t 取 0..maxA）。当 mn[y] 被更新为 v 时，y 立刻对阈值 t = v+1, v+2, ... 生效，于是把 bit y 依次置进 have[t]。因为 have 关于 t 单调（mn[x] < t 且 t' > t 时必然也成立），一旦发现某个 t 里已经有这个 bit，就知道后面所有更大的 t 都已经有它，可以立即停止——这就是把插入摊还到 O(1) 的关键剪枝。",
+        "处理数值 v 时，真正要看的只是 have[v] 里“还没有针对 v 处理过”的那部分（用 done[v] 记录）。再配一个 dirty 标记：如果上次处理值 v 之后没有新的 x 对它变得可用，那么当前这个 v 什么都做不了，直接跳过——这样 n = 10^6 的数组里绝大多数元素都是 O(1) 的。",
+        "最后，只要 mn[x] 不为 INF 就说明 x 可达；按 x 从小到大输出即可。由于每个 (x, t) 位至多被置一次，总插入量有 O(maxA^2 / 64) 级别的上界，配合位集完全够用。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\n// 1582F2 Korney Korneevich and XOR (hard version)\n// mn[x] = 能异或出 x 的「严格递增子序列」的最小末元素（空序列记 -1）\n// 扫数组，遇到 v 就把所有 mn[x] < v 的 x 松弛为 mn[x^v] = min(mn[x^v], v)\n// 维护 have[t] = {x : mn[x] < t} 的位集（对 t 单调），done[t] = 已经对值 t 处理过的 x。\n// 每次 mn[y] 降为 v 时只要把 bit y 加到 have[v+1..]；一旦撞到已经含该 bit 的 t 就可以停（后面都有）。\n\nstatic const int MAXV = 5000;\nstatic const int X = 8192;\nstatic const int XW = X / 64;\n\nstatic unsigned long long have[MAXV + 2][XW];\nstatic unsigned long long done[MAXV + 2][XW];\nstatic unsigned char dirty[MAXV + 2];\nstatic int mn[X];\nstatic const int INF = 0x3f3f3f3f;\n\nstatic int maxv;\n\nstatic inline void mark(int y, int v) {\n    int w = y >> 6;\n    unsigned long long bit = 1ULL << (y & 63);\n    for (int t = v + 1; t <= maxv; t++) {\n        if (have[t][w] & bit) break;   // 单调性：更大的 t 也一定已经有了\n        have[t][w] |= bit;\n        dirty[t] = 1;\n    }\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    maxv = 0;\n    for (int i = 0; i < n; i++) if (a[i] > maxv) maxv = a[i];\n\n    for (int x = 0; x < X; x++) mn[x] = INF;\n    mn[0] = -1;\n    for (int t = 0; t <= maxv; t++) {          // 空序列对任何 t 都合法\n        have[t][0] |= 1ULL;\n        dirty[t] = 1;\n    }\n\n    for (int i = 0; i < n; i++) {\n        int v = a[i];\n        if (!dirty[v]) continue;\n        dirty[v] = 0;\n        for (int w = 0; w < XW; w++) {\n            unsigned long long bits = have[v][w] & ~done[v][w];\n            done[v][w] |= have[v][w];\n            while (bits) {\n                int x = (w << 6) | __builtin_ctzll(bits);\n                bits &= bits - 1;\n                int y = x ^ v;\n                if (mn[y] > v) {\n                    mn[y] = v;\n                    mark(y, v);\n                }\n            }\n        }\n    }\n\n    int cnt = 0;\n    for (int x = 0; x < X; x++) if (mn[x] < INF) cnt++;\n    printf(\"%d\\n\", cnt);\n    bool first = true;\n    for (int x = 0; x < X; x++) {\n        if (mn[x] >= INF) continue;\n        if (!first) putchar(' ');\n        printf(\"%d\", x);\n        first = false;\n    }\n    putchar('\\n');\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (mn[y] > v) { mn[y] = v; mark(y, v); }",
+          "松弛成功才需要传播：y 的最小末元素降到 v，于是它对所有阈值 t > v 都变得可用。"
+        ],
+        [
+          "if (have[t][w] & bit) break;",
+          "单调性剪枝：这个 bit 已经在 have[t] 里，说明所有更大的 t 也都有它，无需继续往上置位。"
+        ],
+        [
+          "if (!dirty[v]) continue;",
+          "值 v 自上次处理以来没有新的可用异或值，这个元素无论选不选都改变不了任何状态，直接跳过。"
+        ]
+      ],
+      "pitfalls": [
+        "mn[0] 必须初始化为 -1 而不是 0：空子序列的异或和是 0 且末元素“比任何数都小”，写成 0 会让单个 0 之后还能再接一个 0，违反严格递增。",
+        "位集宽度要按 8192（2^13）开：虽然 a_i ≤ 5000，但 4096 与 4095 这类异或结果能到 8191，只开 5001 会越界。",
+        "严格不等号不能写成 ≤：mn[x] < v 保证下标递增且数值严格递增，改成 ≤ 会把相等元素也算成可接的。"
+      ]
+    },
+    {
+      "id": "1603/C",
+      "name_zh": "拆分求极值",
+      "zh": [
+        "题意：对一个整数数组 b，一次操作可以选一个下标 i，把 b_i 换成两个正整数 x、y 且 x + y = b_i（数组长度随之加 1）。使 b 变成非降数组所需的最少操作次数称为 b 的“极值”。给定数组 a，求 a 的所有非空子数组的极值之和对 998244353 取模；同一个子数组出现多次就计多次。",
+        "输入：第一行 t（1 ≤ t ≤ 10^4）组数据。每组第一行 n（1 ≤ n ≤ 10^5），第二行 n 个整数 a_1..a_n（1 ≤ a_i ≤ 10^5）。保证所有测试的 n 之和不超过 10^5。",
+        "输出：每组输出一行一个整数，即该数组所有子数组极值之和模 998244353。",
+        "关键约束：n 总和 10^5 但子数组是 O(n^2) 个，所以必须按“每个位置的贡献”拆开算；a_i ≤ 10^5 保证了每层只有 O(sqrt(a_i)) 种不同的压缩结果。",
+        "提示：极值本身有一个很干净的 O(n) 贪心（从右往左），难的是对所有子数组同时求和。"
+      ],
+      "hint": [
+        "先解决单个数组：从右往左扫，若当前位置的值大于右边已经压好的最小值，就必须把它拆开；拆成 k = ceil(a_i / 右边首段) 段是最少的，而且段数越少、留下的首段越大，对左边越友好。",
+        "所有子数组一起算时，固定位置 i 与右端点 r：i 处被拆的次数只取决于 a_{i+1..r} 压缩后的结果，与左端点无关，因此每个 (i, r) 的贡献会被 i 个左端点共享。",
+        "对固定 i，把右端点按“i+1 处压缩后的值”分组。这个值关于 r 单调不增，且只取 O(sqrt(a_i)) 个不同值，于是每组只需记 (值, 右端点个数)，从右往左递推即可。"
+      ],
+      "idea": [
+        "单数组的贪心：设右边（i+1 处）压缩后的最小段值为 x，则 a_i 至少要拆成 k = ceil(a_i / x) 段；k 取最小值时首段最大可以取到 floor(a_i / k)。因为首段越大，左边 i-1 处的约束越松，而段数越少操作数越少，所以取最小 k 一定是全局最优，从右往左扫一遍就是 O(n)。",
+        "拆贡献。对子数组 [l, r]，极值等于 Σ_{i=l}^{r-1} (ceil(a_i / f_{i+1}(r)) - 1)，其中 f_{i+1}(r) 是子数组 [i+1..r] 做完压缩后 a_{i+1} 变成的值。关键在于 f_{i+1}(r) 只与 a_{i+1..r} 有关，和 l 完全无关，所以每一对 (i, r) 的贡献会被所有满足 l ≤ i 的左端点各算一次，共 i 次。",
+        "于是答案化归为 Σ_i i · Σ_{r>i} (ceil(a_i / f_{i+1}(r)) - 1)。对固定 i，把 r 按 f_{i+1}(r) 的取值分组：f 关于 r 单调不增（右边元素越多，压缩只会更狠），而且每个值都是 floor(a_i / k) 的形式，所以不同的值只有 O(sqrt(a_i)) 个。",
+        "递推：第 i 层用 (v, c) 表示“有 c 个右端点使 a_{i+1} 压缩后为 v”。对每组算 k = ceil(a_i / v)，贡献 i·(k-1)·c；同时这一组在新一层中全部变成 floor(a_i / k)，计数仍为 c。因为新值随 v 减小而单调不增，直接与上一项比较、相同就合并即可。最后把右端点 r = i 自己那一项 (a_i, 1) 加在表头。",
+        "复杂度：每层列表长度 O(sqrt(maxA))，总 O(n·sqrt(maxA))，全程用 long long 再取模，n 总和 10^5 完全够。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long LL;\nstatic const LL MOD = 998244353;\n\n// 1603C Extreme Extension\n// 单数组的 extreme value：从右往左，k=ceil(a_i/a_{i+1})，答案 += k-1，a_i = a_i/k（下取整）。\n// 求所有子数组的 extreme value 之和：按 i 拆分贡献。\n// 对每个 i 维护 f_{i}(r) = 子数组 [i..r] 做完「从右往左压缩」后 a_i 变成的值。\n// f_i(r) 关于 r 单调不增，且只会取 O(sqrt(a_i)) 个不同的值，按 (值, 出现次数) 分组。\n// 对于位置 i 与右端点 r，它对答案的贡献是 (ceil(a_i/f_{i+1}(r)) - 1)，再乘上能取到的左端点个数 i。\nint main() {\n    int T;\n    if (scanf(\"%d\", &T) != 1) return 0;\n    while (T--) {\n        int n;\n        scanf(\"%d\", &n);\n        vector<int> a(n + 1);\n        for (int i = 1; i <= n; i++) scanf(\"%d\", &a[i]);\n        vector<pair<LL, LL>> cur, nxt;   // (压缩后的值, 右端点个数)，值单调不增\n        LL ans = 0;\n        for (int i = n; i >= 1; i--) {\n            nxt.clear();\n            nxt.push_back(make_pair((LL)a[i], 1LL));   // 右端点就是 i\n            for (size_t t = 0; t < cur.size(); t++) {\n                LL v = cur[t].first, c = cur[t].second;\n                LL k = ((LL)a[i] + v - 1) / v;                  // ceil(a_i / v)\n                ans = (ans + (LL)i % MOD * ((k - 1) % MOD) % MOD * (c % MOD)) % MOD;\n                LL nv = (LL)a[i] / k;                            // 压缩后的新值\n                if (nxt.back().first == nv) nxt.back().second += c;\n                else nxt.push_back(make_pair(nv, c));\n            }\n            cur.swap(nxt);\n        }\n        printf(\"%lld\\n\", ans % MOD);\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "LL k = ((LL)a[i] + v - 1) / v;",
+          "上取整得到最少段数：末段最大只能是 v，所以至少要 ceil(a_i / v) 段。"
+        ],
+        [
+          "ans = (ans + (LL)i % MOD * ((k - 1) % MOD) % MOD * (c % MOD)) % MOD;",
+          "位置 i 对这一组右端点贡献 (k-1) 次，组里有 c 个右端点，每个右端点又能配 i 个左端点。"
+        ],
+        [
+          "if (nxt.back().first == nv) nxt.back().second += c;",
+          "压缩后的值单调不增，遇到相同值就合并计数，保证每层只有 O(sqrt) 段。"
+        ]
+      ],
+      "pitfalls": [
+        "漏乘左端点个数 i：位置 i 的拆分数会被 i 个不同左端点对应的子数组各算一遍（左端点 1..i），漏乘会让答案系统性偏小。",
+        "新值要写 a_i / k（下取整），不是上取整；写成 ceil 会让后面各层的值整体偏大，后续拆分数全错。",
+        "多测必须清空列表：t 可达 10^4 而 Σn ≤ 10^5，每组都要重建 cur/nxt，不能沿用上一组的数据。"
+      ]
+    },
+    {
+      "id": "1866/D",
+      "name_zh": "数字钱包",
+      "zh": [
+        "题意：有 N 个长度均为 M 的正整数数组，第 i 个数组的第 j 个元素是 A_{i,j}。钱包初始为 0，给定整数 K，需要进行 M-K+1 次操作。第 p 次操作：任选一个数组（设为第 x 个），再选该数组里一个下标 y 满足 p ≤ y ≤ p+K-1，把 A_{x,y} 的钱加进钱包，并把该元素改成 0。求最终能拿到的最大总金额。",
+        "输入：第一行三个整数 N, M, K（1 ≤ N ≤ 10，1 ≤ M ≤ 10^5，1 ≤ K ≤ min(10, M)）；接下来 N 行，第 i 行有 M 个整数 A_{i,1}..A_{i,M}（1 ≤ A_{i,j} ≤ 10^6）。",
+        "输出：一个整数，表示最大总收益。",
+        "关键约束：K ≤ 10 说明第 p 次操作的窗口最多跨 K 列，而 N ≤ 10 说明一列最多只能被取走 N 个元素。这两个小数是设计状态的关键。",
+        "注意：所有元素初始都是正数，所以永远不该去取一个已经被取过的格子（第二次只能拿到 0）。"
+      ],
+      "hint": [
+        "因为数字全为正，最优策略里每个格子最多被取一次。于是问题变成：给每次操作分配一个格子，使总收益最大，每个格子只能用一次。",
+        "把 N 个数组竖起来看成 N 行 M 列的网格，按列从左往右做 DP。第 col 列如果要取 c 个，一定取这一列最大的 c 个。",
+        "做完前 col 列后，已经用掉的操作次数 j 必须满足 max(0, col-K+1) ≤ j ≤ col：只有 K+1 种取值，所以每列的转移量是 O(K·N)。"
+      ],
+      "idea": [
+        "第 p 次操作的窗口是列区间 [p, p+K-1]。当只看前 col 列时：任何 p ≤ col-K+1 的操作，其整个窗口都落在前 col 列里，不可能拖到后面去完成，所以此时必须已有 j ≥ col-K+1；另一方面，能在前 col 列完成的操作都满足 p ≤ y ≤ col 从而 p ≤ col，所以 j ≤ col。",
+        "这两个前缀条件同时也是充分的：操作是区间、列是点，区间型二部匹配的可行性判据正是对所有前缀的 Hall 条件。所以只要每一列取的个数满足这两条约束，就一定存在一种合法的“第 p 次操作取哪一格”的分配方案（具体分配方案不用构造）。",
+        "一列里取 c 个，一定取该列最大的 c 个（都是正数，且同一格子不能重复取 c 次）。预处理时把每列的 N 个元素排序求前缀和，代价 O(M·N log N)。",
+        "设 dp[j] 为“处理完当前列、共做了 j 次操作”的最大收益，转移 dp'[j] = max_{0≤c≤N} dp[j-c] + pre[col][c]。由于 j 的合法区间长度只有 K+1，滚动数组只在这段区间上读写，总复杂度 O(N·M·K)，即约 10^7。",
+        "最后答案是 j = M-K+1（所有操作都做完）时的 dp 值。区间外的旧值靠上下界判断跳过，不会读到脏数据。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long LL;\n\n// 1866/D Digital Wallet\n// 把 N 个数组看成 N 行 M 列的网格。第 p 次操作能取的列 y 满足 p <= y <= p+K-1。\n// 按列从左往右 DP：dp[col][j] = 只考虑前 col 列、已经做了 j 次操作时的最大收益。\n// 第 col 列取 c 个（一定是该列最大的 c 个）：dp[col][j] = max dp[col-1][j-c] + pre[col][c]。\n// 做完前 col 列后必须已有 max(0, col-K+1) 次操作（这些操作的窗口整段落在前面），\n// 又至多做了 col 次，所以 j 只有 K+1 个取值，总复杂度 O(NMK)。\nint main() {\n    int N, M, K;\n    if (scanf(\"%d %d %d\", &N, &M, &K) != 3) return 0;\n    vector<vector<int>> A(M, vector<int>(N));\n    for (int r = 0; r < N; r++)\n        for (int c = 0; c < M; c++) scanf(\"%d\", &A[c][r]);\n    int TOT = M - K + 1;\n    vector<vector<LL>> pref(M, vector<LL>(N + 1, 0));\n    for (int c = 0; c < M; c++) {\n        vector<int> v = A[c];\n        sort(v.begin(), v.end(), greater<int>());\n        for (int t = 1; t <= N; t++) pref[c][t] = pref[c][t - 1] + v[t - 1];\n    }\n    const LL NEG = LLONG_MIN / 4;\n    vector<LL> prev(TOT + 1, NEG), cur(TOT + 1, NEG);\n    prev[0] = 0;\n    int loPrev = 0, hiPrev = 0;\n    for (int col = 1; col <= M; col++) {\n        int lo = max(0, col - K + 1);\n        int hi = min(col, TOT);\n        for (int j = lo; j <= hi; j++) {\n            LL best = NEG;\n            for (int c = 0; c <= N && c <= j; c++) {\n                int jj = j - c;\n                if (jj < loPrev || jj > hiPrev) continue;\n                if (prev[jj] == NEG) continue;\n                LL cand = prev[jj] + pref[col - 1][c];\n                if (cand > best) best = cand;\n            }\n            cur[j] = best;\n        }\n        prev.swap(cur);\n        loPrev = lo;\n        hiPrev = hi;\n    }\n    printf(\"%lld\\n\", prev[TOT]);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "int lo = max(0, col - K + 1); int hi = min(col, TOT);",
+          "前 col 列能承载的操作次数区间：至少 col-K+1 次（这些操作的窗口整段落在左边），至多 col 次。"
+        ],
+        [
+          "LL cand = prev[jj] + pref[col - 1][c];",
+          "在第 col 列取最大的 c 个元素，接上前 col-1 列做了 jj = j-c 次操作的最优值。"
+        ],
+        [
+          "printf(\"%lld\\n\", prev[TOT]);",
+          "TOT = M-K+1 次操作必须恰好全部做完，取该状态的答案。"
+        ]
+      ],
+      "pitfalls": [
+        "j 的上界是 min(col, M-K+1)，漏掉 min(·, TOT) 会让 dp 数组在最后几列越界（或读到不属于合法状态的旧值）。",
+        "一列里必须取最大的 c 个：要先把该列的 N 个元素排序再求前缀和，按输入顺序直接累加会得到错误结果。",
+        "答案最大可达 10^5 × 10 × 10^6 = 10^12，必须用 long long，int 会溢出。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "section": 68,
+  "problems": [
+    {
+      "id": "979/E",
+      "name_zh": "拓扑奇偶计数",
+      "zh": [
+        "有 n 张纸片按编号 1..n 排成一列，第 i 张的颜色由 c_i 给出：c_i = 0 表示黑，c_i = 1 表示白，c_i = -1 表示还没涂色。两人先放箭头：对每一对不同的纸片，可以选择放一条从编号小的指向编号大的箭头，也可以不放（每对纸片之间至多一条箭头，可以一条都没有，因此箭头一定不会成环）；然后给每个未涂色的纸片涂上黑或白。",
+        "一种完整方案（放箭头 + 涂色）的分数定义为「颜色交替的路径」的条数：路径是沿着箭头走的一串纸片，相邻两张颜色必须不同；单独一张纸片也算一条路径。例如 [1→0→1→0]、[0→1→0→1]、[1]、[0] 都算合法路径。",
+        "给定 p（p = 0 表示偶数，p = 1 表示奇数），求有多少种完整方案使得分数模 2 恰好等于 p。答案对 10^9+7 取模。",
+        "输入：第一行两个整数 n 和 p（1 ≤ n ≤ 50，0 ≤ p ≤ 1）；第二行 n 个整数 c_1..c_n（-1 ≤ c_i ≤ 1）。输出：一个整数，即满足条件的方案数模 10^9+7。",
+        "关键约束：n 只有 50，但可能的图有 2^{n(n-1)/2} 个、涂色有 2^{未涂色数} 种，必须找到只依赖「少量计数」的状态；注意同色前驱的入边对奇偶没有任何影响。"
+      ],
+      "hint": [
+        "不要试图枚举图。先改数每个点：记 f_v 为以 v 结尾的交替路径条数，则总分就是 Σ f_v，所以只需要知道有多少个点的 f_v 是奇数。",
+        "加入新点 i 时 f_i = 1 + Σ_{u→i, c_u ≠ c_i} f_u：只有异色前驱会把路径延伸过来，同色前驱的入边完全不影响奇偶，只是「可连可不连」的自由度。",
+        "于是只需维护四类点的个数：偶白、奇白、偶黑、奇黑（奇黑 = 已处理数 - 其余三类），逐点加入做 DP；转移时要把「同色前驱 + 偶数类异色前驱」的自由连边数 2^{个数} 乘进去。"
+      ],
+      "idea": [
+        "把总分按路径终点分类：每条交替路径有唯一的终点，所以分数 = Σ_v f_v，其中 f_v 是以 v 结尾的交替路径条数。我们只关心 f_v 的奇偶。",
+        "按编号 1..n 依次加点。因为箭头只能从小指向大，f_i 只依赖已经加进来的点：f_i = 1 + Σ_{u<i 且 u→i, c_u ≠ c_i} f_u。其中 1 是单点路径 [i]，求和来自「把某条以 u 结尾的路径再接一条边 u→i」。只有颜色不同的前驱能接，颜色相同的接上会破坏交替性。",
+        "所以 f_i 的奇偶 = 1 XOR (#{异色前驱中 f_u 为奇数} mod 2)：异色且 f 为奇的前驱连了偶数条则 f_i 为奇，连了奇数条则 f_i 为偶。而异色的偶数类前驱、以及所有同色前驱，连多少条都不影响 f_i 的奇偶。",
+        "状态：处理完前 i 个点后，记 ew、ow、eb 为偶白、奇白、偶黑的个数，奇黑 ob = i - ew - ow - eb。设当前点染白：白前驱 ew+ow 个、偶黑 eb 个都可以任意连，贡献 2^{ew+ow+eb}；奇黑 ob 个里取偶数个做入边有 E(ob) 种（ob = 0 时只有空集 1 种，ob ≥ 1 时 2^{ob-1} 种），取奇数个有 O(ob) 种（ob = 0 时 0 种，ob ≥ 1 时 2^{ob-1} 种），前者让当前点变奇白，后者变偶白。染黑时把白/黑角色对调即可。",
+        "最后，总分奇偶 = 奇数点的个数 mod 2 = (ow + ob) mod 2，因为每个奇数点对 Σ f_v 贡献 1。把所有满足 (ow + ob) mod 2 = p 的 dp[n][ew][ow][eb] 求和即为答案。状态数 O(n^3)、转移 4 种，总复杂度 O(n^4)，n ≤ 50 时只有 10^6 级别。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MOD = 1000000007LL;\nint n, p;\nint c[55];\nlong long dp[55][55][55];\nlong long ndp[55][55][55];\nlong long pw2[55];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    cin >> n >> p;\n    for (int i = 1; i <= n; ++i) cin >> c[i];\n\n    pw2[0] = 1;\n    for (int i = 1; i < 55; ++i) pw2[i] = pw2[i - 1] * 2 % MOD;\n    // 偶数/奇数个元素的子集个数\n    auto evenSub = [&](int k) -> long long { return k == 0 ? 1 : pw2[k - 1]; };\n    auto oddSub = [&](int k) -> long long { return k == 0 ? 0 : pw2[k - 1]; };\n\n    dp[0][0][0] = 1;\n    for (int i = 1; i <= n; ++i) {\n        memset(ndp, 0, sizeof(ndp));\n        for (int ew = 0; ew <= i - 1; ++ew)\n            for (int ow = 0; ow + ew <= i - 1; ++ow)\n                for (int eb = 0; eb + ew + ow <= i - 1; ++eb) {\n                    long long cur = dp[ew][ow][eb];\n                    if (!cur) continue;\n                    int ob = (i - 1) - ew - ow - eb;\n                    if (c[i] == 1 || c[i] == -1) {  // 当前点涂白\n                        long long base = pw2[ew + ow] * pw2[eb] % MOD;\n                        long long w1 = base * evenSub(ob) % MOD;  // 白前驱边自由 + 偶数条\"奇黑\"入边 -> 奇白\n                        ndp[ew][ow + 1][eb] = (ndp[ew][ow + 1][eb] + cur * w1) % MOD;\n                        long long w2 = base * oddSub(ob) % MOD;   // 奇数条\"奇黑\"入边 -> 偶白\n                        ndp[ew + 1][ow][eb] = (ndp[ew + 1][ow][eb] + cur * w2) % MOD;\n                    }\n                    if (c[i] == 0 || c[i] == -1) {  // 当前点涂黑\n                        long long base = pw2[eb + ob] * pw2[ew] % MOD;\n                        long long w1 = base * evenSub(ow) % MOD;  // 偶条\"奇白\"入边 -> 奇黑\n                        ndp[ew][ow][eb] = (ndp[ew][ow][eb] + cur * w1) % MOD;\n                        long long w2 = base * oddSub(ow) % MOD;   // 奇条\"奇白\"入边 -> 偶黑\n                        ndp[ew][ow][eb + 1] = (ndp[ew][ow][eb + 1] + cur * w2) % MOD;\n                    }\n                }\n        memcpy(dp, ndp, sizeof(dp));\n    }\n\n    long long ans = 0;\n    for (int ew = 0; ew <= n; ++ew)\n        for (int ow = 0; ow + ew <= n; ++ow)\n            for (int eb = 0; eb + ow + ew <= n; ++eb) {\n                int ob = n - ew - ow - eb;\n                if (((ow + ob) & 1) == p) ans = (ans + dp[ew][ow][eb]) % MOD;\n            }\n    cout << ans % MOD << '\\n';\n    return 0;\n}\n",
+      "explain": [
+        [
+          "f_i = 1 + Σ_{u→i, c_u≠c_i} f_u",
+          "按路径终点分类：新点的路径 = 单点路径 + 由异色前驱的某条路径再接一条边得来，所以只有异色前驱影响 f_i 的奇偶。"
+        ],
+        [
+          "long long base = pw2[ew + ow] * pw2[eb] % MOD;",
+          "同色前驱（ew+ow 个）与偶黑前驱（eb 个）的入边可任意连、对奇偶无影响，共 2^{ew+ow+eb} 种放法。"
+        ],
+        [
+          "if (((ow + ob) & 1) == p)",
+          "总分 Σ f_v 的奇偶 = f_v 为奇的点数，即奇白 + 奇黑 = ow+ob，据此筛选合法终态并累加。"
+        ]
+      ],
+      "pitfalls": [
+        "ob = 0（或 ow = 0）时「取奇数个子集」是 0 种而不是 2^{-1}：E(k)、O(k) 必须单独处理 k = 0，否则会算出负数下标或错误的方案数。",
+        "终态的合法条件是 (奇白 + 奇黑) = ow + ob 的奇偶，不是只看某一种颜色；样例 2 中只有「奇白 + 偶黑」的终态被计入。",
+        "同色前驱的入边也要乘进方案数（2^{同色个数}）：它们不影响奇偶但确实是不同的图，漏乘会少算；乘积要用 long long 取模。"
+      ]
+    },
+    {
+      "id": "1151/F",
+      "name_zh": "索菲娅与信息学",
+      "zh": [
+        "给定一个长度 n、只含 0 和 1 的数组 a，以及执行次数 k。每次操作等概率地从所有满足 1 ≤ i < j ≤ n 的下标对 (i,j) 中选一对，交换 a_i 与 a_j；一共做 k 次（每次独立、均匀地重新选一对）。",
+        "求 k 次操作之后数组变成非降序（即所有 0 在前、所有 1 在后）的概率。如果这个概率是 0，输出 0；否则把概率写成互素的 P/Q，输出 P·Q^{-1} mod (10^9+7)。",
+        "输入：第一行 n 和 k（2 ≤ n ≤ 100，1 ≤ k ≤ 10^9）；第二行 n 个整数 a_i（0 ≤ a_i ≤ 1）。输出：一个 0 到 10^9+6 的整数。",
+        "关键约束：k 高达 10^9，不能一步步模拟；能进状态的只有「前 z 个位置里有几个 0」（z 是数组里 0 的总数），状态数最多 51 个。"
+      ],
+      "hint": [
+        "0 的总数 z 是不变量；数组有序 ⇔ 前 z 个位置恰好全是 0。所以只需要跟踪「前 z 个位置中有几个 0」这一个量。",
+        "一次交换后这个数只会 +1、-1 或不变。数一数前缀内/前缀外各有几个 0、几个 1，就能写出三种转移的配对数：两类位置交叉相乘。",
+        "于是 k 次操作就是把一个三对角转移矩阵乘 k 次；用二进制快速幂，答案就是 k 次后处于「前缀里 0 的个数 = z」的概率。"
+      ],
+      "idea": [
+        "记 z 为 0 的总数、o = n - z 为 1 的总数，两者在任意次交换后都不变。数组非降序 ⇔ 前 z 个位置全部是 0。令状态 A = 前 z 个位置中 0 的个数，答案就是经过 k 步后 A = z 的概率。",
+        "数一数：前缀内 0 有 A 个、1 有 z-A 个；前缀外（后 o 个位置）0 有 z-A 个、1 有 o-(z-A) 个。",
+        "一次操作等概率选 C(n,2) 对。A 变成 A+1：选「前缀内的 1」和「前缀外的 0」，共 (z-A)·(z-A) 对；A 变成 A-1：选「前缀内的 0」和「前缀外的 1」，共 A·(o-z+A) 对；剩下的 C(n,2) - 上 - 下 对交换后 A 不变。",
+        "把每种转移的数量除以 C(n,2) 就得到概率矩阵 M，M 是三对角矩阵。初始向量 v 在 A = 初始前缀 0 数处为 1；v·M^k 的第 z 个分量就是答案。A = z 时 M[z][z] = 1，状态封闭（已经有序，怎么换都还有序）。",
+        "注意可达的 A 有下界 max(0, z-o)：前缀里的 1 不能超过总 1 数 o，所以 A 至少是 z-o；在下界处 A→A-1 的系数恰好是 0，不会越界。状态数 m = z - max(0, z-o) + 1 ≤ 51，矩阵幂复杂度 O(m^3 log k)，k ≤ 10^9 只需约 30 次平方。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\nconst ll MOD = 1000000007LL;\n\nll modpow(ll b, ll e) {\n    b %= MOD;\n    ll r = 1;\n    while (e > 0) {\n        if (e & 1) r = r * b % MOD;\n        b = b * b % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\ntypedef vector<vector<ll>> Mat;\n\nMat matmul(const Mat &A, const Mat &B) {\n    int m = (int)A.size();\n    Mat C(m, vector<ll>(m, 0));\n    for (int i = 0; i < m; ++i)\n        for (int k = 0; k < m; ++k) {\n            ll aik = A[i][k];\n            if (!aik) continue;\n            for (int j = 0; j < m; ++j)\n                C[i][j] = (C[i][j] + aik * B[k][j]) % MOD;\n        }\n    return C;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n;\n    ll k;\n    if (!(cin >> n >> k)) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    int zeros = 0;\n    for (int i = 0; i < n; ++i) if (a[i] == 0) ++zeros;\n    int ones = n - zeros;\n    int init = 0;                       // 前 zeros 个位置里 0 的个数\n    for (int i = 0; i < zeros; ++i) if (a[i] == 0) ++init;\n\n    int lo = max(0, zeros - ones);      // 可达状态的下界\n    int m = zeros - lo + 1;\n    ll total = (ll)n * (n - 1) / 2;\n    ll invTotal = modpow(total % MOD, MOD - 2);\n\n    Mat M(m, vector<ll>(m, 0));\n    for (int idx = 0; idx < m; ++idx) {\n        int A = idx + lo;\n        ll up = (ll)(zeros - A) * (zeros - A);        // 前缀里的 1 与外面的 0 交换\n        ll down = (ll)A * (ones - zeros + A);         // 前缀里的 0 与外面的 1 交换\n        ll stay = total - up - down;\n        if (A + 1 <= zeros) M[idx][idx + 1] = up % MOD * invTotal % MOD;\n        if (A - 1 >= lo)    M[idx][idx - 1] = down % MOD * invTotal % MOD;\n        M[idx][idx] = stay % MOD * invTotal % MOD;\n    }\n\n    vector<ll> v(m, 0);\n    v[init - lo] = 1;\n    Mat B = M;\n    ll e = k;\n    while (e > 0) {\n        if (e & 1) {\n            vector<ll> nv(m, 0);\n            for (int i = 0; i < m; ++i) {\n                if (!v[i]) continue;\n                for (int j = 0; j < m; ++j)\n                    nv[j] = (nv[j] + v[i] * B[i][j]) % MOD;\n            }\n            v.swap(nv);\n        }\n        e >>= 1;\n        if (e) B = matmul(B, B);\n    }\n    cout << v[zeros - lo] % MOD << '\\n';\n    return 0;\n}\n",
+      "explain": [
+        [
+          "ll up = (ll)(zeros - A) * (zeros - A);",
+          "A 增加 1 必须交换「前缀内的 1」和「前缀外的 0」，两者数量都是 z-A，共 (z-A)^2 对。"
+        ],
+        [
+          "ll down = (ll)A * (ones - zeros + A);",
+          "A 减少 1 要交换「前缀内的 0」（A 个）与「前缀外的 1」（o-z+A 个）；在下界 A = max(0, z-o) 时后者恰为 0，自动不转移。"
+        ],
+        [
+          "M[idx][idx] = stay % MOD * invTotal % MOD;",
+          "其余 total-up-down 对交换后 A 不变；乘 C(n,2) 的模逆元把「方案数」归一成概率。"
+        ]
+      ],
+      "pitfalls": [
+        "z = 0（全 1）或 z = n（全 0）时数组恒有序、状态数退化为 1：上/下转移都必须做下标边界判断，否则会写到状态数组之外。",
+        "A 的可达下界是 max(0, z-o)，从 lo 开始建矩阵（矩阵下标 = A - lo）；把不可达状态也算进去会得到负的转移数量。",
+        "k 最大 1e9，只能二进制幂；且矩阵按「行向量右乘」定义 M[i][j] = 从 i 到 j 的概率，最后必须取 v[z-lo]，乘反或取错分量都会错。"
+      ]
+    },
+    {
+      "id": "1743/E",
+      "name_zh": "激光齐射",
+      "zh": [
+        "Monocarp 的飞船装了两门激光：第 i 门的功率是 p_i、装填（冷却）时间是 t_i，发射一次后要再过 t_i 才能再次发射。一门激光充满时，他可以选择立刻发射，也可以等另一门充好、两门同时发射。敌舰有耐久 h 和护盾 s，一次射击造成 (P-s) 伤害，其中 P 是参与这次射击的激光功率之和；耐久降到 0 或以下即摧毁。",
+        "初始时两门激光的充能都为 0（等价于刚刚发射完）。求摧毁敌舰所需的最短时间。",
+        "输入：三行，分别是 p_1 t_1、p_2 t_2、h s。范围 2 ≤ p_i ≤ 5000，1 ≤ t_i ≤ 10^12，1 ≤ h ≤ 5000，1 ≤ s < min(p_1,p_2)（由此单发至少造成 1 点伤害，且一定能摧毁）。输出：一个整数，最短时间。",
+        "关键约束：t_i 高达 10^12，时间不能进状态；但 h ≤ 5000，所以用「已造成伤害」作状态，把时间当作 DP 值。"
+      ],
+      "hint": [
+        "别拿时间做状态，拿伤害做状态：dp[i] 表示造成至少 i 点伤害的最短时间。但同一伤害可能有不同的充能情况，所以把状态钉死在「最后一击是两门齐射」的时刻。",
+        "两次齐射之间，每门激光一直开火、最后一次充能留着和另一门一起射。若间隔为 t，则激光 k 打了 ⌊t/t_k⌋-1 发单发，再加一发齐射，伤害可以 O(1) 算出。",
+        "间隔 t 只需枚举 t_1 或 t_2 的倍数（否则把 t 减 1 还能打同样多发，不会更优）；最后还要处理「最后一击不是齐射」的收尾段。"
+      ],
+      "idea": [
+        "先说明为什么不能贪心：为了多吃齐射带来的护盾减免 s，有时要故意等，等多久又和各门的装填时间耦合，所以用 DP。",
+        "状态设计：dp[i] = 造成至少 i 点伤害、且最近一次射击是两门齐射（此刻两门充能都为 0）的最短时间。dp[0] = 0 —— 时刻 0 与「刚齐射完」等价，这正是初始状态。",
+        "段转移：设这次齐射在 T 时刻，下一次齐射在 T+t。为了让两门在 T+t 都充满，需要 t ≥ max(t_1,t_2)；并且 t 取 t_1 或 t_2 的倍数就够了——若 t 不是任何一个的倍数，把 t 减 1 后各门能打的发数不变、时间却更短。此时激光 k 在段内能打的单发数是 a_k = ⌊t/t_k⌋ - 1（最后一次充能留给齐射），段伤害 d = a_1(p_1-s) + a_2(p_2-s) + (p_1+p_2-s)，于是 dp[min(h, i+d)] = min(…, dp[i] + t)。",
+        "收尾段：最后一次齐射之后不再齐射，两门各自一直开火。若从 T 起经过 t（t 必是 t_1 或 t_2 的倍数，因为最后一击总发生在某门的一次射击时刻），累计伤害是 ⌊t/t_1⌋(p_1-s) + ⌊t/t_2⌋(p_2-s)。预处理 fin[r] = 只用单发至少造成 r 伤害的最短时间，答案 = min_i (dp[i] + fin[h-i])。",
+        "实现细节：把每张表的候选写成「造成 d 伤害的最小时间」，再对 d 做后缀取最小值，使状态含义与「至少」一致；枚举 t = j·t_k（j ≤ h）就够，因为再大一定已经打出 ≥ h 伤害。总复杂度 O(h^2)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\nconst ll INF = (ll)4e18;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    ll p1, t1, p2, t2, h, s;\n    if (!(cin >> p1 >> t1)) return 0;\n    cin >> p2 >> t2 >> h >> s;\n    int H = (int)h;\n    ll d1 = p1 - s;             // 单发激光 1 的伤害\n    ll d2 = p2 - s;             // 单发激光 2 的伤害\n    ll dd = p1 + p2 - s;        // 两发齐射的伤害\n    ll need = max(t1, t2);\n\n    vector<ll> gap(H + 1, INF);  // gap[d]：一个\"齐射段\"至少造成 d 伤害所需的最短时间\n    vector<ll> fin(H + 1, INF);  // fin[r]：只用单发（不再齐射）至少造成 r 伤害的最短时间\n\n    for (ll j = 1; j <= h; ++j) {\n        for (int which = 0; which < 2; ++which) {\n            ll t = j * (which ? t2 : t1);\n            // --- 齐射段：t 时刻两门都充好能，齐射 ---\n            if (t >= need) {\n                ll a1 = t / t1 - 1;   // 齐射前激光 1 的单发数\n                ll a2 = t / t2 - 1;\n                if (a1 < 0) a1 = 0;\n                if (a2 < 0) a2 = 0;\n                if (a1 > H) a1 = H;   // 防溢出，且伤害必然已 >= H\n                if (a2 > H) a2 = H;\n                ll dmg = a1 * d1 + a2 * d2 + dd;\n                int idx = (dmg >= H) ? H : (int)dmg;\n                if (t < gap[idx]) gap[idx] = t;\n            }\n            // --- 收尾段：不再齐射，两门各自一直开火 ---\n            ll b1 = t / t1;\n            ll b2 = t / t2;\n            if (b1 > H) b1 = H;\n            if (b2 > H) b2 = H;\n            ll dmg2 = b1 * d1 + b2 * d2;\n            int idx2 = (dmg2 >= H) ? H : (int)dmg2;\n            if (t < fin[idx2]) fin[idx2] = t;\n        }\n    }\n    // 后缀取 min：把\"恰好 d\"变成\"至少 d\"\n    for (int i = H - 1; i >= 0; --i) {\n        if (fin[i + 1] < fin[i]) fin[i] = fin[i + 1];\n        if (gap[i + 1] < gap[i]) gap[i] = gap[i + 1];\n    }\n    fin[0] = 0;\n\n    // dp[i]：造成至少 i 点伤害、且最后一击是齐射（射完两门都从 0 开始充能）的最短时间\n    vector<ll> dp(H + 1, INF);\n    dp[0] = 0;\n    for (int i = 0; i < H; ++i) {\n        if (dp[i] >= INF) continue;\n        for (int d = 1; d <= H; ++d) {\n            if (gap[d] >= INF) continue;\n            int j = i + d;\n            if (j > H) j = H;\n            ll cand = dp[i] + gap[d];\n            if (cand < dp[j]) dp[j] = cand;\n        }\n    }\n\n    ll ans = INF;\n    for (int i = 0; i <= H; ++i) {\n        if (dp[i] >= INF || fin[H - i] >= INF) continue;\n        ans = min(ans, dp[i] + fin[H - i]);\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+      "explain": [
+        [
+          "ll a1 = t / t1 - 1;",
+          "t 时刻要齐射，激光 1 最后一次单发必须满足 (a1+1)*t1 ≤ t，所以它最多打 ⌊t/t1⌋-1 发单发，留一格充能给齐射。"
+        ],
+        [
+          "if (t >= need)",
+          "齐射要求两门都充满，t 必须 ≥ max(t1,t2)；否则另一门还没好，这个候选不是合法齐射段。"
+        ],
+        [
+          "if (a1 > H) a1 = H;",
+          "t 可达 5000·10^12，⌊t/t2⌋ 也可到 5e15，直接乘 (p2-s) 会溢出 long long；单发数截断到 h 不改变「伤害是否 ≥ h」的结论。"
+        ]
+      ],
+      "pitfalls": [
+        "齐射间隔必须 ≥ max(t1,t2)：样例 1 里 t = 9 是 t2 的倍数但小于 t1 = 10，若当成齐射时刻会把答案算成 9 而不是 20。",
+        "答案要遍历所有 i 取 dp[i] + fin[h-i]，不能只输出 dp[h]：最后一次齐射后可能还差一点，需要单发收尾（极端情况是全程单发，即 dp[0] + fin[h]）。",
+        "伤害累加会溢出：⌊t/t2⌋ 最大 5e15，乘上 (p_i-s) 远超 long long；必须先把单发数截断到 h（≥ h 发必然打出 ≥ h 伤害），INF 也要取 4e18 而不是 LLONG_MAX 以免加法回绕。"
+      ]
+    },
+    {
+      "id": "1792/E",
+      "name_zh": "约数与乘法表",
+      "zh": [
+        "给出 n×n 乘法表（第 i 行第 j 列的数是 i·j）和正整数 m = m_1·m_2。对 m 的每一个约数 d，判断 d 是否至少出现一次；若出现，求出包含 d 的最小行号（行号从 1 开始）。",
+        "输出格式特殊：把 m 的约数升序排成 d_1..d_k，对应答案 a_1..a_k（不出现记 0）。先输出 s = 答案非零的个数，再输出 X = a_1 ⊕ a_2 ⊕ … ⊕ a_k。",
+        "输入：第一行 t（1 ≤ t ≤ 10）；接下来 t 行，每行 n m_1 m_2（1 ≤ n ≤ 10^9，1 ≤ m_1, m_2 ≤ 10^9，所以 m ≤ 10^18）。输出：每个测试一行两个整数 s 和 X。",
+        "关键约束：m 最大 10^18，约数个数最多约 105000 个（可以直接生成），但对每个约数不能暴力试除，需要利用约数之间的递推关系。"
+      ],
+      "hint": [
+        "行号 i 与列号 j 满足 i·j = d、1 ≤ i,j ≤ n。固定 d 后行号越小列号越大，所以最小行号 = d /（d 的不超过 n 的最大约数）。先把问题变成求「不超过 n 的最大约数」。",
+        "如果 d ≤ n，那个最大约数就是 d 自己；如果 d > n，任何真约数 y|d 一定整除某个 d/p（p 是 d 的某个素因子），于是 dp[d] = max_{p|d} dp[d/p]。",
+        "把 m_1、m_2 分别质因数分解再合并指数，生成并排序 m 的全部约数（最多约 105000 个），按升序递推 dp，最后 x = d/dp[d]，只有 x ≤ n 才算出现。"
+      ],
+      "idea": [
+        "判定条件：d 出现在表里 ⇔ 存在约数 i | d 使 i ≤ n 且 d/i ≤ n。记 y = d/i，则 y 也是 d 的约数且 y ≤ n，而 i 越小 y 越大，所以最小行号 = d / y_max，其中 y_max 是 d 的不超过 n 的最大约数。",
+        "计算 y_max：定义 dp[d] = d 的不超过 n 的最大约数。若 d ≤ n，dp[d] = d（d 自身最大）。若 d > n，合法的 y 一定是 d 的真约数，于是存在某个素因子 p | d 使 y | d/p：因为 y 的指数至少在某个素因子上严格小于 d 的指数，把那个素因子从 d 里去掉，y 仍是它的约数。",
+        "因此 dp[d] = max_{p | d} dp[d/p]，p 取遍 m 的素因子。d/p 是 d 的约数且比 d 小，所以按约数升序递推即可；dp[d/p] 本身满足 ≤ n，取 max 后仍然是「d 的约数且 ≤ n」中的最大值。",
+        "得出答案：y = dp[d]，x = d/y。若 x ≤ n，则 d 出现且最小行号是 x；若 x > n，说明连最大的不超过 n 的约数都让另一半超过 n，d 无法出现，a = 0。",
+        "预处理：m_1、m_2 ≤ 10^9，各试除到 31623 完成分解，合并指数后生成全部约数并排序，用 lower_bound 找 d/p 的位置。复杂度 O(√m_1+√m_2+τ(m)·ω(m)·log τ(m))，τ(m) ≤ 105000、ω(m) ≤ 15，t ≤ 10 也完全够用。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nint main() {\n    int tc;\n    if (scanf(\"%d\", &tc) != 1) return 0;\n    while (tc--) {\n        ll n, m1, m2;\n        scanf(\"%lld %lld %lld\", &n, &m1, &m2);\n\n        // 分别分解 m1、m2，再合并指数\n        vector<pair<ll, int>> fac;\n        auto addFac = [&](ll x, int sign) {\n            for (ll d = 2; d * d <= x; ++d) {\n                if (x % d == 0) {\n                    int c = 0;\n                    while (x % d == 0) { x /= d; ++c; }\n                    bool found = false;\n                    for (auto &kv : fac)\n                        if (kv.first == d) { kv.second += c; found = true; }\n                    if (!found) fac.push_back({d, c});\n                }\n            }\n            if (x > 1) {\n                bool found = false;\n                for (auto &kv : fac)\n                    if (kv.first == x) { kv.second += 1; found = true; }\n                if (!found) fac.push_back({x, 1});\n            }\n        };\n        addFac(m1, 1);\n        addFac(m2, 1);\n\n        vector<ll> primes;\n        for (auto &kv : fac) primes.push_back(kv.first);\n\n        // 生成全部约数\n        vector<ll> divs;\n        divs.push_back(1);\n        for (auto &kv : fac) {\n            int sz = (int)divs.size();\n            ll cur = 1;\n            for (int k = 1; k <= kv.second; ++k) {\n                cur *= kv.first;\n                for (int i = 0; i < sz; ++i) divs.push_back(divs[i] * cur);\n            }\n        }\n        sort(divs.begin(), divs.end());\n        int L = (int)divs.size();\n\n        vector<ll> dp(L, 0);   // dp[i]：divs[i] 的不超过 n 的最大约数\n        ll cnt = 0, xr = 0;\n        for (int i = 0; i < L; ++i) {\n            ll d = divs[i];\n            if (d <= n) {\n                dp[i] = d;\n            } else {\n                ll best = 1;\n                for (ll p : primes) {\n                    if (d % p == 0) {\n                        ll q = d / p;\n                        int idx = (int)(lower_bound(divs.begin(), divs.end(), q) - divs.begin());\n                        if (dp[idx] > best) best = dp[idx];\n                    }\n                }\n                dp[i] = best;\n            }\n            ll x = d / dp[i];\n            if (x <= n) { ++cnt; xr ^= x; }\n        }\n        printf(\"%lld %lld\\n\", cnt, xr);\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (d <= n) { dp[i] = d; }",
+          "d 自身就是不超过 n 的约数，且是其中最大的，所以 dp[d] = d，最小行号取 1。"
+        ],
+        [
+          "ll best = 1; ... best = max(best, dp[idx]);",
+          "d > n 时真约数 y 必整除某个 d/p；dp[d/p] 已是「d/p 的不超过 n 的最大约数」，对全部素因子 p|d 取 max 即得 dp[d]。"
+        ],
+        [
+          "if (x <= n) { ++cnt; xr ^= x; }",
+          "y 是 d 的不超过 n 的最大约数，故 x = d/y 是最小可行行号；x ≤ n 才说明 d 真在表中，并按题意把这个行号异或进 X（不出现的 a_i = 0 不影响异或）。"
+        ]
+      ],
+      "pitfalls": [
+        "dp 必须按约数升序递推（dp[d] 依赖更小的 d/p）；若按值域从 1 扫到 m 会直接爆内存/超时。",
+        "只判 y ≤ n 不够，还要判 x = d/dp[d] ≤ n：例如 n = 10 时 d = 75 的最大不超过 n 的约数是 5，但 d/5 = 15 > 10，75 并不在表里，答案应为 0。",
+        "m 要按 m_1、m_2 分别分解再合并指数（m 本身可达 10^18，不能先乘起来再试除到 10^9）；约数最多约 105000 个，要用 long long 存，排序后 lower_bound 定位。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,177 @@
+{
+ "section": 44,
+ "problems": [
+  {
+   "id": "1285/D",
+   "name_zh": "最小异或最大值",
+   "zh": [
+    "给定 n 个非负整数 a1..an，要求你自己选一个整数 X，使得 max(a_i xor X) 尽可能小，输出这个最小的最大值。X 可以取任意非负整数（不必出现在数组里）。",
+    "输入格式：第一行一个整数 n（1 <= n <= 10^5）；第二行 n 个整数 a1..an，满足 0 <= a_i <= 2^30 - 1。",
+    "输出格式：输出一个整数，即最小的 possible 的 max(a_i xor X)。数据保证只有一个测试点，没有多测。",
+    "关键约束：值域只有 30 位，n 很大，所以做法必须是与位数相关、而不是与值域相关的；逐位做决策的目标就是 O(n log A)。"
+   ],
+   "hint": [
+    "按二进制位从高到低考虑。第 b 位的 1 比第 0..b-1 位全为 1 还大，所以高位一旦被迫为 1，低位怎么选都不影响“它更大”这件事。",
+    "在第 b 位把所有数分成“这一位是 0”和“这一位是 1”两组，关心的是这两组是不是都非空。",
+    "如果两组都非空，那么不管 X 的第 b 位取什么，总有一组会被异或出 1；于是第 b 位一定要付 2^b，剩下的问题是选哪一组去接这个 1。"
+   ],
+   "idea": [
+    "关键观察：二进制比较从最高位开始，第 b 位的 1 严格大于低 b 位全 1，所以“先保住高位、再谈低位”是合法的贪心顺序，每一位可以独立决策。",
+    "递归定义 solve(S, b)：集合 S 中的数只考虑第 0..b 位时，min_X max_{a in S}(a xor X) 在这 b+1 位上的值。按第 b 位把 S 拆成 S0 与 S1。",
+    "若 S0 为空（或 S1 为空），所有数第 b 位相同，令 X 的第 b 位与之相同就能让结果的第 b 位为 0，本层不付任何代价，直接 solve(S, b-1)。",
+    "若两组都非空：X 的第 b 位取 0 时 S1 的元素异或出 1，取 1 时 S0 的元素异或出 1，两种取法下第 b 位的贡献都必然是 2^b，而且无论怎么取总会有一组落在 max 里。于是答案 = 2^b + min(solve(S0, b-1), solve(S1, b-1)) —— 这个 min 恰好对应“让哪一组继续承担被异或出 1 的命运”。",
+    "正确性来自子问题互不干扰：第 b 位定成 1 之后，较低位只在被选中的那一组里继续比较，另一组的低 b 位被这一位“压住”，不再影响 max。",
+    "复杂度：每一层所有递归节点处理的元素总数不超过 n，深度 30，总计 O(n log A)；用 vector 按值传参配合 move 拆分集合，避免拷贝。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nlong long solve(vector<int> v, int bit) {\n    if (bit < 0 || v.size() <= 1) return 0;\n    vector<int> one, zero;\n    one.reserve(v.size());\n    zero.reserve(v.size());\n    for (int x : v) {\n        if ((x >> bit) & 1) one.push_back(x);\n        else zero.push_back(x);\n    }\n    if (one.empty()) return solve(move(zero), bit - 1);\n    if (zero.empty()) return solve(move(one), bit - 1);\n    long long a = solve(move(one), bit - 1);\n    long long b = solve(move(zero), bit - 1);\n    return (1LL << bit) + min(a, b);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n;\n    cin >> n;\n    vector<int> a(n);\n    for (auto &x : a) cin >> x;\n    cout << solve(move(a), 29) << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (one.empty()) return solve(move(zero), bit - 1);",
+     "某一组为空时本层不付 2^bit，直接带着非空的那一组往低位递归。"
+    ],
+    [
+     "return (1LL << bit) + min(a, b);",
+     "两组都非空时第 bit 位必然被异或出 1，必须付 2^bit；两种 X 取值分别对应留下 S1 或 S0，取较小者。"
+    ],
+    [
+     "long long solve(vector<int> v, int bit) 配合 move",
+     "每层把集合拆成两个子 vector，移动语义让每层的总代价是 O(元素数)，整体 O(n log A)，且 1LL<<29 不溢出。"
+    ]
+   ],
+   "pitfalls": [
+    "bit 必须从 29 开始（a_i <= 2^30-1）；写成 1<<bit 时 bit=29 还在 int 范围内，但用 1LL 更稳妥，千万别写成 1<<30。",
+    "n = 1 时答案为 0（选 X = a1 即可），递归里 v.size() <= 1 直接返回 0，否则会把单个元素一路拆到底白跑 30 层。",
+    "不要在拆分后对两组都无条件加 2^bit：只有两组都非空才付这一位，某一组为空时必须让答案在这一位保持 0。"
+   ]
+  },
+  {
+   "id": "1783/D",
+   "name_zh": "不同数组计数",
+   "zh": [
+    "给定长度为 n 的数组 a。要依次执行 n-2 次操作：第 i 次操作以当前位置 i+1 上的值为“推力”，把它加到 i+1 的一个邻居上、同时从另一个邻居上减掉；也就是要么 a_i += a_{i+1}, a_{i+2} -= a_{i+1}，要么反过来。注意每次用的都是“当前”值。",
+    "问经过这 n-2 次操作后，一共能得到多少种不同的数组（按完整数组逐位比较），答案对 998244353 取模。",
+    "输入格式：第一行 n（3 <= n <= 300）；第二行 n 个整数 a1..an（0 <= a_i <= 300）。",
+    "输出格式：一个整数，表示可达的不同数组个数 mod 998244353。"
+   ],
+   "hint": [
+    "先看哪些位置在操作之后还会变：第 j 次操作只碰位置 j 和 j+2，所以位置 p 只可能被第 p 次和第 p-2 次操作修改。",
+    "做完 i 次操作后，位置 1..i 已经固定，位置 i+3 往后还是原值，只有 i+1、i+2 两个位置是“活”的。用一个只管这两个位置的 DP。",
+    "第 i+1 次操作以位置 i+2 的值为推力，只依赖它自己；而真正被固定下来的位置 i+1 的取值不再影响后续，可以把它那一维累加掉。"
+   ],
+   "idea": [
+    "第 j 次操作只修改位置 j 和 j+2，因此位置 p 只被第 p 次和第 p-2 次操作碰到。做完第 i 次操作后，位置 p <= i 已经被它的最后一次操作处理完，从此不会再变；位置 p >= i+3 还没被碰过；真正不确定的只有 i+1 和 i+2。",
+    "于是状态只需要记录 (x, y) = (a_{i+1}, a_{i+2})。dp_i[x][y] 表示“做完 i 次操作、前 i+1 个位置取定这一组值”时不同的前缀种数。",
+    "第 i+1 次操作把 y 加给 a_{i+1}、从 a_{i+3} 减掉，新状态是 (y, a_{i+3} - y)；反过来则新状态是 (y, a_{i+3} + y)。被固定下来的位置 i+1 变成 x+y 或 x-y。",
+    "去重的关键：只要 y != 0，x+y 与 x-y 不同，两种方向给出的是不同的数组，必须各算一次；而 y == 0 时两者相等，只能算一次，否则会多算一倍。",
+    "再观察：转移式 (y, a_{i+3} ± y) 里根本不含 x，所以可以把 x 这一维求和掉，DP 退化成 f[y] = 使“当前 a_{i+2} = y”的前缀种数：f'[a_{i+3} - y] += f[y]，f'[a_{i+3} + y] += f[y]（y = 0 时只加一次）。最终答案是 sum_y f[y] —— 最后两个位置 (a_{n-1}, a_n) 由状态唯一确定，不同的 y 给出不同的 a_n，因此不会重复也不会漏。",
+    "取值范围：|y| <= sum a_i <= 90000，加一个 100000 的偏移量存下标即可；复杂度 O(n * 2*10^5) 的简单循环，约 6*10^7 次，足够快。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MOD = 998244353LL;\nconst int OFF = 100000;\nconst int SZ = 200005;\n\nstatic long long buf1[SZ], buf2[SZ];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n;\n    cin >> n;\n    vector<int> a(n);\n    for (auto &x : a) cin >> x;\n\n    long long *cur = buf1, *nxt = buf2;\n    cur[a[1] + OFF] = 1;\n\n    for (int i = 0; i < n - 2; i++) {\n        int c = a[i + 2];\n        fill(nxt, nxt + SZ, 0LL);\n        for (int idx = 0; idx < SZ; idx++) {\n            long long w = cur[idx];\n            if (!w) continue;\n            int y = idx - OFF;\n            int j1 = c - y + OFF;\n            int j2 = c + y + OFF;\n            nxt[j1] = (nxt[j1] + w) % MOD;\n            if (y != 0) nxt[j2] = (nxt[j2] + w) % MOD;\n        }\n        swap(cur, nxt);\n    }\n\n    long long ans = 0;\n    for (int idx = 0; idx < SZ; idx++) ans = (ans + cur[idx]) % MOD;\n    cout << ans % MOD << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "cur[a[1] + OFF] = 1;",
+     "0 次操作时状态是 (a1, a2)，f 只记录第二个分量 a2，种数为 1。"
+    ],
+    [
+     "nxt[j1] += w; if (y != 0) nxt[j2] += w;",
+     "y 不为 0 时两个方向留下不同的 a_{i+1}，是两种不同数组，各加一次；y == 0 时两者相同，只加一次，这就是本题的去重核心。"
+    ],
+    [
+     "swap(cur, nxt) 并每轮 fill(nxt, nxt + SZ, 0)",
+     "滚动数组只保留相邻两层，省掉 O(n * 范围) 的内存；每次加法都取模，long long 不会溢出。"
+    ]
+   ],
+   "pitfalls": [
+    "y == 0 时必须只累加一次，否则答案正好多算一部分（这是本题唯一的计数难点，样例 1 的 a=[1,1,1,1] 就能测出来）。",
+    "下标一定要平移偏移量：y 会变成负数，例如 a = [1,2,3,5,0] 过程中会出现 -4、-6、-10，直接当下标会越界。",
+    "模数是 998244353 而不是 1e9+7；另外答案是对所有状态的求和 sum_y f[y]，不是取某个特定位置。"
+   ]
+  },
+  {
+   "id": "689/E",
+   "name_zh": "区间交集计数",
+   "zh": [
+    "给定 n 条闭区间 [l_i, r_i] 和整数 k。对每一组恰好选出的 k 条区间，取它们交集中整数点的个数 f(交集)，求所有 C(n,k) 组选择的这个个数之和（交集为空则贡献 0）。",
+    "输入格式：第一行两个整数 n, k（1 <= k <= n <= 2*10^5）；接下来 n 行，每行两个整数 l_i, r_i（-10^9 <= l_i <= r_i <= 10^9）。",
+    "输出格式：一个整数，表示答案对 1000000007（10^9+7）取模的结果。",
+    "关键约束：坐标范围到 10^9 但只有 2n 个端点，必须用与端点个数相关的扫描线做法，O(n log n)。"
+   ],
+   "hint": [
+    "不要枚举区间组，把求和的对象从“区间组”换成“数轴上的整数点”。",
+    "一个被 c 条区间覆盖的整数点 p，会出现在多少组 k 条区间的交集中？想想从覆盖 p 的那 c 条里选 k 条。",
+    "于是只需要知道“被恰好 c 条区间覆盖的点有多少个”。相邻两个端点之间覆盖数是常数，用差分事件扫一遍就行。"
+   ],
+   "idea": [
+    "交换求和顺序：答案 = sum_{整数点 p} (p 出现在多少个 k 元组的交集里)。因为 f(交集) 统计的就是交集中的整数点个数，逐点相加不重不漏。",
+    "点 p 属于某组 k 条区间的交集，当且仅当这 k 条区间都覆盖 p。若 p 被 c 条区间覆盖，则从这 c 条里选 k 条的方案数是 C(c,k)（其余 n-c 条不选），所以 p 的贡献是 C(c,k)；c < k 时贡献为 0。",
+    "cnt(p) 是分段常数，只在端点处跳变，所以把每条区间拆成 (l, +1) 与 (r+1, -1) 两个事件，按坐标排序后扫描。",
+    "扫描时维护 cur = 当前覆盖数，prev = 上一个事件坐标；处理坐标 x 时，区间 [prev, x) 内的整数点覆盖数都是 cur，共 x - prev 个，贡献 (x - prev) * C(cur, k)，然后应用 x 处所有增量、令 prev = x。",
+    "为什么用 r+1 减 1：区间是闭的，r 这个点仍被覆盖，r+1 才不再覆盖；这样事件之间的半开段正好对应整数点。",
+    "组合数用阶乘 + 费马小定理逆元预处理，O(1) 查询；总复杂度 O(n log n)，主项是排序。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MOD = 1000000007LL;\nconst int MAXN = 200005;\n\nlong long fact[MAXN + 5], inv_fact[MAXN + 5];\n\nlong long pw(long long b, long long e) {\n    long long r = 1;\n    b %= MOD;\n    while (e > 0) {\n        if (e & 1) r = r * b % MOD;\n        b = b * b % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\nlong long C(int n, int k) {\n    if (k < 0 || n < k) return 0;\n    return fact[n] * inv_fact[k] % MOD * inv_fact[n - k] % MOD;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, k;\n    cin >> n >> k;\n\n    fact[0] = 1;\n    for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;\n    inv_fact[n] = pw(fact[n], MOD - 2);\n    for (int i = n; i >= 1; i--) inv_fact[i - 1] = inv_fact[i] * i % MOD;\n\n    vector<pair<long long, int>> ev;\n    ev.reserve(2 * n);\n    for (int i = 0; i < n; i++) {\n        long long l, r;\n        cin >> l >> r;\n        ev.push_back({l, 1});\n        ev.push_back({r + 1, -1});\n    }\n    sort(ev.begin(), ev.end());\n\n    long long ans = 0;\n    int cur = 0;\n    long long prev = ev[0].first;\n    size_t i = 0;\n    while (i < ev.size()) {\n        long long x = ev[i].first;\n        if (x > prev) ans = (ans + ((x - prev) % MOD) * C(cur, k)) % MOD;\n        int d = 0;\n        while (i < ev.size() && ev[i].first == x) {\n            d += ev[i].second;\n            i++;\n        }\n        cur += d;\n        prev = x;\n    }\n    cout << ans % MOD << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "ev.push_back({l, 1}); ev.push_back({r + 1, -1});",
+     "把闭区间变成差分事件：r+1 处才失效，保证右端点 r 这个整数点仍被计入。"
+    ],
+    [
+     "ans += ((x - prev) % MOD) * C(cur, k);",
+     "两个事件坐标之间的整数点覆盖数恒为 cur，一共 (x-prev) 个，每个贡献 C(cur,k)，按乘法原理累加。"
+    ],
+    [
+     "inv_fact[n] = pw(fact[n], MOD-2) 后倒推",
+     "费马小定理求阶乘逆元，O(n) 预处理；C(c,k) 在 c < k 时返回 0，正好把覆盖数不足 k 的点自然消掉。"
+    ]
+   ],
+   "pitfalls": [
+    "坐标差 (x - prev) 最大可达 2*10^9+1，会超过 int 范围，必须用 long long 再取模，不能直接写 (x - prev) * C(cur,k)。",
+    "事件要用 r+1 而不是 r 作为结束点；写成 (r, -1) 会把右端点 r 少算一整个点。",
+    "C(c,k) 里 k > c 必须返回 0（不能直接乘逆元算），否则 c < k 的点会贡献出错误值；最后一段事件之后 cur 会回到 0，不需要额外补。"
+   ]
+  },
+  {
+   "id": "1679/D",
+   "name_zh": "图上最小化最大权路径",
+   "zh": [
+    "给定 n 个点的有向图，第 i 个点带正整数权 a_i，没有自环和多条重边。硬币初始可以放在任意一个点上，放上去时就把该点的数写进本子；之后每次沿一条有向边移动一步，每到达一个点就再写一个数。",
+    "一共要恰好移动 k-1 次（也就是本子上写下 k 个数，点可以重复经过）。希望写下的最大数尽可能小，求这个最小值。",
+    "输入格式：第一行 n, m, k（1 <= n <= 2*10^5，0 <= m <= 2*10^5，1 <= k <= 10^18）；第二行 n 个整数 a_i（1 <= a_i <= 10^9）；接下来 m 行每行 u, v 表示一条有向边。",
+    "输出格式：输出最小的可能最大值；如果无论如何都走不完 k-1 步，输出 -1。"
+   ],
+   "hint": [
+    "先想判定问题：“能不能让路径上的最大值不超过 x”。这个判定关于 x 是单调的。",
+    "固定 x 后只保留权值 <= x 的点（边两端都保留才有效），问题变成：这个子图里有没有长 k-1 的路径？",
+    "有向图里只要存在环，就能反复绕圈，任意长度都走得出来；没有环时就是 DAG，求最长路。"
+   ],
+   "idea": [
+    "单调性：如果存在一条最大值 <= x 的合法路径，那么同一条路径在阈值 x+1 下依然合法，所以“可行”关于 x 单调，可以二分答案，判定用阈值 x。",
+    "判定 check(x)：只保留 a_v <= x 的点，以及两端都保留的边。要在里面走出 k-1 步，就是找一条边数为 k-1 的“路径”——这里允许重复经过点，因为它对应硬币可以重复走。",
+    "若有环：沿着环可以无限绕，任意长度都可达，所以只要剩下的子图里有环就必然可行。无环时做拓扑排序，若还有未处理的点就说明有环。",
+    "无环时按逆拓扑序计算 dp[v] = 从 v 出发最多还能走几条边 = max_{v->u}(dp[u] + 1)，取所有 dp 的最大值与 k-1 比较即可。k 高达 10^18，k-1 必须用 long long。",
+    "复杂度：每次判定 O(n+m)，二分 log(10^9) 约 30 次，总 O((n+m) log A)，对 2*10^5 的规模绰绰有余。",
+    "边界：k = 1 时不需要移动，只要存在任意一个点就行，答案就是 min a_i，这一支要在 check 里单独返回 active > 0。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint n, m;\nlong long k;\nvector<int> a;\nvector<vector<int>> adj;\nvector<int> indeg, ordinal;\nvector<long long> dp;\n\nbool check(long long x) {\n    int active = 0;\n    for (int v = 0; v < n; v++) {\n        indeg[v] = 0;\n        if (a[v] <= x) active++;\n    }\n    if (k - 1 == 0) return active > 0;\n    for (int v = 0; v < n; v++) {\n        if (a[v] > x) continue;\n        for (int u : adj[v])\n            if (a[u] <= x) indeg[u]++;\n    }\n\n    queue<int> q;\n    for (int v = 0; v < n; v++)\n        if (a[v] <= x && indeg[v] == 0) q.push(v);\n    int cnt = 0;\n    while (!q.empty()) {\n        int v = q.front();\n        q.pop();\n        ordinal[cnt++] = v;\n        for (int u : adj[v])\n            if (a[u] <= x && --indeg[u] == 0) q.push(u);\n    }\n    if (cnt < active) return true;\n\n    long long best = 0;\n    for (int i = cnt - 1; i >= 0; i--) {\n        int v = ordinal[i];\n        long long d = 0;\n        for (int u : adj[v])\n            if (a[u] <= x) d = max(d, dp[u] + 1);\n        dp[v] = d;\n        best = max(best, d);\n    }\n    return best >= k - 1;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    cin >> n >> m >> k;\n    a.resize(n);\n    for (auto &x : a) cin >> x;\n    adj.assign(n, {});\n    for (int i = 0; i < m; i++) {\n        int u, v;\n        cin >> u >> v;\n        u--;\n        v--;\n        adj[u].push_back(v);\n    }\n    indeg.assign(n, 0);\n    ordinal.assign(n, 0);\n    dp.assign(n, 0);\n\n    const long long MAXA = 1000000000LL;\n    if (!check(MAXA)) {\n        cout << -1 << \"\\n\";\n        return 0;\n    }\n    long long lo = 1, hi = MAXA;\n    while (lo < hi) {\n        long long mid = lo + (hi - lo) / 2;\n        if (check(mid)) hi = mid;\n        else lo = mid + 1;\n    }\n    cout << lo << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (cnt < active) return true;",
+     "拓扑排序没能处理完全部活跃点，说明子图里有环，可以无限绕圈，任意长度（含 k-1）都可行。"
+    ],
+    [
+     "for (int i = cnt - 1; i >= 0; i--) dp[v] = max(dp[u] + 1);",
+     "按逆拓扑序做 DAG 上最长路，dp[v] 是从 v 出发能走的最大边数，与 k-1 比较即可。"
+    ],
+    [
+     "long long lo = 1, hi = MAXA; while (lo < hi) ... check(mid)",
+     "在权值范围上二分最小可行阈值；先 check 最大值，不可行直接输出 -1，注意 k-1 与 dp 都用 long long 比较。"
+    ]
+   ],
+   "pitfalls": [
+    "k 可以到 10^18，k-1 和最长路长度比较时必须用 long long，不能把 k 读成 int。",
+    "k = 1 时答案是 min a_i（0 次操作），如果 uniform 地要求“最长路 >= 0”，会错误地对任意 x 都返回可行，必须单独判 k-1 == 0。",
+    "有环时不能去算最长路（会死循环/无定义），必须先判环；另外 check 里每轮都要把 indeg 全部清零再重新统计，否则上一轮的入度会残留。"
+   ]
+  }
+ ]
+}

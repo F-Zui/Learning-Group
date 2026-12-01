@@ -1,0 +1,175 @@
+{
+ "section": 62,
+ "problems": [
+  {
+   "id": "1520/G",
+   "name_zh": "传送门与上学路",
+   "zh": [
+    "Dima 住在城市的左上角 (1,1)，学校在右下角 (n,m)。城市是 n×m 的矩形，每个格子可能是三种情况之一：-1 表示不可通行；0 表示空地；x（1≤x≤10^9）表示一个代价为 x 的传送门，带传送门的格子本身也可以当空地走。相邻（共边）的两个可通行格子之间移动需要时间 w。",
+    "任意两个传送门之间可以直接瞬移：从 (i,j) 传到 (x,y) 耗时为 a_{ij}+a_{xy}（两端代价之和）；Dima 也可以只是走进传送门格子而不使用它。",
+    "输入格式：第一行三个整数 n、m、w（2≤n,m≤2000，1≤w≤10^9）；接下来 n 行，每行 m 个整数，描述每个格子的 a_{ij}（-1≤a_{ij}≤10^9）。保证 (1,1) 与 (n,m) 是可通行格子。",
+    "输出格式：输出 Dima 从家到学校的最短时间；如果根本到不了，输出 -1。"
+   ],
+   "hint": [
+    "先分别考虑两种方案：完全不用传送门，以及恰好用一次传送门。想一想：如果方案里用了两次瞬移，能不能把中间那一段省掉？",
+    "如果只用一次瞬移，入口和出口的选择是互相独立的：从起点走到入口、加上入口的代价；从出口走到终点、加上出口的代价——两侧各自取最小值就够了。",
+    "两侧都需要“走到某个格子的最少步数”，而格子间每步代价都是 w，所以从起点、终点各做一遍 BFS 即可。"
+   ],
+   "idea": [
+    "关键观察：最优方案里传送门最多用一次。若方案中存在两次瞬移 A→B 之后又 C→D，由于任意两个传送门都能直达，把 A→B 改成 A→D 只会更省：省掉了 B 到 C 之间的走路以及 C 的传送门代价。所以答案只会是“完全不瞬移”或“恰好瞬移一次”。",
+    "纯走路的情况：答案就是从 (1,1) 到 (n,m) 的最少步数乘 w，用 BFS 一遍求出。",
+    "一次瞬移的情况：枚举入口 p 与出口 q，总代价 = dist1[p]·w + a_p + a_q + dist2[q]·w。其中 dist1 是从 (1,1) 出发的步数，dist2 是从 (n,m) 出发的步数（网格无向，反向搜索等价）。因为入口部分与出口部分互不干扰，答案就是 min{dist1[p]·w + a_p} 与 min{dist2[q]·w + a_q} 之和。",
+    "实现：把 n×m 的格子压成一维数组做两遍 BFS（每个格子最多入队一次），复杂度 O(nm)。距离最多 8×10^6 可以存 int，但距离乘 w 会到 8×10^15，所以比较与求和必须用 long long。",
+    "如果终点不可达、且不存在“起点可达的入口 + 能到达终点的出口”的组合，答案就是 -1。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct FastIn {\n    static const int SZ = 1 << 20;\n    char buf[SZ];\n    int len = 0, pos = 0;\n    inline int gc() {\n        if (pos == len) {\n            len = (int)fread(buf, 1, SZ, stdin);\n            pos = 0;\n            if (len <= 0) return -1;\n        }\n        return buf[pos++];\n    }\n    bool readLongLong(long long &out) {\n        int c = gc();\n        while (c != -1 && c != '-' && (c < '0' || c > '9')) c = gc();\n        if (c == -1) return false;\n        bool neg = false;\n        if (c == '-') { neg = true; c = gc(); }\n        long long v = 0;\n        while (c >= '0' && c <= '9') { v = v * 10 + (c - '0'); c = gc(); }\n        out = neg ? -v : v;\n        return true;\n    }\n};\n\nint main() {\n    FastIn in;\n    long long n, m, w;\n    if (!in.readLongLong(n)) return 0;\n    in.readLongLong(m);\n    in.readLongLong(w);\n    int rows = (int)n, cols = (int)m;\n    int N = rows * cols;\n    vector<int> a(N);\n    for (int i = 0; i < N; i++) {\n        long long x;\n        in.readLongLong(x);\n        a[i] = (int)x;\n    }\n    const int INF = INT_MAX;\n    vector<int> d1(N, INF), d2(N, INF), q(N);\n    auto bfs = [&](int src, vector<int> &d) {\n        int head = 0, tail = 0;\n        d[src] = 0;\n        q[tail++] = src;\n        while (head < tail) {\n            int u = q[head++];\n            int r = u / cols, c = u - r * cols;\n            int nd = d[u] + 1;\n            if (r > 0) { int v = u - cols; if (a[v] != -1 && d[v] > nd) { d[v] = nd; q[tail++] = v; } }\n            if (r + 1 < rows) { int v = u + cols; if (a[v] != -1 && d[v] > nd) { d[v] = nd; q[tail++] = v; } }\n            if (c > 0) { int v = u - 1; if (a[v] != -1 && d[v] > nd) { d[v] = nd; q[tail++] = v; } }\n            if (c + 1 < cols) { int v = u + 1; if (a[v] != -1 && d[v] > nd) { d[v] = nd; q[tail++] = v; } }\n        }\n    };\n    bfs(0, d1);\n    bfs(N - 1, d2);\n    long long ans = LLONG_MAX;\n    if (d1[N - 1] != INF) ans = (long long)d1[N - 1] * w;\n    long long best1 = LLONG_MAX, best2 = LLONG_MAX;\n    for (int i = 0; i < N; i++) {\n        if (a[i] > 0) {\n            if (d1[i] != INF) best1 = min(best1, (long long)d1[i] * w + a[i]);\n            if (d2[i] != INF) best2 = min(best2, (long long)d2[i] * w + a[i]);\n        }\n    }\n    if (best1 != LLONG_MAX && best2 != LLONG_MAX) ans = min(ans, best1 + best2);\n    if (ans == LLONG_MAX) ans = -1;\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "bfs(0, d1); bfs(N - 1, d2);",
+     "网格每步代价都是 w，BFS 的层数就是步数；从起点、终点各搜一次，得到每个格子到两端的步数。图无向，所以从终点搜出来的距离可以直接当作“从该格子到终点”的距离。"
+    ],
+    [
+     "best1 = min(best1, d1[i] * w + a[i])",
+     "入口一侧的代价 = 走到它的步数乘 w，再加上传送门自身代价；对所有 d1 可达的传送门取最小即为最优入口。出口一侧对 d2 做同样的取最小，两侧独立可加。"
+    ],
+    [
+     "ans = min(ans, best1 + best2)",
+     "一次瞬移的最优总代价就是两个最小值之和；与纯走路的答案取小。这里用 long long，因为 d≤8×10^6、w≤10^9，乘积可达 8×10^15；无解时输出 -1。"
+    ]
+   ],
+   "pitfalls": [
+    "只有 a[i] > 0 的格子才是传送门；0 是普通空地，-1 是墙，别把 0 当成“免费传送门”参与 best1/best2 的计算。",
+    "起点 (1,1) 与终点 (n,m) 也可能是传送门（题目只说它们是 free），BFS 从 0 和 N-1 开始即可自然覆盖，不要额外特判。",
+    "距离乘 w 会超过 int：dist*w 必须用 long long；同时若 best1 或 best2 仍是 INF，不能直接相加，要先判断再参与取 min，无解输出 -1。"
+   ]
+  },
+  {
+   "id": "1328/F",
+   "name_zh": "凑出 k 个相等的数",
+   "zh": [
+    "给定长度为 n 的数组 a 和整数 k（k≤n），希望数组中至少有 k 个元素相等。一次操作可以是：取当前最小值中的某一个，把它加 1；或者取当前最大值中的某一个，把它减 1。注意只能操作“当前的最小值”或“当前的最大值”。",
+    "输入格式：第一行两个整数 n、k（1≤k≤n≤2×10^5）；第二行 n 个整数 a_i（1≤a_i≤10^9）。",
+    "输出格式：输出至少得到 k 个相等元素所需的最少操作次数。",
+    "关键约束：值域到 10^9，n 到 2×10^5，所以答案会到 10^14 量级，必须用 64 位整数。"
+   ],
+   "hint": [
+    "最终那 k 个相等的数，可以假设等于数组里本来就存在的某个值 v（其余元素不用动）。先想清楚为什么这样做不丢最优解。",
+    "由于每次只能动最小值/最大值，想把某个偏小的元素抬到 v，就必须把它下面所有更小的元素一起抬高——所以“从左侧取数”的代价是一整段前缀被抬到 v−1，再加若干步。",
+    "枚举目标值 v，分情况：只用左侧、只用右侧、先把左侧全用完再用右侧补（反之亦然），取最小值即可。"
+   ],
+   "idea": [
+    "先排序并把相同值合并，记每个不同值 v 的出现次数 cnt、前缀元素个数 prefc 与前缀和 prefs。答案可以取成数组中原有的某个值：若最优目标值 v 不在数组里，把所有变成 v 的元素朝数组方向挪一格，移动距离总和不会变大，因此枚举原值不丢最优。",
+    "固定目标 v 后需要 need = k − cnt(v) 个额外元素；若 need≤0 则答案为 0。这些元素只能来自 v 的两侧。关键观察：不可能“两侧各取一些”就收手——因为从左侧取元素时必须先把它下面所有更小元素一起抬高，只有当左侧被彻底用尽（全部变成 v−1）后再各加 1 才最省；一旦开始从右侧取，左侧已经全部等于 v 了。所以最优方案一定是“先耗尽一侧，再补另一侧”。",
+    "左侧代价：设左侧有 L 个元素、总和 sumL，把它们全部抬到 v−1 需要 (v−1)·L − sumL 步（每次只能动最小值，整段前缀一起上移），再从中取 needL 个各加 1 变成 v，需 needL 步。右侧完全对称：全部压到 v+1 需 sumR − (v+1)·R 步，再取 needR 个各减 1。",
+    "于是对每个 v 有四个候选：左侧够（L≥need）→ costL + need；右侧够（R≥need）→ costR + need；左侧不够 → costL + L + costR + (need−L)；右侧不够 → costR + R + costL + (need−R)。取最小即可。",
+    "复杂度：排序 O(n log n)，之后线性扫描每个不同值。代价上界约 2×10^5×10^9 = 2×10^14，必须用 long long。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, k;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; i++) scanf(\"%lld\", &a[i]);\n    sort(a.begin(), a.end());\n    vector<long long> val, cnt;\n    for (long long x : a) {\n        if (!val.empty() && val.back() == x) cnt.back()++;\n        else { val.push_back(x); cnt.push_back(1); }\n    }\n    int d = (int)val.size();\n    vector<long long> prefc(d + 1, 0), prefs(d + 1, 0);\n    for (int i = 0; i < d; i++) {\n        prefc[i + 1] = prefc[i] + cnt[i];\n        prefs[i + 1] = prefs[i] + val[i] * cnt[i];\n    }\n    long long totc = prefc[d], tots = prefs[d];\n    long long best = LLONG_MAX;\n    for (int i = 0; i < d; i++) {\n        long long v = val[i];\n        long long need = (long long)k - cnt[i];\n        if (need <= 0) { best = 0; break; }\n        long long L = prefc[i], sumL = prefs[i];\n        long long R = totc - prefc[i + 1], sumR = tots - prefs[i + 1];\n        long long costL = (v - 1) * L - sumL;\n        long long costR = sumR - (v + 1) * R;\n        if (L >= need) best = min(best, costL + need);\n        if (R >= need) best = min(best, costR + need);\n        if (L < need) {\n            long long takeR = need - L;\n            if (takeR <= R) best = min(best, costL + L + costR + takeR);\n        }\n        if (R < need) {\n            long long takeL = need - R;\n            if (takeL <= L) best = min(best, costR + R + costL + takeL);\n        }\n    }\n    printf(\"%lld\\n\", best);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "costL = (v - 1) * L - sumL",
+     "把左侧所有小于 v 的元素抬到 v−1。因为每次只能动最小值，前缀必须整体上移，总步数就是“目标位置之和 − 当前和”。"
+    ],
+    [
+     "if (L < need) best = min(best, costL + L + costR + takeR)",
+     "左侧被耗尽：先花 costL 让左侧全部到 v−1，再花 L 步让它们全部变成 v；还差 takeR 个就从右侧补，代价是先把右侧全压到 v+1（costR）再各减 1。"
+    ],
+    [
+     "if (need <= 0) { best = 0; break; }",
+     "某个值本身的出现次数已经不少于 k 时不需要任何操作，答案为 0，直接跳出循环。"
+    ]
+   ],
+   "pitfalls": [
+    "k 可能小于某个值的出现次数，此时答案为 0，必须有提前退出，否则会算出一个正数。",
+    "两侧都要取时必须“先耗尽一侧”，不能把 need 任意拆成两部分分别从两侧取——那会多付整段移动的代价。",
+    "(v−1)·L、sumR−(v+1)·R 都到 10^14 量级，一律 long long；另外 v=1 时左侧为空（costL=0），不要算出负数。"
+   ]
+  },
+  {
+   "id": "1254/B2",
+   "name_zh": "把巧克力分箱",
+   "zh": [
+    "Bob 有 n 个盒子，第 i 个盒子初始有 a_i 块巧克力（盒子可以为空，但保证至少一个盒子非空）。Charlie 每秒可以把某盒中的一块巧克力挪到相邻的盒子（i−1 或 i+1）。",
+    "Alice 开心当且仅当存在整数 k>1，使得每个盒子的巧克力数量都能被 k 整除。求 Charlie 最少需要多少秒；如果无法让 Alice 开心，输出 -1。",
+    "输入格式：第一行一个整数 n（1≤n≤10^6）；第二行 n 个整数 a_i（0≤a_i≤10^6）。",
+    "输出格式：输出最少秒数；无解输出 -1。",
+    "关键约束：总和最大 10^6×10^6 = 10^12，所以枚举约数或枚举 k 都不可行，需要对总和做质因数分解。"
+   ],
+   "hint": [
+    "设前缀和 S_i = a_1+...+a_i。把一块巧克力从盒子 i 挪到 i+1，恰好让 S_i 减 1；反向挪则让 S_i 加 1。也就是说一次移动只影响一个前缀和。",
+    "于是“所有 a_i 都能被 k 整除”等价于“所有前缀和 S_i（1≤i≤n−1）都能被 k 整除”，问题变成逐个把前缀和调到 k 的倍数，代价相加。",
+    "k 必须是总和 S_n 的约数；而且只要试 S_n 的质因子就够了（能被 k 整除一定也就能被 k 的质因子整除，可行方案更多、代价只会更小）。"
+   ],
+   "idea": [
+    "关键转化（前缀和视角）：把一块巧克力从盒子 i 移到 i+1，等价于把 S_i 减 1；从 i+1 移到 i 等价于 S_i 加 1。其它前缀和都不变。因此总秒数恰好等于每个 S_i 被改动的次数之和。",
+    "目标条件：所有 a_i 都是 k 的倍数 ⟺ 所有 S_i 都是 k 的倍数（S_n 是总和，只要 k 整除总和自然满足，所以只需照顾 i<n）。于是每个 S_i 相互独立，把它改成最近的 k 的倍数即可，代价 min(S_i mod k, k − S_i mod k)，总代价是这些代价之和。",
+    "这个“各自取最近倍数”不会破坏可行性：当余数正好是 k/2 时统一选择向下取整，调整后 S 序列仍保持非降，因此对应一个合法的非负盒子序列，上述代价之和就是精确答案。",
+    "k 的选择：k 必须整除总和（否则 S_n 不可能被 k 整除）。又因为“被 k 整除”蕴含“被 k 的任一质因子整除”，可行方案集合变大，最优代价只会不增，所以只需枚举总和的质因子，取其中代价最小者。",
+    "实现：先把总和试除分解（总和 ≤ 10^12，试除到 10^6 即可），质因子个数是 O(log S)；每个质因子 O(n) 扫一遍前缀和。总复杂度 O(n·ω(S))，代价用 long long（最坏约 10^6×5×10^11）。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<long long> a(n);\n    long long S = 0;\n    for (int i = 0; i < n; i++) { scanf(\"%lld\", &a[i]); S += a[i]; }\n    if (S == 1) { printf(\"-1\\n\"); return 0; }\n    vector<long long> primes;\n    long long x = S;\n    for (long long p = 2; p * p <= x; p++) {\n        if (x % p == 0) {\n            primes.push_back(p);\n            while (x % p == 0) x /= p;\n        }\n    }\n    if (x > 1) primes.push_back(x);\n    long long best = LLONG_MAX;\n    for (long long p : primes) {\n        long long cost = 0, pref = 0;\n        for (int i = 0; i + 1 < n; i++) {\n            pref += a[i];\n            long long r = pref % p;\n            cost += min(r, p - r);\n        }\n        best = min(best, cost);\n    }\n    printf(\"%lld\\n\", best);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "pref += a[i]; r = pref % p;",
+     "前缀和视角：每次箱间移动只改变一个前缀和，所以只需让每个 S_i（i<n）成为 p 的倍数；边扫边累加前缀和，不额外开数组。"
+    ],
+    [
+     "cost += min(r, p - r);",
+     "把 S_i 调成最近的 p 的倍数需要 min(r, p−r) 步；平局（r = p−r）时统一选向下取整，可以保证调整后前缀和序列仍非降，从而对应合法的盒子序列。"
+    ],
+    [
+     "if (S == 1) { printf(\"-1\\n\"); return 0; }",
+     "总和为 1 时不存在 k>1 的约数，必然无解；总和 ≥2 时取 k 等于总和一定能做到，所以这是唯一的无解情形。"
+    ]
+   ],
+   "pitfalls": [
+    "总和为 1 时无论 n 多大都无解，必须输出 -1；而总和 ≥2 时一定有解，不要误判。",
+    "只枚举质因子，不要枚举全部约数：总和可能有上千个约数，n=10^6 时会超时。",
+    "前缀和与 p 都到 10^12，累加代价必须 long long；另外 n=1 时没有需要调整的前缀和（循环为空），答案自然为 0，注意 a_1=1 时要先输出 -1。"
+   ]
+  },
+  {
+   "id": "1415/E",
+   "name_zh": "二周目",
+   "zh": [
+    "Wabbit 有 n 个 boss，可以任意顺序挑战，每个恰好打一次。初始 boss bonus 为 0。击败第 i 个 boss 时，先把当前 bonus 累加到得分，然后 bonus 增加 c_i（c_i 可以为负）。",
+    "Wabbit 最多可以重置 k 次（New Game Plus）：重置会把 bonus 清零，已击败的 boss 保持已击败，得分辨保留。可以在任意时刻重置（开局、结尾、甚至连续重置都可以）。",
+    "输入格式：第一行两个整数 n、k（1≤n≤5×10^5，0≤k≤5×10^5）；第二行 n 个整数 c_i（−10^6≤c_i≤10^6）。",
+    "输出格式：输出击败全部 boss 能获得的最大得分（可能为负）。",
+    "关键观察方向：一次重置把整场战斗切成若干互不影响的“周目”，最多 k 次重置意味着至多 k+1 个周目。"
+   ],
+   "hint": [
+    "把“最多 k 次重置”理解成“把 n 个 boss 分成至多 k+1 组”，组与组之间互不影响，总得分就是各组得分之和。",
+    "单独看一个周目：某个 boss 的 c 会被它后面所有 boss 各计一次。用交换论证证明同一周目内按 c 从大到小打最优。",
+    "换个角度算贡献：每个 boss 的贡献是 c ×（它所在周目里排在它后面的 boss 个数）。从大到小依次处理，把它放进某个“桶”，贡献恰好就是这个桶里已有元素的和。"
+   ],
+   "idea": [
+    "一个周目内若顺序是 b_1..b_x，得分是 (x−1)b_1+(x−2)b_2+…+0·b_x：每个 b_j 会被它之后的所有 boss 各计一次。对相邻两个逆序的元素做交换，得分不降，所以同一周目内按 c 降序打最优。",
+    "换个等价写法：总得分 = 每个周目内所有“无序对”中较大者的 c 之和（同一周目里先打的那个更大，它给这一对贡献自己）。于是按 c 降序依次处理，把它放进至多 k+1 个“桶”之一：它与桶里已有的每个元素各成一堆，每对贡献桶里那个更大的元素，合起来恰好是“桶当前元素和”，随后桶和加上 x。总得分 = 每次放入时该桶当前和之和。",
+    "贪心：始终放进当前和最大的桶；只有当所有桶的和都 ≤0 时，才消耗一个空桶（新开一个周目，贡献 0）。理由：和为正的桶里放一个数能立刻白拿“桶和”；而把坏（负）数塞进空桶的贡献是 0，比塞进正数桶更划算，所以先拿空桶去隔离坏数。",
+    "正确性（交换论证）：因为按降序处理，桶里的元素都不小于当前元素。任取两个桶和 A≥B 与两个待放元素 x≥y，比较“x→A、y→B”与“x→B、y→A”：前者总和不劣，差值恰为 y−x≤0。因此“大桶接大元素”的贪心结构最优。",
+    "实现：用最大堆维护各桶的和，O(n log(k+1))。得分上界约 (5×10^5 choose 2)×10^6 ≈ 1.25×10^17，必须用 long long。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, k;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    vector<long long> c(n);\n    for (int i = 0; i < n; i++) scanf(\"%lld\", &c[i]);\n    sort(c.begin(), c.end(), greater<long long>());\n    int m = k + 1;\n    priority_queue<long long> pq;\n    int used = 0;\n    long long ans = 0;\n    for (long long x : c) {\n        if (used < m && (pq.empty() || pq.top() <= 0)) {\n            pq.push(x);\n            used++;\n            continue;\n        }\n        long long s = pq.top();\n        pq.pop();\n        ans += s;\n        pq.push(s + x);\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "sort(c.begin(), c.end(), greater<long long>());",
+     "同一周目内按 c 降序最优（相邻逆序交换不劣），并且降序处理保证“后处理的元素更小”，桶内元素都 ≥ 当前元素，贡献才等于桶和。"
+    ],
+    [
+     "if (used < m && (pq.empty() || pq.top() <= 0))",
+     "没有任何正数桶时新开一个周目：新桶贡献 0，比把负数塞进已有桶亏得少；周目用满 k+1 个之后就只能在最大桶上继续放。"
+    ],
+    [
+     "ans += s; pq.push(s + x);",
+     "把 x 放进和为 s 的桶：x 与桶里每个元素各成一对、每对贡献那个更大的元素，合计正好是 s；桶和更新为 s+x 供后续元素使用。"
+    ]
+   ],
+   "pitfalls": [
+    "k 可能大于等于 n−1，此时每个 boss 都能单独占一个周目，但答案通常不是 0：正数仍应堆在同一个桶里，只有坏数才用空桶隔离，别提前返回。",
+    "c_i 可以为负且必须全部打完，所以最终得分可能是负数；不要只挑正数打，也不要用 int 存答案。",
+    "桶和与答案都到 10^17 量级，priority_queue 的元素类型和 ans 都必须 long long；第一次放入时要保证 q 非空（用 used 计数，空堆时直接 push）。"
+   ]
+  }
+ ]
+}

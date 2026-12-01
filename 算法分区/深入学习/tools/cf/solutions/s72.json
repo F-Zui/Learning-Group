@@ -1,0 +1,173 @@
+{
+  "section": 72,
+  "problems": [
+    {
+      "id": "711/E",
+      "name_zh": "生日悖论",
+      "zh": [
+        "题意：乌代兰一年有 2^n 天，随机找 k 个人，每个人的生日都独立且等概率地落在 2^n 天中的某一天。求至少有两个人生日相同的概率。这个概率可以写成最简分数 A/B（A ≥ 0，B ≥ 1，gcd(A,B)=1），要输出 A 与 B 各自对 10^6+3 取模的结果。",
+        "输入：只有一行两个整数 n 和 k（1 ≤ n ≤ 10^18，2 ≤ k ≤ 10^18），表示一年有 2^n 天、要采访 k 个人。",
+        "输出：一行两个整数，分别是 A mod (10^6+3) 与 B mod (10^6+3)。注意题目要求先把分数约成最简，再对分子分母分别取模。",
+        "关键约束：n、k 都可能到 10^18，分数无法直接存；但分母一定是 2 的幂，而模数 10^6+3 = M 是质数且只有一百万量级。这两点分别是“约分只需数 2 的指数”和“连乘可以被模数截断”的原因。"
+      ],
+      "hint": [
+        "正着算“至少一对相同”要做容斥，很麻烦。先算反面：k 个人生日两两不同的概率。",
+        "反面概率的分母是 2 的幂，所以最简分数的约分因子也只可能是 2 的幂——只要数出分子里 2 的指数，就能一次性约干净。",
+        "分子是 (2^n-1)(2^n-2)…(2^n-(k-1)) 这样的连乘，k 很大时不可能枚举；但模数只有 10^6+3，当 k-1 足够大时连续因子中必有一个被模数整除，乘积直接变成 0。"
+      ],
+      "idea": [
+        "设总天数 D=2^n。若 k>D，由抽屉原理概率恰为 1，输出 1 1（k ≤ 10^18，所以只需在 n ≤ 59 时判断 k > 2^n）。",
+        "否则算反面：固定第一个人的生日，第 i 个人（i 从 0 数起）要与前面所有人都不同的概率是 (D-i)/D，于是 P(全不同)=X/2^{nk}，其中 X=2^n(2^n-1)…(2^n-(k-1))。所求概率 = (2^{nk}-X)/2^{nk}。",
+        "约分：分母只含因子 2，所以 gcd 就是 2^{v2(X)}。对 1 ≤ x < 2^n 有 v2(2^n-x)=v2(x)（因为 2^n-x ≡ -x 且 |x|<2^n），i=0 那一项贡献 n，因此 v2(X)=n+v2((k-1)!)，用 Legendre 公式 v2(m!)=Σ floor(m/2^j) 在 O(log k) 内算完。",
+        "约分后 B=2^{nk-v}，A=2^{nk-v}-X/2^v。取模：B 用快速幂，指数 nk-v 先对 M-1 取模（M 是质数、2 与 M 互质，费马小定理）；nk 达 10^36，必须用 __int128 或先取模。X/2^v 则等于 X mod M 乘以 2^v 的逆元。",
+        "X mod M 的连乘只需枚举 i=1..min(k-1,M)：一旦 k-1 ≥ M-1，区间里必有 i ≡ 2^n (mod M) 使因子为 0（2^n 的余数落在 1..M-1），乘积为 0，可以提前退出。总复杂度 O(min(k,M)+log k+log n)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\ntypedef __int128 lll;\n\nstatic const ll MOD = 1000003LL; // 1e6+3, prime\n\nll fpow(ll b, ll e, ll m) {\n    b %= m;\n    if (b < 0) b += m;\n    ll r = 1 % m;\n    while (e > 0) {\n        if (e & 1) r = (lll)r * b % m;\n        b = (lll)b * b % m;\n        e >>= 1;\n    }\n    return r;\n}\n\nint main() {\n    ll n, k;\n    if (scanf(\"%lld %lld\", &n, &k) != 2) return 0;\n\n    // k > 2^n : pigeonhole, probability is exactly 1\n    if (n <= 59) {\n        unsigned long long days = 1ULL << n;\n        if ((unsigned long long)k > days) {\n            printf(\"1 1\\n\");\n            return 0;\n        }\n    }\n\n    const ll P1 = MOD - 1;\n\n    // v = v2( 2^n * (2^n-1) * ... * (2^n-(k-1)) ) = n + v2((k-1)!)\n    ll v = n;\n    for (ll t = (k - 1) >> 1; t > 0; t >>= 1) v += t;\n\n    ll two_n = fpow(2, n, MOD); // 2^n mod MOD\n\n    // X = 2^n * prod_{i=1}^{k-1} (2^n - i)  (mod MOD)\n    ll prod = two_n;\n    ll lim = min<ll>(k - 1, MOD);\n    for (ll i = 1; i <= lim; i++) {\n        ll f = (two_n - (i % MOD)) % MOD;\n        if (f < 0) f += MOD;\n        prod = (lll)prod * f % MOD;\n        if (prod == 0) break; // a factor divisible by MOD, product stays 0\n    }\n\n    // numerator A = (2^{nk} - X) / 2^v = 2^{nk-v} - X/2^v, denominator B = 2^{nk-v}\n    ll nk_mod = (lll)(n % P1) * (k % P1) % P1;\n    ll e_mod = (nk_mod - v % P1) % P1;\n    if (e_mod < 0) e_mod += P1;\n    ll B = fpow(2, e_mod, MOD);\n\n    ll inv2 = (MOD + 1) / 2;               // inverse of 2 modulo MOD\n    ll inv2v = fpow(inv2, v % P1, MOD);    // inverse of 2^v\n    ll Y = (lll)prod * inv2v % MOD;\n\n    ll A = (B - Y) % MOD;\n    if (A < 0) A += MOD;\n    printf(\"%lld %lld\\n\", A, B);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "ll v = n; for (ll t = (k - 1) >> 1; t > 0; t >>= 1) v += t;",
+          "Legendre 公式求 v2((k-1)!)：循环必须从 (k-1)/2 起步（k-1 本身是奇数、不含因子 2），再加上 i=0 项贡献的 n，才是 v2(X)。"
+        ],
+        [
+          "ll f = (two_n - (i % MOD)) % MOD; if (f < 0) f += MOD;",
+          "逐个计算因子 (2^n-i) mod MOD：two_n 已是 2^n mod MOD，相减可能为负，要拉回 [0,MOD) 才能相乘。"
+        ],
+        [
+          "ll e_mod = (nk_mod - v % P1) % P1; ll B = fpow(2, e_mod, MOD);",
+          "约分后的分母 B=2^{nk-v}；指数在 10^18 量级且 nk 会溢出 64 位，所以先在模 M-1 下算指数，再做快速幂。"
+        ]
+      ],
+      "pitfalls": [
+        "必须先约分再取模：不能拿 (2^{nk}-X) mod M 和 2^{nk} mod M 直接输出，约分因子 2^v 要除干净，正确写法是 A = B - X·inv(2^v)（B 已是约分后的分母）。",
+        "v2((k-1)!) 的 Legendre 循环从 (k-1)/2 起步；若先把 k-1 加进去，v 会多出 log2(k-1) 的量，样例 (3 2) 立刻错成 500002 4。",
+        "别漏掉 k>2^n 的抽屉情形（如 n=59、k=2^59+1 要输出 1 1）；n ≥ 60 时 2^n 已超过 10^18 不可能小于 k，所以只在 n ≤ 59 时做 1ULL<<n，避免移位溢出。"
+      ]
+    },
+    {
+      "id": "1623/D",
+      "name_zh": "机器人清洁期望",
+      "zh": [
+        "题意：n 行 m 列的房间里有一个清洁机器人，初始位置 (rb,cb)，初始速度 (dr,dc)=(1,1)。每一秒它先检查移动方向：撞到左右墙就把 dc 取反，撞到上下墙就把 dr 取反，然后走到 (r+dr, c+dc)。每一秒（含第 0 秒、还没移动时）它以概率 p/100 执行一次清洁，清洁范围是自己所在的那一整行和那一整列。房间里只有一个脏格 (rd,cd)，求脏格被清掉的期望秒数。",
+        "输入：第一行 t（1 ≤ t ≤ 10）。每组一行七个整数 n,m,rb,cb,rd,cd,p，满足 n,m ≥ 2、4 ≤ n·m ≤ 10^5、1 ≤ rb,rd ≤ n、1 ≤ cb,cd ≤ m、1 ≤ p ≤ 99。",
+        "输出：每组一行一个整数。期望时间可写成既约分数 p/q（q 不被 10^9+7 整除），输出 p·q^{-1} mod (10^9+7)。",
+        "关键约束：n·m ≤ 10^5 是关键——机器人的位置序列以 L=lcm(2(n-1),2(m-1)) ≤ 4n·m ≤ 4·10^5 为周期，整个周期可以逐秒枚举。"
+      ],
+      "hint": [
+        "期望可以逐秒递推：设 E_i 是“第 i 秒开始时脏格还在”的期望剩余秒数，每次失败就要多花 1 秒进入下一刻。",
+        "位置序列是周期的，所以 E_L=E_0；把 E_i 写成 A_i·E_0+B_i 从后往前推，最后得到一个关于 E_0 的一次方程。",
+        "能清洁的时刻 E_i=q(1+E_{i+1})（q=(100-p)/100 是失败概率），不能清洁的时刻 E_i=1+E_{i+1}，解出 E_0=B_0/(1-A_0)。"
+      ],
+      "idea": [
+        "记 q=(100-p)/100。E_i 表示周期内第 i 个位置、且脏格尚未被清掉时的期望剩余秒数：若此刻机器人所在的行或列包含脏格，它有机会清洁——成功则立即结束，失败则花 1 秒进入 i+1，因此 E_i=q(1+E_{i+1})；若这一刻够不到脏格，则只能是 E_i=1+E_{i+1}。",
+        "为什么“能否清洁”是周期函数：行位置只由 t mod 2(n-1) 决定（来回弹），列位置只由 t mod 2(m-1) 决定，所以整个位置序列从 t=0 起以 L=lcm(2(n-1),2(m-1)) 为周期；而能否清洁只取决于位置，因此可清洁指示也以 L 为周期，于是 E_L=E_0。",
+        "把 E_i 表示成 A_i·E_0+B_i（模 10^9+7 下的一次函数），从 i=L 的 (A,B)=(1,0) 往回推：可清洁时刻 (A,B)→(qA, q(1+B))，不可清洁时刻 (A,B)→(A,B+1)。推完得到 E_0=A_0·E_0+B_0，即 E_0=B_0/(1-A_0)。",
+        "A_0 是 q 的若干次幂（q<1），而一个周期里一定存在可清洁的时刻（机器人会扫过脏格所在的行和列），所以 1-A_0 不会为 0；在模 10^9+7 下用快速幂求逆元即可。",
+        "复杂度：每组 O(L) ≤ O(4nm)，t ≤ 10，总共几百万次操作；L ≤ 4·10^5 的布尔数组也完全放得下。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\ntypedef __int128 lll;\n\nstatic const ll MOD = 1000000007LL;\n\nll fpow(ll b, ll e) {\n    b %= MOD;\n    ll r = 1;\n    while (e > 0) {\n        if (e & 1) r = (lll)r * b % MOD;\n        b = (lll)b * b % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\nint main() {\n    int T;\n    if (scanf(\"%d\", &T) != 1) return 0;\n    while (T--) {\n        ll n, m, rb, cb, rd, cd, p;\n        scanf(\"%lld %lld %lld %lld %lld %lld %lld\", &n, &m, &rb, &cb, &rd, &cd, &p);\n\n        ll pr = 2 * (n - 1), pc = 2 * (m - 1);\n        ll g = __gcd(pr, pc);\n        ll L = pr / g * pc; // period of the position sequence, <= 4*n*m <= 4e5\n\n        vector<char> avail((size_t)L);\n        ll r = rb, c = cb, dr = 1, dc = 1;\n        for (ll i = 0; i < L; i++) {\n            avail[(size_t)i] = (r == rd || c == cd) ? 1 : 0;\n            if (r + dr < 1 || r + dr > n) dr = -dr;\n            if (c + dc < 1 || c + dc > m) dc = -dc;\n            r += dr;\n            c += dc;\n        }\n\n        ll inv100 = fpow(100, MOD - 2);\n        ll q = (100 - p) % MOD * inv100 % MOD; // probability of NOT cleaning\n\n        // E_i = A_i * E_0 + B_i,  with E_L = E_0\n        ll A = 1, B = 0;\n        for (ll i = L - 1; i >= 0; i--) {\n            if (avail[(size_t)i]) {\n                A = (lll)A * q % MOD;\n                B = (lll)q * ((B + 1) % MOD) % MOD;\n            } else {\n                B = (B + 1) % MOD;\n            }\n        }\n        ll den = (1 - A + MOD) % MOD;\n        ll ans = (lll)B * fpow(den, MOD - 2) % MOD;\n        printf(\"%lld\\n\", ans);\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (r + dr < 1 || r + dr > n) dr = -dr; r += dr;",
+          "先按撞墙方向反射再前进，和题面的顺序一致；列方向同理。顺序写反会让枚举出的位置整体错位。"
+        ],
+        [
+          "A = A * q % MOD; B = q * (1 + B) % MOD;",
+          "可清洁时刻的转移：乘上失败概率 q，失败后多花 1 秒，所以常数项是 q(1+B)；不可清洁的时刻只把 B 加 1（无条件多花 1 秒）。"
+        ],
+        [
+          "ll ans = B * fpow((1 - A + MOD) % MOD, MOD - 2) % MOD;",
+          "由 E_0=A_0·E_0+B_0 解出 E_0=B_0/(1-A_0)；模素数用费马小定理求逆，注意 1-A 先拉回非负。"
+        ]
+      ],
+      "pitfalls": [
+        "周期是位置周期 L=lcm(2(n-1),2(m-1))，不是 2n 或 2m；n=2 或 m=2 时它退化成 2，公式同样成立。",
+        "每秒是以 p/100 “成功清洁”、q 失败，递推里乘的必须是 q；把 p 当失败概率会得到完全相反的答案。",
+        "求逆前先保证 1-A 非 0，并先加 MOD 再取模；另外 n·m 小不代表 L 小（n=2、m=50000 时 L=99998），数组要按 L 开而不是按 n。"
+      ]
+    },
+    {
+      "id": "915/G",
+      "name_zh": "互质数组计数",
+      "zh": [
+        "题意：长度为 n 的数组称为“互质的”，当且仅当 gcd(a_1,a_2,…,a_n)=1。对每个 i=1..k，记 b_i 为所有元素都取自 [1,i] 的互质数组个数（对 10^9+7 取模）。",
+        "输入：只有一行两个整数 n 和 k（1 ≤ n, k ≤ 2·10^6）。",
+        "输出：一个整数，即 Σ_{i=1}^{k} (b_i XOR i) 对 10^9+7 取模。这里参与异或的 b_i 是上面那个已经取过模、落在 [0,10^9+7) 内的余数，XOR 按位进行。",
+        "关键约束：k ≤ 2·10^6，允许 O(k log k) 级别的筛法；n 也达到 2·10^6，所以 x^n 必须预处理而不是每处现算。题目不要求逐个输出（那样太慢），而是压缩成一个异或和。"
+      ],
+      "hint": [
+        "对固定的上界 i 做容斥：gcd 是 j 的倍数的数组有 floor(i/j)^n 个，所以 b_i=Σ_{j=1}^{i} μ(j)·floor(i/j)^n。",
+        "对每个 i 重算是 O(k²)；但 i 只加 1 时 floor(i/j) 只在 j | i 时才变，因此 b_i 的差分只跟 i 的因子有关。",
+        "把每个 j 的差分贡献摊到它的所有倍数上，再做一遍前缀和；x^n 可用最小质因子递推，避免对每个 x 都做快速幂。"
+      ],
+      "idea": [
+        "容斥：令 f(j)=floor(i/j)^n 表示“所有元素都是 j 的倍数”（即 gcd 被 j 整除）的数组数。由 Möbius 反演，gcd 恰为 1 的数组数就是 b_i=Σ_{j=1}^{i} μ(j)·floor(i/j)^n，其中 μ 用线性筛 O(k) 求出。",
+        "直接对每个 i 求和是 O(k²)。观察差分：从 i-1 到 i，floor(i/j) 只有在 j | i 时才改变，于是 b_i-b_{i-1}=Σ_{j|i} μ(j)·((i/j)^n-(i/j-1)^n)。",
+        "把这份差值按 j 摊到它的所有倍数 i 上（用 diff[i] 累加），总次数是 Σ_{j≤k} k/j = O(k log k) ≈ 3·10^7；再从 1 到 k 做前缀和就一次得到所有 b_i。",
+        "O(1) 拿到 x^n：x^n 是可乘的，若 p 是 x 的最小质因子，则 x^n=p^n·(x/p)^n。线性筛顺带给出最小质因子与 μ，之后只对质数做快速幂，其余 O(1) 递推。",
+        "最后逐项把 b_i 的余数与 i 异或并累加，用 long long 装总和再取模。总复杂度 O(k log k + k + π(k)log n)，空间 O(k)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\ntypedef __int128 lll;\n\nstatic const int MOD = 1000000007;\n\nll fpow(ll b, ll e) {\n    b %= MOD;\n    ll r = 1;\n    while (e > 0) {\n        if (e & 1) r = (lll)r * b % MOD;\n        b = (lll)b * b % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\nint main() {\n    int n, k;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n\n    // linear sieve: smallest prime factor + Mobius function\n    vector<int> lp(k + 1, 0), mu(k + 1, 0);\n    vector<int> primes;\n    primes.reserve(k / 10 + 16);\n    mu[1] = 1;\n    for (int i = 2; i <= k; i++) {\n        if (lp[i] == 0) {\n            lp[i] = i;\n            primes.push_back(i);\n            mu[i] = -1;\n        }\n        for (int p : primes) {\n            long long v = (long long)p * i;\n            if (v > k) break;\n            lp[(int)v] = p;\n            if (i % p == 0) { mu[(int)v] = 0; break; }\n            mu[(int)v] = -mu[i];\n        }\n    }\n\n    // pw[x] = x^n mod MOD  (multiplicative, O(k) after sieving)\n    vector<int> pw(k + 1, 0);\n    pw[0] = 0;\n    if (k >= 1) pw[1] = 1;\n    for (int x = 2; x <= k; x++) {\n        if (lp[x] == x) pw[x] = (int)fpow(x, n);\n        else pw[x] = (int)((lll)pw[lp[x]] * pw[x / lp[x]] % MOD);\n    }\n\n    // b_i = sum_{j=1}^{i} mu[j] * floor(i/j)^n\n    // difference b_i-b_{i-1} = sum_{j|i} mu[j] * (pw[i/j]-pw[i/j-1])\n    vector<int> diff(k + 1, 0);\n    for (int j = 1; j <= k; j++) {\n        int mj = mu[j];\n        if (mj == 0) continue;\n        for (int i = j; i <= k; i += j) {\n            int q = i / j;\n            int d = pw[q] - pw[q - 1];\n            if (d < 0) d += MOD;\n            int cur = diff[i];\n            if (mj > 0) {\n                cur += d;\n                if (cur >= MOD) cur -= MOD;\n            } else {\n                cur -= d;\n                if (cur < 0) cur += MOD;\n            }\n            diff[i] = cur;\n        }\n    }\n\n    ll ans = 0;\n    int cur = 0;\n    for (int i = 1; i <= k; i++) {\n        cur += diff[i];\n        if (cur >= MOD) cur -= MOD;\n        ans += (cur ^ i);\n        if (ans >= (ll)MOD * 4) ans %= MOD;\n    }\n    ans %= MOD;\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (i % p == 0) { mu[v] = 0; break; } mu[v] = -mu[i];",
+          "线性筛同时求最小质因子与 Möbius 函数：含平方因子时 μ=0，否则符号翻转，复杂度 O(k)。"
+        ],
+        [
+          "for (int i = j; i <= k; i += j) { int d = pw[i / j] - pw[i / j - 1]; ... }",
+          "把 μ(j) 对 b_i 的增量摊到 j 的所有倍数上；每个 (j,i) 组合只处理一次，总和 O(k log k)。"
+        ],
+        [
+          "pw[x] = (int)((lll)pw[lp[x]] * pw[x / lp[x]] % MOD);",
+          "利用 x=p·(x/p) 时 x^n=p^n·(x/p)^n 把质数处的快速幂结果铺到所有数上，非质数只需一次乘法。"
+        ]
+      ],
+      "pitfalls": [
+        "μ 取值是 -1/0/1，而 d=pw[q]-pw[q-1] 取模后可能为负；要先把 d 拉回非负，再按 μ 的符号做加/减，否则 int 下溢会让答案整体偏移。",
+        "异或的对象是 b_i 取模后的余数（已落在 [0,MOD)），不是真实大整数；前缀和 cur 与总和都得用 int 取模 + long long 累加，别在 int 里直接加 2·10^6 项。",
+        "pw[0] 必须是 0（n≥1 时 0^n=0），因为差分里 q-1 会取到下标 0；pw 数组要开到 k（k 与 n 无关，别按 n 开）。"
+      ]
+    },
+    {
+      "id": "1866/L",
+      "name_zh": "抢球游戏",
+      "zh": [
+        "题意：有 N 个盒子，第 i 个盒子里有 i 个球，一共进行 N 轮。第 j 轮 Pak Chanek 先取走第 j 个盒子里剩下的所有球（盒子可能早就空了），随后 Lihmuf 取第 y 个盒子，其中 y=((j·K−1) mod N)+1。盒子被取过一次后就永久为空。游戏开始前 Lihmuf 选定 1 ≤ K ≤ M，想让自己的总球数尽量大；若有多个 K 并列最优，输出最小的那个。",
+        "输入：只有一行两个整数 N 和 M（1 ≤ N ≤ 10^9，1 ≤ M ≤ 2000）。",
+        "输出：一个整数，即最优且最小的 K。",
+        "关键约束：N 到 10^9，绝不能逐轮模拟；但 M 只有 2000，允许枚举每个 K。于是每个 K 的得分必须能在 O(K)（或更小）内算出来，总复杂度 O(M²)。"
+      ],
+      "hint": [
+        "先处理两种简单情形：K=1 时 y=j，Pak 每轮都抢先，Lihmuf 得 0；K|N 时他依次拿到 K,2K,…,N，得分就是这些盒子的球数之和。",
+        "剩下的 K 中，gcd(K,N)>1 的可以直接跳过：他的落点全在 g=gcd(K,N) 的倍数上，而 K'=g（更小且整除 N）能把这些盒子全拿走。",
+        "于是只剩 gcd(K,N)=1：此时每个盒子恰好被访问一次，第 j 轮他拿 y_j=jK−mN（m=floor((jK−1)/N)），能拿球当且仅当 y_j>j；固定 m 时 j 是一段区间，可以等差求和。"
+      ],
+      "idea": [
+        "K=1：y=j，Pak 每轮先拿第 j 个盒子，Lihmuf 只能捡空盒，得分 0。K|N 时 y 的取值恰好循环遍历 K,2K,…,N：第 t 次访问 Kt 发生在第 t 轮，而 Pak 要到第 Kt 轮（K>1 时 Kt>t）才碰它，所以这些盒子全归 Lihmuf，得分 Σ Kt = N(N/K+1)/2。",
+        "若 g=gcd(K,N)>1，Lihmuf 的落点全是 g 的倍数，他最多能拿到这些盒子的球；而 K'=g 整除 N 时能全部拿走，且 g<K。所以这样的 K 永远不可能成为“得分最大且下标最小”的答案，可以安全跳过。",
+        "gcd(K,N)=1 且 K>1 时，y_j 把 1..N 每个盒子恰好访问一次，不会出现自己重复访问；第 j 轮能否拿球只取决于盒子是否已被 Pak 拿走。盒子 y 是在第 y 轮被 Pak 拿走的，因此条件就是 y_j>j。",
+        "把 y_j 写成 y_j=jK−mN，其中 m=floor((jK−1)/N) 只取 0..K−1 共 K 个值。固定 m：j 落在 [ceil((mN+1)/K), floor((m+1)N/K)]；而 y_j>j ⇔ j(K−1)>mN ⇔ j ≥ floor(mN/(K−1))+1。",
+        "每个 m 的贡献是 Σ(jK−mN)=K·Σj−mN·(区间长度)，等差数列求和 O(1) 算完；单个 K 只需 O(K) 枚举 m，总复杂度 O(M²)=4·10^6。得分最大约 N(N+1)/2≈5·10^17，用 long long 存，更新答案时用严格大于，保证并列取最小 K。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\ntypedef __int128 lll;\n\n// score for gcd(K,N)=1, K>1: Lihmuf gets box y_j at turn j iff y_j > j,\n// where y_j = ((jK-1) mod N)+1 = jK - mN, m = floor((jK-1)/N).\n// Group turns by m (only K possible values), each group is a j-interval.\nstatic ll coprime_score(ll N, ll K) {\n    ll total = 0;\n    for (ll m = 0; m < K; m++) {\n        ll jlo = (m * N + 1 + K - 1) / K; // ceil((mN+1)/K)\n        ll jhi = ((m + 1) * N) / K;\n        if (jlo < 1) jlo = 1;\n        if (jhi > N) jhi = N;\n        if (jlo > jhi) continue;\n        ll T = (m * N) / (K - 1) + 1; // j > mN/(K-1)\n        if (T > jhi) continue;\n        if (T > jlo) jlo = T;\n        ll cnt = jhi - jlo + 1;\n        ll sumj = (jlo + jhi) * cnt / 2;\n        total += K * sumj - m * N * cnt;\n    }\n    return total;\n}\n\nint main() {\n    ll N, M;\n    if (scanf(\"%lld %lld\", &N, &M) != 2) return 0;\n\n    ll best = -1, bestK = 1;\n    for (ll K = 1; K <= M; K++) {\n        ll s;\n        if (K == 1) {\n            s = 0; // Pak Chanek always arrives first\n        } else if (N % K == 0) {\n            // Lihmuf first reaches every multiple of K: he gets all of them\n            ll mm = N / K;\n            s = N * (mm + 1) / 2;\n        } else if (__gcd(K, N) != 1) {\n            // dominated by K' = gcd(K,N) < K (which divides N): skip\n            continue;\n        } else {\n            s = coprime_score(N, K);\n        }\n        if (s > best) { best = s; bestK = K; }\n    }\n    printf(\"%lld\\n\", bestK);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "ll mm = N / K; s = N * (mm + 1) / 2;",
+          "K|N 时得分是所有 K 的倍数之和 K(1+…+N/K)，化简为 N(N/K+1)/2；mm(mm+1) 必为偶数，先乘后除是安全的。"
+        ],
+        [
+          "ll T = (m * N) / (K - 1) + 1;",
+          "y_j>j 等价于 j(K−1)>mN，对整数 j 就是 j ≥ floor(mN/(K−1))+1；m=0 时 T=1，不会误伤第一段。"
+        ],
+        [
+          "ll sumj = (jlo + jhi) * cnt / 2; total += K * sumj - m * N * cnt;",
+          "固定 m 时这一段 y_j 是等差数列 jK−mN，用“K×下标和 − mN×个数”一次算出；jlo/jhi 已 clamp 到 [1,N]。"
+        ]
+      ],
+      "pitfalls": [
+        "K=1 也满足 1|N，但它的得分是 0（Pak 每轮都先拿），绝不能套“整除就拿走所有倍数”的公式，否则会算出 N(N+1)/2。",
+        "K 可以大于 N（如 N=5、M=4 时 K=4），不要用 K≤N 去简化公式；得分是盒子编号之和，最大 5·10^17，必须用 long long。",
+        "j 的区间要 clamp 到 [1,N]：m 较大时 ceil((mN+1)/K) 会超过 N，K>N 且 m=0 时 floor(N/K)=0，不 clamp 会把不存在的轮次算进和里。"
+      ]
+    }
+  ]
+}

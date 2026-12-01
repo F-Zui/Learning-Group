@@ -1,0 +1,169 @@
+{
+ "section": 52,
+ "problems": [
+  {
+   "id": "1010/D",
+   "name_zh": "火星车电路",
+   "zh": [
+    "题意：火星车内部是一张以 1 号点为根的无向树。除根以外的叶子都是输入（IN，带一个 0/1 的位），其余点都是逻辑门：AND、OR、XOR 各有两个直接儿子，NOT 有一个直接儿子。逻辑门取儿子的值算出自己的值，1 号点（根）的输出就是整台电路的结果。现在已知恰好有一个输入坏了，也就是它的值会被取反。对每个输入分别回答：只把这个输入取反时，根最终输出什么。",
+    "输入格式：第一行一个整数 n（2 ≤ n ≤ 10^6），表示点数。接下来 n 行，第 i 行描述 i 号点：第一个单词是类型；若是 \"IN\"，后面跟它的取值（0 或 1）；若是 \"AND\"、\"OR\"、\"XOR\"，后面跟两个儿子的编号；若是 \"NOT\"，后面跟一个儿子的编号。",
+    "输出格式：输出一行由 '0' 和 '1' 组成的字符串，按输入点编号从小到大的顺序，第 j 个字符表示把第 j 个输入取反后根的输出。",
+    "关键约束：n 最大 10^6，路径深度也可能达到 10^6，所以不能用递归；输入规模大，需要快读。数据保证给出的是一棵合法的逻辑电路树。"
+   ],
+   "hint": [
+    "先把每个点的值自底向上算出来，再反过来想：把一个点取反，这个变化什么时候会继续往上传到根？",
+    "分类型看：AND 只有当另一个儿子是 1 时，取反当前儿子才会改变 AND 的结果；OR 只有当另一个儿子是 0 时才会；XOR 和 NOT 则每次都一定会传上去。",
+    "于是从根往下推一个「是否影响根」的标记：根一定影响，某个点不影响则它的儿子也都不影响。叶子（输入）的答案 = 根原来的输出异或上「它是否影响根」。"
+   ],
+   "idea": [
+    "关键观察：判断某个点 v 取反后根是否翻转，只需要看 v 到根这一条路径上每一步是否「传递」了变化。对 v 的父亲 w 来说，w 的结果是否跟着 v 翻转，只取决于 v 的兄弟的值：AND 中结果等于另一个输入当且仅当有一个输入是 1，所以兄弟为 1 时变化才传上去；OR 中结果等于另一个输入当且仅当有一个输入是 0，所以兄弟为 0 时才传上去；XOR 是 a^b，翻一个必翻结果；NOT 也必翻。",
+    "因为「是否影响根」是沿路径逐层相与的关系，可以做一次自顶向下的传播：根的标记为真；若当前点标记为假，它的所有儿子标记都为假；否则按上面的规则（用取反前算好的兄弟值）给儿子赋标记。一遍 O(n) 的遍历就能得到每个点是否影响根。",
+    "最后，翻转输入 v 后根的输出就是 val[1] xor aff[v]：aff[v] 为真时根翻转，否则根不变。按编号扫一遍所有 IN 点依次输出即可。",
+    "实现要点：先用一次 BFS/迭代把树按「父亲在前、儿子在后」排成序列，逆序算值、正序传标记，全程避免递归。n = 10^6 时数组要开到 10^6 级别，读入用 fread 缓冲。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic char ibuf[1 << 22];\nstatic int ipos = 0, ilen = 0;\n\nstatic inline int gc() {\n    if (ipos >= ilen) {\n        ilen = (int)fread(ibuf, 1, sizeof(ibuf), stdin);\n        ipos = 0;\n        if (ilen <= 0) return -1;\n    }\n    return (unsigned char)ibuf[ipos++];\n}\n\nstatic inline int readInt() {\n    int c = gc();\n    while (c != -1 && (c < '0' || c > '9')) c = gc();\n    int x = 0;\n    while (c >= '0' && c <= '9') { x = x * 10 + (c - '0'); c = gc(); }\n    return x;\n}\n\nconst int MAXN = 1000005;\nint lc[MAXN], rc[MAXN];\nunsigned char typ[MAXN], val[MAXN], aff[MAXN];\nint ord[MAXN];\n\nint main() {\n    int n = readInt();\n    for (int i = 1; i <= n; i++) {\n        int c = gc();\n        while (c != -1 && !(c >= 'A' && c <= 'Z')) c = gc();\n        char w[8];\n        int wl = 0;\n        while (c >= 'A' && c <= 'Z') { w[wl++] = (char)c; c = gc(); }\n        w[wl] = 0;\n        if (wl == 2) {\n            if (w[0] == 'I') {\n                typ[i] = 0;\n                val[i] = (unsigned char)readInt();\n            } else {\n                typ[i] = 2;\n                lc[i] = readInt();\n                rc[i] = readInt();\n            }\n        } else {\n            if (w[1] == 'N') {\n                typ[i] = 1;\n                lc[i] = readInt();\n                rc[i] = readInt();\n            } else if (w[0] == 'N') {\n                typ[i] = 4;\n                lc[i] = readInt();\n            } else {\n                typ[i] = 3;\n                lc[i] = readInt();\n                rc[i] = readInt();\n            }\n        }\n    }\n\n    int head = 0, tail = 0;\n    ord[tail++] = 1;\n    while (head < tail) {\n        int v = ord[head++];\n        if (typ[v] == 0) continue;\n        ord[tail++] = lc[v];\n        if (typ[v] != 4) ord[tail++] = rc[v];\n    }\n\n    for (int i = n - 1; i >= 0; i--) {\n        int v = ord[i];\n        switch (typ[v]) {\n            case 0: break;\n            case 1: val[v] = (unsigned char)(val[lc[v]] & val[rc[v]]); break;\n            case 2: val[v] = (unsigned char)(val[lc[v]] | val[rc[v]]); break;\n            case 3: val[v] = (unsigned char)(val[lc[v]] ^ val[rc[v]]); break;\n            default: val[v] = (unsigned char)(1 - val[lc[v]]); break;\n        }\n    }\n\n    aff[1] = 1;\n    for (int i = 0; i < n; i++) {\n        int v = ord[i];\n        if (typ[v] == 0) continue;\n        if (typ[v] == 4) {\n            aff[lc[v]] = aff[v];\n        } else if (!aff[v]) {\n            aff[lc[v]] = 0;\n            aff[rc[v]] = 0;\n        } else if (typ[v] == 3) {\n            aff[lc[v]] = 1;\n            aff[rc[v]] = 1;\n        } else if (typ[v] == 1) {\n            int a = lc[v], b = rc[v];\n            aff[a] = (unsigned char)(val[b] == 1);\n            aff[b] = (unsigned char)(val[a] == 1);\n        } else {\n            int a = lc[v], b = rc[v];\n            aff[a] = (unsigned char)(val[b] == 0);\n            aff[b] = (unsigned char)(val[a] == 0);\n        }\n    }\n\n    static char obuf[MAXN + 2];\n    int op = 0;\n    for (int v = 1; v <= n; v++) {\n        if (typ[v] != 0) continue;\n        int bit = val[1] ^ (aff[v] ? 1 : 0);\n        obuf[op++] = (char)('0' + bit);\n    }\n    obuf[op++] = '\\n';\n    fwrite(obuf, 1, op, stdout);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "order[] 先 BFS 再逆序算值",
+     "BFS 序列保证父亲在儿子前面，逆序遍历就是自底向上，一次 O(n) 求出每个门的值，不需要递归。"
+    ],
+    [
+     "aff[1] = 1 之后正序传播",
+     "从根往下走，父亲在儿子之前；aff[v] 表示「把 v 的值取反，根的输出会跟着翻转」，所以翻转输入 v 后根的新值是 val[1] ^ aff[v]。"
+    ],
+    [
+     "AND 时 aff[a] = (val[b] == 1)",
+     "a AND b 里只有 b 为 1 时结果才等于 a，把 a 取反才会改变结果；OR 反过来只有 b 为 0 才传，XOR/NOT 无条件传——这就是「兄弟值」的作用。"
+    ]
+   ],
+   "pitfalls": [
+    "深度可达 10^6，用递归 DFS 一定爆栈，必须写成 BFS 队列 + 逆序处理（本实现正是这样）。",
+    "传播标记时必须用「取反之前」算好的兄弟值 val[b]，所以要先算完全部 val 再统一传 aff，不能边算边改。",
+    "NOT 只有一个儿子，不能多读一个数；输出只遍历类型为 IN 的点，并按顶点编号升序，而不是按叶子在树中的出现顺序。"
+   ]
+  },
+  {
+   "id": "1328/E",
+   "name_zh": "树上询问",
+   "zh": [
+    "题意：给定一棵以 1 号点为根的树。有 m 次询问，第 i 次给出一组互不相同的点 v[1..k]。问是否存在一条从根到某个点 u 的简单路径，使得这 k 个点中的每一个要么就在这条路径上，要么到路径上某个点的距离恰好为 1。对每次询问回答 YES 或 NO。",
+    "输入格式：第一行两个整数 n 和 m（2 ≤ n ≤ 2·10^5，1 ≤ m ≤ 2·10^5）。接下来 n-1 行每行两个整数 u、v，表示一条边，保证这些边构成一棵树。再接下来 m 行，每行先一个整数 k（1 ≤ k ≤ n），然后 k 个互不相同的点。保证所有询问的 k 之和不超过 2·10^5。",
+    "输出格式：对每次询问输出一行 \"YES\" 或 \"NO\"。",
+    "关键约束：n、m 都是 2·10^5，但所有询问的点数之和只有 2·10^5，所以预处理 O(n)、单次询问做到 O(k) 即可。"
+   ],
+   "hint": [
+    "如果存在一条满足条件的路径，把它的终点换成询问里深度最大的那个点 fv，条件是不是依然满足？于是只需要检验「路径终点就是 fv」这一种情况。",
+    "「到路径距离为 1」的点，把它的父亲拿出来，父亲一定在路径上；而路径上的点取父亲以后也仍在路径上。所以每个（不是 fv 也不是根的）点都可以换成它的父亲。",
+    "这样问题变成：这些换完之后的点是否全部在根到 fv 的路径上，也就是是否全部为 fv 的祖先。用一次 DFS 求出每个点的 tin、tout，祖先关系是 O(1) 判定的。"
+   ],
+   "idea": [
+    "先固定终点：让 fv 是询问中深度最大的点。若存在一条满足条件的路径 root→u，则 fv 要么在路径上、要么离路径距离 1；此时把终点从 u 换成 fv（或 fv 所在的那个近邻）不会让任何点在路径上的「可见性」变差，所以只需检验以 fv 为终点的路径。",
+    "再处理「距离 1」：对每个点 v（v 不是 fv，也不是根 1），把它替换成父亲 par[v]。若 v 原本在路径上或离路径 1，则 par[v] 必然在路径上；反过来若所有 par[v] 都在 root→fv 上，则每个 v 到这条路径的距离不超过 1，两种情况互相等价，所以这个替换是充要的。",
+    "于是判定只剩一句：对每个替换后的点 a，检查 a 是否为 fv 的祖先（含自身）。在树上用一次 DFS 记录进入时间 tin 和子树最大时间戳 tout，a 是 fv 的祖先当且仅当 tin[a] ≤ tin[fv] ≤ tout[a]（DFS 序里子树的编号是一段连续区间）。",
+    "单次询问 O(k)，预处理 O(n)，总复杂度 O(n + Σk)。实现上 DFS 用显式栈写成迭代版本，避免 2·10^5 的链导致爆栈；输入用 fread 快读。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic char ibuf[1 << 22];\nstatic int ipos = 0, ilen = 0;\n\nstatic inline int gc() {\n    if (ipos >= ilen) {\n        ilen = (int)fread(ibuf, 1, sizeof(ibuf), stdin);\n        ipos = 0;\n        if (ilen <= 0) return -1;\n    }\n    return (unsigned char)ibuf[ipos++];\n}\n\nstatic inline int readInt() {\n    int c = gc();\n    while (c != -1 && (c < '0' || c > '9')) c = gc();\n    int x = 0;\n    while (c >= '0' && c <= '9') { x = x * 10 + (c - '0'); c = gc(); }\n    return x;\n}\n\nint main() {\n    int n = readInt(), m = readInt();\n    if (n <= 0) return 0;\n    vector<int> head(n + 1, -1), nxt(2 * (n - 1) + 2), to(2 * (n - 1) + 2);\n    int ec = 0;\n    for (int i = 0; i < n - 1; i++) {\n        int u = readInt(), v = readInt();\n        to[ec] = v; nxt[ec] = head[u]; head[u] = ec++;\n        to[ec] = u; nxt[ec] = head[v]; head[v] = ec++;\n    }\n\n    vector<int> tin(n + 1, 0), tout(n + 1, 0), dep(n + 1, 0), par(n + 1, 0), st;\n    vector<int> it = head;\n    st.reserve(n);\n    int timer = 1;\n    tin[1] = timer;\n    par[1] = 0;\n    st.push_back(1);\n    while (!st.empty()) {\n        int v = st.back();\n        int e = it[v];\n        while (e != -1 && to[e] == par[v]) e = nxt[e];\n        if (e == -1) {\n            tout[v] = timer;\n            st.pop_back();\n            continue;\n        }\n        it[v] = nxt[e];\n        int u = to[e];\n        par[u] = v;\n        dep[u] = dep[v] + 1;\n        tin[u] = ++timer;\n        st.push_back(u);\n    }\n\n    vector<int> qv(n + 1);\n    string out;\n    out.reserve((size_t)m * 4 + 4);\n    for (int qi = 0; qi < m; qi++) {\n        int k = readInt();\n        int fv = 1;\n        for (int j = 0; j < k; j++) {\n            qv[j] = readInt();\n            if (dep[qv[j]] > dep[fv]) fv = qv[j];\n        }\n        bool ok = true;\n        for (int j = 0; j < k && ok; j++) {\n            int v = qv[j];\n            if (v == fv || v == 1) continue;\n            int u = par[v];\n            if (!(tin[u] <= tin[fv] && tin[fv] <= tout[u])) ok = false;\n        }\n        out += ok ? \"YES\\n\" : \"NO\\n\";\n    }\n    fwrite(out.data(), 1, out.size(), stdout);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "int fv = 1; if (dep[qv[j]] > dep[fv]) fv = qv[j];",
+     "在询问里挑深度最大的点作为路径终点，依据是「终点换成最深的点不会让条件变坏」，这样每条询问只用一个终点。"
+    ],
+    [
+     "if (v == fv || v == 1) continue; int u = par[v];",
+     "fv 自己必须留在路径上不能再上移；根没有父亲、且总在根路径上，直接跳过；其余点替换成父亲，把「距离 1」变成「在路径上」。"
+    ],
+    [
+     "if (!(tin[u] <= tin[fv] && tin[fv] <= tout[u])) ok = false;",
+     "用 DFS 序区间包含判断 u 是否为 fv 的祖先，也就是 u 是否在 root→fv 的路径上，O(1) 完成。"
+    ]
+   ],
+   "pitfalls": [
+    "深度最大的点 fv 本身不能被替换成父亲，否则就把「在路径上」的真实约束放松成了「离路径 1」。",
+    "根 1 没有父亲（par[1] = 0），v = 1 必须直接跳过，否则会拿 0 号点去判断祖先关系而误判。",
+    "链状数据深度可达 2·10^5，DFS 要写成显式栈迭代；tout 记录的是子树内最大的时间戳，不是退出时的时间戳 +1。"
+   ]
+  },
+  {
+   "id": "928/C",
+   "name_zh": "依赖管理",
+   "zh": [
+    "题意：Vaja 语言里，一个「项目版本」由名字（不超过 10 个小写字母）和版本号（1..10^6 的正整数）唯一确定，项目之间可以有直接依赖，保证无环。现在给出若干项目及其直接依赖，第一个给出的项目就是 Polycarp 正在开发的项目。系统做版本冲突消解：对同一个名字只保留一个版本——到 Polycarp 项目距离最近的版本；距离相同时保留版本号更大的。被淘汰的版本以及它自己的依赖都要被忽略。要求输出最终被保留的所有依赖项目。",
+    "输入格式：第一行一个整数 n（1 ≤ n ≤ 1000）。接下来 n 个项目的描述，每个描述包含：一行「名字 版本」；一行直接依赖的个数；然后每行一个依赖的「名字 版本」。项目描述之间用一个空行分隔，项目本身的顺序是任意的（依赖可以指向后面才描述的项目）。",
+    "输出格式：先输出被保留的依赖个数，然后按名字的字典序每行输出一个「名字 版本」。Polycarp 自己的项目本身不输出。",
+    "关键约束：n ≤ 1000，依赖总数也在百万级别以内；无环；同一个名字的不同版本可能同时出现，距离相同要取版本号大的那个。"
+   ],
+   "hint": [
+    "把「距离」看成 BFS 的层数：只有最终被选中的版本才会展开它的依赖，被淘汰版本的依赖不能再参与后面的计算。",
+    "同一个名字要保留距离最小的版本；距离相同时保留版本号更大的版本——所以应该把同一层的所有候选先收集齐，再按名字定版本。",
+    "用 map 把（名字，版本）映射到节点编号，然后按层往外推，整个过程甚至不需要真的跑最短路。"
+   ],
+   "idea": [
+    "为什么按层推进是对的：被选中项目 p 的直接依赖距离都是 dist(p)+1，而本项目只会展开「最终被选中」的那些版本的依赖，因此所有第 d+1 层的候选点恰好来自第 d 层的被选中项目。一层一层往外推，就同时得到了距离和可达性。",
+    "同一层里同一个名字可能冒出来好几个版本。规则是「距离相同时取版本号大的」，所以先把整层的候选按名字分组、取版本号最大的那个，再统一登记为本层的选中版本；同层内不展开，留给下一层。这样不会出现「先遇到小版本、展开完了再被大版本顶掉」而把废依赖留在答案里的情况。",
+    "已经在更小层登记过的名字，后面任何层出现的任何版本都直接忽略，即使版本号更大也一样（距离优先于版本）。",
+    "输出时登记表是按名字排好序的 map，去掉 Polycarp 自己的项目就是答案，个数就是表的大小减 1。复杂度 O(总依赖数 · log n)，n ≤ 1000 绰绰有余。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<string> name;\n    vector<int> ver;\n    vector<vector<pair<string, int>>> raw;\n    name.reserve(n + 1);\n    ver.reserve(n + 1);\n    raw.reserve(n + 1);\n    for (int i = 0; i < n; i++) {\n        char buf[64];\n        int v = 0;\n        if (scanf(\"%63s %d\", buf, &v) != 2) return 0;\n        name.push_back(buf);\n        ver.push_back(v);\n        int c = 0;\n        if (scanf(\"%d\", &c) != 1) return 0;\n        vector<pair<string, int>> d(c);\n        for (int j = 0; j < c; j++) {\n            char b2[64];\n            int v2 = 0;\n            if (scanf(\"%63s %d\", b2, &v2) != 2) return 0;\n            d[j] = make_pair(string(b2), v2);\n        }\n        raw.push_back(d);\n    }\n\n    map<pair<string, int>, int> id;\n    for (int i = 0; i < n; i++) id[make_pair(name[i], ver[i])] = i;\n\n    vector<vector<int>> dep;\n    dep.reserve(n + 1);\n    for (size_t idx = 0; idx < raw.size(); idx++) {\n        vector<int> d;\n        d.reserve(raw[idx].size());\n        for (size_t j = 0; j < raw[idx].size(); j++) {\n            map<pair<string, int>, int>::iterator it =\n                id.find(make_pair(raw[idx][j].first, raw[idx][j].second));\n            if (it != id.end()) {\n                d.push_back(it->second);\n            } else {\n                int ni = (int)name.size();\n                id[make_pair(raw[idx][j].first, raw[idx][j].second)] = ni;\n                name.push_back(raw[idx][j].first);\n                ver.push_back(raw[idx][j].second);\n                raw.push_back(vector<pair<string, int>>());\n                d.push_back(ni);\n            }\n        }\n        dep.push_back(d);\n    }\n\n    // Level by level: a project at distance d+1 is a direct dependency of a\n    // chosen project at distance d. For one name keep only the minimum distance,\n    // and among all versions at that distance the greatest version number.\n    map<string, int> chosen;  // name -> node of the chosen version\n    chosen[name[0]] = 0;\n    vector<int> frontier;\n    frontier.push_back(0);\n    while (!frontier.empty()) {\n        map<string, int> cand;\n        for (size_t p = 0; p < frontier.size(); p++) {\n            int u = frontier[p];\n            for (size_t j = 0; j < dep[u].size(); j++) {\n                int q = dep[u][j];\n                if (chosen.count(name[q])) continue;\n                map<string, int>::iterator it = cand.find(name[q]);\n                if (it == cand.end()) cand[name[q]] = q;\n                else if (ver[q] > ver[it->second]) it->second = q;\n            }\n        }\n        frontier.clear();\n        for (map<string, int>::iterator it = cand.begin(); it != cand.end(); ++it) {\n            chosen[it->first] = it->second;\n            frontier.push_back(it->second);\n        }\n    }\n\n    vector<string> lines;\n    for (map<string, int>::iterator it = chosen.begin(); it != chosen.end(); ++it) {\n        if (it->first == name[0]) continue;\n        lines.push_back(it->first + \" \" + to_string(ver[it->second]));\n    }\n    printf(\"%d\\n\", (int)lines.size());\n    for (size_t i = 0; i < lines.size(); i++) printf(\"%s\\n\", lines[i].c_str());\n    return 0;\n}\n",
+   "explain": [
+    [
+     "while (!frontier.empty()) { ... } 按层推进",
+     "每轮只展开上一层选中的项目，得到的候选恰好是下一层，且被淘汰版本的依赖永远不会被展开，符合题意「其他版本及其依赖被忽略」。"
+    ],
+    [
+     "if (chosen.count(name[q])) continue;",
+     "这个名字已经以更短距离登记过，那么再出现的版本既不改答案也不展开，保证距离优先于版本号。"
+    ],
+    [
+     "if (it == cand.end()) cand[name[q]] = q; else if (ver[q] > ver[it->second]) it->second = q;",
+     "同一层先收集候选再取最大版本号，这就是「距离相同取较新版本」的实现。"
+    ]
+   ],
+   "pitfalls": [
+    "项目描述之间有空行分隔，而描述内部没有，所以直接用 scanf / >> 按空白读 token 最稳（空行不产生 token）。",
+    "第一个项目是 Polycarp 自己的项目，输出的个数要减 1，并且和它同名的其它版本必须被忽略（不能把 Polycarp 的项目再列一遍）。",
+    "依赖可以指向后面才描述的项目，所以必须先把 n 个项目全部读完、建好（名字，版本）→ 编号 的映射，再解析依赖建图。"
+   ]
+  },
+  {
+   "id": "1949/C",
+   "name_zh": "蚂蚁聚会",
+   "zh": [
+    "题意：森林里有一棵 n 个点的树，每个点（房子）里各有一只蚂蚁，共 n 只。一次操作：若 u、v 之间有树枝直接相连，且 v 里的蚂蚁数不少于 u 里的（注意空房算 0 只，所以不能往空房搬），就可以把 u 里的所有蚂蚁一起搬到 v，u 随即变空。可以任意次操作，问能否把所有蚂蚁汇集到一个房子里。",
+    "输入格式：第一行一个整数 n（1 ≤ n ≤ 2·10^5）。接下来 n-1 行，每行两个整数 u、v，表示一条树枝。保证所有房子通过树枝连通，即输入是一棵树。",
+    "输出格式：如果能把所有蚂蚁集中到一个房子，输出 \"YES\"，否则输出 \"NO\"。",
+    "关键约束：n 达到 2·10^5，需要 O(n)（或 O(n log n)）的做法，不能对每个可能的集合点都完整模拟一遍。"
+   ],
+   "hint": [
+    "被搬空的房子再也收不到蚂蚁了（空房是 0 只，永远小于源的数量）。所以每个点最多被搬空一次，而且它是在自己被搬空的那一刻才把「整棵子树」一次性交给父亲的。",
+    "因此给定最终集合点 r 之后，这棵树上每一条边的搬运方向就固定了，并且每个子树都必须先在自己的根上聚齐。",
+    "先想 r 能是什么：设 r 的某个分支大小为 s，这个分支整体搬过来时 r 上最多只有 n-s 只蚂蚁，要求 n-s ≥ s，所以 r 只能是树的重心。树最多有两个重心，各模拟一次即可。"
+   ],
+   "idea": [
+    "先看「每个点最多被搬空一次」：一旦某个点被搬空，它就没有蚂蚁了；而任何一次搬运的目标点必须有不少于源点的蚂蚁数，目标点为空（0 只）时永远不满足，所以空点再也无法被搬入。于是对最终集合点 r 而言，每个 v ≠ r 的蚂蚁只有一次整体上移的机会，且上移时 v 上必须已经聚齐整棵子树——否则剩下的蚂蚁会因为没有落脚点而永远过不去。",
+    "于是问题化为：固定 r，每个点 v 需要先把自己的子树聚到 v（递归子问题），再按某种顺序把各儿子的整堆搬进 v。搬子树 u 的条件是 v 当前的数量 ≥ sz[u]；因为每搬一堆 v 的数量只会变大，所以按子树大小从小到大搬是最优的（如果最小的都搬不动，比它大的更搬不动）。",
+    "再证明 r 必须是重心：设 r 的某个分支（删掉 r 后的一块）大小为 s，该分支整体搬到 r 的那一刻 r 上最多只有 n-s 只蚂蚁（其余分支还没搬完），要满足 n-s ≥ s，即 s ≤ n/2。所以 r 只能取重心，而一棵树最多两个重心，分别做一次自底向上的模拟即可。",
+    "模拟是 O(n) 的：先迭代 DFS 求出父亲和遍历序，逆序算出 sz[u] 和「子树 u 能否聚到 u」，其中合并时把儿子的大小排一次序。总复杂度 O(n log n)（排序）或 O(n)（桶/直接比较），对 2·10^5 完全够。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint n;\nvector<vector<int>> g;\n\n// Can every ant of the whole tree be gathered at root?\nbool feasible(int root) {\n    vector<int> par(n + 1, 0), it(n + 1, 0), order;\n    order.reserve(n);\n    vector<int> st;\n    st.reserve(n);\n    st.push_back(root);\n    order.push_back(root);\n    while (!st.empty()) {\n        int v = st.back();\n        if (it[v] == (int)g[v].size()) { st.pop_back(); continue; }\n        int u = g[v][it[v]++];\n        if (u == par[v]) continue;\n        par[u] = v;\n        order.push_back(u);\n        st.push_back(u);\n    }\n    if ((int)order.size() != n) return false;\n\n    vector<long long> sz(n + 1, 0), tmp;\n    vector<char> ok(n + 1, 1);\n    for (int idx = n - 1; idx >= 0; idx--) {\n        int v = order[idx];\n        long long tot = 1;\n        bool good = true;\n        tmp.clear();\n        for (size_t j = 0; j < g[v].size(); j++) {\n            int u = g[v][j];\n            if (u == par[v]) continue;\n            tot += sz[u];\n            tmp.push_back(sz[u]);\n            if (!ok[u]) good = false;\n        }\n        sz[v] = tot;\n        if (good) {\n            sort(tmp.begin(), tmp.end());\n            long long cur = 1;\n            for (size_t j = 0; j < tmp.size(); j++) {\n                if (cur >= tmp[j]) cur += tmp[j];\n                else { good = false; break; }\n            }\n        }\n        ok[v] = good ? 1 : 0;\n    }\n    return ok[root] != 0;\n}\n\nint main() {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    g.assign(n + 1, vector<int>());\n    for (int i = 0; i < n - 1; i++) {\n        int u = 0, v = 0;\n        if (scanf(\"%d %d\", &u, &v) != 2) return 0;\n        g[u].push_back(v);\n        g[v].push_back(u);\n    }\n    if (n == 1) { puts(\"YES\"); return 0; }\n\n    vector<int> sz(n + 1, 0), par(n + 1, 0), it(n + 1, 0), st, order;\n    st.reserve(n);\n    order.reserve(n);\n    st.push_back(1);\n    order.push_back(1);\n    while (!st.empty()) {\n        int v = st.back();\n        if (it[v] == (int)g[v].size()) { st.pop_back(); continue; }\n        int u = g[v][it[v]++];\n        if (u == par[v]) continue;\n        par[u] = v;\n        order.push_back(u);\n        st.push_back(u);\n    }\n    for (int idx = n - 1; idx >= 0; idx--) {\n        int v = order[idx];\n        sz[v] = 1;\n        for (size_t j = 0; j < g[v].size(); j++) {\n            int u = g[v][j];\n            if (u != par[v]) sz[v] += sz[u];\n        }\n    }\n\n    // the meeting house has to be a centroid of the tree\n    for (int v = 1; v <= n; v++) {\n        int mx = n - sz[v];\n        for (size_t j = 0; j < g[v].size(); j++) {\n            int u = g[v][j];\n            if (u != par[v] && sz[u] > mx) mx = sz[u];\n        }\n        if (mx * 2 <= n && feasible(v)) { puts(\"YES\"); return 0; }\n    }\n    puts(\"NO\");\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (cur >= tmp[j]) cur += tmp[j]; else { good = false; break; }",
+     "cur 是当前 v 上的蚂蚁数（从 1 开始），按儿子子树大小升序合并；若当前数量小于下一棵子树，这条边永远无法搬运，整棵子树失败。"
+    ],
+    [
+     "mx * 2 <= n 才可能是集合点",
+     "任一分支大小 s 需要满足 n-s ≥ s，即所有分支 ≤ n/2，这正是重心的定义，所以只需对重心模拟。"
+    ],
+    [
+     "if (!ok[u]) good = false;",
+     "子树 u 的蚂蚁必须先全部聚到 u 才可能整体搬给 v，所以儿子的可行性是父亲可行的必要条件。"
+    ]
+   ],
+   "pitfalls": [
+    "n = 1 时没有边，答案直接是 YES；另外空房不能作为搬运目标，所以「先把蚂蚁挪出去再回来」这类操作不存在。",
+    "合并判定用的是「当前累积数量」而不是初始的 1，并且必须按子树大小升序，顺序反了会把本来可行的方案判成 NO。",
+    "树是链时深度 2·10^5，DFS 要写成显式栈迭代；每个重心只模拟一次，别对 n 个点都模拟（会 O(n^2)）。"
+   ]
+  }
+ ]
+}

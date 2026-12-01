@@ -1,0 +1,173 @@
+{
+ "section": 56,
+ "problems": [
+  {
+   "id": "1515/E",
+   "name_zh": "凤凰与电脑",
+   "zh": [
+    "题意：一排 n 台电脑初始都是关的。Phoenix 每次手动打开一台还关着的电脑；在任意时刻，如果第 i-1 台和第 i+1 台都已经开着，那么第 i 台（2 ≤ i ≤ n-1）若还关着就会自动开机。已经被自动打开的电脑不允许再手动去点。我们只记录“手动打开”的那些电脑，问有多少种不同的手动序列能让 n 台电脑全部开机：两个序列只要手动集合不同或开机顺序不同就算不同。答案对 M 取模。",
+    "注意自动开机是“连锁”的：手动点亮某台电脑后，条件成立时它会立刻触发相邻电脑自动开机，而自动开机又可能继续触发下一台。但同一个位置的手动/自动身份在方案一开始就确定下来，可以据此刻画合法结构。",
+    "输入：一行两个整数 n 和 M（3 ≤ n ≤ 400；10^8 ≤ M ≤ 10^9，保证 M 是质数）。",
+    "输出：一行一个整数，表示合法手动序列数对 M 取模的结果。n ≤ 400 提示需要 O(n^3) 级别的动态规划，直接搜索（阶乘级）不可行。"
+   ],
+   "hint": [
+    "提示 1：按“连续的一段被手动打开的电脑”来划分整个序列。相邻两段之间恰好隔着 1 台自动开机的电脑（两台自动开机的电脑不可能相邻），而且第 1 台和第 n 台没有一侧邻居，永远不会自动开机，必须手动。先想清：孤立的一段长度 k 的连续电脑，内部有多少种合法的点法？",
+    "提示 2：一段长度 k 的连续电脑，设其中第一个被手动点开的是段内第 t 台，则这段的方案数是 C(k-1, t-1)，对 t 求和得到 2^{k-1}（也可以用“最后点的必是段首或段尾”归纳证明）。",
+    "提示 3：段与段之间可以任意交错，只要保持每段内部的相对顺序，合并方案数是多重组合；用 dp[i][j] 表示前 i 台都处理完、其中 j 台是手动打开的，转移时枚举下一段的长度 k。"
+   ],
+   "idea": [
+    "先看结构。若某台电脑是自动开机的，它必须有一台已经开机的电脑“在它一侧”配合，而开机的延迟意味着两台相邻的电脑不可能都自动开机（否则互为前提，谁也开不了）。所以手动打开的电脑被切成了若干连续段，段与段之间恰好间隔 1 台自动开机的电脑。又因为第 1 台、第 n 台各缺一侧邻居，它们永远不会自动开机，必属手动段。",
+    "段内部有多少种顺序？设这段是第 1..k 台，第一台被手动点的是段内第 t 台。比 t 靠右的电脑必须按 t+1, t+2, ..., k 的递增顺序点（跳过中间任一台会让被跳过者因左右同时亮起而自动开机，从而不能再手动点）；比 t 靠左的 t-1 台必须按 t-1, t-2, ..., 1 的递减顺序点（否则先点较远那台时，紧挨 t 的电脑会因左右同时亮起而自动开机，再也不能手动点）。两部分的内部顺序都被唯一确定，只需把它们交错合并，方案数是 C(k-1, t-1)；对 t = 1..k 求和得到 2^{k-1}。",
+    "段与段之间为什么可以任意交错？一台自动开机的“分隔电脑”只会在它两侧的相邻段各自点亮了端点时被点亮；它本身不会去替任何一台手动电脑完成开机，所以把各段的内部序列按相对顺序随意 meld 都合法。设各段长度为 k_1..k_m，总手动次数 J = Σk_i = n - (m-1)，交错方案数是 J! / ∏ k_i!，即多重组合（等价于每次往已有序列里插 C(j+k, k) 种）。",
+    "于是 DP：dp[i][j] 表示前 i 台已经全部开机、其中 j 台是手动打开的方案数，且第 i 台是一段手动段的结尾，下一段从 i+1 开始。枚举下一段长度 k ≥ 1，这段贡献因子 2^{k-1} · C(j+k, k)（段内顺序 × 交错合并）。若 i+k == n，这段就是最后一段，累加进答案；若 i+k+1 ≤ n-1，则第 i+k+1 台正好是自动开机的分隔台，转移到 dp[i+k+1][j+k]；若 i+k == n-1，说明第 n 台只能自动开机，不可能，直接丢弃。",
+    "复杂度 O(n^3)（状态 O(n^2)，转移枚举 k），空间 O(n^2)。二项式用 Pascal 三角在模 M 下预处理即可（M 是质数且远大于 n，不需要逆元），2 的幂同样预处理。初始 dp[0][0] = 1。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    long long M;\n    if (scanf(\"%d %lld\", &n, &M) != 2) return 0;\n\n    // C[i][j] mod M\n    vector<vector<long long>> C(n + 2, vector<long long>(n + 2, 0));\n    for (int i = 0; i <= n + 1; i++) {\n        C[i][0] = 1 % M;\n        for (int j = 1; j <= i; j++) C[i][j] = (C[i - 1][j - 1] + C[i - 1][j]) % M;\n    }\n    vector<long long> pw(n + 2, 1 % M);\n    for (int i = 1; i <= n + 1; i++) pw[i] = pw[i - 1] * 2 % M;\n\n    // dp[i][j]: first i computers are on and form complete manual blocks,\n    // j of them were turned on manually; the next manual block starts at i+1.\n    vector<vector<long long>> dp(n + 2, vector<long long>(n + 2, 0));\n    dp[0][0] = 1 % M;\n    long long ans = 0;\n    for (int i = 0; i <= n; i++) {\n        for (int j = 0; j <= i; j++) {\n            long long v = dp[i][j];\n            if (!v) continue;\n            for (int k = 1; i + k <= n; k++) {\n                // block of k manual computers at i+1..i+k: 2^(k-1) internal orders,\n                // merged into the previous j manual turns: C(j+k, k) ways\n                long long ways = v * pw[k - 1] % M;\n                ways = ways * C[j + k][k] % M;\n                if (i + k == n) {\n                    ans = (ans + ways) % M;\n                } else if (i + k + 1 <= n - 1) {\n                    dp[i + k + 1][j + k] = (dp[i + k + 1][j + k] + ways) % M;\n                }\n            }\n        }\n    }\n    printf(\"%lld\\n\", ans % M);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "vector<long long> pw(n + 2, 1 % M); for (int i = 1; i <= n + 1; i++) pw[i] = pw[i - 1] * 2 % M;",
+     "预处理 2^{k-1}：一段长度 k 的连续手动段内部恰好有 2^{k-1} 种合法顺序，转移时直接查表。M 最大 10^9，所以必须乘一次取一次模。"
+    ],
+    [
+     "long long ways = v * pw[k - 1] % M; ways = ways * C[j + k][k] % M;",
+     "先乘段内的 2^{k-1} 种顺序，再乘把这段的 k 次手动操作交错进已有 j 次操作里的方案数 C(j+k, k)；分两次取模是为了避免 v·pw·C 连乘达到 10^27 级别而溢出 long long。"
+    ],
+    [
+     "if (i + k == n) ans = (ans + ways) % M; else if (i + k + 1 <= n - 1) dp[i + k + 1][j + k] = (dp[i + k + 1][j + k] + ways) % M;",
+     "段尾正好落在 n 时这一方案收尾并计入答案；落在 n-1 时第 n 台只能自动开机（不可能）被丢弃；否则第 i+k+1 台就是自动开机的分隔台，前 i+k+1 台处理完毕，转移进 dp[i+k+1][j+k]。dp 数组开到 n+1 即可保证下标不越界。"
+    ]
+   ],
+   "pitfalls": [
+    "段尾落在 n-1 的状态必须丢弃：第 n 台缺右侧邻居，永远不会自动开机，所以最后一段必须以 n 收尾；把 i+k == n-1 也当成合法分隔会多算方案。",
+    "分隔台 i+k+1 存在的条件是 i+k+1 ≤ n-1：i+k+1 == n 时第 n 台是“终点”而不是自动开机的中间台，此时既不能转移进 dp，也不满足收尾条件；dp 下标别越界。",
+    "M 最大 10^9，long long 连乘 v·2^{k-1}·C 会到 10^27 量级溢出，必须每乘一次取一次模；另外 C(j+k, k) 里 j+k ≤ n，Pascal 表开到 n+1 就够，不要开小。"
+   ]
+  },
+  {
+   "id": "1433/F",
+   "name_zh": "零余数最大和",
+   "zh": [
+    "题意：给定 n 行 m 列的矩阵 a。每一行中最多可以选 ⌊m/2⌋ 个元素（也可以一个都不选）。要求在所有行中选出一批元素，使每行选的个数不超过 ⌊m/2⌋，并且被选元素的总和能被 k 整除，求这个总和的最大值。允许空集，其和为 0，0 一定能被 k 整除。",
+    "输入的矩阵元素全部为正整数，所以只要能在“模 k 为 0”的前提下尽量多选大数就行；难点在于“每行最多一半”这个局部限制与“总和整除 k”这个全局限制同时存在。",
+    "输入：第一行三个整数 n、m、k（1 ≤ n, m, k ≤ 70）。接下来 n 行，每行 m 个整数，第 i 行第 j 个数即 a_{i,j}（1 ≤ a_{i,j} ≤ 70）。",
+    "输出：一行一个整数，即能被 k 整除的最大选中元素之和。n,m,k ≤ 70 说明按“余数 × 已选个数”做背包是可行的，行内与行间可以分两层 DP。"
+   ],
+   "hint": [
+    "提示 1：行与行之间只通过“总和模 k 的余数”相互影响，行内又只多一个“已选个数”的限制。于是把 DP 拆成两层：行内 0/1 背包 + 行间余数卷积。",
+    "提示 2：行内状态 dp[cnt][rem] = 处理到当前列时，已选 cnt 个、和模 k 为 rem 的最大和；每个元素只有“选”和“不选”两种转移，选的前提是 cnt < ⌊m/2⌋。",
+    "提示 3：一行处理完后，把 dp[0..⌊m/2⌋][0..k-1] 全部并入全局的 best[rem]（余数相加再模 k），每行重新从 cnt = 0 开始。最终答案就是 best[0]；初值 best[0] = 0 保证空集方案一定可行。"
+   ],
+   "idea": [
+    "先拆结构：不同行之间唯一的耦合量是“前面各行的总和模 k 是多少”，而“这一行最多选 ⌊m/2⌋ 个”只作用在行内部。因此可以用“外层维护余数、内层做行内背包”的两层 DP，避免把四维状态直接铺开。",
+    "行内 DP：按列从左到右做 0/1 背包，dp[cnt][rem] 表示当前列之前的元素中选了 cnt 个、和模 k 为 rem 的最大和。来一个元素 x：不选，状态原样保留；选，则要求 cnt < ⌊m/2⌋，转移到 dp[cnt+1][(rem+x) mod k] 并加上 x。cnt 不超过 35、rem 不超过 70，一行只有 36 × 70 个状态。",
+    "行间合并：best[rem] 表示前若干行能取到的最大和且模 k 为 rem。一行算完后，对每个 best[rem] 与行内每个 dp[cnt][rr] 做“加法卷积”：nb[(rem+rr) mod k] = max(nb[...], best[rem] + dp[cnt][rr])。cnt 只是行内中间量，合并完成后不再向下传递，下一行重新从 cnt = 0 开始，这正是“每行至多半选”各自的独立性。",
+    "正确性：任何合法方案由“每行选了哪几个元素”唯一决定，行内 DP 穷尽了该行所有不超过 ⌊m/2⌋ 个元素的选法并按余数保留最优值，行间卷积穷尽了各余数之间的组合方式；由于每步都取 max，最优子结构成立。空集对应 best[0] = 0，所以答案不小于 0。",
+    "复杂度：行内 O(m · ⌊m/2⌋ · k)，行间 O(k · ⌊m/2⌋ · k)，总计约 70 × (70 × 35 × 70 + 70 × 35 × 70) ≈ 2.4 × 10^7，非常宽松；和最大约 70 × 70 × 35 = 1.7 × 10^5，用 long long 存毫无溢出压力。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, m, k;\n    if (scanf(\"%d %d %d\", &n, &m, &k) != 3) return 0;\n    const long long NEG = -(long long)4e18;\n    int half = m / 2;\n\n    // best[r] = max sum with remainder r using already processed rows\n    vector<long long> best(k, NEG), nb(k, NEG);\n    best[0] = 0;\n\n    for (int row = 0; row < n; row++) {\n        // dp[cnt][rem]: inside this row, after the columns seen so far\n        vector<vector<long long>> dp(half + 1, vector<long long>(k, NEG));\n        dp[0][0] = 0;\n        for (int c = 0; c < m; c++) {\n            int x;\n            scanf(\"%d\", &x);\n            vector<vector<long long>> nd(half + 1, vector<long long>(k, NEG));\n            for (int cnt = 0; cnt <= half; cnt++) {\n                for (int rem = 0; rem < k; rem++) {\n                    long long v = dp[cnt][rem];\n                    if (v == NEG) continue;\n                    if (v > nd[cnt][rem]) nd[cnt][rem] = v;          // skip column\n                    if (cnt < half) {                               // take column\n                        int nr = (rem + x) % k;\n                        if (v + x > nd[cnt + 1][nr]) nd[cnt + 1][nr] = v + x;\n                    }\n                }\n            }\n            dp.swap(nd);\n        }\n        fill(nb.begin(), nb.end(), NEG);\n        for (int rem = 0; rem < k; rem++) {\n            if (best[rem] == NEG) continue;\n            for (int cnt = 0; cnt <= half; cnt++) {\n                for (int rr = 0; rr < k; rr++) {\n                    if (dp[cnt][rr] == NEG) continue;\n                    int to = (rem + rr) % k;\n                    long long val = best[rem] + dp[cnt][rr];\n                    if (val > nb[to]) nb[to] = val;\n                }\n            }\n        }\n        best.swap(nb);\n    }\n    printf(\"%lld\\n\", max(0LL, best[0]));\n    return 0;\n}\n",
+   "explain": [
+    [
+     "vector<vector<long long>> dp(half + 1, vector<long long>(k, NEG)); dp[0][0] = 0;",
+     "行内 0/1 背包的状态表：第一维是本行已选个数（0..⌊m/2⌋），第二维是当前和模 k 的余数；不可达状态记为 -∞（NEG），避免把“凑不出这个余数”的状态当成 0 参与比较。"
+    ],
+    [
+     "if (cnt < half) { int nr = (rem + x) % k; if (v + x > nd[cnt + 1][nr]) nd[cnt + 1][nr] = v + x; }",
+     "选当前元素的转移：只有已选个数不足 ⌊m/2⌋ 时才允许选；余数按 (rem + x) % k 变化，和直接加上 x。每个元素用新表滚动，保证同一个元素不会被选两次。"
+    ],
+    [
+     "fill(nb.begin(), nb.end(), NEG); ... nb[to] = max(nb[to], best[rem] + dp[cnt][rr]);",
+     "一行结束后把行内所有 (cnt, 余数) 与全局 best 做余数卷积：前面的行贡献 rem、本行贡献 rr，合并后余数为 (rem+rr)%k。每行做完 cnt 归零，所以不同行的“最多一半”互不影响。"
+    ]
+   ],
+   "pitfalls": [
+    "m = 1 时 ⌊m/2⌋ = 0，每行一个元素都不能选，答案必须是 0；half 只能写 m / 2，不能误写成 (m + 1) / 2。",
+    "行内背包必须按列逐个推进并用新表滚动（或在 cnt 维度上倒序更新），否则同一个元素会被重复选进同一行，答案偏大。",
+    "不可达状态要用 -∞ 而不是 0，否则“凑不出余数”的路径会被当成合法的 0 混进非零余数里；输出时取 max(0, best[0])（best[0] 初值 0 已保证非负，但写成 max 更稳妥）。"
+   ]
+  },
+  {
+   "id": "932/D",
+   "name_zh": "树上跳跃查询",
+   "zh": [
+    "题意：一棵以 1 为根的树，初始只有编号为 1、权值为 0 的节点，cnt 表示当前节点数（初始 1）。需要支持两种操作：① 新建编号 cnt+1 的节点，权值 W，在节点 R 与它之间连边（R 成为它的父亲）；② 询问：输出从 R 开始的最长“合法序列”长度——序列第一个是 R，之后每个节点都是前一个节点的祖先；序列中所有节点的权值之和不超过 X；并且对序列中相邻的两点 i（较深）和 j（较浅），要求 w[i] ≤ w[j]（祖先权值不小于后代），且 i 到 j 的简单路径上（不含端点）不存在权值 ≥ w[j] 的节点。",
+    "关键的一点是询问序列的“合法”条件：相邻两点之间，祖先的权值必须不小于后代，并且中间不能夹着权值不小于后代的节点。这实际上把下一步的落点唯一确定了（见思路），所以序列是确定的链，询问只是在问这条链的最长可负担前缀。",
+    "输入：第一行 Q（1 ≤ Q ≤ 400000）。接下来 Q 行，每行形如 `1 p q` 或 `2 p q`，并且都是加密的：记 last 为上一次询问的答案（初始 0）。类型 1 中 R = p xor last、W = q xor last（保证 1 ≤ R ≤ cnt，0 ≤ W ≤ 10^9）；类型 2 中 R = p xor last、X = q xor last（保证 1 ≤ R ≤ cnt，0 ≤ X ≤ 10^15）。p、q ≤ 10^18，保证至少有一次询问。",
+    "输出：对每次类型 2 的询问输出一行，即该询问的最长序列长度。Q 达 4 × 10^5、X 达 10^15，需要 O(Q log Q) 的做法（两次倍增）。"
+   ],
+   "hint": [
+    "提示 1：先把“下一个能跳到哪”想清楚。给定当前节点 u，下一个 j 必须是 u 的祖先、w[j] ≥ w[u]，且 u 到 j 之间（不含两端）的权值都 < w[u]。这三条其实只剩唯一一个候选。",
+    "提示 2：那个唯一的 j 就是“u 的最近的、权值 ≥ w[u] 的祖先”（记作 nxt(u)）。于是从 R 出发的整条序列是唯一确定的：R, nxt(R), nxt(nxt(R)), …，权值沿链单调不减，询问只是求这条链上权和 ≤ X 的最长前缀。",
+    "提示 3：用两次倍增：第一次倍增在插入节点时求 nxt（向上跳并维护路径上的最大权值，哨兵节点权值设为 +∞ 防止跳过头）；第二次倍增在 nxt 链上跳，同时维护 2^k 个节点的权值和，按 X 的二进制拆分贪心回答询问。"
+   ],
+   "idea": [
+    "先刻画合法序列的结构。考虑序列中相邻两点 u（较深）与 j（较浅）：条件要求 w[j] ≥ w[u]，且 u 到 j 之间所有节点的权值都 < w[u]。设 v 是 u 的最近的、权值 ≥ w[u] 的祖先。v 自身满足 w[v] ≥ w[u]，且按定义中间节点权值全都 < w[u]，所以 v 合法。而 v 之上的任何祖先 j' 都会把 v 夹在 u 与 j' 之间，且 w[v] ≥ w[u]，违反“中间权值都 < w[u]”；v 之下的祖先权值 < w[u]，违反 w[j] ≥ w[u]。所以下一个点唯一，就是 nxt(u)。",
+    "因此合法序列完全确定：R → nxt(R) → nxt²(R) → …，且 w 沿链单调不减（每步都要求祖先权值 ≥ 当前）。任何合法序列都是这条链的一段前缀，询问就是求最长的前缀使权值和 ≤ X。所有节点权值非负，前缀和单调，所以等价于“从 R 开始在这条链上能走多远”。",
+    "求 nxt：插入新节点 v 时用倍增。记 up[k][v] 为 v 的 2^k 级祖先，mx[k][v] 为 v 往上 2^k 个祖先的最大权值；并把哨兵节点 0 的权值设为 +∞。从 v 出发从高位到低位贪心：若 mx[k][cur] < w[v] 就跳到 up[k][cur]。贪心结束后 cur 再往上就一定会遇到权值 ≥ w[v] 的节点，于是 nxt(v) = up[0][cur]（可能是 0，表示不存在）。哨兵权值 +∞ 让“祖先不够 2^k 个”时 mx 自动变成 +∞，比较失败，不用额外判越界。",
+    "回答询问：在 nxt 链上再做一次倍增，f[k][v] = nxt 的 2^k 级节点，sum[k][v] = 这条链上 2^k 个节点的权值和。先判断 w[R] 是否超过 X：超过则答案是 0；否则扣掉 w[R]、答案先记 1，然后从高位到低位：若 f[k][cur] 非 0（链足够长）且 sum[k][cur] ≤ 剩余预算，就跳过去、累加 2^k 并扣减预算。由于预算只减不增、权值非负，这个贪心正好取出最长可负担前缀。",
+    "复杂度：每次插入和每次询问都是 O(log Q)（两组倍增表，LOG ≈ 20），总时间 O(Q log Q)、空间 O(Q log Q)。加密只是异或 last，边读边解码即可，注意 p、q 要用 64 位整数读入。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int LOG = 20;\nconst int MAXN = 400005;\nconst int INF = 2000000000;\n\nstatic int up[LOG][MAXN];    // 2^k-th parent\nstatic int mxw[LOG][MAXN];   // max weight on the 2^k ancestors above a node\nstatic int nxt2[LOG][MAXN];  // 2^k-th \"next\" node (nearest ancestor with weight >= w)\nstatic long long sum2[LOG][MAXN];  // sum of weights of the 2^k \"next\" nodes above\nstatic int w[MAXN];\n\nint main() {\n    int Q;\n    if (scanf(\"%d\", &Q) != 1) return 0;\n\n    // node 0 is a sentinel with infinite weight so binary lifting never climbs past the root\n    w[0] = INF;\n    for (int k = 0; k < LOG; k++) {\n        up[k][0] = 0;\n        mxw[k][0] = INF;\n        nxt2[k][0] = 0;\n        sum2[k][0] = 0;\n    }\n    // node 1: root, weight 0\n    w[1] = 0;\n    up[0][1] = 0;\n    mxw[0][1] = INF;\n    nxt2[0][1] = 0;\n    sum2[0][1] = 0;\n    for (int k = 1; k < LOG; k++) {\n        up[k][1] = 0;\n        mxw[k][1] = INF;\n        nxt2[k][1] = 0;\n        sum2[k][1] = 0;\n    }\n\n    int cnt = 1;\n    long long last = 0;\n\n    for (int qi = 0; qi < Q; qi++) {\n        int type;\n        long long p, q;\n        scanf(\"%d %lld %lld\", &type, &p, &q);\n        long long R = p ^ last;\n        long long V = q ^ last;\n        if (type == 1) {\n            int v = ++cnt;\n            int par = (int)R;\n            w[v] = (int)V;\n            up[0][v] = par;\n            mxw[0][v] = w[par];\n            for (int k = 1; k < LOG; k++) {\n                up[k][v] = up[k - 1][up[k - 1][v]];\n                mxw[k][v] = max(mxw[k - 1][v], mxw[k - 1][up[k - 1][v]]);\n            }\n            // nearest ancestor with weight >= w[v]\n            int cur = v;\n            for (int k = LOG - 1; k >= 0; k--) {\n                if (mxw[k][cur] < w[v]) cur = up[k][cur];\n            }\n            int nx = up[0][cur];\n            nxt2[0][v] = nx;\n            sum2[0][v] = (nx != 0) ? (long long)w[nx] : 0LL;\n            for (int k = 1; k < LOG; k++) {\n                nxt2[k][v] = nxt2[k - 1][nxt2[k - 1][v]];\n                sum2[k][v] = sum2[k - 1][v] + sum2[k - 1][nxt2[k - 1][v]];\n            }\n        } else {\n            int r = (int)R;\n            long long X = V;\n            long long ans = 0;\n            if ((long long)w[r] <= X) {\n                long long rem = X - w[r];\n                int cur = r;\n                ans = 1;\n                for (int k = LOG - 1; k >= 0; k--) {\n                    if (nxt2[k][cur] != 0 && sum2[k][cur] <= rem) {\n                        rem -= sum2[k][cur];\n                        ans += (1LL << k);\n                        cur = nxt2[k][cur];\n                    }\n                }\n            }\n            printf(\"%lld\\n\", ans);\n            last = ans;\n        }\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "mxw[k][v] = max(mxw[k - 1][v], mxw[k - 1][up[k - 1][v]]);",
+     "倍增维护“从 v 往上 2^k 个祖先的最大权值”。配合哨兵节点 0 的权值 +∞（w[0] = INF），祖先不足 2^k 个时 mx 自动变成 +∞，后面“mx < w[v] 才跳”的比较自然失败，不需要额外判越界。"
+    ],
+    [
+     "int cur = v; for (int k = LOG - 1; k >= 0; k--) if (mxw[k][cur] < w[v]) cur = up[k][cur]; int nx = up[0][cur];",
+     "从 v 贪心向上跳，直到再往上必然出现权值 ≥ w[v] 的祖先为止；此时 cur 的父亲就是 v 的最近的权值 ≥ w[v] 的祖先，也就是唯一的下一跳 nxt(v)。nx == 0 表示上面已经没有这样的祖先。"
+    ],
+    [
+     "if (nxt2[k][cur] != 0 && sum2[k][cur] <= rem) { rem -= sum2[k][cur]; ans += 1LL << k; cur = nxt2[k][cur]; }",
+     "在 nxt 链上按二进制位从大到小贪心跳：sum2 是 2^k 个链节点的权和，跳过去就把预算减掉并累加长度。要求落点非 0 保证这 2^k 个节点都真实存在。最后得到的就是权和不超过 X 的最长前缀。"
+    ]
+   ],
+   "pitfalls": [
+    "哨兵节点 0 的权值必须设成 +∞（如 2×10^9）：否则“祖先不足 2^k 个”时 mx 只反映真实祖先的最大值，贪心会越过根节点，nxt 变成无意义的值。",
+    "询问时若 w[R] > X 要直接输出 0；否则必须先把 w[R] 扣掉、ans 置 1，再在 nxt 链上跳，漏掉起点会少算 1，重复算会多算 1。",
+    "X 可达 10^15、权值可达 10^9、节点数 4×10^5：链上和可达 4×10^14，sum2 和剩余预算必须用 long long；加密参数 p、q 也要用 long long 读入后再异或 last（last 最大 4×10^5）。"
+   ]
+  },
+  {
+   "id": "1006/F",
+   "name_zh": "异或路径计数",
+   "zh": [
+    "题意：给一个 n 行 m 列的网格，格子 (i,j) 上写着 a_{i,j}。从左上角 (1,1) 走到右下角 (n,m)，每一步只能向右或向下。一条路径的异或和定义为路径上所有格子（包含起点和终点）数字的按位异或。问异或和恰好等于 k 的路径有多少条。",
+    "路径长度固定：一共要走 (n-1)+(m-1) 步、经过 n+m-1 个格子，所以每条路径都恰好穿过“反对角线 i+j = 常数”的每一格一次，这给折半提供了切入点。",
+    "输入：第一行三个整数 n、m、k（1 ≤ n, m ≤ 20，0 ≤ k ≤ 10^18）。接下来 n 行，每行 m 个整数，第 i 行第 j 个数即 a_{i,j}（0 ≤ a_{i,j} ≤ 10^18）。",
+    "输出：一行一个整数——异或和等于 k 的路径条数。20×20 时路径总数为 C(38,19) ≈ 3.5×10^10，超过 int，必须用 64 位；直接枚举所有路径也会超时，需要 meet-in-the-middle。"
+   ],
+   "hint": [
+    "提示 1：路径一定会经过某条反对角线 i+j = ⌊(n+m-2)/2⌋ 上的某一格。把路径在这条对角线上切成前半段和后半段，两半的路径条数都只有 2^19 量级。",
+    "提示 2：从 (1,1) 正向搜 mid 步，把“前半段的异或值”按落点分格保存；再从 (n,m) 反向搜 T-mid 步，把“后半段的异或值”也按落点分格保存。",
+    "提示 3：若路径在对角格 (i,j) 处被切开，前半异或为 F、后半异或为 B，则整条路径异或 = F xor B xor a[i][j]（该格被两半各算了一次）。于是对每个 F 数一数后一半里等于 k xor F xor a[i][j] 的 B 有多少个，排序后二分计数。"
+   ],
+   "idea": [
+    "折半规模：令 T = (n-1) + (m-1)。前半段走 mid = T/2 步，后半段走 T-mid 步。走到第 mid 步的格子满足 i+j = mid（下标从 0 起），恰好是一条反对角线；后半段反向走到同样一条线上。两半可枚举的状态数分别是 Σ C(mid, i) = 2^mid 与 2^{T-mid}，T ≤ 38 时都约为 5×10^5，完全可枚举。",
+    "切分不重不漏：每条完整路径的步数是 T，i+j 从 0 单调增加到 T，因此它恰好与 i+j = mid 这条反对角线交于唯一一格。按这一格把前半段和后半段配对，每条路径恰被统计一次。",
+    "合并公式：设切分格为 (i,j)，前半段异或为 F（含 (i,j)），后半段异或为 B（也含 (i,j)），那么整条路径异或 = F xor B xor a[i][j]，因为 a[i][j] 被两边各异或了一次。要它等于 k，等价于 B = k xor F xor a[i][j]。把同一格的后半异或值排序，对每个 F 二分统计等值个数即可。",
+    "复杂度：两次 DFS 各 O(2^{T/2})，排序与统计同阶，T ≤ 38 时约 5×10^5 次操作。答案用 long long（最大 C(38,19) ≈ 3.5×10^10）。",
+    "边界：T = 0（即 1×1 网格）时 mid = 0，前半、后半都只有这一格，公式仍然正确：F = B = a[0][0]，需要 B = k xor F xor a[0][0] = k，也就是判断 a[0][0] 是否等于 k。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint n, m;\nlong long k;\nlong long a[22][22];\nvector<long long> cf[22][22];  // xor of forward half paths ending here\nvector<long long> cb[22][22];  // xor of backward half paths ending here\nint T, mid;\n\nvoid dfsF(int i, int j, int steps, long long x) {\n    if (steps == mid) {\n        cf[i][j].push_back(x);\n        return;\n    }\n    if (i + 1 < n) dfsF(i + 1, j, steps + 1, x ^ a[i + 1][j]);\n    if (j + 1 < m) dfsF(i, j + 1, steps + 1, x ^ a[i][j + 1]);\n}\n\nvoid dfsB(int i, int j, int steps, long long x) {\n    if (steps == T - mid) {\n        cb[i][j].push_back(x);\n        return;\n    }\n    if (i - 1 >= 0) dfsB(i - 1, j, steps + 1, x ^ a[i - 1][j]);\n    if (j - 1 >= 0) dfsB(i, j - 1, steps + 1, x ^ a[i][j - 1]);\n}\n\nint main() {\n    if (scanf(\"%d %d %lld\", &n, &m, &k) != 3) return 0;\n    for (int i = 0; i < n; i++)\n        for (int j = 0; j < m; j++) scanf(\"%lld\", &a[i][j]);\n\n    T = (n - 1) + (m - 1);\n    mid = T / 2;\n\n    dfsF(0, 0, 0, a[0][0]);\n    dfsB(n - 1, m - 1, 0, a[n - 1][m - 1]);\n\n    for (int i = 0; i < n; i++)\n        for (int j = 0; j < m; j++)\n            if (!cb[i][j].empty()) sort(cb[i][j].begin(), cb[i][j].end());\n\n    long long ans = 0;\n    for (int i = 0; i < n; i++) {\n        for (int j = 0; j < m; j++) {\n            if (i + j != mid || cf[i][j].empty()) continue;\n            for (long long f : cf[i][j]) {\n                long long need = (long long)(k ^ f ^ a[i][j]);\n                ans += upper_bound(cb[i][j].begin(), cb[i][j].end(), need)\n                     - lower_bound(cb[i][j].begin(), cb[i][j].end(), need);\n            }\n        }\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "T = (n - 1) + (m - 1); mid = T / 2; dfsF(0, 0, 0, a[0][0]); dfsB(n - 1, m - 1, 0, a[n - 1][m - 1]);",
+     "以路径总步数的一半为界折半；两个 DFS 分别从起点和终点出发，并在入口就把起点/终点的值异或进去，保证每一半都包含自己的端点，后面对称合并时公式干净。"
+    ],
+    [
+     "if (steps == mid) { cf[i][j].push_back(x); return; }",
+     "走满 mid 步就停在反对角线 i+j = mid 上，把前半段的异或值按落点分格保存；反向 DFS 用 T-mid 步、同样停在 i+j = mid 的格子上，两边的落点集合完全一致，可以直接按格配对。"
+    ],
+    [
+     "ans += upper_bound(cb[i][j].begin(), cb[i][j].end(), need) - lower_bound(cb[i][j].begin(), cb[i][j].end(), need);",
+     "对每个前半异或值 F，在后一半列表里统计等于 need = k xor F xor a[i][j] 的个数（等值区间长度即个数），按分割格累加就是异或和为 k 的路径总数。"
+    ]
+   ],
+   "pitfalls": [
+    "分割格 (i,j) 的数字在前、后两半里各被异或了一次，合并时必须以 F xor B xor a[i][j] == k 的形式把它抵消；直接写 F xor B == k 会全部算错。",
+    "两半步长是 mid = T/2 与 T-mid，T 为奇数时并不相等；反向 DFS 的结束条件必须是走满 T-mid 步，写成 mid 步会漏掉一半路径或越界。",
+    "答案可达 3.5×10^10 超过 int，必须用 long long 累加；a_{i,j} 和 k 高达 10^18，读入与异或也都要用 long long（或用 unsigned long long），不能存 int。"
+   ]
+  }
+ ]
+}

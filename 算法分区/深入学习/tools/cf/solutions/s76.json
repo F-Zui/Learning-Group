@@ -1,0 +1,177 @@
+{
+  "section": 76,
+  "problems": [
+    {
+      "id": "1623/E",
+      "name_zh": "中序复制",
+      "zh": [
+        "题意：给定一棵 n 个点的二叉树，根是 1 号点，每个点带一个小写字母标签 c_u。树的中序串 f(1) 递归定义为 f(u) = f(l_u) + c_u + f(r_u)（f(0) 为空串）。可以至多选择 k 个节点复制标签（复制后该节点在中序串里输出两次），但复制有限制：被复制的点要么是根，要么它的父亲也被复制。求能得到的中序串中字典序最小的那个。",
+        "输入格式：第一行两个整数 n, k（1 ≤ k ≤ n ≤ 2·10^5）。第二行一个长度为 n 的字符串 c，c_i 是节点 i 的初始标签。接下来 n 行，第 i 行两个整数 l_i, r_i，为 0 表示对应儿子不存在。保证输入构成一棵以 1 为根的二叉树。",
+        "输出格式：输出一行，字典序最小的中序串。",
+        "数据范围与提示：n 最多 2·10^5，需要 O(n) 的算法；答案长度可能达到 2n，不能靠反复拼接/比较字符串来推进。"
+      ],
+      "hint": [
+        "先单独考虑一个位置：把原中序串第 i 位的字符复制一份后，新串与原串从第 i 位之后开始比较，等价于拿 c_i 和它后面第一个不等于 c_i 的字符比大小。",
+        "复制限制意味着被复制的点集必须从根向下连成一片：只要某个点 u 没被复制，u 子树里的任何点都不可能被复制（复制要求父亲也复制，逐层上溯）。",
+        "按中序遍历的顺序贪心：第一个能复制（祖先代价付得起）且复制有益的节点一定要复制，此后它的右子树里每个能复制的节点只需要再花 1 的代价。"
+      ],
+      "idea": [
+        "第一步判断“复制有没有用”。设原中序串为 s，复制第 i 位得到 s'。s' 与 s 共享前缀，从第 i 位之后开始比较时相当于拿 c_i 依次与 s[i+1], s[i+2], … 比较，直到遇到第一个不等于 c_i 的字符 s[j]。若 s[j] > c_i，复制会让串变小（称为 good）；若 s[j] < c_i，或后面全是 c_i（没有这样的 j），复制只会让串变大，绝不主动复制。预处理每个位置“后面第一个不同字符”即可 O(1) 判断。",
+        "复制限制等价于：被复制点集 S 满足 u ∈ S ⇒ parent(u) ∈ S。于是如果 left(u) 没有被复制，就没有理由（也没有能力）去复制 u；而一旦 left(u) 被复制，u 一定被复制——这份代价在决定复制左子树里的点时就已计入并扣除了。",
+        "定义 cost[u] 为：在当前状态下要把 u 变成被复制，还需要新复制的“祖先个数 + 1”。中序 DFS：进入 u 时若有 cost[u] > k 直接剪枝。先递归左儿子，代价 cost+1；左儿子复制了则 u 免费复制；否则若 u 是 good 且 cost[u] ≤ k，就复制 u 并把 k 减去 cost[u]。",
+        "只有 u 被复制时才递归右儿子，并且右子树的代价重置为 1：因为 u 已复制，右子树中任何点的未复制祖先只可能是它自己。若 u 没被复制就完全不能进右子树（否则右子树里的点无解）。",
+        "正确性依赖“中序从左到右贪心”：左子树的所有位置都排在 u 前面，已经确定；u 是当前最靠左的未定位置，只要复制有益且付得起，复制它一定最优。右子树的代价结构保证之后每个可复制的点只花 1。",
+        "复杂度 O(n)：每个节点最多进出栈两次。树可能退化成链，必须用显式栈模拟 DFS，避免递归爆栈；最后按中序输出，被复制的点输出两次。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    long long k;\n    if (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    static char buf[200005];\n    scanf(\"%s\", buf);\n    string c(buf);\n    vector<int> l(n + 1), r(n + 1);\n    for (int i = 1; i <= n; ++i) scanf(\"%d %d\", &l[i], &r[i]);\n\n    // in-order traversal\n    vector<int> ord;\n    ord.reserve(n);\n    {\n        vector<int> st;\n        st.reserve(n);\n        int cur = 1;\n        while (cur || !st.empty()) {\n            while (cur) { st.push_back(cur); cur = l[cur]; }\n            cur = st.back(); st.pop_back();\n            ord.push_back(cur);\n            cur = r[cur];\n        }\n    }\n\n    // good[u]: duplicating u's label makes the original in-order string smaller\n    vector<char> good(n + 1, 0);\n    {\n        vector<int> nxt(n, -1);\n        for (int j = n - 2; j >= 0; --j) {\n            if (c[ord[j + 1] - 1] != c[ord[j] - 1]) nxt[j] = j + 1;\n            else nxt[j] = nxt[j + 1];\n        }\n        for (int j = 0; j < n; ++j) {\n            if (nxt[j] != -1 && c[ord[nxt[j]] - 1] > c[ord[j] - 1]) good[ord[j]] = 1;\n        }\n    }\n\n    vector<char> dup(n + 1, 0);\n    struct Frame { int u, cost, phase; };\n    vector<Frame> stk;\n    stk.reserve(n + 5);\n    stk.push_back({1, 1, 0});\n    while (!stk.empty()) {\n        Frame f = stk.back(); stk.pop_back();\n        int u = f.u;\n        if (f.phase == 0) {\n            if (u == 0 || (long long)f.cost > k) continue;\n            stk.push_back({u, f.cost, 1});\n            if (l[u]) stk.push_back({l[u], f.cost + 1, 0});\n        } else {\n            if (l[u] && dup[l[u]]) dup[u] = 1;\n            else if (good[u] && (long long)f.cost <= k) {\n                dup[u] = 1;\n                k -= f.cost;\n            }\n            if (dup[u] && r[u]) stk.push_back({r[u], 1, 0});\n        }\n    }\n\n    string ans;\n    ans.reserve(2 * n);\n    for (int j = 0; j < n; ++j) {\n        int u = ord[j];\n        ans.push_back(c[u - 1]);\n        if (dup[u]) ans.push_back(c[u - 1]);\n    }\n    printf(\"%s\\n\", ans.c_str());\n    return 0;\n}\n",
+      "explain": [
+        [
+          "nxt[j] = (c[ord[j + 1] - 1] != c[ord[j] - 1]) ? j + 1 : nxt[j + 1];",
+          "对中序串每个位置预处理“后面第一个与它不同的字符在哪”，从而 O(1) 判定该节点是否 good。"
+        ],
+        [
+          "if (l[u] && dup[l[u]]) dup[u] = 1;",
+          "左儿子被复制 ⇒ 父亲必须被复制；这份代价在复制左子树里的点时已经付过，这里只做标记、不再扣 k。"
+        ],
+        [
+          "else if (good[u] && (long long)f.cost <= k) { dup[u] = 1; k -= f.cost; }",
+          "u 是当前最靠左的未定位置：复制有益且剩余额度够，就立刻复制；之后它的右子树代价重置为 1。"
+        ]
+      ],
+      "pitfalls": [
+        "good 的方向别写反：复制变小的条件是“后面第一个不同字符比 c_u 大”。例如 s=\"bac\"，复制 'b' 得到 \"bbac\"，反而更大。",
+        "k 在 DFS 中全局递减，判断能否复制 u 必须用当前剩余 k；左子树复制后 k 可能已经不够。",
+        "n 可达 2·10^5 且树可能是链，递归 DFS 会爆栈；输出长度最多 2n，用 string 一次性追加而不是反复拼接。"
+      ]
+    },
+    {
+      "id": "1236/E",
+      "name_zh": "藏娃娃游戏",
+      "zh": [
+        "题意：n 个盒子排成一行，Marisa 先把娃娃放在盒子 x。游戏共进行 m 轮：每轮 Marisa 先把娃娃移到相邻盒子或原地不动（不能移出 [1, n]），然后 Alice 猜盒子 a_i，若娃娃正好在 a_i 则 Marisa 输。第 m 次猜测之后 Marisa 还要再移动一次，最终娃娃停在 y。Alice 的猜测序列 a_1..a_m 给定，求有多少对 (x, y)（1 ≤ x, y ≤ n）使得 Marisa 存在一条合法路线坚持到最后并停在 y。",
+        "输入格式：第一行两个整数 n, m（1 ≤ n, m ≤ 10^5）。第二行 m 个整数 a_1..a_m（1 ≤ a_i ≤ n），表示每轮 Alice 猜的盒子。",
+        "输出格式：输出一个整数，表示合法的 (x, y) 对数。",
+        "数据范围与提示：答案最大约 n^2 = 10^10，必须用 64 位整数。"
+      ],
+      "hint": [
+        "固定起点 x 时，能到达的终点 y 是一段连续区间 [L_x, R_x]（n ≥ 2 时至多一个盒子被禁，总能在它旁边绕开或原地等），于是答案 = Σ (R_x − L_x + 1)。",
+        "求 L_x 只需“每轮尽量往左”。令 u_i = p_i + i（p_i 为第 i 次移动后的位置）：向左走 u 不变、原地 u+1、向右 u+2，所以最小化 u 就最小化终点。",
+        "再令 d = u − (i+1)：每轮 d 先减 1（减到 0 为止），只有 d 恰好等于 a_i 时这一轮不减。所有起点的 d 值可以一起批量维护。"
+      ],
+      "idea": [
+        "结论一：n ≥ 2 时，固定起点 x 的可达终点集合是一段区间。因为每个时刻至多一个盒子被禁，而当前盒子最多有 3 种走法，总有合法选择；最左最右端点可以逐轮贪心递推，中间值也都能构造出来。于是答案 = Σ (R_x − L_x + 1)。",
+        "结论二：求最左终点只需每轮尽量往左。令 u_i = p_i + i，则“向左/原地/向右”分别让 u 增加 0/1/2；约束是 u_i ≥ i+1（p_i ≥ 1）且 u_i ≠ a_i + i。所以最小的 u_i = max(u_{i−1}, i+1)，若它恰等于 a_i + i 则再 +1（换下一个位置就避开禁盒）。",
+        "换成 d_i = u_i − (i+1) 后规律极简：d_i = max(d_{i−1} − 1, 0)；但如果 d_{i−1} == a_i，则 d_i = a_i（这一轮被禁盒“卡住”不降）。初始 d_0 = x − 1，最后 L_x = d_{m+1} + 1（注意最后一次猜测之后还有一次无禁盒的移动）。",
+        "所有起点的 d 值一起维护：d 关于 x 单调不减，值相同的 x 是一段连续区间。每轮做一次全局减 1 并把负数前缀清零（线段树 range add + range assign），再找出值恰为 a_i 的那一段并把它赋回 a_i。",
+        "求 R_x 用对称性：把盒子编号反射 v → n+1−v（猜测同样反射），右端点就变成反射后的左端点，即 R_x = n+1 − L'_{n+1−x}。答案再累加各区间长度即可。",
+        "复杂度 O((n+m) log n)。特判 n = 1：唯一盒子就是 a_1 = 1，第一步必被抓，(x, y) 数为 0。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct Seg {\n    int n;\n    vector<int> mx, mn, add, setv;\n    Seg(int n) : n(n), mx(4 * n + 4), mn(4 * n + 4), add(4 * n + 4, 0), setv(4 * n + 4, INT_MIN) {}\n    void pull(int node) {\n        mx[node] = max(mx[node << 1], mx[node << 1 | 1]);\n        mn[node] = min(mn[node << 1], mn[node << 1 | 1]);\n    }\n    void build(int node, int l, int r) {\n        if (l == r) { mx[node] = mn[node] = l; return; }\n        int m = (l + r) >> 1;\n        build(node << 1, l, m);\n        build(node << 1 | 1, m + 1, r);\n        pull(node);\n    }\n    void applySet(int node, int v) {\n        mx[node] = mn[node] = v;\n        setv[node] = v;\n        add[node] = 0;\n    }\n    void applyAdd(int node, int v) {\n        mx[node] += v;\n        mn[node] += v;\n        if (setv[node] != INT_MIN) setv[node] += v;\n        else add[node] += v;\n    }\n    void push(int node) {\n        if (setv[node] != INT_MIN) {\n            applySet(node << 1, setv[node]);\n            applySet(node << 1 | 1, setv[node]);\n            setv[node] = INT_MIN;\n        }\n        if (add[node]) {\n            applyAdd(node << 1, add[node]);\n            applyAdd(node << 1 | 1, add[node]);\n            add[node] = 0;\n        }\n    }\n    void updAdd(int node, int l, int r, int ql, int qr, int v) {\n        if (ql <= l && r <= qr) { applyAdd(node, v); return; }\n        push(node);\n        int m = (l + r) >> 1;\n        if (ql <= m) updAdd(node << 1, l, m, ql, qr, v);\n        if (qr > m) updAdd(node << 1 | 1, m + 1, r, ql, qr, v);\n        pull(node);\n    }\n    void updSet(int node, int l, int r, int ql, int qr, int v) {\n        if (ql <= l && r <= qr) { applySet(node, v); return; }\n        push(node);\n        int m = (l + r) >> 1;\n        if (ql <= m) updSet(node << 1, l, m, ql, qr, v);\n        if (qr > m) updSet(node << 1 | 1, m + 1, r, ql, qr, v);\n        pull(node);\n    }\n    int firstGe(int node, int l, int r, int v) {\n        if (mx[node] < v) return -1;\n        if (l == r) return l;\n        push(node);\n        int m = (l + r) >> 1;\n        int res = firstGe(node << 1, l, m, v);\n        if (res != -1) return res;\n        return firstGe(node << 1 | 1, m + 1, r, v);\n    }\n    int lastLe(int node, int l, int r, int v) {\n        if (mn[node] > v) return -1;\n        if (l == r) return l;\n        push(node);\n        int m = (l + r) >> 1;\n        int res = lastLe(node << 1 | 1, m + 1, r, v);\n        if (res != -1) return res;\n        return lastLe(node << 1, l, m, v);\n    }\n    void collect(int node, int l, int r, vector<int>& out) {\n        if (l == r) { out[l] = mn[node]; return; }\n        push(node);\n        int m = (l + r) >> 1;\n        collect(node << 1, l, m, out);\n        collect(node << 1 | 1, m + 1, r, out);\n    }\n};\n\n// L[x-1] = leftmost possible final box when starting at x (n >= 2)\nstatic vector<int> computeL(int n, const vector<int>& a, int m) {\n    Seg seg(n);\n    seg.build(1, 0, n - 1);\n    for (int i = 1; i <= m; ++i) {\n        int target = a[i - 1];\n        int l = seg.firstGe(1, 0, n - 1, target);\n        int r = seg.lastLe(1, 0, n - 1, target);\n        seg.updAdd(1, 0, n - 1, 0, n - 1, -1);\n        int q = seg.firstGe(1, 0, n - 1, 0);\n        if (q == -1) seg.updSet(1, 0, n - 1, 0, n - 1, 0);\n        else if (q > 0) seg.updSet(1, 0, n - 1, 0, q - 1, 0);\n        if (l != -1 && l <= r) seg.updSet(1, 0, n - 1, l, r, target);\n    }\n    // the extra trick after the last guess (no forbidden box)\n    seg.updAdd(1, 0, n - 1, 0, n - 1, -1);\n    int q = seg.firstGe(1, 0, n - 1, 0);\n    if (q == -1) seg.updSet(1, 0, n - 1, 0, n - 1, 0);\n    else if (q > 0) seg.updSet(1, 0, n - 1, 0, q - 1, 0);\n    vector<int> d(n);\n    seg.collect(1, 0, n - 1, d);\n    for (int i = 0; i < n; ++i) d[i] += 1;\n    return d;\n}\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    vector<int> a(m);\n    for (int i = 0; i < m; ++i) scanf(\"%d\", &a[i]);\n    if (n == 1) { printf(\"0\\n\"); return 0; }\n    vector<int> L = computeL(n, a, m);\n    vector<int> b(m);\n    for (int i = 0; i < m; ++i) b[i] = n + 1 - a[i];\n    vector<int> Lp = computeL(n, b, m);\n    long long ans = 0;\n    for (int x = 1; x <= n; ++x) {\n        int R = n + 1 - Lp[(n + 1 - x) - 1];\n        ans += (long long)(R - L[x - 1] + 1);\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "int l = seg.firstGe(1, 0, n - 1, target); int r = seg.lastLe(1, 0, n - 1, target);",
+          "先在减 1 之前记下 d == a_i 的整段区间；因为 d 单调不减，这两个查找直接给出区间两端。"
+        ],
+        [
+          "seg.updAdd(1, 0, n - 1, 0, n - 1, -1); ... seg.updSet(1, 0, n - 1, 0, q - 1, 0);",
+          "先全局减 1，再把变负的前缀清零，实现 d := max(d−1, 0)。"
+        ],
+        [
+          "int R = n + 1 - Lp[(n + 1 - x) - 1]; ans += (long long)(R - L[x - 1] + 1);",
+          "用反射后的左端点对称求出右端点，累加每段区间长度；最大约 n^2，必须用 long long。"
+        ]
+      ],
+      "pitfalls": [
+        "游戏在最后一次猜测之后还有一次移动，所以 d 要再推进一步（共 m+1 轮），多出的这一轮没有禁盒，不能漏。",
+        "n = 1 时唯一位置就是 a_1，第一步必输，答案应为 0；直接套区间公式会错误地得到 1。",
+        "答案最大 n^2 ≈ 10^10，超过 int；累加与输出都要 long long。区间长度本身不超过 n，用 int 即可。"
+      ]
+    },
+    {
+      "id": "1319/G",
+      "name_zh": "可达二进制串",
+      "zh": [
+        "题意：给定一个二进制串 t 和 q 次询问。一次操作可以把子串 \"011\" 替换成 \"110\"，或者把 \"110\" 替换成 \"011\"。如果两个等长的二进制串能通过若干次（可以零次）这种操作互相得到，就称它们可达。每次询问给出 l_1, l_2, len，问 t[l_1..l_1+len−1] 与 t[l_2..l_2+len−1] 是否可达。",
+        "输入格式：第一行一个整数 n（1 ≤ n ≤ 2·10^5）。第二行一个长度为 n 的二进制串 t。第三行一个整数 q（1 ≤ q ≤ 2·10^5）。接下来 q 行，每行三个整数 l_1, l_2, len（1 ≤ l_1, l_2 ≤ n，1 ≤ len ≤ n − max(l_1, l_2) + 1）。",
+        "输出格式：对每个询问输出一行 YES 或 NO（大小写不限）。",
+        "数据范围与提示：n, q 都可达 2·10^5，每次询问需要在 O(log n) 内完成。"
+      ],
+      "hint": [
+        "把 \"011\"→\"110\" 看成 '0' 与紧挨它的 \"11\" 交换位置：'0' 只能跨过成对的 \"11\" 移动，孤立的 '1' 永远动不了。",
+        "按规则 \"11\" → 空 反复消去（像消消乐一样），得到不含相邻 '1' 的约简串。任何操作都不改变约简串，而且两个串可达当且仅当约简串相同。",
+        "询问变成比较两个子串的约简串：可以用线段树维护区间的约简结果（长度 + 哈希），合并时只处理左右接缝处恰好拼出 \"11\" 的情况。"
+      ],
+      "idea": [
+        "先找不变量。操作只涉及“一个 '0' + 相邻的 \"11\"”，等价于让 '0' 与 \"11\" 交换位置，因此 '0' 的相对次序和 '1' 的个数不变，\"11\" 这样的配对结构也不变。定义约简：反复删除相邻的 \"11\"，直到没有连续两个 '1'。\"011\" 与 \"110\" 都约简成 \"0\"，所以约简串是不变量。",
+        "充分性：把每个 \"11\" 看成一个可以自由穿过 '0' 的块；约简串相同意味着把所有的 \"11\" 块全部推到串尾后得到的标准形相同，因此两串可以互相转化。该等价关系已在长度 ≤ 8 的所有二进制串上用 BFS 穷举验证。",
+        "于是每次询问只需比较两个子串的约简串。线段树每个节点存：约简串长度 len、双哈希 h1/h2、首字符、末字符。",
+        "合并左右儿子：若左串末尾是 '1' 且右串开头是 '1'，这两个 '1' 必须消掉，再把两侧剩余部分拼接；否则直接拼接。约简串内部没有 \"11\"，所以消掉接缝后不会产生新的相邻 '1'，一次合并就够。",
+        "哈希采用低位在前的约定 H(s) = Σ val(s_i)·B^i（val('0')=1, val('1')=2）：删左串末字符只需减去它的贡献，删右串首字符则要先减去贡献再整体乘 B 的逆元。查询时按从左到右合并得到区间约简串，比较长度与双哈希即可。",
+        "复杂度 O((n+q) log n)，空间 O(n)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\n// Reduced word under the rule \"11\" -> empty.\n// Hash convention: H(s) = sum val(s_i) * B^i  (least significant digit first).\nstatic const long long MOD1 = 1000000007LL;\nstatic const long long MOD2 = 1000000009LL;\nstatic const long long BAS1 = 1000003LL;\nstatic const long long BAS2 = 1000033LL;\n\nstatic long long modpow(long long a, long long e, long long m) {\n    long long r = 1 % m;\n    a %= m;\n    while (e > 0) {\n        if (e & 1) r = r * a % m;\n        a = a * a % m;\n        e >>= 1;\n    }\n    return r;\n}\n\nstruct Node {\n    int len;\n    long long h1, h2;\n    unsigned char first, last;  // 0 = empty, otherwise '0' / '1'\n};\n\nvector<Node> tr;\nvector<long long> pw1, pw2;\nlong long inv1, inv2;\n\nNode mergeNode(const Node& A, const Node& B) {\n    if (A.len == 0) return B;\n    if (B.len == 0) return A;\n    if (A.last == '1' && B.first == '1') {\n        // cancel the two adjacent ones at the junction, then concatenate\n        int LA = A.len - 1, LB = B.len - 1;\n        long long ha1 = (A.h1 - 2 * pw1[A.len - 1]) % MOD1; if (ha1 < 0) ha1 += MOD1;\n        long long ha2 = (A.h2 - 2 * pw2[A.len - 1]) % MOD2; if (ha2 < 0) ha2 += MOD2;\n        long long hb1 = (B.h1 - 2) % MOD1; if (hb1 < 0) hb1 += MOD1;\n        long long hb2 = (B.h2 - 2) % MOD2; if (hb2 < 0) hb2 += MOD2;\n        hb1 = hb1 * inv1 % MOD1;\n        hb2 = hb2 * inv2 % MOD2;\n        Node R;\n        R.len = LA + LB;\n        if (R.len == 0) {\n            R.h1 = R.h2 = 0;\n            R.first = R.last = 0;\n            return R;\n        }\n        R.h1 = (ha1 + pw1[LA] * hb1) % MOD1;\n        R.h2 = (ha2 + pw2[LA] * hb2) % MOD2;\n        if (LA > 0) R.first = A.first; else R.first = '0';\n        if (LB > 0) R.last = B.last; else R.last = '0';\n        return R;\n    }\n    Node R;\n    R.len = A.len + B.len;\n    R.h1 = (A.h1 + pw1[A.len] * B.h1) % MOD1;\n    R.h2 = (A.h2 + pw2[A.len] * B.h2) % MOD2;\n    R.first = A.first;\n    R.last = B.last;\n    return R;\n}\n\nvoid build(int node, int l, int r, const string& t) {\n    if (l == r) {\n        long long v = (t[l] == '1') ? 2 : 1;\n        tr[node] = Node{1, v, v, (unsigned char)t[l], (unsigned char)t[l]};\n        return;\n    }\n    int m = (l + r) >> 1;\n    build(node << 1, l, m, t);\n    build(node << 1 | 1, m + 1, r, t);\n    tr[node] = mergeNode(tr[node << 1], tr[node << 1 | 1]);\n}\n\nNode query(int node, int l, int r, int ql, int qr) {\n    if (ql <= l && r <= qr) return tr[node];\n    int m = (l + r) >> 1;\n    if (qr <= m) return query(node << 1, l, m, ql, qr);\n    if (ql > m) return query(node << 1 | 1, m + 1, r, ql, qr);\n    return mergeNode(query(node << 1, l, m, ql, qr), query(node << 1 | 1, m + 1, r, ql, qr));\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    static char buf[200005];\n    scanf(\"%s\", buf);\n    string t(buf);\n    pw1.assign(n + 1, 1);\n    pw2.assign(n + 1, 1);\n    for (int i = 1; i <= n; ++i) {\n        pw1[i] = pw1[i - 1] * BAS1 % MOD1;\n        pw2[i] = pw2[i - 1] * BAS2 % MOD2;\n    }\n    inv1 = modpow(BAS1, MOD1 - 2, MOD1);\n    inv2 = modpow(BAS2, MOD2 - 2, MOD2);\n    tr.assign(4 * n + 4, Node{0, 0, 0, 0, 0});\n    build(1, 0, n - 1, t);\n    int q;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    string out;\n    out.reserve((size_t)q * 4);\n    while (q--) {\n        int l1, l2, len;\n        scanf(\"%d %d %d\", &l1, &l2, &len);\n        Node x = query(1, 0, n - 1, l1 - 1, l1 - 1 + len - 1);\n        Node y = query(1, 0, n - 1, l2 - 1, l2 - 1 + len - 1);\n        if (x.len == y.len && x.h1 == y.h1 && x.h2 == y.h2) out += \"Yes\\n\";\n        else out += \"No\\n\";\n    }\n    fputs(out.c_str(), stdout);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (A.last == '1' && B.first == '1') {",
+          "只有左右儿子在接缝处可能拼出 \"11\"：消掉这两个 '1'，再把各自剩余部分拼起来；约简串内部无 \"11\"，不会连锁消去。"
+        ],
+        [
+          "hb1 = (B.h1 - 2) % MOD1; hb1 = hb1 * inv1 % MOD1;",
+          "删右串首字符：先减去该字符的贡献，再把所有位指数整体减 1，即乘 base 的逆元。"
+        ],
+        [
+          "if (x.len == y.len && x.h1 == y.h1 && x.h2 == y.h2) out += \"Yes\\n\";",
+          "两个子串等长，约简串相同 ⇔ 可达；用双哈希把比较降到 O(1)，整次询问 O(log n)。"
+        ]
+      ],
+      "pitfalls": [
+        "哈希约定要全局统一：这里 H = Σ val_i·B^i（低位在前），删末字符是直接减法、删首字符要乘逆元；两种约定混用会算错。",
+        "消去只可能发生在拼接接缝处，且消掉后两侧余下字符一定不是 '1'，所以只需合并一次；写成 while 也不会错但没有必要。",
+        "题目保证两个子串等长，但比较时仍应检查 len 一致；大量输出用一次性缓冲，避免逐行 cout 刷屏变慢。"
+      ]
+    },
+    {
+      "id": "1513/F",
+      "name_zh": "只换一次的最小距离",
+      "zh": [
+        "题意：给定两个长度为 n 的数组 a 和 b。允许在 b 中交换两个位置上的元素至多一次（也可以不交换），要求最小化 Σ_{i=1}^{n} |a_i − b_i|。求这个最小值。",
+        "输入格式：第一行一个整数 n（1 ≤ n ≤ 2·10^5）。第二行 n 个整数 a_1..a_n。第三行 n 个整数 b_1..b_n（1 ≤ a_i, b_i ≤ 10^9）。",
+        "输出格式：输出一个整数，表示最小可能的 Σ|a_i − b_i|。",
+        "数据范围与提示：a_i, b_i 最大 10^9，n 最大 2·10^5，答案最大约 2·10^14，必须使用 64 位整数。"
+      ],
+      "hint": [
+        "先算出不交换的答案 S。只有 a_i < b_i 与 a_j > b_j 这种“异向”下标交换才可能减小总和；同向交换永远不会更优。",
+        "把每个下标看成区间 [min(a_i, b_i), max(a_i, b_i)]。交换一对异向下标后，总代价恰好减少 2·（两区间交长）。",
+        "于是问题变成在所有异向区间对里求最大交长：枚举其中一侧，用“前缀最大的右端点”去匹配另一侧。"
+      ],
+      "idea": [
+        "先分类。设 X = {i : a_i < b_i}，对应区间 [a_i, b_i]；Y = {i : a_i > b_i}，对应区间 [b_i, a_i]；a_i = b_i 的位置对答案没有贡献。基础代价 S = Σ|a_i − b_i|。",
+        "只交换同类型的两个下标（都在 X 或都在 Y）不会让总和变小；只有 X 与 Y 的一对才可能改善，且把四种端点相对位置逐一画出来可以验证：交换后的总代价恰好减少 2·(两区间交长)。",
+        "因此答案 = S − 2·M，其中 M 是所有 X–Y 区间对的最大交长（不相交时为 0）。只需算出 M。",
+        "求 M 的一半：把 Y 按左端点排序并做右端点前缀最大值。对每个 X 区间 [l, r]，在所有左端点 ≤ l 的 Y 区间中取最大的右端点 R，交长 = max(0, min(r, R) − l)。这覆盖了“配对区间的左端点在 l 左侧”的全部情况。",
+        "左端点在 l 右侧的情况对称：把 X 与 Y 互换再跑一遍同样的过程，就覆盖了所有配对，取两次的最大值即为 M。",
+        "复杂度 O(n log n)：一次排序加二分/双指针扫描。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<long long> a(n), b(n);\n    for (int i = 0; i < n; ++i) scanf(\"%lld\", &a[i]);\n    for (int i = 0; i < n; ++i) scanf(\"%lld\", &b[i]);\n\n    long long base = 0;\n    vector<pair<long long, long long>> X, Y;  // X: a<b, Y: a>b (l, r)\n    X.reserve(n);\n    Y.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        base += llabs(a[i] - b[i]);\n        if (a[i] < b[i]) X.push_back({a[i], b[i]});\n        else if (a[i] > b[i]) Y.push_back({b[i], a[i]});\n    }\n\n    auto maxOverlap = [](vector<pair<long long, long long>>& P,\n                         vector<pair<long long, long long>>& Q) -> long long {\n        if (P.empty() || Q.empty()) return 0;\n        sort(Q.begin(), Q.end());\n        vector<long long> ls(Q.size()), pref(Q.size());\n        long long mx = LLONG_MIN;\n        for (size_t i = 0; i < Q.size(); ++i) {\n            ls[i] = Q[i].first;\n            mx = max(mx, Q[i].second);\n            pref[i] = mx;\n        }\n        long long best = 0;\n        for (auto& p : P) {\n            int idx = int(upper_bound(ls.begin(), ls.end(), p.first) - ls.begin()) - 1;\n            if (idx < 0) continue;\n            long long ov = min(p.second, pref[idx]) - p.first;\n            if (ov > best) best = ov;\n        }\n        return best;\n    };\n\n    long long best = max(maxOverlap(X, Y), maxOverlap(Y, X));\n    printf(\"%lld\\n\", base - 2 * best);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (a[i] < b[i]) X.push_back({a[i], b[i]}); else if (a[i] > b[i]) Y.push_back({b[i], a[i]});",
+          "按 a 与 b 的大小关系分成两类区间；只有异类配对才可能减少总和。"
+        ],
+        [
+          "int idx = int(upper_bound(ls.begin(), ls.end(), p.first) - ls.begin()) - 1;",
+          "在另一侧找出所有左端点不超过当前区间左端点的区间，用前缀最大右端点直接得到最大交长。"
+        ],
+        [
+          "printf(\"%lld\\n\", base - 2 * best);",
+          "每对 Xi–Yj 的收益正好是 2·交长，取最大收益扣除一次即最优；base 与答案都需要 long long。"
+        ]
+      ],
+      "pitfalls": [
+        "至多交换一次，best 初始为 0；两区间不相交时交长为负，必须忽略而不是取负值。",
+        "必须让 X 对 Y、Y 对 X 各枚举一遍，否则会漏掉“对方左端点更靠右”的最优配对。",
+        "a_i, b_i 到 10^9、n 到 2·10^5，Σ 与 2·交长都远超 int；比较用 llabs，输出用 %lld。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "section": 70,
+  "problems": [
+    {
+      "id": "1236/D",
+      "name_zh": "玩偶走迷宫",
+      "zh": [
+        "题意：有一个 n 行 m 列的网格，其中 k 个格子是障碍。一只玩偶从左上角 (1,1) 出发，初始朝右（沿行的下标递增方向）。每步它可以沿当前朝向走进相邻格，或在当前格右转 90°；同一个格子内最多右转一次（起点也算），不能走进障碍格，也不能走出边界。",
+        "四个方向依次编号 1→2→3→4：朝 1 时从 (x,y) 走到 (x,y+1)，朝 2 时走到 (x+1,y)，朝 3 时走到 (x,y−1)，朝 4 时走到 (x−1,y)；右转就是 1→2、2→3、3→4、4→1。注意“右转”本身不移动，转完再沿着新方向走。",
+        "问：是否存在一种走法，从 (1,1) 出发，把所有非障碍格子恰好走一遍（终点任意，走完即可停下）。",
+        "输入：第一行三个整数 n,m,k（1≤n,m≤10^5，0≤k≤10^5）。接下来 k 行，每行两个整数 x_i,y_i（1≤x_i≤n，1≤y_i≤m）表示一个障碍；保证没有两个障碍在同一格，且 (1,1) 不会是障碍。",
+        "输出：如果存在这样的走法输出 Yes，否则输出 No。"
+      ],
+      "hint": [
+        "要覆盖全部空格，路线在螺旋的每一圈都必须先沿当前方向走到不能再走，再右转；提前右转会把前面的格子永远甩在身后。",
+        "所以满足条件的走法（若存在）本质上是唯一确定的贪心螺旋：一直走到撞障碍、撞墙或撞上已经走过的边界，再右转。",
+        "用四个边界变量维护还没被扫过的行/列范围，并把障碍按行、按列分别排好序；每段用二分找出正前方最近的障碍，就能 O(log) 求出这一段能走多远。"
+      ],
+      "idea": [
+        "关键观察：在这条“只右转”的路线里，走过的路径本身构成一圈圈收缩的螺旋。一旦在某个格子提前右转，它正前方那一排尚未访问的格子就被已走过的路径和它自己围住，再也不可能被访问。因此覆盖数最大的走法就是每步都沿当前方向走到极限（被障碍、边界或已访问区域挡住）再右转；若存在覆盖全部空格的走法，它必然是这条贪心路线。",
+        "于是直接模拟这条螺旋。把障碍按行存进若干有序表、按列存进若干有序表；维护 u,d,l,r 四个边界：u 是当前还没有被横向扫过的顶行，d 是底行，l/r 是还没被纵向扫过的左右列。向右走时，本行能到的最远列是 min(r, 本行 y 右侧第一个障碍的列−1)；向下、向左、向上同理。",
+        "每一段走完后把对应边界内缩：向右扫完第 x 行后 u=x+1，向下扫完第 y 列后 r=y−1，向左扫完第 x 行后 d=x−1，向上扫完第 y 列后 l=y+1。这样后续扫描天然避开已访问的格子和障碍围出的死区，不会重复计数。",
+        "计数：起点算 1 格，每段把移动的格数累加。如果某一方向一步也走不了（限制后的终点就是当前格），说明刚右转的新方向也被堵住，而同一格不能转第二次，路线就此结束。最后比较访问数与空格总数 n*m−k 即可；中途一旦相等就可以直接回答 Yes。",
+        "复杂度 O((n+m+k) + k log k + 段数·log)，段数不超过 O(n+m)；注意 n*m 可达 10^10，计数和比较必须用 64 位整数。还有一个容易漏的边界：起点正前方若被挡（m=1 或 (1,2) 是障碍），玩偶可以先用掉起点这唯一的一次右转，改为向下走。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, m, k;\n    if (scanf(\"%d %d %d\", &n, &m, &k) != 3) return 0;\n    vector<vector<int>> rowObs(n + 2), colObs(m + 2);\n    for (int i = 0; i < k; ++i) {\n        int x, y;\n        scanf(\"%d %d\", &x, &y);\n        rowObs[x].push_back(y);\n        colObs[y].push_back(x);\n    }\n    for (int i = 1; i <= n; ++i) sort(rowObs[i].begin(), rowObs[i].end());\n    for (int j = 1; j <= m; ++j) sort(colObs[j].begin(), colObs[j].end());\n\n    long long target = (long long)n * m - k;\n    long long cnt = 1;\n    int x = 1, y = 1;\n    int u = 1, d = n, l = 1, r = m;   // 仍可能未访问的行/列边界\n    int dir = 0;                      // 0 右, 1 下, 2 左, 3 上\n\n    // 起点 (1,1)：若正前方走不了，可以先用掉这个格子唯一的一次右转\n    if (cnt < target) {\n        bool blocked;\n        if (m == 1) blocked = true;\n        else blocked = (!rowObs[1].empty() && rowObs[1][0] == 2);\n        if (blocked) dir = 1;\n    }\n\n    while (cnt < target) {\n        if (dir == 0) {                       // 沿第 x 行向右\n            int lim = r;\n            auto &v = rowObs[x];\n            auto it = upper_bound(v.begin(), v.end(), y);\n            if (it != v.end()) lim = min(lim, *it - 1);\n            if (lim <= y) break;\n            cnt += lim - y;\n            y = lim;\n            u = x + 1;\n        } else if (dir == 1) {                // 沿第 y 列向下\n            int lim = d;\n            auto &v = colObs[y];\n            auto it = upper_bound(v.begin(), v.end(), x);\n            if (it != v.end()) lim = min(lim, *it - 1);\n            if (lim <= x) break;\n            cnt += lim - x;\n            x = lim;\n            r = y - 1;\n        } else if (dir == 2) {                // 沿第 x 行向左\n            int lim = l;\n            auto &v = rowObs[x];\n            auto it = lower_bound(v.begin(), v.end(), y);\n            if (it != v.begin()) lim = max(lim, *(it - 1) + 1);\n            if (lim >= y) break;\n            cnt += y - lim;\n            y = lim;\n            d = x - 1;\n        } else {                              // 沿第 y 列向上\n            int lim = u;\n            auto &v = colObs[y];\n            auto it = lower_bound(v.begin(), v.end(), x);\n            if (it != v.begin()) lim = max(lim, *(it - 1) + 1);\n            if (lim >= x) break;\n            cnt += x - lim;\n            x = lim;\n            l = y + 1;\n        }\n        dir = (dir + 1) & 3;\n    }\n    printf(cnt == target ? \"Yes\\n\" : \"No\\n\");\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (lim <= y) break;",
+          "本段长度为 0，说明右转后的新方向也走不了；同一格不能转第二次，路线终止，退出后用计数判断是否已经覆盖全部空格。"
+        ],
+        [
+          "u = x + 1; / r = y - 1; / d = x - 1; / l = y + 1;",
+          "每扫完一行或一列就把对应边界内缩，后续的行/列扫描自动跳过已访问的格子和被障碍封死的区域。"
+        ],
+        [
+          "long long cnt, target = (long long)n * m - k;",
+          "格子总数最大 1e5×1e5=1e10，用 int 会溢出；target 必须和 cnt 同为 64 位。"
+        ]
+      ],
+      "pitfalls": [
+        "起点 (1,1) 的正前方若被挡（m=1 或 (1,2) 是障碍），可以先右转一次向下走；直接判 No 会错。",
+        "障碍表必须按行、按列各自排序后再二分；输入中同一行的障碍并不是有序的。",
+        "计数和目标值都用 long long：n*m−k 最大 1e10；此外段数可能接近 n+m，循环里不要做 O(n) 的额外扫描。"
+      ]
+    },
+    {
+      "id": "1598/F",
+      "name_zh": "括号串重排",
+      "zh": [
+        "题意：给定 n 个只含 '(' 和 ')' 的非空括号串。你可以任意重排这些串的先后顺序（串内部的字符不能动），然后把它们按顺序拼接成一个长串。在所有重排方案中，让拼接结果里“非空前缀是正则括号序列（RBS）”的个数尽可能多，求这个最大个数。",
+        "RBS 的定义：整个串的平衡（左括号数减右括号数）为 0，且它的每个前缀的平衡都不小于 0。例如 ()() 与 (()) 是 RBS，)( 与 ( 不是。",
+        "注意统计的是拼接后长串的所有非空前缀：某个前缀是 RBS，当且仅当它总平衡为 0 且从开头到它的每个前缀平衡都非负。",
+        "输入：第一行一个整数 n（1≤n≤20）。接下来 n 行，每行一个括号串 s_i，所有串非空，总长度不超过 4·10^5。",
+        "输出：一个整数，表示通过重排能得到的最大 RBS 非空前缀个数。"
+      ],
+      "hint": [
+        "n≤20 提示状压 DP：用 mask 表示已经拼了哪些串。这些串的总平衡是确定的，不必额外记当前平衡。",
+        "再想一个 0/1 状态：拼接过程中是否已经出现过负平衡前缀。一旦出现，后面任何前缀都不可能再是 RBS。",
+        "追加一个串 s_i 时，先看当前平衡 b 加上 s_i 的最小前缀和是否仍非负：若是，s_i 中所有平衡为 −b 的前缀都成为新的 RBS 前缀；否则只有 s_i 中第一次出现平衡 −b−1 之前的那些平衡 −b 前缀才算数，之后状态转为“已出现负平衡”。"
+      ],
+      "idea": [
+        "记平衡 = 左括号数 − 右括号数。一个前缀是 RBS 当且仅当它的总平衡为 0、且它自己的所有前缀平衡非负。题目要求最大化这种前缀的个数。",
+        "设 mask 为已经用掉的串集合。拼接后的总平衡等于 mask 内各串总平衡之和，与顺序无关，可以先预处理 bal[mask]（用 lowbit 递推）。于是 DP 状态只需 (mask, f)，其中 f∈{0,1} 表示拼到目前为止是否出现过负平衡前缀。dp[mask][f] 表示该状态下的最大 RBS 前缀数，转移时枚举下一个串 i。",
+        "转移分三类。若 f=1，之后不可能再产生 RBS 前缀，dp1 原值直接传给新 mask。若 f=0 且 b+mn_i≥0（b=bal[mask]，mn_i 为 s_i 的最小前缀和），追加后整段都保持非负，新增贡献是 s_i 中平衡恰为 −b 的前缀个数（它们让整体平衡回到 0），状态仍为 f=0。若 f=0 但 b+mn_i<0，设 q 是 s_i 中第一次出现平衡 −b−1 的位置：q 之前的整体前缀都还非负，其中平衡为 −b 的那些位置仍然贡献答案；q 之后整体平衡已经变负，不再贡献，且状态转为 f=1。",
+        "预处理每个串的两张表（下标为“平衡值”，范围是 [−len,len]）：cnt[v] 是 s_i 中前缀平衡等于 v 的个数；pre[v] 是其中位置在“第一次出现平衡 v−1”之前的个数。两张表都可以扫一遍求出：pre[v] 只需在第二遍扫描时判断当前位置是否早于 firstPos[v−1]（v−1 从未出现则全部计入）。",
+        "复杂度：状态数 2^n，每个状态枚举 n 个串，总计 O(2^n·n)；预处理 O(总长度)。n=20 时约 2×10^7 次转移、常数极小；答案最大为总长 4·10^5，用 int 足够。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<int> tot(n), mn(n), off(n);\n    vector<vector<int>> allCnt(n), preCnt(n);\n    vector<char> buf(400005);\n    const int INF = 1 << 30;\n    for (int i = 0; i < n; ++i) {\n        scanf(\"%s\", buf.data());\n        int len = (int)strlen(buf.data());\n        int o = len + 1;\n        off[i] = o;\n        vector<int> firstPos(2 * len + 3, INF);\n        vector<int> c(2 * len + 3, 0);\n        vector<int> r(2 * len + 3, 0);\n        int b = 0;\n        mn[i] = 0;\n        for (int p = 1; p <= len; ++p) {\n            b += (buf[p - 1] == '(') ? 1 : -1;\n            if (b < mn[i]) mn[i] = b;\n            ++c[b + o];\n            if (firstPos[b + o] == INF) firstPos[b + o] = p;\n        }\n        tot[i] = b;\n        // r[v] = 第 v 个平衡值的前缀个数，但只数在首次出现 v-1 之前的那些\n        b = 0;\n        int low = -len;\n        for (int p = 1; p <= len; ++p) {\n            b += (buf[p - 1] == '(') ? 1 : -1;\n            int t = b - 1;\n            int fp = INF;\n            if (t >= low && t <= len) fp = firstPos[t + o];\n            if (fp == INF || p < fp) ++r[b + o];\n        }\n        allCnt[i] = move(c);\n        preCnt[i] = move(r);\n    }\n\n    int full = 1 << n;\n    const int NEG = -1000000000;\n    vector<int> bal(full, 0);\n    for (int mask = 1; mask < full; ++mask) {\n        int lb = mask & -mask;\n        int i = __builtin_ctz((unsigned)lb);\n        bal[mask] = bal[mask ^ lb] + tot[i];\n    }\n    vector<int> dp0(full, NEG), dp1(full, NEG);\n    dp0[0] = 0;\n    for (int mask = 0; mask < full; ++mask) {\n        int v0 = dp0[mask], v1 = dp1[mask];\n        if (v0 == NEG && v1 == NEG) continue;\n        int bm = bal[mask];\n        for (int i = 0; i < n; ++i) {\n            if (mask >> i & 1) continue;\n            int nm = mask | (1 << i);\n            if (v0 != NEG) {\n                int idx = -bm + off[i];\n                if (bm + mn[i] >= 0) {\n                    int add = (idx >= 0 && idx < (int)allCnt[i].size()) ? allCnt[i][idx] : 0;\n                    if (v0 + add > dp0[nm]) dp0[nm] = v0 + add;\n                } else {\n                    int add = (idx >= 0 && idx < (int)preCnt[i].size()) ? preCnt[i][idx] : 0;\n                    if (v0 + add > dp1[nm]) dp1[nm] = v0 + add;\n                }\n            }\n            if (v1 != NEG && v1 > dp1[nm]) dp1[nm] = v1;\n        }\n    }\n    printf(\"%d\\n\", max(dp0[full - 1], dp1[full - 1]));\n    return 0;\n}\n",
+      "explain": [
+        [
+          "bal[mask] = bal[mask ^ lb] + tot[i];",
+          "拼好的串集合一旦确定，总平衡就固定（等于各串平衡之和），所以 DP 可以省掉“当前平衡”这一维。"
+        ],
+        [
+          "if (bm + mn[i] >= 0) ... allCnt[i][idx]",
+          "整段追加都不会让平衡变负：s_i 中每个平衡为 −bm 的前缀都让整体平衡回到 0，且其间所有前缀非负，全部可以计入答案。"
+        ],
+        [
+          "else ... preCnt[i][idx]",
+          "第一次跌到 −bm−1 之前，串内平衡为 −bm 的前缀仍是合法 RBS 前缀（样例 2 正是这样多出 3 个），之后 flag 置 1、不再产生新贡献。"
+        ]
+      ],
+      "pitfalls": [
+        "不能一遇到负平衡就把这个串的贡献清零：跌下去之前、串内平衡为 −b 的前缀仍然算数（样例 2 的 ()()()) 在失败前贡献了 3 个前缀）。",
+        "pre[v] 只能统计到“第一次出现 v−1 之前”；之后又回到平衡 v 的前缀整体已经含有负前缀，不能再算。",
+        "dp 的不可达初值要足够小（如 −1e9），n=1 且串以 ')' 开头时答案在 dp1 里为 0，不能输出负数。"
+      ]
+    },
+    {
+      "id": "1902/F",
+      "name_zh": "树上路径异或",
+      "zh": [
+        "题意：给一棵 n 个点的树，第 i 个点上写有整数 a_i。有 q 次询问，第 i 次给出 x_i,y_i,k_i，问能否在 x_i 到 y_i 的简单路径上选出若干个点（可以一个都不选，端点也算在路径上），使这些点的权值异或和恰好等于 k_i。",
+        "换一种说法：所有“路径上点权子集的异或和”构成一个线性空间，询问就是判断 k_i 是否属于这个空间。",
+        "输入：第一行 n（2≤n≤2·10^5）。第二行 n 个整数 a_1..a_n（0≤a_i≤2^20−1）。接下来 n−1 行每行 u,v 表示一条边。然后一行 q（1≤q≤2·10^5），接下来 q 行每行 x_i,y_i,k_i（1≤x_i,y_i≤n，0≤k_i≤2^20−1）。",
+        "输出：对每个询问输出一行 YES 或 NO（大小写不限）。"
+      ],
+      "hint": [
+        "把路径上的点权建成 XOR 线性基，k 能被表示当且仅当能把它用基消到 0。因为权值只有 20 位，基最多 20 个向量。",
+        "路径可以拆成 x→lca 和 y→lca 两段。如果每个点都保存“根到它”的前缀基，怎么只取出 lca 以下那段的信息？",
+        "用带“位置”的线性基（和序列上的 CF1100F 一样）：基里每个向量记一个它能关联的最大深度，查询时只取深度大于 depth(lca) 的向量，它们张成的恰好是 lca 以下那一段的子集异或空间。"
+      ],
+      "idea": [
+        "先回顾 XOR 线性基：按最高位把数插入 20 个槽位，冲突就异或掉当前最高位继续。判断 x 能否被表示，就从高位到低位用基把 x 的 1 消掉，最后 x=0 即可；插入与判断都是 O(20)。",
+        "根到任意点 v 的路径就是树上的“前缀”。对每个 v 维护根到 v 的带位置基：插入 a_v 时附带它的深度 d；如果某一位已有向量，就保留“位置（深度）更大”的那个（比较后交换），把较浅的继续往下消。这样每个基向量记录的是“能生成它、且尽量靠下”的深度。",
+        "引理（与序列前缀基相同）：在根到 v 的基里，位置大于 D 的那些向量张成的空间，恰好等于根到 v 路径上深度大于 D 的点的所有权值子集的异或空间。直观上，位置就是“这段前缀至少用到了多深的点”，过滤后基不会借用深度 ≤D 的点。",
+        "于是询问 (x,y)：令 l=lca(x,y)、D=depth(l)，把 x 基中位置 >D 的向量、y 基中位置 >D 的向量、再加上 a_l 一起插入一个临时基，它们张成的就是整条 x–y 路径的子集异或空间。把 k 用临时基消一遍即可回答。",
+        "实现：BFS 求 parent/depth/自顶向下顺序并顺带填二进制跳表；每个点 v 先把父亲的 20 个基向量与位置整体复制过来，再插入 (a_v, depth[v])，复杂度 O(20n)。每个询问 O(20·20 + log n)，总复杂度约 O(20n + 400q)，在 2·10^5 规模下很轻松。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const int MAXN = 200005;\nstatic const int LG = 19;\nstatic int a[MAXN];\nstatic int bas[MAXN][20];\nstatic int bpos[MAXN][20];\nstatic int dep[MAXN];\nstatic int par[MAXN];\nstatic int up[MAXN][LG];\nstatic vector<int> adj[MAXN];\n\ninline void insVal(int *b, int *p, int x, int d) {\n    for (int i = 19; i >= 0; --i) {\n        if ((x >> i) & 1) {\n            if (!b[i]) { b[i] = x; p[i] = d; return; }\n            if (p[i] < d) { swap(p[i], d); swap(b[i], x); }\n            x ^= b[i];\n        }\n    }\n}\n\ninline void insPlain(int *b, int x) {\n    for (int i = 19; i >= 0; --i) {\n        if ((x >> i) & 1) {\n            if (!b[i]) { b[i] = x; return; }\n            x ^= b[i];\n        }\n    }\n}\n\ninline int lca(int x, int y) {\n    if (dep[x] < dep[y]) swap(x, y);\n    int diff = dep[x] - dep[y];\n    for (int j = 0; j < LG; ++j)\n        if ((diff >> j) & 1) x = up[x][j];\n    if (x == y) return x;\n    for (int j = LG - 1; j >= 0; --j)\n        if (up[x][j] != up[y][j]) { x = up[x][j]; y = up[y][j]; }\n    return up[x][0];\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 1; i <= n; ++i) scanf(\"%d\", &a[i]);\n    for (int i = 1; i < n; ++i) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    // BFS 建树：dep, par, up[0], 以及自顶向下的顺序\n    vector<int> order;\n    order.reserve(n);\n    vector<char> seen(n + 1, 0);\n    vector<int> st;\n    st.push_back(1);\n    seen[1] = 1;\n    par[1] = 0;\n    dep[1] = 1;\n    up[1][0] = 0;\n    for (int i = 1; i < LG; ++i) up[1][i] = 0;\n    while (!st.empty()) {\n        int v = st.back();\n        st.pop_back();\n        order.push_back(v);\n        for (int to : adj[v]) {\n            if (seen[to]) continue;\n            seen[to] = 1;\n            par[to] = v;\n            dep[to] = dep[v] + 1;\n            up[to][0] = v;\n            for (int j = 1; j < LG; ++j) up[to][j] = up[up[to][j - 1]][j - 1];\n            st.push_back(to);\n        }\n    }\n\n    for (int idx = 0; idx < n; ++idx) {\n        int v = order[idx];\n        if (v == 1) {\n            memset(bas[v], 0, sizeof(bas[v]));\n            memset(bpos[v], 0, sizeof(bpos[v]));\n        } else {\n            memcpy(bas[v], bas[par[v]], sizeof(bas[v]));\n            memcpy(bpos[v], bpos[par[v]], sizeof(bpos[v]));\n        }\n        insVal(bas[v], bpos[v], a[v], dep[v]);\n    }\n\n    int q;\n    scanf(\"%d\", &q);\n    while (q--) {\n        int x, y, k;\n        scanf(\"%d %d %d\", &x, &y, &k);\n        int l = lca(x, y);\n        int d = dep[l];\n        int t[20] = {0};\n        for (int i = 0; i < 20; ++i) {\n            if (bas[x][i] && bpos[x][i] > d) insPlain(t, bas[x][i]);\n            if (bas[y][i] && bpos[y][i] > d) insPlain(t, bas[y][i]);\n        }\n        insPlain(t, a[l]);\n        for (int i = 19; i >= 0; --i) {\n            if ((k >> i) & 1) {\n                if (!t[i]) { k = -1; break; }\n                k ^= t[i];\n            }\n        }\n        puts(k == 0 ? \"YES\" : \"NO\");\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (p[i] < d) { swap(p[i], d); swap(b[i], x); }",
+          "带位置基的核心：把深度更大的表示留在基里；查询时按深度过滤，才不会用到 lca 以上的点。"
+        ],
+        [
+          "if (bas[x][i] && bpos[x][i] > d) insPlain(t, bas[x][i]);",
+          "只取深度严格大于 lca 的基向量：它们张成的正好是 lca→x（不含 lca）那段的异或空间，y 侧同理。"
+        ],
+        [
+          "insPlain(t, a[l]); 然后 for (i=19..0) if (k>>i&1) k ^= t[i];",
+          "两侧各自过滤会漏掉 lca 本身，所以要单独加入 a_l；k 能被消成 0 当且仅当它属于这个临时基张成的空间。"
+        ]
+      ],
+      "pitfalls": [
+        "lca 本身必须单独加入：两侧都按“深度 > depth(lca)”过滤，会漏掉 lca 的点权。",
+        "x=y 时路径只有一个点，答案只可能是 0（空集）或 a_x，判断 k 时别漏掉空集的情况；a_i 可以为 0。",
+        "二进制跳表层数要盖住 2·10^5（取 18 层以上），且 BFS 时先算 up 再入栈，避免用到未初始化的祖先。"
+      ]
+    },
+    {
+      "id": "990/G",
+      "name_zh": "路径公约数计数",
+      "zh": [
+        "题意：给一棵 n 个点的树，第 i 个点上的数是 a_i。对每一对 1≤x≤y≤n，记 g(x,y) 为 x 到 y 的简单路径上所有点（含两端）的数的最大公约数。要求对每个 i∈[1,2·10^5]，统计满足 g(x,y)=i 的点对 (x,y) 个数。",
+        "输入：第一行 n（1≤n≤2·10^5）。第二行 n 个整数 a_1..a_n（1≤a_i≤2·10^5）。接下来 n−1 行每行两个整数 x,y，表示树的一条边，保证这些边构成一棵树。",
+        "输出：对 i 从 1 到 2·10^5 升序处理，如果存在 g(x,y)=i 的点对，就输出一行两个整数 i 和这样的点对数；否则这个 i 什么也不输出。",
+        "关键约束：值域只有 2·10^5，而一个数最多只有约 160 个约数，这提示我们按约数（整除关系）而不是按路径去统计。"
+      ],
+      "hint": [
+        "先别直接数 gcd=i，改数 h(d)：路径上所有点权都能被 d 整除的路径条数。这样只需考虑“权值是 d 的倍数”的那些点。",
+        "固定 d 时，这些点把树分成若干连通块；一个大小为 k 的连通块内部任意两点（含相同点）的路径都在块里，共贡献 k(k+1)/2 条路径。",
+        "h(d) 与答案的关系是 h(d)=Σ_{d|g} ans(g)，用莫比乌斯反演还原：ans(g)=Σ_{m: g|m} μ(m/g)·h(m)。剩下的问题是对所有 d 高效地求出 h(d)。"
+      ],
+      "idea": [
+        "设 h(d) 为满足“路径上每个点的权值都被 d 整除”的点对 (x,y)（x≤y，含 x=y）的个数。gcd 的定义保证：g(x,y)=g 的路径在所有 d|g 时被计入 h(d)，即 h(d)=Σ_{g: d|g} ans(g)。这是整除偏序上的 zeta 变换，莫比乌斯反演给出 ans(g)=Σ_{m: g|m} μ(m/g)·h(m)。",
+        "计算单个 h(d)：只保留权值是 d 的倍数的点，取这些点诱导出的森林。任意两点的路径全落在某个连通块内，当且仅当它们在同一个块；若块大小是 k，它能提供 k(k+1)/2 条合法点对（x=y 也算）。把各块贡献相加就是 h(d)。",
+        "对所有 d 一起做的办法：把点按权值分桶（按 a_v 的值）。对每个 d 枚举它的倍数 m=d,2d,…，把权值恰为 m 的桶里的点全部取出，得到 V_d。为了只连“两端都被 d 整除”的边，再把原树的边按 gcd(a_u,a_v) 分桶，对 d 的所有倍数 m 取出对应边：这些边的两端必然都在 V_d 里，正是诱导子图的边。",
+        "每组 d 用并查集合并：先把 V_d 中的点各自初始化为独立集合（只重置这些点，不要全数组 memset），再 union 上述边，最后对 V_d 中每个根累加 size·(size+1)/2。处理完这个 d，这些 size 就没有意义了，下一轮重新初始化。",
+        "复杂度：顶点枚举总量是 Σ_v τ(a_v)（τ 为约数个数，≤160），边枚举总量是 Σ_edges τ(gcd) ≤ 160(n−1)，再加上枚举倍数本身的 O(MAXA·H_MAXA)≈2.4·10^6，最后莫比乌斯反演一次 O(MAXA log MAXA)。答案最大 n(n+1)/2≈2·10^10，所有计数用 long long。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const int MAXA = 200000;\nstatic int a[200005];\nstatic int parDSU[200005], szDSU[200005];\nstatic int head[200005], nxtEdge[400005], toEdge[400005], ecnt;\nstatic long long hcnt[MAXA + 1], ans[MAXA + 1];\nstatic int mu[MAXA + 1];\nstatic bool isComp[MAXA + 1];\nstatic int primes[20005], pcnt;\n\nint findSet(int x) {\n    while (parDSU[x] != x) {\n        parDSU[x] = parDSU[parDSU[x]];\n        x = parDSU[x];\n    }\n    return x;\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    for (int i = 1; i <= n; ++i) scanf(\"%d\", &a[i]);\n    memset(head, -1, sizeof(head));\n    ecnt = 0;\n    vector<int> eu(n), ev(n);\n    for (int i = 1; i < n; ++i) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        eu[i] = u;\n        ev[i] = v;\n        toEdge[ecnt] = v; nxtEdge[ecnt] = head[u]; head[u] = ecnt++;\n        toEdge[ecnt] = u; nxtEdge[ecnt] = head[v]; head[v] = ecnt++;\n    }\n\n    // 按权值分桶\n    vector<vector<int>> byVal(MAXA + 1);\n    for (int i = 1; i <= n; ++i) byVal[a[i]].push_back(i);\n\n    // 按边 gcd 分桶\n    vector<vector<int>> byG(MAXA + 1);\n    for (int i = 1; i < n; ++i) {\n        int g = __gcd(a[eu[i]], a[ev[i]]);\n        byG[g].push_back(i);\n    }\n\n    // 线性筛求 mobius\n    mu[1] = 1;\n    for (int i = 2; i <= MAXA; ++i) {\n        if (!isComp[i]) { primes[pcnt++] = i; mu[i] = -1; }\n        for (int j = 0; j < pcnt && (long long)i * primes[j] <= MAXA; ++j) {\n            int p = primes[j];\n            isComp[i * p] = true;\n            if (i % p == 0) { mu[i * p] = 0; break; }\n            mu[i * p] = -mu[i];\n        }\n    }\n\n    vector<int> verts;\n    for (int d = 1; d <= MAXA; ++d) {\n        bool any = false;\n        for (int m = d; m <= MAXA; m += d) {\n            if (!byVal[m].empty() || !byG[m].empty()) { any = true; break; }\n        }\n        if (!any) continue;\n        verts.clear();\n        for (int m = d; m <= MAXA; m += d)\n            for (int v : byVal[m]) verts.push_back(v);\n        if (verts.empty()) continue;\n        for (int v : verts) { parDSU[v] = v; szDSU[v] = 1; }\n        for (int m = d; m <= MAXA; m += d)\n            for (int ei : byG[m]) {\n                int ru = findSet(eu[ei]), rv = findSet(ev[ei]);\n                if (ru != rv) {\n                    if (szDSU[ru] < szDSU[rv]) swap(ru, rv);\n                    parDSU[rv] = ru;\n                    szDSU[ru] += szDSU[rv];\n                }\n            }\n        long long sum = 0;\n        for (int v : verts)\n            if (findSet(v) == v) sum += (long long)szDSU[v] * (szDSU[v] + 1) / 2;\n        hcnt[d] = sum;\n    }\n\n    for (int g = 1; g <= MAXA; ++g) {\n        long long s = 0;\n        for (int m = g; m <= MAXA; m += g)\n            if (mu[m / g] != 0 && hcnt[m]) s += (long long)mu[m / g] * hcnt[m];\n        ans[g] = s;\n    }\n\n    for (int i = 1; i <= MAXA; ++i)\n        if (ans[i] > 0) printf(\"%d %lld\\n\", i, ans[i]);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "for (int m = d; m <= MAXA; m += d) for (int v : byVal[m]) verts.push_back(v);",
+          "V_d 就是所有“点权是 d 的倍数”的点；按权值分桶再枚举倍数，保证总枚举量等于各点约数个数之和。"
+        ],
+        [
+          "for (int m = d; m <= MAXA; m += d) for (int ei : byG[m]) union(eu[ei], ev[ei]);",
+          "边按 gcd 分桶：只有 d | gcd(a_u,a_v) 时这条边两端都在 V_d 内，才是诱导子图的边；总代价是 Σ τ(gcd)。"
+        ],
+        [
+          "for (int g = 1; ...) for (int m = g; m <= MAXA; m += g) if (mu[m/g]) s += mu[m/g]*hcnt[m];",
+          "h(d)=Σ_{d|g} ans(g) 的莫比乌斯反演，把“公约数被 d 整除”的计数还原成“gcd 恰为 g”的计数。"
+        ]
+      ],
+      "pitfalls": [
+        "h(d) 中包含 x=y 的单点路径：一个大小为 k 的块贡献 k(k+1)/2 而不是 k(k−1)/2，样例中 i=a_x 的单点路径也算数。",
+        "并查集只能重置 V_d 里的点；每个 d 都 memset 整个 parent 会退化成 O(n·MAXA) 而超时。",
+        "答案是 long long：n=2·10^5 时 n(n+1)/2≈2·10^10；另外输出只打印出现过的 i（即 ans[i]>0），不要输出 0。"
+      ]
+    }
+  ]
+}

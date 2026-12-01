@@ -1,0 +1,172 @@
+{
+ "section": 53,
+ "problems": [
+  {
+   "id": "1142/B",
+   "name_zh": "轮换子序列",
+   "zh": [
+    "题意：给定 1..n 的一个排列 p，以及长度为 m、每个元素都在 1..n 之间的数组 a。有 q 次询问，每次给出下标区间 [l, r]，问 a 从第 l 位到第 r 位的这一段里，是否存在一个子序列恰好等于 p 的某个循环移位。",
+    "循环移位指把 p 循环左移任意位得到的排列（p 是排列，所以 n 个移位互不相同）；子序列只要求下标严格递增，不要求连续。",
+    "输入：第一行 n, m, q（1 ≤ n, m, q ≤ 2·10^5）；第二行 n 个整数，是排列 p；第三行 m 个整数，是数组 a（每个都在 1..n 之间）；接下来 q 行，每行两个整数 l, r（1 ≤ l ≤ r ≤ m）。",
+    "输出：一行长度为 q 的 01 串，第 i 位是 1 表示第 i 个询问的答案为真，否则为 0。数据范围决定不能对每个询问单独扫描区间，预处理后每次询问必须接近 O(1)。"
+   ],
+   "hint": [
+    "提示 1：p 是排列，所以每个值在 p 里的“下一个元素”是唯一确定的。若子序列是 p 的某个循环移位，那么它的每一项的后继都必须是前驱在 p 中的下一个元素——链条一旦确定结尾，整条链就唯一了。",
+    "提示 2：对每个 a_i 记 b_i = 在 i 之前、值为“p 中 a_i 的前一个元素”的最靠右位置。以 i 结尾的合法子序列只能沿 b 这条链走：i, b_i, b_{b_i}, ...；跳 n-1 次就得到这条链（长度 n）的起点。",
+    "提示 3：b 的迭代用倍增做，单点 O(log n)；再把“以 i 结尾的合法子序列的最左起点”对右端点做前缀最大值，询问就只剩一次比较。"
+   ],
+   "idea": [
+    "关键观察：p 是排列，所以“某个值在循环顺序里的下一个值”唯一确定。若 a 的一个子序列等于 p 的某个循环移位，把它的元素按顺序写出来，相邻两项在 p 中必须是前后继关系（最后一项的下一个绕回第一项）。于是固定子序列的最后一项之后，整条链、以及长度为 n 时的起点都已确定，不需要枚举是哪一个移位。",
+    "由此定义 b_i = 最大的 j < i 且 a_j 等于“p 中 a_i 的前一个元素”（当 a_i 在 p 的首位时，前一个元素是 p_n，要绕回）。用 last[值] 边扫边更新，O(n + m) 就能求出所有 b_i。以 i 结尾的“最靠左”合法子序列就是连续取 n 项 i, b_i, b_{b_i}, ...，它的起点是 b 迭代 n-1 次的结果，记为 s_i。",
+    "b 的复合是静态的，用倍增表 up[k][i] = b 迭代 2^k 次；把 n-1 二进制拆分，单点 O(log n) 得到 s_i。若链中途断掉（b = 0），s_i = 0，表示不存在以 i 结尾的循环移位子序列。",
+    "询问 [l, r] 只关心终点 ≤ r 的合法子序列里，是否有整体落在 [l, r] 内的一个。取 pre[r] = max_{i ≤ r} s_i：pre[r] ≥ l 当且仅当存在一条合法子序列，它的终点 i ≤ r、起点 s_i ≥ l，也就是完整落在区间里。pre 是一次前缀最大值扫描，每次询问 O(1)。",
+    "复杂度 O((n + m) log n + q)，空间 O(m log n)。边界：n = 1 时跳跃次数为 0，s_i = i，任何区间都输出 1（单个元素就是 p 的循环移位本身）。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, m, q;\n    if (scanf(\"%d %d %d\", &n, &m, &q) != 3) return 0;\n    vector<int> p(n + 1), pos(n + 1, 0);\n    for (int i = 1; i <= n; ++i) { scanf(\"%d\", &p[i]); pos[p[i]] = i; }\n    vector<int> a(m + 1);\n    for (int i = 1; i <= m; ++i) scanf(\"%d\", &a[i]);\n\n    vector<int> last(n + 1, 0), b(m + 1, 0);\n    for (int i = 1; i <= m; ++i) {\n        int v = a[i];\n        int idx = pos[v];\n        int prevVal = (idx == 1) ? p[n] : p[idx - 1];\n        b[i] = last[prevVal];\n        last[v] = i;\n    }\n\n    int LOG = 1;\n    while ((1 << LOG) <= n) ++LOG;\n    vector<vector<int>> up(LOG, vector<int>(m + 1, 0));\n    for (int i = 1; i <= m; ++i) up[0][i] = b[i];\n    for (int k = 1; k < LOG; ++k)\n        for (int i = 1; i <= m; ++i) up[k][i] = up[k - 1][up[k - 1][i]];\n\n    int steps = n - 1;\n    vector<int> pre(m + 1, 0);\n    for (int i = 1; i <= m; ++i) {\n        int cur = i;\n        for (int k = 0; k < LOG && cur; ++k)\n            if ((steps >> k) & 1) cur = up[k][cur];\n        pre[i] = max(pre[i - 1], cur);\n    }\n\n    string out;\n    out.reserve(q);\n    for (int i = 0; i < q; ++i) {\n        int l, r;\n        scanf(\"%d %d\", &l, &r);\n        out.push_back(pre[r] >= l ? '1' : '0');\n    }\n    printf(\"%s\\n\", out.c_str());\n    return 0;\n}\n",
+   "explain": [
+    [
+     "int prevVal = (idx == 1) ? p[n] : p[idx - 1]; b[i] = last[prevVal];",
+     "循环意义下取 a_i 在 p 中的前一个元素，再用 last 找到它最近一次出现的位置；idx == 1 时必须绕回 p[n]，否则会漏掉以 p_1 作为链尾的移位。"
+    ],
+    [
+     "for (int k = 0; k < LOG && cur; ++k) if ((steps >> k) & 1) cur = up[k][cur];",
+     "把 n-1 次 b 的复合按二进制拆分，O(log n) 求出以 i 结尾的循环移位子序列的起点；cur 变成 0 说明链断，提前结束。"
+    ],
+    [
+     "pre[i] = max(pre[i - 1], cur); ... out.push_back(pre[r] >= l ? '1' : '0');",
+     "pre[i] 是“终点 ≤ i 的所有合法子序列里最靠右的起点”，询问 [l, r] 只需判断 pre[r] ≥ l；这正是 O(1) 回答的关键。"
+    ]
+   ],
+   "pitfalls": [
+    "循环前驱必须绕回：a_i 在 p 的首位时前一个元素是 p[n]，写成一减一会越界或取到错误的元素。",
+    "b_i 可能为 0，倍增表要让 up[k][0] = 0 恒成立（数组开到 m+1 并初始化为 0），最后用 s_i = 0 表示链断，别把 0 当成合法下标。",
+    "n = 1 时跳跃次数 steps = 0，任何询问都应输出 1；倍增层数也要够（steps ≤ n-1 < 2^LOG），否则高位跳跃会被漏掉。"
+   ]
+  },
+  {
+   "id": "1513/D",
+   "name_zh": "公约数生成树",
+   "zh": [
+    "题意：给定 n 个正整数 a_1..a_n 和参数 p，构造一张 n 个点的无向带权图。对 i < j，如果 gcd(a_i, a_{i+1}, ..., a_j) 恰好等于这一段的元素最小值，那么 i 与 j 之间有一条权为该最小值的边；另外相邻点 i 与 i+1 之间总有一条权为 p 的边。两类条件同时满足时允许重边。求这张图的最小生成树权值。",
+    "因为相邻点之间总有权 p 的边，图一定连通，最小生成树一定存在。",
+    "输入：第一行 t（1 ≤ t ≤ 10^4）组数据。每组第一行 n 和 p（2 ≤ n ≤ 2·10^5，1 ≤ p ≤ 10^9），第二行 n 个整数 a_i（1 ≤ a_i ≤ 10^9）。保证所有测试的 n 之和不超过 2·10^5。",
+    "输出：每组一行，一个整数表示最小生成树的权值。"
+   ],
+   "hint": [
+    "提示 1：图里的边权就是某一段的最小值。把元素按 a_i 从小到大处理，轮到一个元素时，它一定是以它为中心向两边扩张出的那一段的最小值。",
+    "提示 2：从 i 向左右扩张并维护整段的 gcd，只要 gcd 仍然等于 a[i]，i 与该位置之间就有一条权为 a[i] 的边；gcd 一旦变小，这段就再没有合法边了。",
+    "提示 3：按 a_i 升序处理恰好是 Kruskal 的顺序。用并查集加边，某个方向一旦遇到已经和 i 同属一块的位置就停止该方向扩张；最后剩下的连通块用权 p 的相邻边连起来。"
+   ],
+   "idea": [
+    "关键观察：边 (i, j) 存在且权为 min(a_i..a_j)，等价于 gcd(a_i..a_j) == min(a_i..a_j)，即段内每个数都是段最小值的倍数、且 gcd 恰好落回它。按 a 升序处理元素 i，此时所有比 a_i 小的元素都处理过了，所以沿 i 向两边扩张时 a_i 就是整段的最小值。",
+    "扩张时维护 g = gcd(a_i..a_j)。g 只减不增，并且始终整除 a_i，所以“g == a_i”恰好等价于“段内所有元素都是 a_i 的倍数”，此时 (i, j) 这条权为 a_i 的边存在。因此每个 i 能覆盖的边集，就是包含 i 的、元素全为 a_i 倍数的极大连续段。",
+    "外层按 a 升序、内层边权恒为 a_i，天然就是 Kruskal 的加边顺序，用并查集判环即可。扩张还是“连续段式”的：一旦某个 j 已经和 i 同属一块，说明 i 与 j 之间的位置早已全部并入 i 的连通块，再往外加边必然成环，于是可以立即 break；这同时保证每个 i 的扩张是均摊线性的。",
+    "由于权 ≥ p 的边都不比“相邻点之间权 p 的边”更优，当 a_i ≥ p 时可以直接整体结束，剩下的连通块一律用 p 边串起来。设最后仍有 comp 个连通块，答案 = 已加边权之和 + (comp - 1)·p。",
+    "复杂度 O(n log n)（排序主导，并查集近似线性），总 n ≤ 2·10^5。答案要开 long long：最坏可达 (n-1)·10^9 ≈ 2·10^14。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint fa[200005];\n\nint find(int x) {\n    while (fa[x] != x) {\n        fa[x] = fa[fa[x]];\n        x = fa[x];\n    }\n    return x;\n}\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    while (t--) {\n        int n;\n        long long p;\n        scanf(\"%d %lld\", &n, &p);\n        vector<long long> a(n);\n        for (int i = 0; i < n; ++i) scanf(\"%lld\", &a[i]);\n        for (int i = 0; i < n; ++i) fa[i] = i;\n        vector<int> id(n);\n        iota(id.begin(), id.end(), 0);\n        sort(id.begin(), id.end(), [&](int x, int y) { return a[x] < a[y]; });\n\n        long long ans = 0;\n        int comp = n;\n        for (int idx : id) {\n            if (a[idx] >= p) break;\n            long long g = a[idx];\n            for (int j = idx + 1; j < n; ++j) {\n                g = __gcd(g, a[j]);\n                if (g != a[idx]) break;\n                int ri = find(idx), rj = find(j);\n                if (ri == rj) break;\n                fa[rj] = ri;\n                ans += a[idx];\n                --comp;\n            }\n            g = a[idx];\n            for (int j = idx - 1; j >= 0; --j) {\n                g = __gcd(g, a[j]);\n                if (g != a[idx]) break;\n                int ri = find(idx), rj = find(j);\n                if (ri == rj) break;\n                fa[rj] = ri;\n                ans += a[idx];\n                --comp;\n            }\n        }\n        ans += (long long)(comp - 1) * p;\n        printf(\"%lld\\n\", ans);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "sort(id.begin(), id.end(), [&](int x, int y) { return a[x] < a[y]; }); if (a[idx] >= p) break;",
+     "按 a 升序处理，保证 a[idx] 是当前扩张段的最小值；a[idx] ≥ p 之后不会再有比 p 边更便宜的边，直接跳出、用 p 边收尾。"
+    ],
+    [
+     "g = __gcd(g, a[j]); if (g != a[idx]) break;",
+     "扩张时维护整段 gcd：它仍等于 a[idx] 就说明段内元素都是 a[idx] 的倍数，(idx, j) 这条权为 a[idx] 的边存在；gcd 一降这段就再没有合法边。"
+    ],
+    [
+     "if (ri == rj) break; fa[rj] = ri; ans += a[idx]; --comp;",
+     "并查集判环：已同块说明这一段已经全部并入 idx 的连通块，继续扩张只会成环，所以直接停止该方向；否则合并并累加这条边的权。"
+    ]
+   ],
+   "pitfalls": [
+    "处理顺序必须是 a 升序：只有更小的元素都处理过，a[idx] 才保证是扩张段的最小值，“gcd == min” 的判定才成立。",
+    "边权和答案要用 long long：单条边权可到 1e9、n 到 2·10^5，答案可达 2·10^14，int 必然溢出。",
+    "并查集每组数据都要重新初始化；遇到已同块要 break 而不是 continue，否则每个元素都可能扫完整段，退化成 O(n^2)。"
+   ]
+  },
+  {
+   "id": "928/D",
+   "name_zh": "自动补全",
+   "zh": [
+    "题意：Arcady 要按顺序逐字打印一整段文本，每按一个字符键算一次点击。当屏幕上已经有一个非空的“当前单词前缀”时，如果已打印过的单词里恰好只有一个以该前缀开头，编辑器会把它作为补全建议；此时按一次补全键就能把当前前缀直接变成那个完整的单词，不会额外打印空格或别的字符。不能移动光标、不能删除已打印的字符。求打印整段文本的最少点击次数。",
+    "这里的“单词”指两侧被空格、标点或行首行尾包住的一段连续小写字母，标点只可能是点、逗号、问号、感叹号、单引号和减号这六种。空格、标点以及每行末尾的换行都要各按一次。",
+    "输入：一整段文本，只包含小写字母、空格、换行和上述标点，总字符数不超过 3·10^5，保证没有空行。",
+    "输出：一个整数，表示最少点击次数。"
+   ],
+   "hint": [
+    "提示 1：每个单词的点击代价互相独立，可以先把文本拆成单词序列，其余字符（空格、标点、换行）各计 1 次，再逐个单词算最优代价。",
+    "提示 2：用字典树维护“已经打印过的单词”，节点上记 cnt = 经过它的不同单词种数。沿当前单词往下走，cnt 第一次变成 1 的位置 p 就是最早能按补全的地方，此后被补全的候选单词始终是同一个。",
+    "提示 3：只有“唯一候选单词恰好是当前单词的前缀”时补全才有用（否则会写出别的单词，又不能删）。此时省下长度差减一次点击，判断依据是走到的那个节点既有单词结束标记、又没有儿子。"
+   ],
+   "idea": [
+    "先算基线：所有非字母字符各 1 次点击，每个单词按逐字母敲计长度。补全只作用于当前单词、不会跨单词，所以问题化成“每个单词最多能省几次点击”，各单词独立计算。",
+    "处理某个单词时，字典树里只有它之前打印过的单词。沿当前单词往下走，cnt（经过该节点的不同单词种数）单调不增，而任何已存在的节点 cnt ≥ 1，所以 cnt 一旦等于 1 就会一直等于 1 直到路径走不动为止。第一次出现 1 的位置 p0 是最早能按补全的地方，此后唯一候选单词始终是同一个 u。",
+    "u 对当前单词有用的充要条件是 u 恰好是当前单词的前缀：按一次补全键从 p0 直接跳到 |u|，省下 |u| - p0 - 1 次点击。若 u 更长或在后面与当前单词分叉，补全会写出不同的字符，而不允许删改，只能整词手敲（付满长度）。",
+    "实现上，“u 是当前单词的前缀并且在此结束”等价于走到的节点既有结束标记又没有儿子；它同时也是 cnt 最后一次为 1 的位置，因为 cnt = 1 之后子节点若存在则 cnt ≤ 1 且必然 ≥ 1，仍然是 1。",
+    "走完当前单词后把它插入字典树；同一个单词重复出现时计数不能重复累加——题面例子中 codeforces 打印两次后 “code” 前缀仍然只有一种候选，重复计数会把“唯一”误判成“不唯一”。最后把每行行末的换行也算一次点击。总复杂度 O(总字符数·26)，3·10^5 绰绰有余。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    string raw;\n    {\n        char buf[1 << 16];\n        size_t got;\n        while ((got = fread(buf, 1, sizeof(buf), stdin)) > 0) raw.append(buf, got);\n    }\n\n    string text;\n    text.reserve(raw.size());\n    long long ans = 0;\n    for (char c : raw) {\n        if (c == '\\r') continue;          // Windows 换行里的 \\r 不是文本内容\n        text.push_back(c);\n        if (c < 'a' || c > 'z') ++ans;    // 空格 / 标点 / 换行都要各按一次\n    }\n\n    // 每一行都以 line feed 结束；样例输入可能省略最后一行的换行。\n    if (!raw.empty() && raw.back() != '\\n') ++ans;\n\n    int maxNodes = (int)text.size() + 1;\n    vector<array<int, 26>> nxt(maxNodes);\n    for (int i = 0; i < maxNodes; ++i) nxt[i].fill(-1);\n    vector<int> cnt(maxNodes, 0);         // 经过该点的不同单词个数（已打印的）\n    vector<char> term(maxNodes, 0);       // 是否有单词在这里结束\n    int nodes = 1;\n\n    int L = (int)text.size();\n    int i = 0;\n    while (i < L) {\n        if (text[i] < 'a' || text[i] > 'z') { ++i; continue; }\n        int j = i;\n        while (j < L && text[j] >= 'a' && text[j] <= 'z') ++j;\n        int len = j - i;\n\n        int cur = 0, p0 = -1, walked = 0;\n        for (int t = 0; t < len; ++t) {\n            int v = nxt[cur][text[i + t] - 'a'];\n            if (v == -1) break;\n            cur = v;\n            walked = t + 1;\n            if (cnt[cur] == 1 && p0 == -1) p0 = walked;\n        }\n\n        long long cost = len;\n        if (p0 != -1) {\n            bool leaf = term[cur] != 0;\n            if (leaf) {\n                for (int c = 0; c < 26; ++c)\n                    if (nxt[cur][c] != -1) { leaf = false; break; }\n            }\n            if (leaf) {\n                int gain = walked - p0 - 1;\n                if (gain > 0) cost -= gain;\n            }\n        }\n        ans += cost;\n\n        int node = 0;\n        for (int t = 0; t < len; ++t) {\n            int c = text[i + t] - 'a';\n            if (nxt[node][c] == -1) nxt[node][c] = nodes++;\n            node = nxt[node][c];\n        }\n        if (!term[node]) {                 // 同一个单词只计一次\n            term[node] = 1;\n            int u = 0;\n            for (int t = 0; t < len; ++t) {\n                u = nxt[u][text[i + t] - 'a'];\n                ++cnt[u];\n            }\n        }\n        i = j;\n    }\n\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (c < 'a' || c > 'z') ++ans;",
+     "每个非字母字符——空格、标点、换行——都恰好按一次键，直接计入答案；读入前先跳过 Windows 行尾的 CR（它不是文本内容）。"
+    ],
+    [
+     "if (cnt[cur] == 1 && p0 == -1) p0 = walked;",
+     "沿当前单词在字典树里走，cnt 单调不增且存在的节点 cnt ≥ 1，所以第一次遇到 1 的位置就是能开始补全的最早位置，之后唯一候选单词不会再变。"
+    ],
+    [
+     "if (leaf) { int gain = walked - p0 - 1; if (gain > 0) cost -= gain; }",
+     "走到的节点既有结束标记又没有儿子，说明唯一候选恰好是当前单词的真前缀，一次补全能直接跳到这里，省下“跳过的字母数减去那一次点击”。"
+    ]
+   ],
+   "pitfalls": [
+    "换行也要算一次点击，而 Windows 行尾的 CR 不是文本字符必须跳过；漏掉换行或把 CR 算进去都会让答案整体偏移。",
+    "同一个单词打印多次只算一个候选：插入字典树时要先用结束标记判重再累加 cnt，否则“唯一候选”会被误判成不唯一，答案偏大。",
+    "只有唯一候选是当前单词的前缀时才能按补全（走到的节点不能再有儿子）；候选更长或中途分叉时补全会打错单词，只能整词手敲。"
+   ]
+  },
+  {
+   "id": "1846/G",
+   "name_zh": "鲁道夫治病",
+   "zh": [
+    "题意：一共有 n 种症状（编号 1..n），Rudolf 一开始带有其中一部分（用一个 01 串给出）。他买了 m 种药，每种药需要吃 d 天，会消除某些症状，同时带来某些副作用症状；同一时间只能吃一种药，吃完一种药之后的状态就是“先去掉它能消除的症状，再加上它的副作用症状”。求把所有症状都消除所需的最少天数，永远做不到则输出 -1。",
+    "输入：第一行 t（1 ≤ t ≤ 100）。每组第一行 n, m（1 ≤ n ≤ 10，1 ≤ m ≤ 1000）；第二行一个长度为 n 的 01 串，第 i 位为 1 表示一开始就有症状 i；接下来每种药三行：d（1 ≤ d ≤ 1000）、长度为 n 的“消除”串、长度为 n 的“副作用”串，1 表示该药作用在这个症状上。题面保证一种药消除的症状不会同时是它的副作用。所有测试的 m 之和不超过 1000。",
+    "输出：每组一行，最少天数；如果无论如何都清不掉症状则输出 -1。",
+    "注意 n 很小（≤ 10）而 m 可以到 1000：状态数只有 2^n，应该在“症状集合”上做最短路，而不是去枚举吃药的顺序。"
+   ],
+   "hint": [
+    "提示 1：n ≤ 10，把“当前有哪些症状”直接压成一个不超过 2^n 的 0/1 掩码，一共只有 1024 种状态。",
+    "提示 2：吃一种药就是一次固定转移：新状态 = (旧状态 & ~消除掩码) | 副作用掩码，代价是 d 天；它与之前吃过什么药无关。",
+    "提示 3：在 2^n 个状态上跑 Dijkstra（边权都为正），从初始掩码到 0 号掩码的最短路就是答案；走不到就输出 -1。"
+   ],
+   "idea": [
+    "关键观察：n ≤ 10，症状集合只有 2^n 种；每种药对状态的作用是固定的位运算，与历史无关。于是问题变成在“状态”这张 2^n 个点的有向图上求从初始掩码到空集的最短路，吃药顺序被自动枚举了。",
+    "转移写清楚：nxt = (cur & ~rem) | side。rem 为 1 的位先被清零（症状被消除），side 为 1 的位再置 1（副作用出现）。题面保证 rem 与 side 不在同一症状上冲突，但这个写法对一般情况同样正确。",
+    "所有边权 d ≥ 1、没有负权，用 Dijkstra：从初始掩码出发，每次弹出距离最小的状态，用 m 种药各松弛一次。目标是掩码 0（没有任何症状）。",
+    "复杂度 O(2^n · m)：n ≤ 10、所有测试的 m 之和 ≤ 1000，最多约 10^6 次松弛，非常宽裕。结束后 dist[0] 若仍是无穷大，说明无论怎么吃药都清不掉症状，输出 -1；初始就是空集时答案是 0。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    while (t--) {\n        int n, m;\n        scanf(\"%d %d\", &n, &m);\n        char buf[32];\n        scanf(\"%s\", buf);\n        int start = 0;\n        for (int i = 0; i < n; ++i)\n            if (buf[i] == '1') start |= 1 << i;\n\n        vector<int> d(m), rem(m), eff(m);\n        for (int i = 0; i < m; ++i) {\n            scanf(\"%d\", &d[i]);\n            scanf(\"%s\", buf);\n            rem[i] = 0;\n            for (int j = 0; j < n; ++j)\n                if (buf[j] == '1') rem[i] |= 1 << j;\n            scanf(\"%s\", buf);\n            eff[i] = 0;\n            for (int j = 0; j < n; ++j)\n                if (buf[j] == '1') eff[i] |= 1 << j;\n        }\n\n        int total = 1 << n;\n        const int INF = 1000000000;\n        vector<int> dist(total, INF);\n        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;\n        dist[start] = 0;\n        pq.push({0, start});\n        while (!pq.empty()) {\n            pair<int, int> top = pq.top();\n            pq.pop();\n            int dd = top.first, u = top.second;\n            if (dd != dist[u]) continue;\n            if (u == 0) break;\n            for (int i = 0; i < m; ++i) {\n                int v = (u & ~rem[i]) | eff[i];\n                int nd = dd + d[i];\n                if (nd < dist[v]) {\n                    dist[v] = nd;\n                    pq.push({nd, v});\n                }\n            }\n        }\n        printf(\"%d\\n\", dist[0] >= INF ? -1 : dist[0]);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "int v = (u & ~rem[i]) | eff[i]; int nd = dd + d[i];",
+     "吃一种药后的状态转移：先按消除串清掉症状，再按副作用串加回新症状，代价是 d 天；它只依赖当前状态，所以可以当成图上的一条边。"
+    ],
+    [
+     "dist[start] = 0; pq.push({0, start});",
+     "以初始症状掩码为源点跑 Dijkstra，目标是 0 号掩码（没有任何症状），而不是某个“吃完最后一种药”的位置。"
+    ],
+    [
+     "if (dd != dist[u]) continue;",
+     "同一状态可能多次入堆，弹出时用当前最优距离过滤，保证每个状态只被真正松弛一次，复杂度不会被过期项拖慢。"
+    ]
+   ],
+   "pitfalls": [
+    "转移必须“先清零、再置位”：写成 (u | eff) & ~rem 会把刚加上的副作用又清掉，答案偏大甚至误判成 -1。",
+    "多测：dist 数组和优先队列每组都要重建；读入的 01 串只解析前 n 位（n 可能小于 10），别把上一组的位残留下来。",
+    "初始就是 0 号掩码时答案是 0；Dijkstra 结束后用 dist[0] 是否仍为 INF 判断 -1，不要拿 -1 当初始距离参与加法。"
+   ]
+  }
+ ]
+}

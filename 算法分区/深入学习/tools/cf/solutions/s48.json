@@ -1,0 +1,174 @@
+{
+  "section": 48,
+  "problems": [
+    {
+      "id": "1648/C",
+      "name_zh": "泰勒的字符串",
+      "zh": [
+        "题意：给一个长度为 n 的整数序列 s 和一个长度为 m 的整数序列 t（相同的数代表相同的字母，不同的数代表不同的字母）。把 s 的全部元素重新排列，可以得到长度为 n 的字符串 x。问有多少个不同的 x 在字典序上严格小于 t。注意 n 与 m 不一定相等：若 x 是 t 的前缀且 x 比 t 短，也算严格更小。答案对 998244353 取模。",
+        "输入：第一行两个整数 n 和 m（1 ≤ n, m ≤ 200000），分别表示 s 与 t 的长度；第二行 n 个整数 s_i，第三行 m 个整数 t_i，所有数字都在 1 到 200000 之间。",
+        "输出：一个整数，表示重排 s 得到的、字典序严格小于 t 的不同字符串个数，对 998244353 取模。",
+        "关键约束：n, m 最大 2×10^5，字母表取值也是 2×10^5，不能枚举字符串，必须按多重集排列数公式计数；统计「小于某个字母的剩余个数」需要 O(log) 的数据结构。"
+      ],
+      "hint": [
+        "按「x 与 t 的最长公共前缀长度 i」分类：前 i 位完全相同，第 i 位选一个严格小于 t_i 的字母，后面的位置随便排。这样每个 x 恰好被统计一次。",
+        "固定前缀后，剩余字母的多重集排列数是 R! / ∏ cnt_j!。再固定第 i 位为字母 c，方案数就是这个值乘 cnt_c / R。把所有 c < t_i 加起来，只依赖「小于 t_i 的剩余字母总数」。",
+        "用树状数组维护每种字母的剩余个数做到 O(log)；另外别忘了 x 是 t 的真前缀这一种情况（只在 n < m 且前 n 位都能对上时出现一次）。"
+      ],
+      "idea": [
+        "关键观察：一个字符串 x 若与 t 有公共前缀 t[0..i-1]，且 x_i < t_i，则 x 一定小于 t，与后面怎么排无关；而首个不同位置 i 唯一，所以按 i 分类计数不重不漏。",
+        "设当前还剩 R 个字母、剩余字母种类计数为 cnt_j，此时所有剩余排列数为 base = R! / ∏ cnt_j!。若第 i 位放字母 c，则剩余方案数是 base·cnt_c / R（R 个位置中按比例分给字母 c），对 c < t_i 求和得 (base / R)·(∑_{c<t_i} cnt_c)。",
+        "用树状数组维护每种字母的剩余个数，前缀查询直接得到 ∑_{c<t_i} cnt_c；除法用预处理好的逆元转成乘法。预计算 1..n 的逆元、阶乘 fact 与阶乘逆元 invfact，初始 base = n! · ∏ invfact[cnt_j]。",
+        "为了继续让前缀与 t 相等，第 i 位必须取 t_i，此时把 base 更新成 base·cnt_{t_i}/R，并把 cnt_{t_i} 减一；一旦 cnt_{t_i}=0，说明这个前缀无法继续，直接停止。",
+        "最后补充真前缀的情况：当 n < m 且前 n 位都能匹配时，x 恰好等于 t 的长为 n 的前缀，它比 t 短因而更小，答案再加 1；n = m 时该串就是 t 本身，不能加。",
+        "复杂度：预处理 O(n + K)，每一步 O(log K)（K 为字母表大小 2×10^5），总计 O((n+K) log K)，空间 O(n+K)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const long long MOD = 998244353;\nstatic const int MAXV = 200005;\n\nlong long pw(long long b, long long e) {\n    long long r = 1;\n    while (e > 0) {\n        if (e & 1) r = r * b % MOD;\n        b = b * b % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\nint bit[MAXV + 2];\n\nvoid upd(int i, int v) {\n    for (; i <= MAXV; i += i & -i) bit[i] += v;\n}\n\nlong long qry(int i) {\n    long long s = 0;\n    for (; i > 0; i -= i & -i) s += bit[i];\n    return s;\n}\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    vector<int> s(n), t(m);\n    int mx = 1;\n    for (int i = 0; i < n; i++) { scanf(\"%d\", &s[i]); mx = max(mx, s[i]); }\n    for (int i = 0; i < m; i++) { scanf(\"%d\", &t[i]); mx = max(mx, t[i]); }\n\n    vector<int> cnt(mx + 1, 0);\n    for (int i = 0; i < n; i++) cnt[s[i]]++;\n\n    vector<long long> fact(n + 1), invfact(n + 1), inv(n + 1);\n    fact[0] = 1;\n    for (int i = 1; i <= n; i++) fact[i] = fact[i - 1] * i % MOD;\n    invfact[n] = pw(fact[n], MOD - 2);\n    for (int i = n; i >= 1; i--) invfact[i - 1] = invfact[i] * i % MOD;\n    if (n >= 1) inv[1] = 1;\n    for (int i = 2; i <= n; i++) inv[i] = (MOD - (MOD / i) * inv[MOD % i] % MOD) % MOD;\n\n    long long base = fact[n];\n    for (int c = 1; c <= mx; c++) base = base * invfact[cnt[c]] % MOD;\n    for (int c = 1; c <= mx; c++) if (cnt[c]) upd(c, cnt[c]);\n\n    long long ans = 0;\n    int lim = min(n, m);\n    for (int i = 0; i < lim; i++) {\n        int R = n - i;\n        long long pref = qry(t[i] - 1);\n        ans = (ans + base * inv[R] % MOD * (pref % MOD)) % MOD;\n        if (cnt[t[i]] == 0) break;\n        base = base * cnt[t[i]] % MOD * inv[R] % MOD;\n        cnt[t[i]]--;\n        upd(t[i], -1);\n        if (i == n - 1 && n < m) ans = (ans + 1) % MOD;\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "struct BIT + qry(t[i] - 1)",
+          "树状数组存每种字母还剩多少个，前缀查询 O(log K) 得到严格小于 t_i 的剩余字母总数。"
+        ],
+        [
+          "ans += base * inv[R] % MOD * pref",
+          "R 个位置里先按比例分给「小于 t_i 的字母」，即 base/R·pref；除法用预处理逆元改成乘法。"
+        ],
+        [
+          "if (i == n - 1 && n < m) ans++",
+          "x 恰为 t 的真前缀时字典序更小，它不属于「首个不同位置」的任何一类，需要单独统计一次。"
+        ]
+      ],
+      "pitfalls": [
+        "n 与 m 不一定相等：n > m 时不存在真前缀情况；n = m 时完全相等的串不是严格更小，不能无条件 +1。",
+        "树状数组按值域开到 2×10^5，t_i 可能比 s 中实际出现的最大字母还大，查询前仍需保证下标不越界（t_i-1 ≤ 200000）。",
+        "base·cnt 与 base·inv[R] 都是 1e9 量级相乘，必须用 long long；某字母剩余数减到 0 后要立即 break，否则前缀无法继续。"
+      ]
+    },
+    {
+      "id": "1661/D",
+      "name_zh": "等差数列覆盖",
+      "zh": [
+        "题意：数组 a 初始全为 0。一次操作可以选一个长度为 k 的连续子段，把 1, 2, …, k 依次加到这段上（左端加 1、第二个加 2，以此类推）。操作可以任意次，但每次选的子段必须完整落在 [1, n] 内。要求最终对每个 i 都有 a_i ≥ b_i，求最少需要多少次操作。",
+        "输入：第一行两个整数 n 和 k（1 ≤ k ≤ n ≤ 300000）；第二行 n 个整数 b_i（1 ≤ b_i ≤ 10^12）。",
+        "输出：一个整数，表示让所有 a_i ≥ b_i 同时成立所需的最少操作次数。",
+        "关键约束：n 最大 3×10^5，b_i 最大 10^12，所以答案与中间累计量都可能达到 3×10^17 量级，必须用 64 位整数；每次操作对每个位置的最大贡献是 min(k, i+1)（0 下标）。"
+      ],
+      "hint": [
+        "不要从左往右贪心：处理第 i 位时不知道前面的操作该多给一点，还是现在新开一段。改成从右往左做——右边已经全部达标，此时第 i 位该怎么补就唯一了。",
+        "从右往左时，为满足 i 新开的段应该以 i 为右端点（左端点取 i-k+1，越界取 0），这样一次给 i 的增量最大，为 min(k, i+1)，且全部落在 i 及左侧，不会浪费在已达标的位置。",
+        "维护「当前总增量 sum」「生效操作数 cnt」「每个位置退出多少操作 stop」三个量，向左扫一格就 sum -= cnt、并按 stop 踢掉到期操作，O(n) 即可。"
+      ],
+      "idea": [
+        "关键观察：从右往左处理时，位置 i 右侧已经全部满足。任何为了补 i 而新开的段，如果右端点超过 i，多出来的部分只会加在已经达标的右侧，纯属浪费；所以最优做法一定是把新段钉在右端点 i（左端点 i+1-el，el = min(k, i+1)）。",
+        "于是 i 处一次操作的贡献固定为 el，当前还差 rem = b_i - 已有增量，就必须新开 need = ceil(rem/el) 次。这个决定对 i 而言既充分又不浪费，右侧也不受影响，所以贪心成立。",
+        "如何维护 i 处已有的增量？每个生效操作在 i 处的贡献等于「它右端点到 i 的距离 +1」。从 i+1 走到 i 时，所有生效操作的贡献都减 1，于是 sum -= cnt；同时左端点正好在 i+1 的操作在新位置贡献变成 0，必须用 stop[] 记下它们的到期位置并从 cnt 中移除。",
+        "新开 need 次操作：sum 增加 el·need，cnt 增加 need，这些操作的左端点是 i+1-el，于是 stop[i+1-el] += need；之后继续向左扫时它们会按期退出。",
+        "复杂度 O(n)，空间 O(n)。答案最大约 3×10^5 × 10^12 = 3×10^17，long long 可存；sum 与 ans 同步用 64 位。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, k;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    vector<long long> b(n);\n    for (int i = 0; i < n; i++) scanf(\"%lld\", &b[i]);\n\n    vector<long long> stop(n + 2, 0);\n    long long sum = 0, cnt = 0, ans = 0;\n    for (int i = n - 1; i >= 0; i--) {\n        if (i < n - 1) {\n            sum -= cnt;\n            cnt -= stop[i + 1];\n        }\n        long long rem = b[i] - sum;\n        if (rem > 0) {\n            long long el = min((long long)k, (long long)i + 1);\n            long long need = (rem + el - 1) / el;\n            ans += need;\n            sum += el * need;\n            cnt += need;\n            long long l = (long long)i + 1 - el;\n            stop[l] += need;\n        }\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (i < n - 1) { sum -= cnt; cnt -= stop[i + 1]; }",
+          "从 i+1 左移一格：每个生效操作贡献减 1；左端点恰为 i+1 的操作在新位置贡献归零，从计数中移除。"
+        ],
+        [
+          "need = (rem + el - 1) / el",
+          "位置 i 还差 rem，一次最多补 el，向上取整就是必须新开的操作数。"
+        ],
+        [
+          "stop[i + 1 - el] += need",
+          "登记这批新操作的左端点：扫到它左边时贡献归零，需要在那一步把它们从 cnt 里摘掉。"
+        ]
+      ],
+      "pitfalls": [
+        "最右端 i = n-1 是起点，不能执行 sum -= cnt 的「左移」动作，否则会凭空多减一截，循环第一格要特殊处理。",
+        "新段长度是 el = min(k, i+1) 而不是 k：靠近左边界时右端点必须钉在 i，段长变短，用 k 直接去除会算出错误的操作数。",
+        "b_i 到 10^12、答案到 3×10^17，ans 与 sum 都必须 long long；stop 下标 i+1-el 保证 ≥ 0，不会越界。"
+      ]
+    },
+    {
+      "id": "1095/F",
+      "name_zh": "连通图",
+      "zh": [
+        "题意：给定 n 个点的无向图，第 i 个点有权值 a_i，初始没有任何边。你可以加两类边：在 x 与 y 之间加普通边花费 a_x + a_y；或者使用给出的 m 条优惠边 (x, y, w)，花费 w。求让整个图连通所需的最小总花费。",
+        "输入：第一行 n 和 m（1 ≤ n ≤ 200000，0 ≤ m ≤ 200000）；第二行 n 个整数 a_i（1 ≤ a_i ≤ 10^12）；接下来 m 行每行三个整数 x, y, w（1 ≤ w ≤ 10^12，x ≠ y），描述一条优惠边。",
+        "输出：一个整数，表示使图连通的最小花费。",
+        "关键约束：n 与 m 都是 2×10^5，普通边有 O(n^2) 条不能全部生成；但由 a_x + a_y 的对称结构，只有与 a 最小点相连的普通边可能有用。"
+      ],
+      "hint": [
+        "普通边的花费是 a_x + a_y，最便宜的一条一定连着 a 最小的点。能否证明：其它普通边永远不会比「最小点到某点」的那条更优？",
+        "考虑任意一个把点集分成两半的切分：两半各自的最小 a 值分别是 A、B，最便宜的跨切普通边花费 A+B；而若最小点 p 在某一半里，p 连向另一半最小点的那条普通边花费不超过 A+B。",
+        "所以只需要生成「最小点连向其它所有点」的 n-1 条普通边，和 m 条优惠边一起排序跑 Kruskal，边数 O(n+m)，复杂度 O((n+m) log(n+m))。"
+      ],
+      "idea": [
+        "关键观察：设 p 是 a 值最小的点。对任意切分 (S, V-S)，设 S 中最小 a 为 A、另一侧最小为 B，则最便宜的跨切普通边花费为 A+B。若 p∈S，边 (p, 另一侧最小点) 的代价 B+A_p ≤ A+B；若 p 在另一侧同理。也就是说，每个切分都存在一条「连向 p」的普通边，花费不超过最便宜的普通跨切边。",
+        "由最小生成树的切性质（cut property），MST 可以只使用不贵于最便宜跨切边的那些边。于是把所有普通边换成星形边 (p, i) 不会使 MST 总花费变大；反过来星形边本来就是合法普通边，所以最优值不变。",
+        "因此候选边集合只取：p 到除 p 外每个点的 n-1 条普通边，加上 m 条优惠边。注意优惠边可以不用，也可以在普通边更便宜时忽略优惠，全部按边权排序即可。",
+        "对候选边做 Kruskal：按边权升序扫描，用并查集合并，成功合并就把权值累加，合并满 n-1 次即可停止；n=1 时答案自然为 0。",
+        "复杂度 O((n+m) log(n+m))，空间 O(n+m)；边权与答案使用 long long（单边可达 2×10^12，总花费可达 4×10^17）。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct DSU {\n    vector<int> p, rk;\n    DSU(int n) : p(n + 1), rk(n + 1, 0) {\n        for (int i = 0; i <= n; i++) p[i] = i;\n    }\n    int find(int x) {\n        while (p[x] != x) { p[x] = p[p[x]]; x = p[x]; }\n        return x;\n    }\n    bool unite(int a, int b) {\n        a = find(a); b = find(b);\n        if (a == b) return false;\n        if (rk[a] < rk[b]) swap(a, b);\n        p[b] = a;\n        if (rk[a] == rk[b]) rk[a]++;\n        return true;\n    }\n};\n\nstruct Edge { long long w; int u, v; };\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    vector<long long> a(n + 1);\n    int mn = 1;\n    for (int i = 1; i <= n; i++) {\n        scanf(\"%lld\", &a[i]);\n        if (a[i] < a[mn]) mn = i;\n    }\n    vector<Edge> es;\n    es.reserve(n + m);\n    for (int i = 1; i <= n; i++)\n        if (i != mn) es.push_back({a[mn] + a[i], mn, i});\n    for (int i = 0; i < m; i++) {\n        int x, y; long long w;\n        scanf(\"%d %d %lld\", &x, &y, &w);\n        es.push_back({w, x, y});\n    }\n    sort(es.begin(), es.end(), [](const Edge &p, const Edge &q) { return p.w < q.w; });\n    DSU d(n);\n    long long ans = 0;\n    int used = 0;\n    for (size_t i = 0; i < es.size() && used < n - 1; i++) {\n        if (d.unite(es[i].u, es[i].v)) {\n            ans += es[i].w;\n            used++;\n        }\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "int mn = 1; if (a[i] < a[mn]) mn = i;",
+          "找出 a 最小的点 p：所有普通边都可以只保留从 p 出发的 n-1 条，对任意切分都不比别的普通边差。"
+        ],
+        [
+          "sort(es) + DSU unite",
+          "Kruskal：边权升序尝试合并，成功就计入答案；连通后立即停，等价于最小生成树。"
+        ],
+        [
+          "long long w, ans; a[mn] + a[i]",
+          "单边最大约 2×10^12，答案最大约 4×10^17，32 位整数会溢出，全程 64 位。"
+        ]
+      ],
+      "pitfalls": [
+        "m = 0 时图上只有星形普通边，此时答案 = a_p·(n-1) + Σa_i（i≠p），要保证这 n-1 条边确实被生成，且 n=1 时输出 0。",
+        "多个点的 a 值并列最小时任选一个都能保证正确（Kruskal 对等权边顺序不敏感），不会漏解。",
+        "a_i 最大 10^12，a_p + a_i 最大 2×10^12，读入的 w 与累加的 ans 都必须用 long long。"
+      ]
+    },
+    {
+      "id": "954/G",
+      "name_zh": "城堡防守",
+      "zh": [
+        "题意：城墙被分成 n 段，第 i 段已有 a_i 名弓箭手。位于第 i 段的弓箭手可以射击所有满足 |i-j| ≤ r 的第 j 段。第 i 段的防御力是能覆盖它的弓箭手总数，整个防御方案的可靠度是各段防御力的最小值。你还有 k 名后备弓箭手可以任意分配到各段（可以全部放在同一段），求最大的可能可靠度。",
+        "输入：第一行三个整数 n, r, k（1 ≤ n ≤ 500000，0 ≤ r ≤ n，0 ≤ k ≤ 10^18）；第二行 n 个整数 a_i（0 ≤ a_i ≤ 10^9）。",
+        "输出：一个整数，表示通过最优分配后备弓箭手能得到的最大可靠度，即各段防御力最小值的最大值。",
+        "关键约束：n 达 5×10^5，k 达 10^18，答案可能大于 32 位范围；每段防御力是窗口 [i-r, i+r] 内的人数之和，需要 O(n) 的单调判定。"
+      ],
+      "hint": [
+        "答案是单调的：如果能做到可靠度至少 x，那也一定能做到至少 x-1（什么都不改即可）。于是可以二分 x。",
+        "判定 x 时从左往右扫：找到第一个防御力不足 x 的段 i，它左侧都已达标。能覆盖 i 的新弓箭手只能放在 [i-r, i+r]；为了顺带照顾右侧，放在 min(i+r, n) 最划算。",
+        "把「已放弓箭手的贡献」用差分数组维护，配合前缀和算初始防御力，单次判定 O(n)，总复杂度 O(n log(答案范围))。"
+      ],
+      "idea": [
+        "二分可行性：check(x) 表示「能否让每段防御力都 ≥ x」。若 check(x) 成立，则 check(x-1) 显然成立，可行性随 x 单调下降，所以可以二分最大的可行 x。",
+        "判定采用从左到右的贪心：设 i 是当前最左边防御力不足的位置，说明它左侧都已满足。能补到 i 的新弓箭手必须落在 [i-r, i+r] 内；把这些箭手统一放到 min(i+r, n) 处，既覆盖 i，又能覆盖 [i, i+2r]，是最靠右的选择，对右侧最有利，也绝不会让任何已满足的段变差。",
+        "位置 i 还差 need = x - 现有防御力，就一次性放 need 名，全部记在同一个位置；若累计用量超过 k，立即判定不可行。这样每个「缺口」只处理一次，判定是 O(n)。",
+        "实现上初始防御力用前缀和求窗口和；新增弓箭手的贡献用差分数组：放到 p 后在 p+r+1 处减掉 need，从左往右累加当前增量，就能 O(1) 地知道每段被新增了多少人。",
+        "二分上界取 10^18 + 2×10^9（任何一段的防御力都不可能超过初始值加上全部 k）；总复杂度 O(n log V)，空间 O(n)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, r;\n    long long k;\n    if (scanf(\"%d %d %lld\", &n, &r, &k) != 3) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; i++) scanf(\"%lld\", &a[i]);\n\n    vector<long long> pref(n + 1, 0);\n    for (int i = 0; i < n; i++) pref[i + 1] = pref[i] + a[i];\n\n    auto baseDef = [&](int i) -> long long {\n        int l = max(0, i - r), rr = min(n - 1, i + r);\n        return pref[rr + 1] - pref[l];\n    };\n\n    auto check = [&](long long x) -> bool {\n        vector<long long> diff(n + 1, 0);\n        long long cur = 0, used = 0;\n        for (int i = 0; i < n; i++) {\n            cur += diff[i];\n            long long def = baseDef(i) + cur;\n            if (def < x) {\n                long long need = x - def;\n                used += need;\n                if (used > k) return false;\n                int p = min(i + r, n - 1);\n                cur += need;\n                if (p + r + 1 < n) diff[p + r + 1] -= need;\n            }\n        }\n        return true;\n    };\n\n    long long lo = 0, hi = 1000000000000000000LL + 2000000000LL;\n    while (lo < hi) {\n        long long mid = lo + (hi - lo + 1) / 2;\n        if (check(mid)) lo = mid;\n        else hi = mid - 1;\n    }\n    printf(\"%lld\\n\", lo);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "while (lo < hi) { mid = lo + (hi - lo + 1) / 2; ... }",
+          "对可靠度二分：判定可行就抬低下界，否则降上界，最终 lo 即最大可行值。"
+        ],
+        [
+          "int p = min(i + r, n - 1); cur += need; diff[p + r + 1] -= need;",
+          "把 new 名弓箭手放在能覆盖 i 的最右位置 p；差分标记这批人的覆盖终点，扫描过右端点后自动撤销。"
+        ],
+        [
+          "if (used > k) return false;",
+          "累计用量一旦超过后备人数就立刻判不可行，既保证正确也避免大数继续累加。"
+        ]
+      ],
+      "pitfalls": [
+        "r 可以等于 n，p+r+1 可能 ≥ n，写 diff[p+r+1] 前必须判边界，否则数组越界。",
+        "a_i ≤ 10^9、k ≤ 10^18，答案可达 10^18+10^9 量级，mid、prefix、used 全部用 long long，二分上界不能只开到 int 范围。",
+        "判定中「最左缺口」必须从左往右找，且放置位置按 min(i+r, n-1) 截断；若直接放在 i 处会浪费对右侧的覆盖，得到错误答案。"
+      ]
+    }
+  ]
+}
