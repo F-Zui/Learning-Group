@@ -1,0 +1,177 @@
+{
+ "section": 64,
+ "problems": [
+  {
+   "id": "919/E",
+   "name_zh": "同余方程",
+   "zh": [
+    "给定质数 p 和整数 a,b（1 ≤ a,b < p），统计满足 1 ≤ n ≤ x 且 n·a^n ≡ b (mod p) 的正整数 n 的个数。x 可以到 10^12，直接枚举 n 一定超时。",
+    "输入只有一行四个整数 a,b,p,x，其中 2 ≤ p ≤ 10^6+3，保证 p 是质数，1 ≤ a,b < p，1 ≤ x ≤ 10^12。",
+    "输出一个整数，表示满足条件的 n 的个数。",
+    "关键约束：x 巨大而 p 只有 10^6 量级，说明答案可以按模 p 的循环节来算：n 关于 p 取模有周期 p，a^n 关于模 p 有周期 p−1（费马小定理），所以 n·a^n mod p 的周期整除 p(p−1)。"
+   ],
+   "hint": [
+    "别枚举 n。先想清楚 n·a^n mod p 的周期是多少：分别看 n mod p 和 a^n mod p 的周期。",
+    "把 n 写成 n = i·(p−1) + j（1 ≤ j ≤ p−1，i ≥ 0），代入后 n 和 a^n 都变成只跟 j 与 i 的简单关系。",
+    "对每个 j，条件会化成一个关于 i 的同余式；i 的候选是等差数列，再用 n ≤ x 卡出上界就能 O(1) 数出个数。"
+   ],
+   "idea": [
+    "因为 p 是质数且 1 ≤ a < p，a 不被 p 整除，由费马小定理 a^{p−1} ≡ 1 (mod p)；同时 n mod p 的周期是 p。所以 n·a^n mod p 在 n 上的周期整除 p(p−1)，我们只要枚举一个周期内 p−1 个 j，再用周期性把长长的 n 数出来。",
+    "取 n = i·(p−1) + j，j ∈ [1, p−1]，则 n ≥ 1 时每个 n 有唯一表示。此时 a^n ≡ a^j，而 n ≡ j − i (mod p)，因为 i(p−1) ≡ −i。原方程变成 (j − i)·a^j ≡ b (mod p)。",
+    "a^j 与 p 互质，可以除掉：i ≡ j − b·a^{−j} (mod p)。把 y = b·a^{−j} mod p 求出来，取 r = ((j − y) mod p + p) mod p，则合法的 i 恰是 r, r+p, r+2p, …，也就是模 p 同余于 r 的所有非负整数。",
+    "n ≤ x 等价于 i ≤ ⌊(x−j)/(p−1)⌋ = Imax。若 Imax < r 这个 j 没有贡献，否则个数是 ⌊(Imax−r)/p⌋ + 1。对所有 j 求和即可。",
+    "a^{−j} 不必每次快速幂：先求一次 inva = a^{p−2} mod p，然后每轮 invpow ← invpow·inva，均摊 O(1)。总复杂度 O(p + log p)。",
+    "实现上注意先判断 j > x 就 break：n ≥ j 已经超过 x，而且 C++ 里负数整除向零截断，会把 (x−j)/(p−1) 算成 0，导致误把 i = 0 计入。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nll modpow(ll b, ll e, ll m) {\n    ll r = 1 % m;\n    b %= m;\n    while (e > 0) {\n        if (e & 1) r = (ll)((__int128)r * b % m);\n        b = (ll)((__int128)b * b % m);\n        e >>= 1;\n    }\n    return r;\n}\n\nint main() {\n    ll a, b, p, x;\n    if (scanf(\"%lld %lld %lld %lld\", &a, &b, &p, &x) != 4) return 0;\n    ll per = p - 1;\n    ll inva = modpow(a, p - 2, p);   // a 的逆元\n    ll invpow = 1;                   // a^{-j}\n    ll ans = 0;\n    for (ll j = 1; j <= per; j++) {\n        invpow = (ll)((__int128)invpow * inva % p);\n        if (j > x) break;            // n >= j > x，后面更不可能\n        ll y = (ll)((__int128)b * invpow % p);      // b * a^{-j} mod p\n        ll r = ((j - y) % p + p) % p;               // i 必须 ≡ r (mod p)\n        ll imax = (x - j) / per;                    // i <= imax\n        if (imax < r) continue;\n        ans += (imax - r) / p + 1;\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "n = i * (p - 1) + j，j ∈ [1, p-1]",
+     "把 n 按 p−1 分组：这样 a^n ≡ a^j 被固定，而 n mod p 只剩下 j−i，方程从二维变成一维。"
+    ],
+    [
+     "r = ((j - y) % p + p) % p",
+     "由 (j−i)a^j ≡ b 解出 i ≡ j − b·a^{−j} (mod p)；y 是 b·a^{−j} mod p，先取模再转成非负代表元。"
+    ],
+    [
+     "imax = (x - j) / (p - 1)",
+     "n = i(p−1)+j ≤ x 等价于 i ≤ imax；i 的可行值每隔 p 出现一次，所以个数是 (imax−r)/p+1。"
+    ]
+   ],
+   "pitfalls": [
+    "x 可能小于 p−1：必须先跳过 j > x 的 j，否则 (x−j)/(p−1) 在 C++ 里截断为 0，会把 n = j > x 的 i = 0 误算进去。",
+    "i 只需要枚举模 p 的剩余类，不要真的枚举到 1e12；周期是 p(p−1) 而不是 p，注意 a^n 的周期是 p−1。",
+    "计数用 long long：imax 可达 1e12/(p−1)，答案也在 1e12 量级，int 会溢出。"
+   ]
+  },
+  {
+   "id": "1761/D",
+   "name_zh": "进位",
+   "zh": [
+    "设 g(x) 为 x 的二进制中 1 的个数，定义 f(a,b) = g(a) + g(b) − g(a+b)，它恰好是 a+b 在二进制加法中发生进位的次数。",
+    "给定 n,k，求满足 0 ≤ a,b < 2^n 且 f(a,b) = k 的有序对 (a,b) 的个数，答案对 10^9+7 取模。注意 a ≠ b 时 (a,b) 与 (b,a) 算两个不同的对。",
+    "输入只有一行两个整数 n,k，满足 0 ≤ k < n ≤ 10^6；输出一个整数表示答案。",
+    "关键约束：n 到 10^6，显然不能枚举 a,b；但 k 严格小于 n，可以逐位分析进位序列并用组合计数。"
+   ],
+   "hint": [
+    "逐位考虑：如果已经知道上一位有没有向这一位进位，那么这一位 (a_i,b_i) 的取法就和其它位完全独立。",
+    "固定整条进位序列 c 后，数一数每位有几种取法：你会发现只跟 c_i 与 c_{i−1} 是否相同有关，因此总方案数是 3 的幂。",
+    "进位次数就是 c 中 1 的个数，正好要为 k；把 c 看成若干个连续的 1 段和 0 段交替，用插板法数一数就得到公式。"
+   ],
+   "idea": [
+    "令 c_i 表示第 i 位是否向第 i+1 位进位，并令 c_{−1} = 0，则 c_i = a_i ∨ b_i ∨ c_{i−1}。给定整条 c 之后，每一位的 (a_i,b_i) 相互独立：c_i = c_{i−1} 时有 3 种取法，c_i ≠ c_{i−1} 时只有 1 种。所以翻转次数为 q 的进位序列贡献 3^{n−q}。",
+    "另一方面 f(a,b) 就是 c 中 1 的个数，必须等于 k。由于 c_{−1} = 0，序列以 0 段开头，1 段与 0 段交替出现。设 1 段共有 p 段，把 k 个 1 分给 p 个非空连续段，方案数 C(k−1, p−1)。",
+    "若最后一个 1 段之后还有一段 0（即以 0 段结尾），则 0 段共有 p+1 段：第一段可以为空，中间 p−1 段和最后一段非空。把 n−k 个 0 分下去，方案数是 C(n−k, p)，翻转次数 q = 2p。",
+    "若以 1 段结尾，则 0 段只有 p 段：第一段可为空、其余 p−1 段非空，方案数 C(n−k, p−1)，翻转次数 q = 2p−1。",
+    "于是答案 = Σ_p C(k−1,p−1)·( C(n−k,p−1)·3^{n−2p+1} + C(n−k,p)·3^{n−2p} )，其中 p 从 1 到 k，指数为负或组合数下标越界的项按 0 处理。k = 0 时 c 全为 0，每一位都有 3 种取法，答案是 3^n。",
+    "预处理阶乘、逆阶乘和 3 的幂即可 O(n) 计算。注意 C(n−k, p) 在 p > n−k 时返回 0，3^{n−2p} 在 2p > n 时不存在，这两处都要显式判掉，避免数组越界。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\nconst ll MOD = 1000000007LL;\n\nll pw(ll b, ll e) {\n    ll r = 1 % MOD;\n    b %= MOD;\n    while (e > 0) {\n        if (e & 1) r = r * b % MOD;\n        b = b * b % MOD;\n        e >>= 1;\n    }\n    return r;\n}\n\nint main() {\n    ll n, k;\n    if (scanf(\"%lld %lld\", &n, &k) != 2) return 0;\n    int N = (int)n;\n    vector<ll> fact(N + 1), invfact(N + 1), pow3(N + 1);\n    fact[0] = 1;\n    for (int i = 1; i <= N; i++) fact[i] = fact[i - 1] * i % MOD;\n    invfact[N] = pw(fact[N], MOD - 2);\n    for (int i = N; i >= 1; i--) invfact[i - 1] = invfact[i] * i % MOD;\n    pow3[0] = 1;\n    for (int i = 1; i <= N; i++) pow3[i] = pow3[i - 1] * 3 % MOD;\n    auto C = [&](ll a, ll b) -> ll {\n        if (a < 0 || b < 0 || b > a) return 0;\n        return fact[a] * invfact[b] % MOD * invfact[a - b] % MOD;\n    };\n    if (k == 0) { printf(\"%lld\\n\", pw(3, n)); return 0; }\n    ll zeros = n - k;                 // 进位序列中 0 的个数\n    ll ans = 0;\n    for (ll p = 1; p <= k; p++) {\n        ll base = C(k - 1, p - 1);    // 把 k 个 1 分成 p 个非空连续段\n        if (base == 0) continue;\n        if (2 * p - 1 <= n) {         // 最后一段是 1 段，翻转 q = 2p-1\n            ll t1 = base * C(zeros, p - 1) % MOD * pow3[n - (2 * p - 1)] % MOD;\n            ans = (ans + t1) % MOD;\n        }\n        if (2 * p <= n) {             // 最后一段是 0 段，翻转 q = 2p\n            ll t2 = base * C(zeros, p) % MOD * pow3[n - 2 * p] % MOD;\n            ans = (ans + t2) % MOD;\n        }\n    }\n    printf(\"%lld\\n\", ans % MOD);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "c_i = a_i ∨ b_i ∨ c_{i-1}",
+     "进位序列唯一决定每一位的可选数：c_i 与 c_{i-1} 相同有 3 种，不同只有 1 种；于是翻转 q 次的序列贡献 3^{n−q}。"
+    ],
+    [
+     "base = C(k - 1, p - 1)",
+     "把 k 个 1 切成 p 个非空连续段（插板法）；0 的段长分配则对应 C(n−k, p−1)（以 1 结尾）或 C(n−k, p)（以 0 结尾）。"
+    ],
+    [
+     "pow3[n - (2 * p - 1)]",
+     "指数是 n 减去翻转次数 q；先用 2p−1 ≤ n（或 2p ≤ n）判掉越界，再取 3 的幂。"
+    ]
+   ],
+   "pitfalls": [
+    "k = 0 时公式里的 C(k−1, p−1) 没有意义，必须单独输出 3^n（样例 3 0 的答案是 27）。",
+    "组合数参数可能为负或 b > a（比如 n−k < p），这些项必须返回 0，不能直接访问 fact 数组。",
+    "3 的幂的下标是 n−q，q 最大可达 n，要先确认 2p−1 ≤ n / 2p ≤ n，否则会读到 pow3 的负下标。"
+   ]
+  },
+  {
+   "id": "992/D",
+   "name_zh": "娜斯佳的数列游戏",
+   "zh": [
+    "给定长度为 n 的数列 a 和常数 k，统计有多少个连续子段满足“子段乘积 p 除以子段和 s 等于 k”，即 p = k·s。",
+    "第一行两个整数 n,k（1 ≤ n ≤ 2·10^5，1 ≤ k ≤ 10^5）；第二行 n 个整数 a_i（1 ≤ a_i ≤ 10^8）。",
+    "输出一个整数，表示满足条件的子段个数。",
+    "关键约束：元素全部为正且可能很大，子段乘积增长极快；n 有 2·10^5，需要利用“乘积不能太大”这一事实把暴力枚举压到可接受规模。"
+   ],
+   "hint": [
+    "注意所有 a_i ≥ 1。如果一个子段里有超过 60 个大于 1 的数，它的乘积至少 2^61，而 k·s 最大只有约 2·10^18，就不可能满足 p = k·s。",
+    "所以可以枚举左端点，再枚举子段里“最后一个大于 1 的数”往右跳，最多跳 60 次就必然超限。",
+    "固定左端点和最后一个大于 1 的数后，乘积已定，右端点只能落在一段连续的 1 上，方程对右端点只有一个解，直接算出来验证即可。"
+   ],
+   "idea": [
+    "把大于 1 的数叫“好数”。若子段含 q 个好数，乘积至少 2^q；而子段和 s ≤ n·10^8 = 2·10^13，k ≤ 10^5，所以 k·s ≤ 2·10^18 < 2^61。凡 p = k·s 成立的子段必有好数个数 q ≤ 60，这给出了枚举总量的上界。",
+    "预处理前缀和 pre，以及 nxt[i] = i 及之后第一个好数的位置（nxt[n] = n 作哨兵）。对每个左端点 l，从 g = nxt[l] 开始沿好数往右跳，同时维护 [l, g] 的乘积 prod。",
+    "设 g 是子段里最后一个好数，则右端点 r 只能落在 [g, nxt[g+1]−1]，这段全是 1：乘积仍是 prod，而和是 S + (r−g)，其中 S = pre[g+1] − pre[l] 是 [l,g] 的和。",
+    "把 p = k·s 写成 prod = k·(S + r − g)，解出 r = prod/k − S + g。只需检查 prod 能被 k 整除、且 r 落在 [g, nxt[g+1]−1] 内；每个含好数的子段由 (l, 最后一个好数) 唯一确定，不会重复计数。",
+    "不含好数的子段全是 1，条件变成 1 = k·len，只有 k = 1 且 len = 1 成立，于是答案再补上 a_i = 1 的个数（k = 1 时）。",
+    "复杂度 O(60n)。乘之前先判断 prod > LIM / a[g]（LIM = 2·10^18），超过就 break，既保证正确性又避免 long long 溢出。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nint main() {\n    int n;\n    ll k;\n    if (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    vector<ll> a(n + 1), pre(n + 1, 0);\n    for (int i = 0; i < n; i++) scanf(\"%lld\", &a[i]);\n    for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + a[i];\n    vector<int> nxt(n + 1);\n    nxt[n] = n;                                  // 哨兵\n    for (int i = n - 1; i >= 0; i--)\n        nxt[i] = (a[i] > 1 ? i : nxt[i + 1]);    // i 之后第一个 >1 的位置\n\n    const ll LIM = 2000000000000000000LL;        // 2e18\n    ll ans = 0;\n    for (int l = 0; l < n; l++) {\n        if (k == 1 && a[l] == 1) ans++;          // 全 1 子段只有长度 1 合法\n        ll prod = 1;\n        for (int g = nxt[l]; g < n; g = nxt[g + 1]) {\n            if (prod > LIM / a[g]) break;        // 先除后乘，防溢出\n            prod *= a[g];\n            int endp = nxt[g + 1] - 1;           // 右端点最远到这里（之后全是 1）\n            ll S = pre[g + 1] - pre[l];          // [l,g] 的和\n            if (prod % k == 0) {\n                ll r = prod / k - S + g;         // 由 prod = k*(S + r - g) 解出 r\n                if (r >= g && r <= endp) ans++;\n            }\n        }\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "nxt[i]：i 及之后第一个 >1 的位置",
+     "枚举时只在好数之间跳，两个好数之间的 1 用下标直接算出区间，不必逐个枚举右端点，这是复杂度的关键。"
+    ],
+    [
+     "r = prod / k - S + g",
+     "乘积固定、和随右端点线性增长，方程 p = k·s 对 r 有唯一解；再验证 r 落在 [g, endp] 内即可。"
+    ],
+    [
+     "if (prod > LIM / a[g]) break;",
+     "先做除法比较再乘，避免 2·10^18 量级的乘积在 long long 中溢出，这是本题最常见的 WA 来源。"
+    ]
+   ],
+   "pitfalls": [
+    "乘积判断必须先除后乘：直接 prod * a[g] 会溢出 long long；同时 LIM 取 2·10^18 而不是 1e18，才与 k·s 的上界匹配。",
+    "全 1 子段容易被漏掉：k = 1 时单个 1 也满足 1/1 = 1，要单独补计，且不要在好数循环里重复统计。",
+    "边界：l 本身是好数时 nxt[l] = l；nxt 要开到 n+1 且 nxt[n] = n，保证 g 之后没有好数时区间右端是 n−1。"
+   ]
+  },
+  {
+   "id": "1500/B",
+   "name_zh": "两盏吊灯",
+   "zh": [
+    "两盏吊灯分别按长度为 n 的序列 a 和长度为 m 的序列 b 无限循环地显示颜色。第 i 天（从 1 开始）两灯分别显示 a[((i−1) mod n)+1] 与 b[((i−1) mod m)+1]。",
+    "求最小的天数，使得在前这些天里两灯颜色不同的天数恰好达到 k——也就是第 k 次出现颜色不同是在哪一天。",
+    "第一行 n,m,k（1 ≤ n,m ≤ 5·10^5，1 ≤ k ≤ 10^12）；第二行 n 个两两不同的整数 a_i，第三行 m 个两两不同的整数 b_j，所有值不超过 2·max(n,m)。",
+    "输出一个整数，即答案天数。题目保证 a 与 b 不完全相同，因此一定有颜色不同的日子。"
+   ],
+   "hint": [
+    "答案具有单调性：若前 x 天里不同色的天数是 D(x)，则 D(x) 单调不减，于是可以二分答案。",
+    "D(x) = x − (前 x 天里同色的天数)。同色意味着某个值 v 在两串中的位置恰好同时命中，这是一个同余方程组。",
+    "对每个在两串都出现的值，用 CRT 解出同色日的等差序列，然后 O(1) 数出前 x 天里这类天的个数。"
+   ],
+   "idea": [
+    "记 D(x) 为前 x 天中两灯颜色不同的天数。D(x) 单调不减，二分出最小的 x 使 D(x) ≥ k，这个 x 就是第 k 个不同色日。问题转为对给定的 x 求 D(x)。",
+    "令 t = i − 1 ∈ [0, x−1]。第 t+1 天同色等价于存在值 v，使得 t ≡ pa(v) (mod n) 且 t ≡ pb(v) (mod m)，其中 pa(v)、pb(v) 是 v 在两串中的位置。由 CRT，该同余组有解当且仅当 pa(v) ≡ pb(v) (mod g)，g = gcd(n,m)。",
+    "有解时，全部解是 t ≡ t0 (mod L)，L = lcm(n,m)，且每个满足条件的 v 恰好对应一个 [0, L) 内的 t0。于是前 x 天同色天数为 Σ_v ( t0 ≤ x−1 ? ⌊(x−1−t0)/L⌋ + 1 : 0 )。",
+    "求 t0：把 n 写成 g·n'、m 写成 g·m'，则 t = pa + n·s，条件化为 s ≡ ((pb−pa)/g)·(n')^{−1} (mod m')，用扩展欧几里得求逆元后再乘回 n 即得 t0。",
+    "共同值最多 min(n,m) ≤ 5·10^5 个，二分约 60 轮、每轮 O(共同值个数)，总复杂度 O((n+m) + C·log 1e18)，在限制内很宽裕。",
+    "答案上界：每个 L 长的周期内不同色天数是 L−C > 0；当 n = m 时 L ≤ 5·10^5，答案 ≤ k·L ≤ 5·10^17；当 n ≠ m 时 C ≤ L/2，答案只有 2k 量级。所以二分上界取 10^18 足够安全。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nll gcdll(ll a, ll b) { while (b) { ll t = a % b; a = b; b = t; } return a; }\n\nll exgcd(ll a, ll b, ll &x, ll &y) {\n    if (b == 0) { x = 1; y = 0; return a; }\n    ll d = exgcd(b, a % b, y, x);\n    y -= a / b * x;\n    return d;\n}\n\nll invmod(ll a, ll m) {\n    ll x, y;\n    exgcd(a, m, x, y);\n    x %= m;\n    if (x < 0) x += m;\n    return x;\n}\n\nint main() {\n    int n, m;\n    ll k;\n    if (scanf(\"%d %d %lld\", &n, &m, &k) != 3) return 0;\n    int mx = 2 * max(n, m);\n    vector<int> pa(mx + 1, -1), pb(mx + 1, -1);\n    for (int i = 0; i < n; i++) { int v; scanf(\"%d\", &v); pa[v] = i; }\n    for (int i = 0; i < m; i++) { int v; scanf(\"%d\", &v); pb[v] = i; }\n\n    ll g = gcdll(n, m);\n    ll L = (ll)(n / g) * m;          // lcm(n, m)\n    ll nm = n / g, mm = m / g;\n    ll invn = (mm == 1 ? 0 : invmod(nm % mm, mm));\n\n    vector<ll> offs;                 // 每个同色日对应的 t0\n    for (int v = 1; v <= mx; v++) {\n        if (pa[v] < 0 || pb[v] < 0) continue;\n        ll r1 = pa[v], r2 = pb[v];\n        if ((r1 - r2) % g != 0) continue;      // 同余方程无解\n        ll d = (r2 - r1) / g;\n        ll s = ((d % mm) + mm) % mm;\n        if (mm > 1) s = s % mm * invn % mm;\n        ll t0 = r1 + (ll)n * s;                // 落在 [0, L)\n        offs.push_back(t0);\n    }\n\n    ll C = (ll)offs.size();\n    auto diff = [&](ll x) -> ll {    // 前 x 天里不同色的天数\n        ll same = 0;\n        for (ll t0 : offs) {\n            if (t0 <= x - 1) same += (x - 1 - t0) / L + 1;\n        }\n        return x - same;\n    };\n\n    (void)C;\n    ll lo = 1, hi = 1000000000000000000LL;   // 1e18\n    while (lo < hi) {\n        ll mid = lo + (hi - lo) / 2;\n        if (diff(mid) >= k) hi = mid;\n        else lo = mid + 1;\n    }\n    printf(\"%lld\\n\", lo);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "t = r1 + n * s，s ≡ (r2−r1)/g · inv(n/g) (mod m/g)",
+     "CRT 的标准写法：先判 r1 ≡ r2 (mod g) 是否有解，再在 n/g 与 m/g 互质的前提下求逆元，得到 t0 落在 [0, lcm)。"
+    ],
+    [
+     "(x - 1 - t0) / L + 1",
+     "区间 [0, x−1] 内与 t0 同余的点的个数；t0 > x−1 时一个都没有，直接不计入。"
+    ],
+    [
+     "while (lo < hi) 二分 diff(mid) >= k",
+     "D(x) = x − same(x) 单调不减，二分出第一个不满足 D(x) < k 的 x，即第 k 个不同色日。"
+    ]
+   ],
+   "pitfalls": [
+    "n 与 m 不一定互质：必须先用 g = gcd(n,m) 判断 pa ≡ pb (mod g) 是否有解，再用 n/g、m/g 求逆元，否则 CRT 会算错或除零（m/g = 1 时无逆元，t0 直接取 pa）。",
+    "只判“值在两串都出现”不够：位置还必须同余 mod g，否则这组方程无解，不能计入同色天数。",
+    "全程 long long：x 可达 10^18 量级、k 到 10^12，用 int 会在二分与计数时溢出。"
+   ]
+  }
+ ]
+}

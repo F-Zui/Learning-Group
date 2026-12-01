@@ -1,0 +1,174 @@
+{
+ "section": 67,
+ "problems": [
+  {
+   "id": "1446/C",
+   "name_zh": "异或树",
+   "zh": [
+    "题意：给一个由互不相同的非负整数组成的序列 b。按如下规则建图：每个数对应一个点；对每个 i，找出使 b_i xor b_j 最小的 j（j≠i），在 b_i 与 b_j 之间连一条无向边，重复的边只算一次。如果得到的图是一棵树（连通且无简单环），就说这个序列是好的。",
+    "现在给出长度为 n 的互不相同数列 a。你可以删掉若干个数，使剩下的序列是好的，求最少删除多少个数。题目保证总能删到至少剩 2 个数。",
+    "输入：第一行一个整数 n（2 ≤ n ≤ 200000），第二行 n 个互不相同的整数 a_i（0 ≤ a_i ≤ 10^9）。输出：一个整数，即最少删除的元素个数。",
+    "关键约束：n 最大 2e5，逐个元素暴力找最近邻是 O(n²)，不可行；需要利用二进制位的结构自顶向下分治，并且答案一定不超过 n−2。"
+   ],
+   "hint": [
+    "按二进制位从高到低看整个集合。若某个高位上所有数都相同，这一位在所有异或里都是 0，可以整体忽略、继续看下一位。",
+    "若某个高位上“该位为 0”和“该位为 1”的数都非空：同侧两数的异或这一位是 0（小于 2^b），跨侧异或这一位是 1（不小于 2^b），所以每个点的最近邻都在自己那一侧，图必然不连通。",
+    "要让图连通，这个高位上只能让一侧完整保留（递归处理），另一侧最多留一个元素接过去；对保留哪一侧取较优者。"
+   ],
+   "idea": [
+    "按二进制位递归划分集合。对当前集合，如果第 b 位全为 0 或全为 1，所有异或的这一位都是 0，集合不拆分，直接看下一位。",
+    "如果第 b 位两边的数都有：同侧数的异或 < 2^b（更高位相同、第 b 位为 0），跨侧数的异或 ≥ 2^b。因此每个数的最小异或邻居一定在同侧，所有边都落在两侧内部，图被完全隔断。",
+    "所以这个高位上必须牺牲一侧：把某一侧删到最多剩 1 个元素，另一侧保留并递归地变成好序列。留下的那个元素会连向另一侧中离它最近的元素，于是整体连通。",
+    "设 f(S,b) 表示集合 S 在第 b 位及以下最多能保留多少元素：|S|≤1 时 f=|S|；该位只有一侧非空时 f=f(该侧,b−1)；两侧都非空时 f=1+max(f(左侧,b−1), f(右侧,b−1))。答案 = n − f(全集,30)。",
+    "实现上先排序：递归区间内所有数高于 b 的位相同，因此第 b 位为 0 的数恰好是区间的一个前缀，二分出分界点即可。每层 O(log n)，总复杂度 O(n log n)，额外空间 O(n)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXB = 30;\nint n;\nvector<int> a;\n\n// 当前区间 [L,R) 内的数在所有高于 bit 的二进制位上相同\n// 返回这段区间里最多能保留多少个元素，使它们构成的图是一棵树\nint solve(int L, int R, int bit) {\n    if (R - L <= 1) return R - L;\n    if (bit < 0) return R - L;\n    // 排序后，该位为 0 的数一定全部排在为 1 的数前面\n    int lo = L, hi = R;\n    while (lo < hi) {\n        int mid = (lo + hi) >> 1;\n        if ((a[mid] >> bit) & 1) hi = mid;\n        else lo = mid + 1;\n    }\n    int k = lo;  // [L,k) 该位为 0，[k,R) 该位为 1\n    if (k == L || k == R) return solve(L, R, bit - 1);\n    // 两侧都非空：跨侧异或至少是 2^bit，同侧异或小于它，\n    // 所以不可能有跨侧边，必须把其中一侧削到只剩一个元素\n    return max(solve(L, k, bit - 1), solve(k, R, bit - 1)) + 1;\n}\n\nint main() {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    a.resize(n);\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    sort(a.begin(), a.end());\n    printf(\"%d\\n\", n - solve(0, n, MAXB));\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (k == L || k == R) return solve(L, R, bit - 1);",
+     "该位两侧只有一边非空：异或这一位恒为 0，拆不拆结果一样，直接进入下一位。"
+    ],
+    [
+     "return max(solve(L, k, bit - 1), solve(k, R, bit - 1)) + 1;",
+     "两侧都非空时必须削掉一侧：保留较优的一侧，另一侧最多留 1 个元素连过去，所以保留数 +1。"
+    ],
+    [
+     "printf(\"%d\\n\", n - solve(0, n, MAXB));",
+     "solve 求出最多保留的元素个数，最少删除数就是 n 减去它。"
+    ]
+   ],
+   "pitfalls": [
+    "数组必须先排序：只有排序后“第 b 位为 0”的数才恰好排在区间前部，二分出的分界点才成立。",
+    "递归基要写 R−L≤1（以及 bit<0 的兜底）；漏掉单元素基会让区间无法缩小、无限递归。",
+    "答案 = n − 最多保留数，不要直接输出 solve 的返回值；本题只有一组数据，无需清空多测。"
+   ]
+  },
+  {
+   "id": "1399/E2",
+   "name_zh": "边权减半（困难版）",
+   "zh": [
+    "题意：给一棵以 1 为根的有权树，每条边有边权 w_i 和代价 c_i（1 或 2）。一次操作选择一条边 i，把它的边权变成 floor(w_i/2)，并花费 c_i 个金币，同一条边可以操作多次。",
+    "要求操作后所有“从根到叶子”的路径权值之和不超过 S，求最少花费的金币数。",
+    "输入：第一行 t（1 ≤ t ≤ 2e4）组数据。每组第一行 n,S（2 ≤ n ≤ 1e5，1 ≤ S ≤ 10^16），接下来 n−1 行 v_i,u_i,w_i,c_i（1 ≤ w_i ≤ 10^6，1 ≤ c_i ≤ 2）。保证所有测试的 n 之和不超过 1e5。输出：每组一行一个整数。",
+    "关键约束：路径权值和可达约 1e16，必须用 long long；但每条边最多折半约 20 次，总操作次数不超过约 2e6。"
+   ],
+   "hint": [
+    "把“所有根到叶路径权值和”改写成每条边的贡献：边 (parent,v) 的贡献是 w_v × v 子树里的叶子数。",
+    "对同一类代价的边，一次折半的收益是 (w − floor(w/2)) × cnt；用大根堆每次取收益最大的边折半，固定操作次数下总和降得最快。",
+    "分别模拟代价 1、代价 2 的边，记下“做 i 次操作后的总和”数组 v1、v2；枚举 i，用双指针在 v2 里找最小的 p 使 v1[i]+v2[p] ≤ S，答案是 min(i+2p)。"
+   ],
+   "idea": [
+    "先做转化：根到所有叶子的路径权值和 = Σ_边 w_e × cnt_e，其中 cnt_e 是 e 下方子树里的叶子数。因为每条路径经过 e 当且仅当它的叶子在 e 下方，逐叶累加并交换求和顺序即得。",
+    "于是一条边折半一次对总和的减少量是 (w − floor(w/2)) × cnt_e。对同一条边，随着 w 变小这个收益单调不增；因此用存“当前收益”的大根堆，每次取最大收益的边折半，就得到“固定 k 次操作后总和最小”的序列 v[k]。",
+    "代价 1 和代价 2 的边互相独立，各自模拟到贡献为 0，得到两个前缀数组 v1、v2：v1[i] 是代价 1 的边用 i 次操作后的贡献和，v2[p] 同理。",
+    "枚举 i（代价 1 的边用 i 次操作），需要 v1[i]+v2[p] ≤ S 且 2p 尽量小。由于 v1[i] 随 i 单调不增，满足条件的最小 p 也随 i 单调不增，双指针从后往前扫即可。",
+    "总复杂度：建树 O(n)，堆模拟的总操作次数 Σ 每条边的折半次数 ≤ n·(log2(1e6)+1) ≈ 2e6，每次 O(log n)；所有测试 n 之和 1e5，可以通过。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nstruct Edge {\n    int to;\n    ll w;\n    int c;\n};\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    while (t--) {\n        int n;\n        ll S;\n        scanf(\"%d %lld\", &n, &S);\n        vector<vector<Edge>> adj(n + 1);\n        for (int i = 0; i < n - 1; i++) {\n            int v, u, c;\n            ll w;\n            scanf(\"%d %d %lld %d\", &v, &u, &w, &c);\n            adj[v].push_back({u, w, c});\n            adj[u].push_back({v, w, c});\n        }\n\n        // 迭代 DFS：求每个点的父亲、连向父亲的边权/代价、遍历顺序\n        vector<int> par(n + 1, 0), order;\n        vector<ll> pw(n + 1, 0);\n        vector<int> pc(n + 1, 0);\n        order.reserve(n);\n        vector<int> st;\n        st.push_back(1);\n        par[1] = -1;\n        while (!st.empty()) {\n            int v = st.back();\n            st.pop_back();\n            order.push_back(v);\n            for (const auto &e : adj[v]) {\n                if (e.to == par[v]) continue;\n                par[e.to] = v;\n                pw[e.to] = e.w;\n                pc[e.to] = e.c;\n                st.push_back(e.to);\n            }\n        }\n\n        // 子树里的叶子数：路径总权 = Σ 边权 × 该边子树叶子数\n        vector<ll> cnt(n + 1, 0);\n        for (int i = n - 1; i >= 0; i--) {\n            int v = order[i];\n            bool leaf = true;\n            ll sum = 0;\n            for (const auto &e : adj[v]) {\n                if (e.to == par[v]) continue;\n                leaf = false;\n                sum += cnt[e.to];\n            }\n            cnt[v] = leaf ? 1 : sum;\n        }\n\n        // 分别对代价 1、2 的边做贪心：每次选当前收益最大的边折半\n        ll sum1 = 0, sum2 = 0;\n        priority_queue<array<ll, 3>> pq1, pq2;\n        for (int v = 2; v <= n; v++) {\n            ll contrib = pw[v] * cnt[v];\n            ll gain = (pw[v] - pw[v] / 2) * cnt[v];\n            if (pc[v] == 1) {\n                sum1 += contrib;\n                pq1.push({gain, pw[v], cnt[v]});\n            } else {\n                sum2 += contrib;\n                pq2.push({gain, pw[v], cnt[v]});\n            }\n        }\n\n        vector<ll> v1, v2;\n        {\n            ll cur = sum1;\n            v1.push_back(cur);\n            while (!pq1.empty()) {\n                auto e = pq1.top();\n                pq1.pop();\n                cur -= e[0];\n                v1.push_back(cur);\n                ll w = e[1] / 2;\n                if (w > 0) pq1.push({(w - w / 2) * e[2], w, e[2]});\n            }\n        }\n        {\n            ll cur = sum2;\n            v2.push_back(cur);\n            while (!pq2.empty()) {\n                auto e = pq2.top();\n                pq2.pop();\n                cur -= e[0];\n                v2.push_back(cur);\n                ll w = e[1] / 2;\n                if (w > 0) pq2.push({(w - w / 2) * e[2], w, e[2]});\n            }\n        }\n\n        // 枚举在代价 1 的边上做 i 次操作，双指针找最少的代价 2 操作次数 p\n        ll ans = LLONG_MAX;\n        int p = (int)v2.size() - 1;\n        for (int i = 0; i < (int)v1.size(); i++) {\n            while (p > 0 && v1[i] + v2[p - 1] <= S) p--;\n            if (v1[i] + v2[p] <= S) ans = min(ans, (ll)i + 2LL * p);\n        }\n        printf(\"%lld\\n\", ans);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "cnt[v] = leaf ? 1 : sum(cnt[child])",
+     "逆序遍历求子树叶子数，边 v 对路径总和的影响系数就是 cnt[v]，用 long long 保存。"
+    ],
+    [
+     "pq1.push({(w - w/2) * cnt, w, cnt})",
+     "堆里存“这条边再折半一次能减少多少总贡献”，每次取收益最大的边，贪心让总和下降得最快。"
+    ],
+    [
+     "while (p > 0 && v1[i] + v2[p-1] <= S) p--;",
+     "v1[i] 随 i 递减，所以最小可行的 p 只会越来越小，指针单调左移，不会重复扫描。"
+    ]
+   ],
+   "pitfalls": [
+    "路径总和可能到 1e16：Σ w×cnt 必须用 long long，S 也要用 long long 读入。",
+    "n 可达 1e5 且树可能是一条链，求父子关系必须用迭代 DFS/BFS，递归 DFS 会爆栈。",
+    "叶子数按“以 1 为根的子树”计算：根不是叶子；n=2 时根的唯一孩子是叶子，cnt=1，路径和就是那条边的权。"
+   ]
+  },
+  {
+   "id": "1858/D",
+   "name_zh": "树木与连续段",
+   "zh": [
+    "题意：给一个长度为 n 的 01 串 s（0 表示橡树，1 表示冷杉）。你最多可以翻转 k 个位置（0 变 1 或 1 变 0）。翻转后设 l0 为最长的连续 0 段长度，l1 为最长的连续 1 段长度（不存在时相应为 0）。",
+    "对每个 j=1..n 独立回答：若 a=j，a·l0 + l1 的最大值是多少。不同 j 的修改方案可以不同。",
+    "输入：第一行 t（1 ≤ t ≤ 1000）；每组数据第一行 n,k（1 ≤ n ≤ 3000，0 ≤ k ≤ n），第二行长度为 n 的 01 串。保证所有测试的 n 之和 ≤ 3000。输出：每组一行 n 个整数。",
+    "关键约束：n 总和只有 3000，允许 O(n²) 的做法；难点在于 l0 与 l1 会互相挤占预算，需要把“最长 1 段”和“最长 0 段”分开处理。"
+   ],
+   "hint": [
+    "枚举最终最长 1 段所在的区间 [l,r]，把它变成全 1，花费就是其中 0 的个数；剩下的预算只能用在区间外。",
+    "区间外的 0 段不可能横穿 [l,r]，所以它整体落在左边前缀或右边后缀里；预处理“前缀/后缀在给定预算下最长 0 段”。",
+    "记 dp[len] 为“把某段长度 len 变成全 1 后，区间外能得到的最大 0 段长度”；最后对每个 a 枚举 len，取 a·dp[len]+len 的最大值。"
+   ],
+   "idea": [
+    "取一个最优方案，设最终最长 1 段长度为 l1、位置为 [l,r]（若 l1=0 单独处理）。这段里原来的 0 都必须翻转，花费 x；剩下的 k−x 次修改只能用在 [l,r] 之外。",
+    "最长 0 段不能穿过 [l,r]（那里全是 1），所以它要么在 [1,l−1] 里，要么在 [r+1,n] 里。只要预处理 pref[i][j] = 前缀 1..i 中用不超过 j 次修改能得到的最长 0 段，以及后缀 suf[i][j]，就能 O(1) 得到区间外的最长 0 段。",
+    "pref 的算法：先求 end[i][j] = 以 i 结尾、恰好用 j 次修改的最长 0 段。s_i=0 时 end[i][j]=end[i−1][j]+1；s_i=1 时 end[i][j]=end[i−1][j−1]+1（j>0，否则为 0）。再做 pref[i][j]=max(end[i][j], pref[i−1][j], pref[i][j−1])，把“恰好”松弛成“不超过”。后缀对称。",
+    "枚举所有区间 [l,r]：若其中 0 的个数 x ≤ k，则区间外最长 0 段为 max(pref[l−1][k−x], suf[r+1][k−x])，用它更新 dp[r−l+1]。另外 dp[0] = pref[n][k]，对应最终一个 1 都不留的情况。",
+    "最后对每个 a 枚举 len：ans[a] = max_len (a·dp[len] + len)。",
+    "正确性：对固定的 len，实际数组满足 l1 ≥ len 且 l0 ≥ dp[len]，所以 a·dp[len]+len 一定可达；而最优方案也对应某个 len，因此对所有 len 取 max 正好等于答案。总复杂度 O(n²+nk)，n 总和 3000。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int T;\n    if (scanf(\"%d\", &T) != 1) return 0;\n    while (T--) {\n        int n, k;\n        scanf(\"%d %d\", &n, &k);\n        static char buf[3005];\n        scanf(\"%s\", buf);\n        string s = \" \";\n        s += buf;  // 1-indexed\n\n        // pref[i][j]：前缀 1..i 中用不超过 j 次修改能得到的最长连续 0 段\n        vector<vector<int>> pref(n + 2, vector<int>(k + 1, 0));\n        vector<int> endHere(k + 1, 0), ne(k + 1, 0);\n        for (int i = 1; i <= n; i++) {\n            fill(ne.begin(), ne.end(), 0);\n            for (int j = 0; j <= k; j++) {\n                if (s[i] == '0') ne[j] = endHere[j] + 1;\n                else ne[j] = (j > 0 ? endHere[j - 1] + 1 : 0);\n            }\n            endHere = ne;\n            for (int j = 0; j <= k; j++) {\n                int v = endHere[j];\n                if (i > 1) v = max(v, pref[i - 1][j]);\n                if (j > 0) v = max(v, pref[i][j - 1]);\n                pref[i][j] = v;\n            }\n        }\n\n        // suf[i][j]：后缀 i..n 中用不超过 j 次修改能得到的最长连续 0 段\n        vector<vector<int>> suf(n + 2, vector<int>(k + 1, 0));\n        vector<int> startHere(k + 1, 0);\n        for (int i = n; i >= 1; i--) {\n            fill(ne.begin(), ne.end(), 0);\n            for (int j = 0; j <= k; j++) {\n                if (s[i] == '0') ne[j] = startHere[j] + 1;\n                else ne[j] = (j > 0 ? startHere[j - 1] + 1 : 0);\n            }\n            startHere = ne;\n            for (int j = 0; j <= k; j++) {\n                int v = startHere[j];\n                if (i < n) v = max(v, suf[i + 1][j]);\n                if (j > 0) v = max(v, suf[i][j - 1]);\n                suf[i][j] = v;\n            }\n        }\n\n        // dp[len] = 把某个长度 len 的区间全部改成 1 之后，区间外还能得到的最长 0 段\n        vector<int> dp(n + 1, -1);\n        dp[0] = pref[n][k];\n        for (int l = 1; l <= n; l++) {\n            int zeros = 0;\n            for (int r = l; r <= n; r++) {\n                if (s[r] == '0') zeros++;\n                if (zeros > k) break;\n                int rest = k - zeros;\n                int bestOutside = 0;\n                if (l > 1) bestOutside = max(bestOutside, pref[l - 1][rest]);\n                if (r < n) bestOutside = max(bestOutside, suf[r + 1][rest]);\n                int len = r - l + 1;\n                if (bestOutside > dp[len]) dp[len] = bestOutside;\n            }\n        }\n\n        for (int a = 1; a <= n; a++) {\n            long long best = 0;\n            for (int len = 0; len <= n; len++) {\n                if (dp[len] < 0) continue;\n                best = max(best, (long long)a * dp[len] + len);\n            }\n            printf(\"%lld%c\", best, a == n ? '\\n' : ' ');\n        }\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "ne[j] = (j > 0 ? endHere[j-1] + 1 : 0)",
+     "s_i=1 时必须花一次修改才能把它算进 0 段；预算为 0 时只能重新开始，所以取 0。"
+    ],
+    [
+     "if (j > 0) v = max(v, pref[i][j-1]);",
+     "把“恰好 j 次”松弛为“不超过 j 次”，这样查询剩余预算 k−x 时不用再枚举具体次数。"
+    ],
+    [
+     "if (bestOutside > dp[len]) dp[len] = bestOutside;",
+     "枚举每种 1 段长度，记录该长度下区间外能做到的最长 0 段，供最后按 a 取最大值。"
+    ]
+   ],
+   "pitfalls": [
+    "dp[0] 要用 pref[n][k] 单独初始化：最优解可能整串没有一个 1（l1=0），只枚举 len≥1 会漏掉这种答案。",
+    "枚举 [l,r] 时一旦区间内 0 的个数超过 k 就 break；否则 k−x 为负，pref/suf 会越界。",
+    "多组测试要重新分配/清空 pref、suf、dp；n=k=3000 时两个 n×(k+1) 的 int 表约 72 MB，注意内存。"
+   ]
+  },
+  {
+   "id": "1355/E",
+   "name_zh": "修复城墙",
+   "zh": [
+    "题意：有 N 根柱子，第 i 根高度为 h_i。你可以：往某根柱子上加一块砖，花费 A；从某根非空柱子上拿走一块砖，花费 R；把一块砖从一根柱子移到另一根柱子，花费 M。",
+    "最终所有柱子必须高度相同（目标高度可以任选，甚至可以为 0），求最小总花费。",
+    "输入：第一行 N,A,R,M（1 ≤ N ≤ 1e5，0 ≤ A,R,M ≤ 1e4）；第二行 N 个整数 h_i（0 ≤ h_i ≤ 10^9）。输出：一个整数，最小花费。",
+    "关键约束：目标高度范围 0..1e9 很大，不能枚举；但总花费关于目标高度是凸函数，可以三分，每次求值用排序+前缀和在 O(log n) 内完成。"
+   ],
+   "hint": [
+    "先把 M 改成 min(M, A+R)：移动一块砖等价于“先加一块再删一块”，如果移动更贵就永远不用它。",
+    "固定目标高度 H：低于 H 的柱子共缺 p 块，高于 H 的柱子共多 q 块；用 min(p,q) 次移动最划算，剩下的缺口只能加、多余的砖只能删。",
+    "花费关于 H 是凸的，对 H 三分即可；注意 H 的搜索范围是 [0, max h_i]。"
+   ],
+   "idea": [
+    "固定 H 时，最少的加、删、移次数是确定的：p=Σmax(0,H−h_i) 是缺口总量，q=Σmax(0,h_i−H) 是多余总量，取 m=min(p,q) 次移动，再加 p−m 块、删 q−m 块，花费 C(H)=M·m+A·(p−m)+R·(q−m)。",
+    "这已经是最优：每块多出来的砖要么移到缺口、要么删掉；移动比“删+加”便宜时尽量移动，而移动次数不可能超过 min(p,q)。所以固定 H 的代价公式是精确的。",
+    "C(H) 是凸函数：若 p≥q，C=A(p−q)+Mq，对 H 的斜率是 A·N−M·(N−X)（X 是高度不超过 H 的柱子数，随 H 不减）；若 p≤q，斜率是 M·X−R·N，也随 H 不减；交界处斜率上跳 N(A+R−M) ≥ 0。因此斜率整体单调不减。",
+    "于是对 H 三分：每次取两个三等分点 m1<m2，比较 C(m1) 与 C(m2)，丢掉必然不含最优值的那一侧；区间缩到很小时再暴力检查区间内所有整数 H。",
+    "求 C(H) 用排序后的前缀和：lower_bound 找第一个 ≥H 的位置、upper_bound 找第一个 >H 的位置，就能一次算出低于 H 的个数/高度和与高于 H 的个数/高度和。总复杂度 O(n log n + log(1e9)·log n)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nint N;\nll A, R, M;\nvector<ll> h, pre;\n\nll cost(ll H) {\n    int lo = lower_bound(h.begin(), h.end(), H) - h.begin();  // 第一个 >= H\n    int hi = upper_bound(h.begin(), h.end(), H) - h.begin();  // 第一个 > H\n    ll cntL = lo, sumL = pre[lo];\n    ll cntR = N - hi, sumR = pre[N] - pre[hi];\n    ll need = H * cntL - sumL;   // 低于 H 的柱子还缺多少块\n    ll extra = sumR - H * cntR;  // 高于 H 的柱子多出多少块\n    ll mv = min(need, extra);\n    return M * mv + A * (need - mv) + R * (extra - mv);\n}\n\nint main() {\n    scanf(\"%d %lld %lld %lld\", &N, &A, &R, &M);\n    h.resize(N);\n    for (int i = 0; i < N; i++) scanf(\"%lld\", &h[i]);\n    sort(h.begin(), h.end());\n    // 移动一块等价于“加一块再删一块”，若移动更贵就先规约成这个价格\n    M = min(M, A + R);\n    pre.assign(N + 1, 0);\n    for (int i = 0; i < N; i++) pre[i + 1] = pre[i] + h[i];\n\n    ll lo = 0, hi = h[N - 1];\n    while (hi - lo > 3) {\n        ll m1 = lo + (hi - lo) / 3;\n        ll m2 = hi - (hi - lo) / 3;\n        if (cost(m1) <= cost(m2)) hi = m2;\n        else lo = m1;\n    }\n    ll ans = LLONG_MAX;\n    for (ll H = lo; H <= hi; H++) ans = min(ans, cost(H));\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "M = min(M, A + R);",
+     "移动一块砖不会比“加一块再删一块”更贵，先把 M 钳制到 min(M,A+R)，之后固定 H 的公式才总是最优。"
+    ],
+    [
+     "ll need = H * cntL - sumL; ll extra = sumR - H * cntR;",
+     "用前缀和 O(1) 算出低于 H 的柱子总缺口和高于 H 的柱子总多余量。"
+    ],
+    [
+     "if (cost(m1) <= cost(m2)) hi = m2; else lo = m1;",
+     "凸函数三分：左侧三等分点更优说明极小值不在 m2 右侧，收缩右边界。"
+    ]
+   ],
+   "pitfalls": [
+    "三分结束后还要在 [lo,hi] 内逐个 H 检查，不能只取 lo：整数三分最后会剩下 2~3 个候选点。",
+    "H=0 合法（把所有柱子拆成 0），搜索下界必须是 0 而不是 min(h_i)；同时 H 不需要超过 max h_i。",
+    "p、q 可以到 1e14 量级（N=1e5、h=1e9），所有统计和乘积都要 long long，int 会溢出。"
+   ]
+  }
+ ]
+}

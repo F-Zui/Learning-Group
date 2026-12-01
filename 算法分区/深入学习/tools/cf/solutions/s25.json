@@ -1,0 +1,174 @@
+{
+ "section": 25,
+ "problems": [
+  {
+   "id": "1151/C",
+   "name_zh": "纳扎尔的黑板数列",
+   "zh": [
+    "黑板上按阶段写数：第 1 阶段写 1 个奇数（1），第 2 阶段写前 2 个偶数（2, 4），第 3 阶段写接下来的 4 个奇数（3, 5, 7, 9），第 4 阶段写接下来的 8 个偶数（6, 8, 10, 12, 14, 16, 18, 20），此后每个阶段写的个数都翻倍，并且奇数集、偶数集交替使用。写出的数从左到右依次编号为 1, 2, 3, …，例如前十个是 1, 2, 4, 3, 5, 7, 9, 6, 8, 10。",
+    "输入：一行两个整数 l 和 r（1 ≤ l ≤ r ≤ 10^18），表示要查询的编号区间。",
+    "输出：编号在 [l, r] 内的所有数之和对 10^9+7 取模的结果。",
+    "关键约束：编号上限 10^18，但每个阶段的长度是 2 的幂、总共只有 O(log r) 个阶段，所以应当从「求编号 1..x 的前缀和」入手；同时单个数会到 10^18 量级，前缀和的真实值远超 64 位，只能在取模意义下计算，计数与中间乘积都要用 long long 并随时取模。"
+   ],
+   "hint": [
+    "把区间和拆成 f(r) - f(l-1)：只要会求「编号 1..x 的和」，原问题就解决了。",
+    "第 i 个阶段（从 0 开始数）恰好写 2^i 个数，并且第 0 阶段取奇数、第 1 阶段取偶数、交替进行：扫一遍 2 的幂就能数清前 x 个数里奇数、偶数各有多少个。",
+    "前缀里的数恰好是「前 c 个奇数」与「前 d 个偶数」的并集，而前 c 个奇数之和是 c 的平方、前 d 个偶数之和是 d(d+1)，于是根本不需要逐项相加。"
+   ],
+   "idea": [
+    "观察取数顺序：奇数序列 1, 3, 5, … 和偶数序列 2, 4, 6, … 各自都是按从小到大被依次取用的，每个阶段只是「从某个序列里连续取一段」。因此编号 1..x 的元素集合就是「奇数序列的前 c 个」加上「偶数序列的前 d 个」，其中 c、d 分别是前缀里奇数、偶数的个数，与阶段如何交错无关。",
+    "于是 f(x) = c^2 + d(d+1)。求 c、d 只需按阶段长度 1, 2, 4, 8, … 逐个走：take = min(x, 2^i)，第 i 阶段取奇数就把 take 计入 c，取偶数就计入 d，然后 x 减去 take，直到 x = 0。x ≤ 10^18 时最多 60 步。",
+    "c、d 可以到 10^18，直接平方会溢出到 10^36 量级，所以先把 c、d 对 10^9+7 取模再乘：两个小于 10^9+7 的数相乘约 10^18，仍在 64 位有符号整数范围内。取模后 c^2 + d(d+1) 就是 f(x) 的取模值。",
+    "答案是 (f(r) - f(l-1) + MOD) % MOD，复杂度 O(log r)。l = 1 时 l-1 = 0，约定 f(0) = 0。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MOD = 1000000007LL;\n\n// 编号 1..x 的所有数之和（对 MOD 取模）\nlong long prefixSum(long long x) {\n    if (x <= 0) return 0;\n    long long oddCnt = 0, evenCnt = 0;  // 已经用掉的前若干个奇数/偶数个数（取模后）\n    long long blockLen = 1;\n    int stage = 0;                      // 第 0 段取奇数，第 1 段取偶数，交替\n    while (x > 0) {\n        long long take = min(x, blockLen);\n        if (stage % 2 == 0) oddCnt = (oddCnt + take % MOD) % MOD;\n        else evenCnt = (evenCnt + take % MOD) % MOD;\n        x -= take;\n        stage++;\n        blockLen *= 2;\n    }\n    long long res = oddCnt * oddCnt % MOD;\n    res = (res + evenCnt * ((evenCnt + 1) % MOD)) % MOD;\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    long long l, r;\n    if (!(cin >> l >> r)) return 0;\n    long long ans = (prefixSum(r) - prefixSum(l - 1) + MOD) % MOD;\n    cout << ans << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "long long prefixSum(long long x)",
+     "求编号 1..x 之和（取模）；用 64 位接收 10^18 的 x，区间答案由两个前缀相减得到。"
+    ],
+    [
+     "long long take = min(x, blockLen);",
+     "第 stage 段长度为 2^stage，这里只取还落在前缀内的 take 个数，按 stage 的奇偶累加到 oddCnt 或 evenCnt，O(log x) 就统计完了。"
+    ],
+    [
+     "res = oddCnt * oddCnt % MOD; res = (res + evenCnt * ((evenCnt + 1) % MOD)) % MOD;",
+     "前 c 个奇数之和 = c^2、前 d 个偶数之和 = d(d+1)，两者相加就是整个前缀和；先取模再乘，避免 10^36 级别的溢出。"
+    ]
+   ],
+   "pitfalls": [
+    "l = 1 时 l - 1 = 0，prefixSum 必须能接受 0（直接返回 0），否则会空转或算错。",
+    "阶段编号要从 0 开始：第 0 段（长度 1）取奇数，第 1 段（长度 2）取偶数。数反了的话样例 1 3 会算出 2 + 6 而不是 7。",
+    "取模细节：c^2 必须先对各因子取模再乘；f(r) - f(l-1) 可能为负，要 (x + MOD) % MOD，不能直接输出负数。"
+   ]
+  },
+  {
+   "id": "1142/A",
+   "name_zh": "甲壳虫的圆周跳",
+   "zh": [
+    "有一条长 n·k 千米的环形道路，上面均匀分布着 n·k 个城市，顺时针编号 1..n·k，相邻城市相距 1 千米。其中有 n 家快餐店，分别位于第 1、k+1、2k+1、…、(n-1)k+1 号城市，相邻两家相距 k 千米。",
+    "Sergey 从某个城市 s 出发，始终沿同一方向前进，每走 l 千米停一站（l > 0），直到再次回到 s 为止。他记得：起点 s 到最近快餐店的距离是 a；从 s 走 l 千米后的第一个停靠点到最近快餐店的距离是 b（距离都按两个方向中的较近者计算）。",
+    "输入：第一行 n 和 k（1 ≤ n, k ≤ 100000）；第二行 a 和 b（0 ≤ a, b ≤ k/2）。",
+    "输出：他可能走过的站数（不含起点那次）的最小值 x 与最大值 y。",
+    "关键约束：一圈长 n·k 可达 10^10，l 有无数种取法，不能直接枚举；但由 a、b 的范围限制，可行的 l 只有 4n 种，枚举它们即可。"
+   ],
+   "hint": [
+    "先想「固定 l 之后要几站」：在长度 m = n·k 的环上每次走 l，回到起点恰好需要 m / gcd(m, l) 步。所以只需要知道哪些 l 是可行的。",
+    "餐厅都在 1 + t·k 号城市。s 到最近餐厅的距离是 a，等价于 s ≡ 1 + t·k ± a；同理 s + l ≡ 1 + t'·k ± b。",
+    "把两式相减：l ≡ (t' - t)·k + (±b ∓ a)，括号部分只有 a+b、a-b、b-a、-(a+b) 四种取值，t' - t 只需枚举 0..n-1。"
+   ],
+   "idea": [
+    "环上反复前进 l，落点集合就是模 m 意义下 l 生成的子群，轨道长度 m / gcd(m, l)。所以每个候选 l 对应一个确定的停靠次数 m / gcd(m, l)，最小化、最大化它即可。",
+    "距离条件转换成同余：0 ≤ a ≤ k/2 保证 s 所在的 k 段里最近餐厅要么在 s 前方 a 处、要么在后方 a 处，即 s ≡ 1 + t·k + a 或 1 + t·k - a（模 m）；对 s + l 同理有 s + l ≡ 1 + t'·k ± b。",
+    "相减得 l ≡ (t' - t)·k + δ，δ ∈ {a+b, a-b, b-a, -(a+b)}。反过来，任意 t、t' 和 δ 都能构造出合法配置（取 s = 1 + t·k + a 等即可），所以枚举 d = t' - t ∈ [0, n-1] 与这 4 种 δ 就覆盖了全部可行 l，既不遗漏也不会引入非法值。",
+    "环形对称，餐厅只按模 n 的相对位置区分，所以差值 d 取 0..n-1（d = 0 表示两个落点的最近餐厅是同一家）就够，共 4n 个候选。",
+    "对每个 l 先归一到 [0, m) 再求 gcd：l ≡ 0 时 gcd(m, 0) = m，步数为 1，正好是「一步整圈回到 s」。在所有候选里取 min 与 max。复杂度 O(n log(nk))，最多 4·10^5 次 gcd。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nlong long gcdll(long long a, long long b) {\n    while (b) {\n        long long t = a % b;\n        a = b;\n        b = t;\n    }\n    return a;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    long long n, k, a, b;\n    if (!(cin >> n >> k)) return 0;\n    cin >> a >> b;\n\n    long long m = n * k;                                   // 一圈的长度\n    long long delta[4] = {a + b, a - b, b - a, -(a + b)};\n    long long mn = LLONG_MAX, mx = 0;\n\n    for (long long d = 0; d < n; d++) {                    // d = 两家餐厅相隔几段 k\n        for (int t = 0; t < 4; t++) {\n            long long l = d * k + delta[t];\n            l %= m;\n            if (l < 0) l += m;\n            long long g = gcdll(m, l);                     // l = 0 时 gcd = m，步数为 1\n            long long stops = m / g;\n            mn = min(mn, stops);\n            mx = max(mx, stops);\n        }\n    }\n\n    cout << mn << \" \" << mx << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "long long stops = m / g;",
+     "固定 l 后回到起点需要 m / gcd(m, l) 步，这是环上「最小正步数」的直接公式；m 到 10^10，必须用 64 位。"
+    ],
+    [
+     "long long l = d * k + delta[t];",
+     "d 表示两个落点各自最近餐厅相隔几段 k，delta 是 a、b 相对各自餐厅的四种符号组合，二者相加就枚举出所有可行步长。"
+    ],
+    [
+     "l %= m; if (l < 0) l += m;",
+     "步长只在模 m 意义下影响轨道，把负数与超过一圈的值归一到 [0, m)；l ≡ 0 时 gcd 取 m、步数为 1，无需特判。"
+    ]
+   ],
+   "pitfalls": [
+    "四种符号组合不能少：只取 a+b 和 a-b 会漏解，样例 1（n=2, k=3, a=b=1，答案 1 6）就靠 b-a 与 -(a+b) 才能得到最小值 1 和最大值 6。",
+    "d 必须从 0 开始枚举（两个落点对应同一家餐厅），否则 n = 1 的样例 3（答案 5 5）会一次候选都进不去，mn 还停在初值。",
+    "m = n·k 最大 10^10、中间量 d·k 也是 10^10，int 会溢出；gcd 要用 long long 版本，且 l 归一化时必须处理负数。"
+   ]
+  },
+  {
+   "id": "1355/C",
+   "name_zh": "数三角形",
+   "zh": [
+    "给出四个数 A ≤ B ≤ C ≤ D。统计有多少个整数三元组 (x, y, z) 满足 A ≤ x ≤ B ≤ y ≤ C ≤ z ≤ D，并且 x、y、z 能作为一个非退化三角形的三条边。",
+    "因为已经规定 x ≤ y ≤ z，非退化（三点不共线，即面积为正）等价于唯一那条不等式 z < x + y；另外两条 x < y + z、y < x + z 自动成立。",
+    "输入：一行四个整数 A, B, C, D（1 ≤ A ≤ B ≤ C ≤ D ≤ 5·10^5）。",
+    "输出：满足条件的三元组个数（最大可达约 4.6·10^15，需要 64 位整数）。",
+    "关键约束：值域只有 5·10^5，但 x、y、z 的三重枚举是 10^15 级别；可行做法是按 x+y 的取值统计配对数量，再用前缀和做到一次查询。"
+   ],
+   "hint": [
+    "排序后的三边，三角形条件只剩 z < x + y 一条。所以把注意力放在「和」上：先数清楚每个 s = x + y 有多少对 (x, y)。",
+    "对固定的 x，y 取遍 [B, C]，于是合法的 s 恰好是连续区间 [x + B, x + C]：区间加 1 用差分数组 O(1) 完成，扫描一次就得到 cnt[s]。",
+    "有了 cnt[s] 后，对每个 z 需要的「和严格大于 z 的配对数量」就是 cnt 的后缀和，预处理一次后缀和，每个 z 都是 O(1)。"
+   ],
+   "idea": [
+    "先化简判定条件：题目已经要求 A ≤ x ≤ B ≤ y ≤ C ≤ z ≤ D，也就是 x ≤ y ≤ z。对已排序的三边，退化的唯一可能是 z ≥ x + y，因此非退化等价于 z < x + y。",
+    "统计配对：cnt[s] = #{ (x, y) : x + y = s, x ∈ [A, B], y ∈ [B, C] }。固定 x 后 y 从 B 连续到 C，s 的取值就是区间 [x + B, x + C]，对差分数组做区间加、再前缀和一次即可。和的上界 B + C ≤ 10^6，数组开到 10^6 数量级足够。",
+    "再对 cnt 做后缀和 suf[s] = Σ_{t≥s} cnt[t]，即「和至少为 s」的配对数。对每个 z ∈ [C, D]，满足 z < x + y 的配对数量就是 suf[z + 1]，把所有 z 累加就是答案。",
+    "复杂度 O(C)，只有几百万次操作。答案规模是配对数乘 z 的个数，最大约 (B-A+1)(C-B+1)(D-C+1) ≈ 4.6·10^15，cnt、suf、答案都必须用 long long。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXS = 1000005;\n\nlong long diffArr[MAXS + 5], cnt[MAXS + 5], suf[MAXS + 5];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    long long A, B, C, D;\n    if (!(cin >> A >> B >> C >> D)) return 0;\n\n    // cnt[s] = 满足 x + y = s 的 (x, y) 对数，x ∈ [A,B]，y ∈ [B,C]\n    for (long long x = A; x <= B; x++) {\n        diffArr[x + B] += 1;\n        diffArr[x + C + 1] -= 1;\n    }\n    long long run = 0;\n    for (int s = 0; s <= MAXS; s++) {\n        run += diffArr[s];\n        cnt[s] = run;\n    }\n\n    // suf[s] = 和至少为 s 的配对数量\n    for (int s = MAXS; s >= 0; s--) suf[s] = suf[s + 1] + cnt[s];\n\n    long long ans = 0;\n    for (long long z = C; z <= D; z++) ans += suf[z + 1];  // 非退化要求 z < x + y\n\n    cout << ans << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "diffArr[x + B] += 1; diffArr[x + C + 1] -= 1;",
+     "固定 x 时 y 遍历 [B, C]，和 s = x + y 覆盖连续区间 [x + B, x + C]；差分让每个 x 只花 O(1)，最后前缀和还原出 cnt[s]。"
+    ],
+    [
+     "for (int s = MAXS; s >= 0; s--) suf[s] = suf[s + 1] + cnt[s];",
+     "后缀和把「和至少为 s 的配对数」变成 O(1) 查询，避免对每个 z 再扫一遍 cnt。"
+    ],
+    [
+     "ans += suf[z + 1];",
+     "非退化要求 z < x + y，即和至少为 z + 1，正对应 suf[z + 1]；z 取遍 [C, D] 累加即为答案。"
+    ]
+   ],
+   "pitfalls": [
+    "严格不等式别写错：条件 z < x + y 对应查 suf[z + 1]，写成 suf[z] 会把退化情形 z = x + y 也算进来，例如 A=B=C=D=5·10^5 时会算出多于 1 的结果。",
+    "差分数组边界：x + C 最大到 B + C ≤ 10^6，数组要开到 10^6+2 以上，且 x + C + 1 处的减法也必须落在数组内。",
+    "所有计数用 long long：最大答案约 4.6·10^15，用 int 会溢出成负数；读入的 A、B、C、D 也参与区间计算，同样用 long long。"
+   ]
+  },
+  {
+   "id": "1091/D",
+   "name_zh": "新年与排列拼接",
+   "zh": [
+    "把所有 1..n 的排列按字典序排好、首尾拼接成一个长序列 p，长度是 n·n!。例如 n = 3 时 p = [1,2,3,1,3,2,2,1,3,2,3,1,3,1,2,3,2,1]。",
+    "统计 p 中所有长度为 n 的连续子数组里，元素之和恰好等于 n(n+1)/2 的有多少个。",
+    "输入：一个整数 n（1 ≤ n ≤ 10^6）。",
+    "输出：答案对 998244353 取模。",
+    "关键约束：n! 大到无法构造序列，必须用组合计数得到一个 O(n) 就能计算的闭式；n 到 10^6 也意味着只能线性扫一遍。"
+   ],
+   "hint": [
+    "长度为 n 的窗口只有两种：整个落在一个排列内部（每个排列恰好贡献 1 个），或者由前一个排列的后缀 k 个元素加上下一个排列的前缀 n-k 个元素拼成。",
+    "关键看字典序的下一个排列怎么变：若当前排列末尾的递减后缀长度为 k，那么下一个排列的前 n-k 位会发生变化。",
+    "于是跨排列窗口里和不对的，恰好是「末尾后缀递减」那些：末尾后缀长度为 k 的排列有 n!/k! 个。"
+   ],
+   "idea": [
+    "第一类窗口：每个排列自成一段，窗口正好等于整个排列时和就是 n(n+1)/2，共 n! 个，全部合法。",
+    "第二类窗口跨越排列边界：取当前排列的后缀 k 个（1 ≤ k ≤ n-1）接下一个排列的前 n-k 个。由字典序下一个排列的构造可知：如果当前排列末尾的递减后缀长度恰好是 k，下一个排列的前 n-k 个元素会整体改变，这个窗口的和必然不是总和；如果末尾递减后缀比 k 短，前 n-k 位保持不变，窗口和仍是总和。",
+    "因此「坏窗口」的总数 = Σ_{k=1}^{n-1}（末尾后缀长为 k 且递减的排列数）= Σ_{k=1}^{n-1} n!/k!：固定 k 时后 k 个位置必须递减唯一确定，前 n-k 个位置任意排列，共 n!/k! 种。",
+    "把 (n-1)·n! 个跨排列窗口先都算作合法、再减掉坏窗口，加上第一类的 n!，得答案 = n·n! - Σ_{k=1}^{n-1} n!/k!。最后一个排列后面没有下一个排列，它缺少的 n-1 个窗口在「先算作合法」与「坏窗口」两边恰好各多算一次而抵消，所以公式仍然成立；n = 1,2,3,4 手验与样例一致。",
+    "实现：n!/k! = (k+1)(k+2)…n，从 k = n-1 倒着递推 t ← t·(k+1)，边递推边累加即可 O(n) 求出减项，再算 n·n! 相减。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MOD = 998244353LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    long long n;\n    if (!(cin >> n)) return 0;\n    if (n == 1) {\n        cout << 1 << \"\\n\";\n        return 0;\n    }\n\n    long long fact = 1;                        // n!\n    for (long long i = 2; i <= n; i++) fact = fact * i % MOD;\n\n    long long t = 1;                           // t = n! / k!，初始 k = n\n    long long bad = 0;                         // sum_{k=1}^{n-1} n!/k!\n    for (long long k = n - 1; k >= 1; k--) {\n        t = t * ((k + 1) % MOD) % MOD;         // 从 n!/(k+1)! 递推到 n!/k!\n        bad = (bad + t) % MOD;\n    }\n\n    long long ans = (n % MOD) * fact % MOD;\n    ans = (ans - bad + MOD) % MOD;\n    cout << ans << \"\\n\";\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (long long k = n - 1; k >= 1; k--) { t = t * ((k + 1) % MOD) % MOD; bad = (bad + t) % MOD; }",
+     "t 初值为 1（即 n!/n!），每往左走一步乘上 k+1，就得到 n!/k!；用递推避免求逆元与阶乘除法。"
+    ],
+    [
+     "long long ans = (n % MOD) * fact % MOD;",
+     "第一类窗口 n! 个，加上 (n-1)·n! 个跨排列候选，合起来是 n·n!；先取模再乘，避免 10^15 量级溢出。"
+    ],
+    [
+     "ans = (ans - bad + MOD) % MOD;",
+     "减去所有后缀递减造成的坏窗口；减完可能为负，所以先加 MOD 再取模。"
+    ]
+   ],
+   "pitfalls": [
+    "减项只到 k = n-1：把 k = n 也算进去会多减 n!/n! = 1；n = 3 的正确减项是 6 + 3 = 9，答案 18 - 9 = 9。",
+    "n = 1 时答案就是 1：只有一个长度为 1 的窗口，和为 1。此时 Σ 是空和，若循环写成 k ≥ 0 就会多减一项 1 而输出 0。",
+    "递推乘法必须边乘边取模：t·(k+1) 在 n = 10^6 时最大约 10^15 尚可，但 (n%MOD)·n! 必须先取模；全部量用 long long，别用 int 存 n! 的中间值。"
+   ]
+  }
+ ]
+}

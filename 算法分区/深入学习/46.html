@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>46 · 最短路：Dijkstra 与 Floyd · 深入学习 · 算法竞赛专题</title>
-<meta name="description" content="把 BFS 的队列换成按 dist 排序的小根堆：Dijkstra 靠“每次取 dist 最小的点”做到 O((n + m) log n)，Floyd 用三重循环一次算出所有点对。重点是懒删除、INF 的选法，以及 k 循环为什么必须最外层。">
+<title>46 · CF1900 · 动态规划（四） · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="CF1900–2099 · 动态规划。4 道同档 CF 真题：1902/D、786/A、1992/F、1102/F">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/deep.css">
@@ -18,300 +18,338 @@
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>46 · 最短路：Dijkstra 与 Floyd</h1><div class="sub">把 BFS 的队列换成按 dist 排序的小根堆：Dijkstra 靠“每次取 dist 最小的点”做到 O((n + m) log n)，Floyd 用三重循环一次算出所有点对。重点是懒删除、INF 的选法，以及 k 循环为什么必须最外层。</div><div class="meta"><span class="badge diff">提高-</span><span>预计 75 分钟</span><span>3 道真题</span><span>Dijkstra</span><span>Floyd</span><span>堆优化</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">priority_queue 存 pair（堆里放 (距离, 点号)）</a><a href="#b46">greater 对 pair 的比较（字典序，first 优先）</a><a href="#b78">例题 · 单源最短路径（标准版）· 堆优化 Dijkstra</a><a href="#b117">例题 1 · 【模板】单源最短路径（标准版）</a><a href="#b127">例题 2 · 邮递员送信</a><a href="#b138">挑战 3 · 牛的旅行 Cow Tours</a><a href="#b155">数学补给 · 无穷大怎么选、复杂度怎么估、k 为什么必须在外层</a><a href="#b208">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 42 节「最短路：Dijkstra 与 Floyd」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2">第 26 节已经会用 BFS 求最短路了，但它有一条隐形前提：<b>每条边的代价都相等</b>。有了这条前提，“先到”才等于“最近”。题目一旦给出边权 3、7、1 这样的数字，这个前提就碎了 —— 走两步的路径可能比走一步的代价还小。</p><p id="b3">于是要换判据：不比“第几层”，比“当前累计代价谁最小”。把 BFS 的队列换成按 dist 排序的容器，就得到 <b>Dijkstra</b>；把“一次算一个源点”改成“一次算所有点对”，就得到 <b>Floyd</b>。本节就这两个。</p><div class="quote">Dijkstra 的全部正确性压在一句话上：每次取出当前 dist 最小的点，它的 dist 已经不会再变小了。边权非负是这句话成立的唯一理由。</div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">priority_queue 存 pair（堆里放 (距离, 点号)）</b><span class="dcover">覆盖：priority_queue / pair / greater / 懒删除</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">BFS 的队列是“先入队先出队”。边权相等时这恰好等于“先到即最近”；一旦边权不一样，队头可能是一条代价 9 的路，队尾却躺着代价 1 的路 —— 顺序全乱了。</p><p id="b6">所以要换容器：<b>每次都能取出“当前距离最小”的那条记录</b>。还要能随时插入新记录（距离被改小时）。普通数组做不到快速取最小，<code>queue</code> 不排序，能同时满足这两条的是<b>堆</b>，也就是 <code>priority_queue</code>。</p><p id="b7">剩下的问题是：堆里那个元素，应该长什么样？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b8">尝试①：先把堆的接口定下来</span></div><p id="b9"><code>priority_queue</code> 只提供三件事：<code>push</code> 插入、<code>top</code> 看堆顶、<code>pop</code> 删堆顶。默认是<b>大根堆</b>（最大的在顶），要小根堆得自己给比较器。</p><div class="cap" id="b10">签名</div><pre id="b11"><code><span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; pq;
-pq.<span class="f">push</span>({d, u});</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b12">三个模板参数一个都不能省：元素类型、底层容器、比较器。想换比较器就必须把容器也写出来 —— 这是 <code>priority_queue</code> 最反直觉的地方。<b>三个参数得写全</b>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b13">尝试②：堆里放的必须是“一条记录”，不是“一个点”</span></div><p id="b14">只放点号 u 的话，取出来还得回表查 <code>dist[u]</code>，而堆没法按 <code>dist</code> 排序 —— 顺序由点号决定，等于没排序。所以要把“距离”一起打包，用 <code>pair</code>。Dijkstra 的堆里一个元素就是一条“到 u 的距离是 d”的<b>记录</b>，不是点本身 —— 同一个 u 可以有多条记录。</p><table><thead><tr><th id="b15">组成部分</th><th id="b16">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b17">pair&lt;int,int&gt;</td><td id="b18">把“距离”和“点号”打成一个元素。堆里一个元素就是一条“到 u 的距离是 d”的<b>记录</b>，不是点本身 —— 同一个 u 可以有多条记录。</td></tr><tr><td id="b19">第一个参数（元素类型）</td><td id="b20">必须是 pair，因为堆里要同时带走距离和点号。只放点号的话，取出来还得回表查 dist，而 priority_queue 不支持按 dist 排序。</td></tr><tr><td id="b21">第二个参数 vector&lt;pair&lt;int,int&gt;&gt;</td><td id="b22">底层容器。想换比较器就必须把它写出来 —— 这是 priority_queue 模板最反直觉的地方：<b>三个参数得写全</b>。</td></tr><tr><td id="b23">第三个参数 greater&lt;...&gt;</td><td id="b24">比较器。<code>greater</code> 让“更小的”排在堆顶，于是 top() 是距离最小的记录，这正是“小根堆”。</td></tr><tr><td id="b25">pq.push({d, u})</td><td id="b26">花括号直接构造 pair，等价于 <code>push(make_pair(d, u))</code>。</td></tr><tr><td id="b27">pq.top()</td><td id="b28">取堆顶，返回 const 引用，<b>不能直接改</b>。要拆开用结构化绑定：<code>auto [d, u] = pq.top();</code>（C++17）。</td></tr><tr><td id="b29">pq.pop()</td><td id="b30">删掉堆顶，返回 void。所以 top 和 pop 必须成对写，顺序不能反。</td></tr><tr><td id="b31">不能遍历、不能删任意元素</td><td id="b32">只有 top / push / pop。Dijkstra 靠“重复入堆 + 取出时判旧值”绕开“修改已入堆元素”这个做不到的操作。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b33">最后一行是理解 Dijkstra 的关键：堆<b>不支持改</b>已经进去的元素，所以“距离变小”这件事只能靠再 push 一份新的来表示。旧记录不删，留在里面，等它被取出来时再判断要不要用。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b34">尝试③：压三条进去，看谁先出来</span></div><div class="cap" id="b35">示例</div><pre id="b36"><code><span class="c">// 小根堆：(距离, 点号)，距离小的先出</span>
-<span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; pq;
-
-pq.<span class="f">push</span>({<span class="n">5</span>, <span class="n">3</span>});                     <span class="c">// 到 3 号点距离 5</span>
-pq.<span class="f">push</span>({<span class="n">2</span>, <span class="n">7</span>});                     <span class="c">// 到 7 号点距离 2</span>
-pq.<span class="f">push</span>({<span class="n">2</span>, <span class="n">4</span>});                     <span class="c">// 距离同为 2，点号小的在前</span>
-
-<span class="k">while</span> (!pq.<span class="k">empty</span>()) {
-    <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();          <span class="c">// C++17 结构化绑定，拆成两个变量</span>
-    pq.<span class="f">pop</span>();
-    <span class="k">cout</span> &lt;&lt; u &lt;&lt; <span class="s">"("</span> &lt;&lt; d &lt;&lt; <span class="s">") "</span>;   <span class="c">// 输出 4(2) 7(2) 3(5)</span>
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b37">输出 <code>4(2) 7(2) 3(5)</code> —— 距离升序；距离相同的时候按点号升序（4 在 7 前）。这条“同距离看 second”的性质不影响答案，但决定了程序的确定性。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b38">尝试④：两个必须记住的细节</span></div><ul><li id="b39">元素类型和比较器必须匹配。距离用 long long 时整个写法都要改成 <code>pair&lt;long long,int&gt;</code> 配 <code>greater&lt;pair&lt;long long,int&gt;&gt;</code>，漏改一个就是满屏模板报错。</li><li id="b40">同一个点会在堆里出现多次（每次 dist 被改小就 push 一份）。这不是 bug，是“懒删除”的代价，取出时用 <code>if (d != dist[u]) continue;</code> 过滤即可。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b41"><b>堆里的记录型写法</b>：元素是 <code>pair&lt;距离, 点号&gt;</code>，比较器写 <code>greater&lt;...&gt;</code>，<code>top()</code> 给的就是“当前距离最小的记录”。</p><p id="b42">一句话记住：<b>把“到哪个点、距离多远”打成 pair 塞进小根堆</b>。这一句就是 Dijkstra 的全部数据结构，剩下的只是“弹出→验货→松弛→再入堆”。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b43"><div class="tq">如果每条边的权只有 1 和 2 两种，能不能不用堆，把它做成 O(n + m)？提示：把每条权为 2 的边中间插一个虚拟点，拆成两条权为 1 的边（拆点），再用 BFS。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能。把每条权为 2 的边 u→v 拆成 u→x→v，中间插一个虚拟点，两条边权都是 1；新图点数 n + (权 2 的边数)，边数不超过 2m，全是单位权，BFS 一遍 O(n + m)，常数约 2。常见错路：直接写 <code>dist[v] = dist[u] + 2</code> 还照用普通队列——队列按入队顺序出队，权 2 的边会让队列失去“按距离排序”的性质，答案就错了；权只有 0/1 时才有 deque 版的 0-1 BFS（0 压队头、1 压队尾），1/2 这组权重要拆点。</div></details></li><li id="b44"><div class="tq">Dijkstra 里什么时候可以提前退出？如果只关心“s 到 t 的距离”，弹出 t 的那一刻能不能停？换成“只关心 s 到某 k 个点的距离”呢？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">只关心 s 到 t：弹出 t 的那一刻可以停，因为出堆顺序就是 dist 递增序，第一次弹出 t 时它的 dist 已经确定。只关心 k 个目标点：第 k 个目标点被弹出时停（用计数器），理由相同。常见错路：在“松弛成功”时判断 <code>v == t</code> 就 break——那时 dist[t] 还可能被后来的路径改小，答案是错的；同理“入堆即停”也不行，入堆只代表候选。</div></details></li><li id="b45"><div class="tq">有 10⁵ 个点和 10⁵ 条边，但所有边的权都是非负整数且总和不超过 10⁶，能不能做得比 Dijkstra 更快？提示：桶排序式的 Dijkstra（Dial 算法），第 28 节的 0-1 BFS 是它在 W = 1 时的特例。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能，用 Dial 桶排序 Dijkstra。所有 dist 都落在 [0, 10⁶] 内，开 10⁶+1 个桶按距离分桶，从 0 扫到 10⁶，每个点出桶一次、每条边松弛一次，总代价 O(n + m + Σw) ≈ 10⁶，比堆版的 (n+m)log n ≈ 2×10⁶ 还快，常数也更小。0-1 BFS 就是 Σw = n 时的特例：只有两个桶，用 deque 把 0 权边压队头、1 权边压队尾，O(n + m)。常见错路：桶按“最大单边权”开而不是按“总权上界”开，越走越大的距离找不到桶；或者忘了同距离的点要一起处理，退化成普通 BFS。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b46">greater 对 pair 的比较（字典序，first 优先）</b><span class="dcover">覆盖：greater&lt;pair&gt; / 字典序 / 负数法 / 自定义比较器</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b47">上一步把 (距离, 点号) 塞进了 <code>greater</code> 的堆里，但还没解释<b>为什么这样就变成小根堆</b>。更实际的问题是：如果把两个字段写反了，程序还能跑、样例还可能过，只是慢了或者答案全错。</p><p id="b48">要弄清这件事，得先看 <code>pair</code> 的 <code>&gt;</code> 到底在比什么。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b49">尝试①：pair 的比较规则是字典序</span></div><p id="b50">两个 pair 比大小，<b>先比 first，first 相等才比 second</b>。<code>greater</code> 把这个 <code>&gt;</code> 拿去当“谁更大”的判据，于是“更大的”沉底、“更小的”浮到堆顶。</p><div class="cap" id="b51">字典序与写反的后果</div><pre id="b52"><code><span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt; a = {<span class="n">3</span>, <span class="n">9</span>}, b = {<span class="n">3</span>, <span class="n">2</span>}, c = {<span class="n">4</span>, <span class="n">1</span>};
-<span class="k">cout</span> &lt;&lt; (a &gt; b) &lt;&lt; <span class="s">" "</span> &lt;&lt; (a &gt; c) &lt;&lt; <span class="s">"\n"</span>;   <span class="c">// 1 0：first 相等时看 second；3 &lt; 4 所以 a &lt; c</span>
-
-<span class="c">// 所以小根堆里 {3,2} 先于 {3,9}，两者都先于 {4,1}</span>
-<span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; pq;
-pq.<span class="f">push</span>({<span class="n">9</span>, <span class="n">3</span>});        <span class="c">// ✗ 把点号写在了 first：堆按 9 排序，距离 3 根本没参与</span>
-pq.<span class="f">push</span>({<span class="n">3</span>, <span class="n">9</span>});        <span class="c">// ✓ first = 距离 3，second = 点号 9</span>
-<span class="c">// 错写法里 {9,3} 和 {3,9} 比的是两个 first（9 与 3），也就是两个"点号"</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b53">所以“更小的”排堆顶时，实际参与排序的是 <b>first</b>。这就是为什么 first 必须是距离。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b54">尝试②：first 只能是距离</span></div><p id="b55">堆顶 = 距离最小的记录，<b>写成 {u, d} 就变成“点号最小的先出堆”</b>，距离完全没参与比较，“取最小即确定”的依据当场消失。这是本节最隐蔽的错：样例能过，构造数据 TLE，加上 vis 就 WA。</p><table><thead><tr><th id="b56">组成部分</th><th id="b57">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b58">字典序比较</td><td id="b59">pair 的 <code>&gt;</code> 是<b>先比 first，first 相等才比 second</b>。<code>greater</code> 把它倒过来用，于是“更小的”排在堆顶。</td></tr><tr><td id="b60">所以 first 必须是距离</td><td id="b61">堆顶 = 距离最小的记录。<b>写成 {u, d} 就变成“点号最小的先出堆”</b>，距离完全没参与比较，“取最小即确定”的依据当场消失。</td></tr><tr><td id="b62">first 相同时比 second</td><td id="b63">距离相同的两条记录按点号升序出堆。这只影响同距离点之间的先后，不影响答案。</td></tr><tr><td id="b64">为什么不能写 greater&lt;int&gt;</td><td id="b65">元素是 pair，比较器必须能比较 pair。<code>greater&lt;int&gt;</code> 和元素类型对不上，报错会指到模板深处。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b66">这一条判据很硬：<b>元素类型和比较器必须同时改</b>。距离换成 <code>long long</code>，两个模板参数里的 <code>int</code> 都要跟着换，漏一个就是满屏模板报错。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b67">尝试③：不想写三个模板参数的两条退路</span></div><ul><li id="b68"><b>负数法</b>：<code>priority_queue&lt;pair&lt;int,int&gt;&gt; pq;</code> 配 <code>push({-d, u})</code>，用负号把大根堆当小根堆用。少写两个模板参数，但每个 d 前都要加负号，漏一次就是灾难。</li><li id="b69"><b>自定义结构体</b>：元素是自己写的 struct 时没有现成的 greater，要重载 <code>operator&lt;</code> 或写函数对象（第 28 节），方向与 sort 的 cmp <b>相反</b>。</li></ul><p id="b70">两条退路都不是“更好的写法”，只是要知道它们存在 —— 读别人的题解时天天遇到。</p><div class="dcheck"><b>验证 / 关键</b><p id="b71">负数法验证一下：<code>{-5,3}</code> 和 <code>{-2,7}</code> 比，<code>-5 &lt; -2</code>，所以 距离 5 的记录反而先出堆 —— 大根堆配负距离，等价于小根堆配正距离。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b72">尝试④：两条容易忘的小事</span></div><ul><li id="b73"><code>greater</code> 在 <code>&lt;functional&gt;</code> 里，<code>bits/stdc++.h</code> 已包含。</li><li id="b74">记住一句话：<b>堆里第一个字段永远是排序依据</b>。Dijkstra 里它必须是距离。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b75"><b>比较器的使用规则</b>：<code>greater</code> 让 pair 按字典序取“小”的一端放堆顶，而字典序先看 first。想让堆按距离排序，first 就只能是距离。</p><p id="b76">顺带记住它的两个替身（负号、自定义 operator&lt;），以及那句总结：<b>pair 按字典序比，greater 让小者居堆顶</b>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b77"><div class="tq">把 Floyd 的 (min, +) 换成 (max, min) 会得到什么？（提示：最大瓶颈路，答案是“路径上最小边权的最大值”。）为什么同一套循环换成 (max, +) 求最长路就不行了？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">(max, min) 得到<b>最大瓶颈路</b>：让路径上最小的那条边尽量大（最大生成树上的路径就取到这个值）。它成立是因为 max 对 min 满足分配律，k 维滚动的前提（加入中转点不会让已有答案变差）也保持。(max, +) 求最长路不行：有正环时答案无界；就算排除正环，“最长简单路径”也是 NP-hard 的（Hamilton 路径可以归约到它），不可能有 O(n³) 的做法。常见错路：把 Floyd 的 min 直接换成 max 就交——在 DAG 上碰巧对，一般图上错得无声无息。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b78">例题 · 单源最短路径（标准版）· 堆优化 Dijkstra</b><span class="cover">覆盖：洛谷 P4779 / 堆优化 Dijkstra</span></div><div class="walk-req"><b>需求</b><p id="b79">例题 · 【模板】单源最短路径（标准版） · <a href="https://www.luogu.com.cn/problem/P4779" target="_blank" rel="noopener">洛谷 P4779</a> <span class="badge diff">普及/提高-</span></p><p id="b80">给定一个 n 个点、m 条有向边的带非负权图，请计算从 s 出发到每个点的最短距离。数据保证从 s 出发能到达任意点。</p><p id="b81">输入格式：第一行三个正整数 n、m、s；第二行起 m 行，每行三个非负整数 u、v、w，表示从 u 到 v 有一条权值为 w 的有向边。</p><p id="b82">输出格式：一行 n 个空格分隔的非负整数，第 i 个数表示 s 到 i 的距离。</p><p id="b83">数据范围：1 ≤ n ≤ 10⁵，1 ≤ m ≤ 2×10⁵，s = 1，1 ≤ u, v ≤ n，0 ≤ w ≤ 10⁹，0 ≤ Σw ≤ 10⁹。</p><div class="cap" id="b84">样例</div><pre id="b85"><code>输入：
-<span class="n">4</span> <span class="n">6</span> <span class="n">1</span>
-<span class="n">1</span> <span class="n">2</span> <span class="n">2</span>
-<span class="n">2</span> <span class="n">3</span> <span class="n">2</span>
-<span class="n">2</span> <span class="n">4</span> <span class="n">1</span>
-<span class="n">1</span> <span class="n">3</span> <span class="n">5</span>
-<span class="n">3</span> <span class="n">4</span> <span class="n">3</span>
-<span class="n">1</span> <span class="n">4</span> <span class="n">4</span>
-输出：
-<span class="n">0</span> <span class="n">2</span> <span class="n">4</span> <span class="n">3</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① dist 的定义和初始化：极大值，不是 0</div><div class="cap" id="b86">初始化</div><pre id="b87"><code>    <span class="k">const</span> ll INF = (ll)<span class="n">4e18</span>;           <span class="c">// 4e18 + 4e18 仍在 long long 内</span>
-    <span class="k">vector</span>&lt;ll&gt; <span class="f">dist</span>(n + <span class="n">1</span>, INF);
-    dist[s] = <span class="n">0</span>;                       <span class="c">// 源点到自己是 0</span>
-    pq.<span class="f">push</span>({<span class="n">0</span>, s});</code></pre><div class="ws-why"><b>为什么</b><p id="b88"><b>dist[v] 表示“当前已知的 s 到 v 最短距离”</b>，和 BFS 里的 dis 是同一个东西，只是边权不再是 1，所以“第几层”换成了“累计代价”。dist[s] = 0，其余设成一个极大的数。</p><p id="b89"><b>必须是极大值，不能是 0</b> —— 全 0 等于宣布“所有点都已经到达且距离为 0”，后面 <code>dist[u] + w &lt; dist[v]</code> 一条都松弛不动，输出一整行 0。INF 还要满足两条：比任何可能的最短路都大，且 <code>INF + w</code> 不溢出 —— 4e18 加 1e9 远小于 long long 上限 9.22×10¹⁸。</p><p id="b90">只把源点入堆，不是把所有点都塞进去。堆里只该有“距离被更新过”的记录。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 弹出堆顶，先验货（懒删除）</div><div class="cap" id="b91">取堆顶 + 懒删除</div><pre id="b92"><code>        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();        <span class="c">// C++17：把 pair 拆成 d 和 u</span>
-        pq.<span class="f">pop</span>();
-        <span class="k">if</span> (d != dist[u]) <span class="k">continue</span>;    <span class="c">// 懒删除：这是 u 的旧记录</span></code></pre><div class="ws-why"><b>为什么</b><p id="b93">先取出再删除。结构化绑定等价于 <code>ll d = pq.top().first; int u = pq.top().second;</code>，但只调一次 top()。</p><p id="b94"><b>懒删除</b>：u 的距离可能被改小过好几次，堆里躺着好几份 (d, u)，只有 d == dist[u] 的那份是最新的。删掉这行答案仍正确，但过期记录也会去扫一遍出边，度数大的点被改多次时可能 TLE。</p><p id="b95"><b>为什么取最小就能“确定”（正确性证明）。</b>假设弹出的 u 的 dist 还不是真正的最短距离 d(u)。在 s→u 的真实最短路上，从 s 开始找第一个还没被确定的点 y。y 之前的点都已确定并松弛过，所以 dist[y] = d(y)。因为边权非负，最短路越往后越长，所以 d(y) ≤ d(u)；又因为 u 是当前未确定点里 dist 最小的，所以 dist[u] ≤ dist[y]。串起来：d(y) ≤ d(u) &lt; dist[u] ≤ dist[y] = d(y)，矛盾。∎ <b>“边权非负”只用在这一步</b>，这是全节最值得记住的一句话。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 松弛出边：三角不等式，新值入堆</div><div class="cap" id="b96">松弛</div><pre id="b97"><code>        <span class="k">for</span> (<span class="k">auto</span> &amp;e : g[u]) {         <span class="c">// 引用遍历，不复制 pair</span>
-            <span class="k">int</span> v = e.<span class="k">first</span>, w = e.<span class="k">second</span>;
-            <span class="k">if</span> (dist[u] + w &lt; dist[v]) {          <span class="c">// 绕 u 更快</span>
-                dist[v] = dist[u] + w;
-                pq.<span class="f">push</span>({dist[v], v});            <span class="c">// 旧记录留在堆里，靠上面那行过滤</span>
-            }
-        }</code></pre><div class="ws-why"><b>为什么</b><p id="b98">“松弛”就是三角不等式：<code>if (dist[u] + w &lt; dist[v]) dist[v] = dist[u] + w;</code>。BFS 里这一步是 <code>dist[v] = dist[u] + 1</code>，因为不用比也知道更优。</p><p id="b99">dist[u] 此刻已是最优值，所以只需检查“绕过 u 这一条边”是否有改善 —— 这正是“每个点只处理一次”的依据。push 的是 <code>dist[v]</code> 而不是 <code>d + w</code>（两者相等，但前者可读性更好，也不怕以后改写法）。</p><p id="b100">复杂度：每条边最多触发一次 push，所以最多 push m + 1 次，堆大小 ≤ m + 1，每次 push/pop 是 O(log m)。总复杂度 O((n + m) log m)，写成 O((n + m) log n) 也一样。朴素写法每次在 n 个点里线性找最小是 O(n²)，堆把这一步压到 O(log n)。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 样例手推：输出格式也在这里定下来</div><div class="cap" id="b101">输出段</div><pre id="b102"><code>    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">cout</span> &lt;&lt; dist[i] &lt;&lt; (i == n ? <span class="s">'\n'</span> : <span class="s">' '</span>);
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b103">手推得到的答案 <code>0 2 4 3</code> 就是程序输出。出堆顺序 1(0) → 2(2) → 4(3) → 3(4)，每一步都能在表里看到“这一行只改刚松弛成功的那几格”。</p><p id="b104">两条图连起来看：结论是“取最小即确定”，代价是堆里会留下过期记录，所以必须验货。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>⑤ 完整程序</div><div class="cap" id="b105">完整代码（C++17）</div><pre id="b106"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>46 · CF1900 · 动态规划（四）</h1><div class="sub">CF1900–2099 · 动态规划。4 道同档 CF 真题：1902/D、786/A、1992/F、1102/F</div><div class="meta"><span class="badge diff">CF1900–2099</span><span>预计 120 分钟</span><span>4 道真题</span><span>动态规划</span><span>CF1900–2099</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">识别信号：动态规划</a><a href="#b17">常见转化：把题面变成可算的东西</a><a href="#b30">0/1 背包：倒序枚举容量</a><a href="#b48">例题 1 · 反转区间的路径查询</a><a href="#b61">例题 2 · 环上博弈胜负</a><a href="#b74">例题 3 · 最少坏段划分</a><a href="#b85">挑战 4 · 行重排的最大间距</a><a href="#b103">数学补给 · 状态与转移的计数</a><a href="#b109">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">本章是 <b>CF1900–2099</b>。这一节 4 道题都落在这一档，练的是同一种难度下的识别与转化，而不是背某个模板。</p><p id="b2">本组四题：反转区间的路径查询 · <a href="https://codeforces.com/problemset/problem/1902/D" target="_blank" rel="noopener">1902/D</a>（1900）；环上博弈胜负 · <a href="https://codeforces.com/problemset/problem/786/A" target="_blank" rel="noopener">786/A</a>（2000）；最少坏段划分 · <a href="https://codeforces.com/problemset/problem/1992/F" target="_blank" rel="noopener">1992/F</a>（1900）；行重排的最大间距 · <a href="https://codeforces.com/problemset/problem/1102/F" target="_blank" rel="noopener">1102/F</a>（2000）。</p><p id="b3">先读题，卡住 20 分钟再看提示；提示不够再点开思路。每道题都给出了完整 C++17 与易错点，代码跑过原题官方测试。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">识别信号：动态规划</b><span class="dcover">覆盖：数据范围 / 对象 / 操作 / 工具选择</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">这组 4 道题都在 <b>CF1900–2099</b> 段。先别写代码：题面里出现什么信号，会让你想到这一类方法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b6">先看数据范围</span></div><p id="b7">n 是 1e3、1e5 还是 1e18？它直接排除掉一半算法。</p><div class="dcheck"><b>验证 / 关键</b><p id="b8">复杂度是硬约束；先算 n 的上限，再谈优化。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b9">再看对象与操作</span></div><p id="b10">决策可以分阶段，当前状态能由更小的状态推出来，数据范围通常在 n≤5000 或值域≤1e5。</p><div class="dcheck"><b>验证 / 关键</b><p id="b11">把题面里的“对象”和“操作”各写一行；方法通常由这两行决定。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b12">最后选工具</span></div><p id="b13">定义“前 i 个/容量 j/最后一个选谁”的状态；写转移；能压维就压维，注意遍历顺序。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">工具不是越多越好；能 O(n log n) 解决就不要上 O(n√n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b15">先认信号，再选工具；这一步错了，后面代码写得再对也是 0 分。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b16"><div class="tq">如果数据范围放大 10 倍，哪一步先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b17">常见转化：把题面变成可算的东西</b><span class="dcover">覆盖：等价转化 / 暴力对拍 / 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b18">同一道题换一种说法，往往就从“不会”变成“模板”。这一节练的是转化，不是背代码。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b19">去掉无关信息</span></div><p id="b20">只保留会影响答案的量：下标、大小关系、奇偶、余数、连通性。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">题面里的故事、名字、颜色通常都可以丢掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b22">找等价量</span></div><p id="b23">把“要求”写成等式/不等式/判定：答案 = 前缀差、最大子段和、逆序对、最短路……</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">定义“前 i 个/容量 j/最后一个选谁”的状态；写转移；能压维就压维，注意遍历顺序。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b25">定复杂度，再写</span></div><p id="b26">先写暴力，确认样例；再按数据范围换优化。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">暴力不是浪费时间，它是对拍的基准。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b28">转化对了，代码通常只有二三十行；转化错了，写三百行也过不了。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b29"><div class="tq">怎么用暴力验证你的转化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：随机造 n≤8 的小数据，分别跑暴力和新算法，对拍 1000 组。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b30">0/1 背包：倒序枚举容量</b><span class="cover">覆盖：动态规划 / 模板 / 边界</span></div><div class="walk-req"><b>需求</b><p id="b31">n 件物品，每件重量 w、价值 v，背包容量 W，每件最多选一次。</p><p id="b32">先看模板；真正的题会把“区间/数组/图”换掉，骨架不变。</p><p id="b33">本组真题：<a href="https://codeforces.com/problemset/problem/1902/D" target="_blank" rel="noopener">1902/D</a>（反转区间的路径查询）</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>定状态/定顺序</div><p id="b34">先把要维护的量写清楚，再决定枚举顺序。</p><div class="ws-why"><b>为什么</b><p id="b35">顺序错了，后面的循环就会重复或漏算。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>核心循环</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">typedef</span> <span class="k">long</span> <span class="k">long</span> ll;
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
 
-    <span class="k">int</span> n, m, s;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; s;
-
-    <span class="c">// 邻接表：g[u] 里每一项是 (终点, 边权)</span>
-    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
-        <span class="k">int</span> u, v, w;
-        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
-        g[u].<span class="k">push_back</span>({v, w});        <span class="c">// 有向边，只加一次</span>
+    <span class="k">int</span> n, W;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; W;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">dp</span>(W + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> w; <span class="k">long</span> <span class="k">long</span> v;
+        <span class="k">cin</span> &gt;&gt; w &gt;&gt; v;
+        <span class="k">for</span> (<span class="k">int</span> j = W; j &gt;= w; --j)     <span class="c">// 倒序：保证每件只用一次</span>
+            dp[j] = <span class="k">max</span>(dp[j], dp[j - w] + v);
     }
-
-    <span class="k">const</span> ll INF = (ll)<span class="n">4e18</span>;           <span class="c">// 4e18 + 4e18 仍在 long long 内</span>
-    <span class="k">vector</span>&lt;ll&gt; <span class="f">dist</span>(n + <span class="n">1</span>, INF);
-    dist[s] = <span class="n">0</span>;                       <span class="c">// 源点到自己是 0</span>
-
-    <span class="c">// 小根堆：first 是距离，堆顶永远是"当前距离最小的记录"</span>
-    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;&gt;&gt; pq;
-    pq.<span class="f">push</span>({<span class="n">0</span>, s});
-
-    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
-        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();        <span class="c">// C++17：把 pair 拆成 d 和 u</span>
-        pq.<span class="f">pop</span>();
-        <span class="k">if</span> (d != dist[u]) <span class="k">continue</span>;    <span class="c">// 懒删除：这是 u 的旧记录</span>
-
-        <span class="k">for</span> (<span class="k">auto</span> &amp;e : g[u]) {         <span class="c">// 引用遍历，不复制 pair</span>
-            <span class="k">int</span> v = e.<span class="k">first</span>, w = e.<span class="k">second</span>;
-            <span class="k">if</span> (dist[u] + w &lt; dist[v]) {          <span class="c">// 绕 u 更快</span>
-                dist[v] = dist[u] + w;
-                pq.<span class="f">push</span>({dist[v], v});            <span class="c">// 旧记录留在堆里，靠上面那行过滤</span>
-            }
-        }
-    }
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">cout</span> &lt;&lt; dist[i] &lt;&lt; (i == n ? <span class="s">'\n'</span> : <span class="s">' '</span>);
+    <span class="k">cout</span> &lt;&lt; dp[W] &lt;&lt; <span class="s">"\n"</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b107">邻接表存的是 <code>pair&lt;int,int&gt;</code>（终点 + 边权），所以不用 <code>struct Edge</code>；距离用 <code>long long</code>，虽然本题 Σw ≤ 10⁹ 用 int 也够，但换一道题（边权 × 点数）就会爆，统一 long long 省心。</p><p id="b108">输出是 <code>(i == n ? '\n' : ' ')</code>：n 个数一行，行末只换行、不多空格。多一个空格在某些严格比对的题上会 WA。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b109"><b>看到什么想到它</b>：单源、边权非负、要求“到每个点的最小代价”（最短距离 / 最少花费 / 最少时间），n 到 10⁵、m 到 2×10⁵ —— 就是堆优化 Dijkstra。要全部点对时（n ≤ 300~500）才换 Floyd。</p><p id="b110"><b>复杂度</b>：O((n + m) log m)。n = 10⁵、m = 2×10⁵ 时约 (n + m)·log m ≈ 3×10⁵ × 18 ≈ 5×10⁶ 次操作，稳过。</p><p id="b111"><b>常见的坑</b>：① dist 用默认值 0 初始化，一条边都松弛不动，输出一整行 0；② INF 取 1e9 太小（真实最短路超过就当成不可达）、取 INT_MAX 又会让 <code>INF + w</code> 溢出成负数；③ 删掉懒删除那行，答案对但 TLE；④ pair 写成 <code>{u, d}</code>，堆按点号排序；⑤ 忘记写 greater（大根堆），取的是最大距离；⑥ 用 int 存 dist，累加后溢出成负数。</p><div class="tags"><span>模型：单源最短路（非负权）</span><span>O((n + m) log n)</span><span>坑：dist 初始成 0</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b112"><div class="tq">如果图里有 0 权边，Dijkstra 还对吗？回到证明里看“d(y) ≤ d(u)”这一步 —— 它能扛住 0 权边，为什么扛不住负权边？只差一个等号还是不等号？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">还对。证明里用的是“沿最短路越往后 d 越大”，0 权边让它相等但不减小，所以 <code>d(y) ≤ d(u)</code> 这一步仍然成立（等号不影响推导）。负权边才会让后面的点更小，不等式当场崩掉。准确的措辞是“边权 ≥ 0”，不是“边权 &gt; 0”。常见错路：给 0 权边写特判，或者担心“同距离的记录会顶掉正确答案”——它们只会多弹几条，答案不变。</div></details></li><li id="b113"><div class="tq">要求“从 s 到每个点的最短路径<b>条数</b>”，该在 Dijkstra 的哪一步累加？为什么必须在“松弛成功”和“距离相等”两种情况分开处理，且相等时不能重新入堆？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">在松弛那一步分两支：<code>dist[u]+w &lt; dist[v]</code> 时 <code>cnt[v] = cnt[u]</code>（更短的路出现，旧计数作废）；<code>== dist[v]</code> 时 <code>cnt[v] += cnt[u]</code>（同样短的另一条路，累加）。所以必须分开：小于要覆盖、等于要累加，写成同一支就会把“更短”和“同样短”混为一谈。相等时不能重新入堆——v 的距离没变，它的出边已经按这个距离处理过，重复入堆会让同一条路径被反复计数。还有一处例外要留神：有 0 权边时 dist 相同的点会互相贡献，必须保证同层按拓扑序处理，否则计数会漏。</div></details></li><li id="b114"><div class="tq">如果边权是浮点数，Dijkstra 还成立吗？哪些地方要改（<code>d != dist[u]</code> 这一句首当其冲）？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">成立，前提仍是边权非负，但三处要改。① 懒删除的 <code>if (d != dist[u])</code> 改成带容差：<code>if (d &gt; dist[u] + 1e-12) continue;</code>，否则舍入误差会让过期记录过滤不掉。② 松弛比较 <code>dist[u] + w &lt; dist[v]</code> 最好也留一个 eps，不然极小改进会反复入堆。③ 全程统一 double（或统一 long double），INF 取 1e18，别用 DBL_MAX——一加就变成 inf，比较全乱。常见错路：以为浮点下“距离相等”还能可靠判出来，用 == 当松弛条件，同层被反复处理。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b115">例题 · 先自己做，再看解析</div><p id="b116">下面 3 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b117">例题 1 · 【模板】单源最短路径（标准版）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P4779</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P4779" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b118">给定一个 n 个点、m 条有向边的带非负权图，请计算从 s 出发到每个点的最短距离。数据保证从 s 出发能到达任意点。</p><p id="b119">输入格式：第一行三个正整数 n、m、s；第二行起 m 行，每行三个非负整数 u、v、w，表示从 u 到 v 有一条权值为 w 的有向边。</p><p id="b120">输出格式：一行 n 个空格分隔的非负整数，第 i 个数表示 s 到 i 的距离。</p><p id="b121">数据范围：1 ≤ n ≤ 10⁵，1 ≤ m ≤ 2×10⁵，s = 1，1 ≤ u, v ≤ n，0 ≤ w ≤ 10⁹，0 ≤ Σw ≤ 10⁹。</p></div><div class="cap" id="b122">样例</div><div class="csample">输入：
-4 6 1
-1 2 2
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b37">dp[j] 表示容量 j 的最大价值；倒序枚举让 dp[j-w] 还是“没选当前物品”的旧值。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>边界与复杂度</div><p id="b38">跑 n=1、n=2、全相同、全不同四组小数据。</p><div class="ws-why"><b>为什么</b><p id="b39">模板的复杂度是这一类题的底线；真题可能还要多一层优化。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b40"><b>题型特征</b>：决策可以分阶段，当前状态能由更小的状态推出来，数据范围通常在 n≤5000 或值域≤1e5。</p><p id="b41"><b>复杂度</b>：模板是这一类题的起点；真题按数据范围再加 log/根号。</p><ul><li id="b42">先写暴力对拍。</li><li id="b43">边界：n=1、空输入、0 下标。</li><li id="b44">多测清空。</li></ul><div class="tags"><span>模型：动态规划</span><span>CF 模板</span><span>坑：边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b45"><div class="tq">模板能直接套到本组四题吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不一定；先看每题的对象/操作，模板只提供骨架。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b46">例题 · 先自己做，再看解析</div><p id="b47">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b48">例题 1 · 反转区间的路径查询</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1902/D</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/1902/D" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b49">一条长度 n 的命令串 s（只含 U、D、L、R）驱动一个从 (0,0) 出发的机器人在无限二维网格上移动。每个查询给出 (x, y, l, r)：先把 s 的第 l 到第 r 个字符整段反转，再从头执行整条（被修改过的）命令，问机器人是否在某一时刻经过点 (x, y)。起点时刻和终点时刻都算在内。</p><p id="b50">输入格式：第一行两个整数 n 和 q；第二行是长度 n 的命令串；接下来 q 行，每行四个整数 x, y, l, r。</p><p id="b51">输出格式：每个查询输出一行 YES 或 NO（机器人经过 (x, y) 为 YES）。</p><p id="b52">数据范围：1 <= n, q <= 2*10^5，-n <= x, y <= n，1 <= l <= r <= n。n 与 q 同阶且都很大，单次查询必须做到 O(log n) 级别，不能对每个查询重新模拟一遍整条命令。</p></div><div class="cap" id="b53">样例 1</div><div class="csample">输入：
+8 3
+RDLLUURU
+-1 2 1 7
+0 0 3 4
+0 1 7 8
+
+输出：
+YES
+YES
+NO</div><div class="cap" id="b54">样例 2</div><div class="csample">输入：
+4 2
+RLDU
+0 0 2 2
+-1 -1 2 3
+
+输出：
+YES
+NO</div><div class="cap" id="b55">样例 3</div><div class="csample">输入：
+10 6
+DLUDLRULLD
+-1 0 1 10
+-1 -2 2 5
+-4 -2 6 10
+-1 0 3 9
+0 1 4 7
+-3 -1 5 8
+
+输出：
+YES
+YES
+YES
+NO
+YES
+YES</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b56">反转只影响中间那一段：前 l-1 条命令完全没变，第 r 条之后那些命令留下的总增量也没有变，所以先把整条路径拆成「l 之前 / l..r 之间 / r 之后」三部分分别看。</p><p id="b57">记 pos_i 为原串执行完前 i 条命令后的位置（pos_0 = (0,0)）。反转段里机器人先执行 s_r，再 s_{r-1}、……、s_l；执行完 s_r..s_k 之后的位置可以用 pos_r 和 pos_{k-1} 表示出来。</p><p id="b58">三段最后都归结成同一个问题：某个固定点 P 有没有在原路径的某段下标 [L, R] 里出现过。把 pos_i 按坐标分组，每组存一组递增下标，二分即可。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b59"><p>按「是否受反转影响」把路径拆开。前缀 s_1..s_{l-1} 完全没变，所以 pos_0, pos_1, …, pos_{l-1} 都会被走到，这是第一段。</p><p>后缀也几乎没变：反转只是打乱了 s_l..s_r 的顺序，这一段的总位移不变，所以走完中间段时位置正好是 pos_r；此后继续执行 s_{r+1}..s_i，位置等于 pos_r + (pos_i - pos_r) = pos_i。于是 pos_r, …, pos_n 都会被走到，这是第三段。</p><p>中间段要单独推：执行 s_r, s_{r-1}, …, s_k 的累计位移是 sum_{j=k}^{r} s_j = pos_r - pos_{k-1}，所以此刻位置是 pos_{l-1} + pos_r - pos_{k-1}；k 从 r 取到 l，也就是 k-1 遍历 [l-1, r-1]。于是中间段能到的点集是 { pos_{l-1} + pos_r - pos_i : i ∈ [l-1, r-1] }。</p><p>于是「(x,y) 落在中间段」等价于「存在 i ∈ [l-1, r-1] 使 pos_i 等于 P = pos_{l-1} + pos_r - (x,y)」。这就是一次「某个点在原路径的这段下标里出现过没有」的反查。</p><p>实现：用 map 把每个坐标映射到一串递增的下标（即所有满足 pos_i = 该坐标的 i）。查询时对目标点做 lower_bound(下标列表, L)，只要结果存在且 <= R 就命中。三段各查一次，任意一段命中就输出 YES。</p><p>复杂度：预处理 O(n log n)，每个查询最多 3 次二分，总 O((n + q) log n)。坐标虽然只有 [-n, n] 的范围，但不必开二维数组。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>按「是否受反转影响」把路径拆开。前缀 s_1..s_{l-1} 完全没变，所以 pos_0, pos_1, …,</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>后缀也几乎没变：反转只是打乱了 s_l..s_r 的顺序，这一段的总位移不变，所以走完中间段时位置正好是 pos</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>中间段要单独推：执行 s_r, s_{r-1}, …, s_k 的累计位移是 sum_{j=k}^{r} s_j</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>于是「(x,y) 落在中间段」等价于「存在 i ∈ [l-1, r-1] 使 pos_i 等于 P = pos_</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b60"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, q;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;q) != <span class="n">2</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">char</span> buf[<span class="n">200005</span>];
+    <span class="k">scanf</span>(<span class="s">"%s"</span>, buf);
+    <span class="k">string</span> <span class="f">s</span>(buf);
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">px</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">py</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+        px[i] = px[i - <span class="n">1</span>];
+        py[i] = py[i - <span class="n">1</span>];
+        <span class="k">char</span> c = s[i - <span class="n">1</span>];
+        <span class="k">if</span> (c == <span class="s">'U'</span>) py[i]++;
+        <span class="k">else</span> <span class="k">if</span> (c == <span class="s">'D'</span>) py[i]--;
+        <span class="k">else</span> <span class="k">if</span> (c == <span class="s">'L'</span>) px[i]--;
+        <span class="k">else</span> px[i]++;
+    }
+
+    <span class="k">map</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; mp;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; i++) mp[{px[i], py[i]}].<span class="k">push_back</span>(i);
+
+    <span class="k">auto</span> hasInRange = [&amp;](<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> lo, <span class="k">int</span> hi) -&gt; <span class="k">bool</span> {
+        <span class="k">auto</span> it = mp.<span class="f">find</span>({x, y});
+        <span class="k">if</span> (it == mp.<span class="k">end</span>()) <span class="k">return</span> <span class="k">false</span>;
+        <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt; &amp;v = it-&gt;<span class="k">second</span>;
+        <span class="k">auto</span> jt = <span class="k">lower_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), lo);
+        <span class="k">return</span> jt != v.<span class="k">end</span>() &amp;&amp; *jt &lt;= hi;
+    };
+
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> x, y, l, r;
+        <span class="k">scanf</span>(<span class="s">"%d %d %d %d"</span>, &amp;x, &amp;y, &amp;l, &amp;r);
+        <span class="k">bool</span> ok = <span class="f">hasInRange</span>(x, y, <span class="n">0</span>, l - <span class="n">1</span>)
+               || <span class="f">hasInRange</span>(px[l - <span class="n">1</span>] + px[r] - x, py[l - <span class="n">1</span>] + py[r] - y, l - <span class="n">1</span>, r - <span class="n">1</span>)
+               || <span class="f">hasInRange</span>(x, y, r, n);
+        <span class="k">printf</span>(<span class="s">"%s\n"</span>, ok ? <span class="s">"YES"</span> : <span class="s">"NO"</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>for (int i = 1; i &lt;= n; i++) { px[i] = px[i - 1]; py[i] = py[i - 1]; /* 再按 s[i-1] 加减 */ }</code></td><td>先求出原串每个前缀的位置 pos_i（i 从 0 到 n），后面三段的判断全部基于这条原路径。</td></tr><tr><td><code>hasInRange(px[l-1] + px[r] - x, py[l-1] + py[r] - y, l-1, r-1)</code></td><td>把中间段的可达点集合改写成对 pos_i 的反查：目标点 = pos_{l-1} + pos_r - 查询点，i 的取值范围是 [l-1, r-1]。</td></tr><tr><td><code>auto jt = lower_bound(v.begin(), v.end(), lo); return jt != v.end() &amp;&amp; *jt &lt;= hi;</code></td><td>同一坐标可能被经过多次，必须存下所有下标；二分找出第一个 >= 区间左端的下标，再判断它是否 <= 右端，就是 O(log n) 的区间存在性查询。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>下标要从 0 开始并把起点 pos_0 = (0,0) 算进第一段：查询 (0,0) 且 l >= 1 时答案一定是 YES，漏掉起点会直接判错。</li><li>中间段的目标点是 pos_{l-1} + pos_r - (x,y)，是「减」查询点；符号写反（写成加）方向完全相反，样例都过不了。</li><li>同一坐标可能出现在很多下标上，必须把每个坐标的所有出现下标都存下来；只记第一次出现的位置，当它在区间外、而后面某次出现才在区间内时会误判成 NO。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b61">例题 2 · 环上博弈胜负</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 786/A</span><span class="badge diff">2000</span><a href="https://codeforces.com/problemset/problem/786/A" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b62">n 个物体按顺时针编号 1..n 排成一圈，1 号是黑洞，其余是行星。怪物初始在某个行星上（不会是 1 号）。两人轮流行动：轮到谁，谁就从自己给定的数集里挑一个 x（1 <= x <= n-1），把怪物顺时针移动 x 格；如果移动后怪物落在 1 号黑洞，这个人立刻获胜。</p><p id="b63">两人都按最优策略行动，并且是「能赢就赢，赢不了就宁可拖成无限循环也不输」。对每一种「初始行星 + 谁先手」的组合，判断先手是必胜（Win）、必败（Lose），还是双方都逃避失败导致游戏永不结束（Loop）。</p><p id="b64">输入格式：第一行 n；第二行是 k1 和 Rick 的 k1 个互不相同的数；第三行是 k2 和 Morty 的 k2 个互不相同的数。</p><p id="b65">输出格式：两行，每行 n-1 个用空格分隔的单词。第一行对应 Rick 先手、初始位置 2..n；第二行对应 Morty 先手、初始位置 2..n；每个词是 Win / Lose / Loop。</p><p id="b66">数据范围：2 <= n <= 7000，1 <= k1, k2 <= n-1，集合内元素互不相同且都在 [1, n-1]。状态数只有 2n，但每个状态的出度可达 n-1，所以 O(n^2) 是可行也是预期的复杂度。</p></div><div class="cap" id="b67">样例 1</div><div class="csample">输入：
+5
 2 3 2
-2 4 1
-1 3 5
-3 4 3
-1 4 4
+3 1 2 3
 
 输出：
-0 2 4 3</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b123">先自己推一遍，别急着看代码。</p><p id="b124">提示：这题的关键是「dist[v] 表示“当前已知的 s 到 v 最短距离” ，和 BFS 里的 dis 是同一个东西，只是边权不再是 1，所以“第几层”换成了“累计代价”。dis」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b125"><p><b>dist[v] 表示“当前已知的 s 到 v 最短距离”</b>，和 BFS 里的 dis 是同一个东西，只是边权不再是 1，所以“第几层”换成了“累计代价”。dist[s] = 0，其余设成一个极大的数。</p><p><b>必须是极大值，不能是 0</b> —— 全 0 等于宣布“所有点都已经到达且距离为 0”，后面 <code>dist[u] + w &lt; dist[v]</code> 一条都松弛不动，输出一整行 0。INF 还要满足两条：比任何可能的最短路都大，且 <code>INF + w</code> 不溢出 —— 4e18 加 1e9 远小于 long long 上限 9.22×10¹⁸。</p><p>只把源点入堆，不是把所有点都塞进去。堆里只该有“距离被更新过”的记录。</p><p>先取出再删除。结构化绑定等价于 <code>ll d = pq.top().first; int u = pq.top().second;</code>，但只调一次 top()。</p><p><b>懒删除</b>：u 的距离可能被改小过好几次，堆里躺着好几份 (d, u)，只有 d == dist[u] 的那份是最新的。删掉这行答案仍正确，但过期记录也会去扫一遍出边，度数大的点被改多次时可能 TLE。</p><p><b>为什么取最小就能“确定”（正确性证明）。</b>假设弹出的 u 的 dist 还不是真正的最短距离 d(u)。在 s→u 的真实最短路上，从 s 开始找第一个还没被确定的点 y。y 之前的点都已确定并松弛过，所以 dist[y] = d(y)。因为边权非负，最短路越往后越长，所以 d(y) ≤ d(u)；又因为 u 是当前未确定点里 dist 最小的，所以 dist[u] ≤ dist[y]。串起来：d(y) ≤ d(u) &lt; dist[u] ≤ dist[y] = d(y)，矛盾。∎ <b>“边权非负”只用在这一步</b>，这是全节最值得记住的一句话。</p><p>“松弛”就是三角不等式：<code>if (dist[u] + w &lt; dist[v]) dist[v] = dist[u] + w;</code>。BFS 里这一步是 <code>dist[v] = dist[u] + 1</code>，因为不用比也知道更优。</p><p>dist[u] 此刻已是最优值，所以只需检查“绕过 u 这一条边”是否有改善 —— 这正是“每个点只处理一次”的依据。push 的是 <code>dist[v]</code> 而不是 <code>d + w</code>（两者相等，但前者可读性更好，也不怕以后改写法）。</p><p>复杂度：每条边最多触发一次 push，所以最多 push m + 1 次，堆大小 ≤ m + 1，每次 push/pop 是 O(log m)。总复杂度 O((n + m) log m)，写成 O((n + m) log n) 也一样。朴素写法每次在 n 个点里线性找最小是 O(n²)，堆把这一步压到 O(log n)。</p><p>手推得到的答案 <code>0 2 4 3</code> 就是程序输出。出堆顺序 1(0) → 2(2) → 4(3) → 3(4)，每一步都能在表里看到“这一行只改刚松弛成功的那几格”。</p><p>两条图连起来看：结论是“取最小即确定”，代价是堆里会留下过期记录，所以必须验货。</p><p>邻接表存的是 <code>pair&lt;int,int&gt;</code>（终点 + 边权），所以不用 <code>struct Edge</code>；距离用 <code>long long</code>，虽然本题 Σw ≤ 10⁹ 用 int 也够，但换一道题（边权 × 点数）就会爆，统一 long long 省心。</p><p>输出是 <code>(i == n ? '\n' : ' ')</code>：n 个数一行，行末只换行、不多空格。多一个空格在某些严格比对的题上会 WA。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>dist[v] 表示“当前已知的 s 到 v 最短距离” ，和 BFS 里的 dis 是同一个东西，只是边权不再</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>必须是极大值，不能是 0 —— 全 0 等于宣布“所有点都已经到达且距离为 0”，后面 dist[u] + w </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>只把源点入堆，不是把所有点都塞进去。堆里只该有“距离被更新过”的记录。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>先取出再删除。结构化绑定等价于 ll d = pq.top().first; int u = pq.top().</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b126"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">typedef</span> <span class="k">long</span> <span class="k">long</span> ll;
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n, m, s;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; s;
-
-    <span class="c">// 邻接表：g[u] 里每一项是 (终点, 边权)</span>
-    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
-        <span class="k">int</span> u, v, w;
-        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
-        g[u].<span class="k">push_back</span>({v, w});        <span class="c">// 有向边，只加一次</span>
-    }
-
-    <span class="k">const</span> ll INF = (ll)<span class="n">4e18</span>;           <span class="c">// 4e18 + 4e18 仍在 long long 内</span>
-    <span class="k">vector</span>&lt;ll&gt; <span class="f">dist</span>(n + <span class="n">1</span>, INF);
-    dist[s] = <span class="n">0</span>;                       <span class="c">// 源点到自己是 0</span>
-
-    <span class="c">// 小根堆：first 是距离，堆顶永远是"当前距离最小的记录"</span>
-    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;&gt;&gt; pq;
-    pq.<span class="f">push</span>({<span class="n">0</span>, s});
-
-    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
-        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();        <span class="c">// C++17：把 pair 拆成 d 和 u</span>
-        pq.<span class="f">pop</span>();
-        <span class="k">if</span> (d != dist[u]) <span class="k">continue</span>;    <span class="c">// 懒删除：这是 u 的旧记录</span>
-
-        <span class="k">for</span> (<span class="k">auto</span> &amp;e : g[u]) {         <span class="c">// 引用遍历，不复制 pair</span>
-            <span class="k">int</span> v = e.<span class="k">first</span>, w = e.<span class="k">second</span>;
-            <span class="k">if</span> (dist[u] + w &lt; dist[v]) {          <span class="c">// 绕 u 更快</span>
-                dist[v] = dist[u] + w;
-                pq.<span class="f">push</span>({dist[v], v});            <span class="c">// 旧记录留在堆里，靠上面那行过滤</span>
-            }
-        }
-    }
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">cout</span> &lt;&lt; dist[i] &lt;&lt; (i == n ? <span class="s">'\n'</span> : <span class="s">' '</span>);
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b127">例题 2 · 邮递员送信</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1629</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1629" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b128">邮局在 1 号点，要送 n − 1 件东西到 2..n 号点。城市里所有道路都是<b>单行道</b>，共 m 条。邮递员每次只能带一件东西，送完必须返回邮局。</p><p id="b129">求送完这 n − 1 件东西并最终回到邮局所需的最少总时间。</p><p id="b130">输入格式：第一行两个整数 n、m；接下来 m 行，每行三个整数 u、v、w，表示从 u 到 v 有一条耗时 w 的单行道。</p><p id="b131">输出格式：一行一个整数，表示最少总时间。</p><p id="b132">数据范围：1 ≤ n ≤ 10³，1 ≤ m ≤ 10⁵，1 ≤ w ≤ 10⁴，保证任意两点互相可达。</p></div><div class="cap" id="b133">样例</div><div class="csample">输入：
-5 10
-2 3 5
-1 5 5
-3 5 6
-1 2 8
-1 3 8
-5 3 4
-4 1 8
-4 5 3
-3 5 6
-5 4 2
-
-输出：
-83</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b134">先自己推一遍，别急着看代码。</p><p id="b135">提示：这题的关键是「拆开算。 送第 i 件东西的过程是“1 → i，再 i → 1”，与其他件无关，所以总时间 = Σ i=2..n ( d(1, i) + d(i, 1) )。两」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b136"><p><b>拆开算。</b>送第 i 件东西的过程是“1 → i，再 i → 1”，与其他件无关，所以总时间 = Σ<sub>i=2..n</sub> ( d(1, i) + d(i, 1) )。两次 Dijkstra 就能得到全部 2(n − 1) 个值。</p><p><b>第一遍：正图。</b>以 1 为源点跑 Dijkstra，得到 distA[i] = d(1, i)。</p><p><b>第二遍：反图。</b>建一张把所有边反向的图，同样以 1 为源点跑 Dijkstra。反图上一条 1 → x<sub>1</sub> → … → i 的路径，在原图上正好是 i → … → x<sub>1</sub> → 1 的路径，长度相同。所以 distB[i] = d(i, 1)。</p><p><b>为什么不能只跑一遍。</b>正图给出的是“从 1 出发到各点”，而“从各点回到 1”在有向图里是完全不同的问题（单行道，去得回不得）。对每个点各跑一次是 O(n m log n) = 10³ × 10⁵ 量级，会超时；反图把它压回一次。</p><p><b>复杂度。</b>两遍堆优化 Dijkstra，O((n + m) log n)，n = 10³、m = 10⁵，约 2×10⁵ × 17 ≈ 3.4×10⁶ 次操作。</p><p><b>为什么不用 Floyd。</b>n = 10³ 时 10⁹ 次内层操作，超时；而且我们只需要 1 到各点、各点到 1 这两批值，Floyd 算的 10⁶ 个点对里绝大多数用不上。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>拆开算。 送第 i 件东西的过程是“1 → i，再 i → 1”，与其他件无关，所以总时间 = Σ i=2..n</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>第一遍：正图。 以 1 为源点跑 Dijkstra，得到 distA[i] = d(1, i)。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>第二遍：反图。 建一张把所有边反向的图，同样以 1 为源点跑 Dijkstra。反图上一条 1 → x 1 → </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>为什么不能只跑一遍。 正图给出的是“从 1 出发到各点”，而“从各点回到 1”在有向图里是完全不同的问题（单行道</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b137"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">typedef</span> <span class="k">long</span> <span class="k">long</span> ll;
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">1005</span>;
-<span class="k">const</span> ll INF = (ll)<span class="n">4e18</span>;
-
-<span class="k">int</span> n, m;
-<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; g, rg;   <span class="c">// g: 正图, rg: 反图</span>
-ll distA[N], distB[N];
-
-<span class="c">// 从 s 出发的单源最短路，结果写进 d[1..n]</span>
-<span class="k">void</span> <span class="f">dijkstra</span>(<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; &amp;gr, <span class="k">int</span> s, ll *d) {
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) d[i] = INF;   <span class="c">// 全部先当不可达</span>
-    d[s] = <span class="n">0</span>;
-    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;&gt;&gt; pq;
-    pq.<span class="f">push</span>({<span class="n">0</span>, s});
-    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
-        <span class="k">auto</span> [du, u] = pq.<span class="f">top</span>();
-        pq.<span class="f">pop</span>();
-        <span class="k">if</span> (du != d[u]) <span class="k">continue</span>;              <span class="c">// 懒删除：过期记录</span>
-        <span class="k">for</span> (<span class="k">auto</span> &amp;e : gr[u]) {
-            <span class="k">int</span> v = e.<span class="k">first</span>, w = e.<span class="k">second</span>;
-            <span class="k">if</span> (du + w &lt; d[v]) {
-                d[v] = du + w;
-                pq.<span class="f">push</span>({d[v], v});
-            }
-        }
-    }
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    g.<span class="f">resize</span>(n + <span class="n">1</span>);
-    rg.<span class="f">resize</span>(n + <span class="n">1</span>);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
-        <span class="k">int</span> u, v, w;
-        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
-        g[u].<span class="k">push_back</span>({v, w});        <span class="c">// 正图：u → v</span>
-        rg[v].<span class="k">push_back</span>({u, w});       <span class="c">// 反图：v → u，方向必须掉头</span>
-    }
-
-    <span class="f">dijkstra</span>(g, <span class="n">1</span>, distA);             <span class="c">// d(1, i)</span>
-    <span class="f">dijkstra</span>(rg, <span class="n">1</span>, distB);            <span class="c">// 反图上从 1 出发 = 原图上 i 到 1</span>
-
-    ll ans = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i)       <span class="c">// 1 号点是邮局自己，不算</span>
-        ans += distA[i] + distB[i];
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>rg[v].push_back({u, w});</code></td><td><td>全题的转折点。原边 u → v 在反图里存成 v → u，权值不变。这样“反图上 1 能到 i”就等价于“原图上 i 能到 1”，一次 Dijkstra 顶掉 n − 1 次。</td></td></tr><tr><td><code>void dijkstra(vector&lt;vector&lt;pair&lt;int,int&gt;&gt;&gt; &amp;gr, int s, ll *d)</code></td><td><td>同一个函数跑两张图：传引用避免复制整张图，数组用指针传入 <code>ll *d</code>，传 <code>distA</code> 这种全局数组时会自动退化成指针。</td></td></tr><tr><td><code>ans += distA[i] + distB[i];</code></td><td><td>第 i 件东西的总耗时是“去 + 回”。i 从 2 开始，因为 1 号点是邮局，没有东西要送给自己。</td></td></tr><tr><td><code>ll ans = 0;</code></td><td><td>最大量级：单程最坏 (n − 1) × w = 999 × 10⁴ ≈ 10⁷，累加 999 次约 10¹⁰ —— 超过 int 上限 2.1×10⁹，必须 long long。这是本题最容易漏的一处。</td></td></tr><tr><td><code>for (int i = 1; i &lt;= n; ++i) d[i] = INF;</code></td><td><td>每次调用先重置。这里没写 0 而是 INF：写 0 就等于宣布“所有点距离 0”，一条边都松弛不动。</td></td></tr><tr><td><code>if (du != d[u]) continue;</code></td><td><td>懒删除。u 的距离每被改进一次就会 push 一份记录，堆里可能躺着好几份，只有 du == d[u] 的那份是最新的。</td></td></tr><tr><td><code>if (du + w &lt; d[v])</code></td><td><td>松弛用本次弹出的 du 而不是 d[u]。通过懒删除后两者相等，但用 du 少一次数组访问，也更清楚。</td></td></tr><tr><td><code>g.resize(n + 1); rg.resize(n + 1);</code></td><td><td>开 n + 1 条空表，下标 1..n 直接用。两个 vector 分别在 main 里 resize，因为点数要到读入之后才知道。</td></td></tr><tr><td><code>cout &lt;&lt; ans &lt;&lt; "\n";</code></td><td><td>只有一个整数，末尾换行。不要顺手输出“最少时间是：”这类提示语 —— 那会直接 WA。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把“回程”当成“去程”：只跑一遍正图，用 distA[i] 乘 2 当答案。有向图里两个方向的距离一般不同，必须建反图。</li><li>反图加边时又写成 rg[u].push_back({v, w})：反图变成了正图的复制品，第二遍 Dijkstra 算的还是 d(1, i)，答案偏小。</li><li>答案用 int：单程最坏 10⁷，累加 10³ 次约 10¹⁰，溢出成负数 → WA。累加与 dist 统一 long long。</li><li>把单行道当无向边、每条边加两次：反向边凭空出现，去程和回程的距离都会变小 → WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b138">挑战 3 · 牛的旅行 Cow Tours</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1522</span><span class="badge diff">提高-/提高</span><a href="https://www.luogu.com.cn/problem/P1522" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b139">农场里有 n 个牧区，编号 1..n，每个牧区有自己的坐标，某些牧区之间有路直接相连。如果两个牧区能通过若干条路互相到达，就说它们属于同一片<b>牧场</b>（即连通块）。一片牧场的<b>直径</b>是这片牧场里最远的两个牧区之间的最短距离。</p><p id="b140">目前至少有两片牧场互不连通。现在要<b>恰好修一条路</b>，连接两个不同牧场里的牧区，使连通后的新牧场直径尽可能小。求这个最小直径。</p><p id="b141">输入格式：第一行一个整数 n（1 ≤ n ≤ 150）；接下来 n 行，每行两个整数 x、y（0 ≤ x, y ≤ 10⁵），表示牧区坐标；接下来 n 行，每行 n 个数字（0 或 1），给出对称邻接矩阵——第 i 行第 j 列为 1 表示 i、j 之间有直接道路。</p><p id="b142">输出格式：一行一个实数，表示新牧场直径的最小值，保留六位小数。</p></div><div class="cap" id="b143">样例</div><div class="csample">输入：
+Lose Win Win Loop
+Loop Win Win Win</div><div class="cap" id="b68">样例 2</div><div class="csample">输入：
 8
-10 10
-15 10
-20 10
-15 15
-20 15
-30 15
-25 10
-30 10
-01000000
-10111000
-01001000
-01001000
-01110000
-00000010
-00000101
-00000010
+4 6 2 3 4
+2 3 6
 
 输出：
-22.071068</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b144">先自己推一遍，别急着看代码。</p><p id="b145">提示：这题的关键是「① 全源最短路。 n ≤ 150，Floyd 三重循环 O(n³) = 3.4×10⁶，一次算出所有点对的距离。直接相连的两点边长取欧氏距离，不直接相连的设成 」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b146"><p><b>① 全源最短路。</b>n ≤ 150，Floyd 三重循环 O(n³) = 3.4×10⁶，一次算出所有点对的距离。直接相连的两点边长取欧氏距离，不直接相连的设成 INF。</p><p><b>② 分牧场。</b>Floyd 跑完后 d[i][j] 仍然是 INF，说明 i、j 不同牧场；据此做一次 DFS 给每个点标上牧场编号。注意判据必须是「最短路还是 INF」，而不是「邻接矩阵上是 1」——后者只能看到直接相连。</p><p><b>③ 两个量。</b>mx[i] = max{ d[i][j] : j 与 i 同牧场 }；dia[c] = max{ mx[i] : i 属于牧场 c }。两者都是 O(n²) 扫出来。</p><p><b>④ 枚举新路。</b>对每一对不同牧场的点 i、j，新直径 = max( dia[ci], dia[cj], mx[i] + dist(i,j) + mx[j] )，取所有方案的最小值。dist(i,j) 是两点间的欧氏距离（新修的那条路）。</p><p><b>为什么新直径一定长这样。</b>连通后的最短路只有两种形态：完全在某片老牧场内，或者跨过新路。跨过的那条一定形如 a → i → j → b，其中 a 与 i 同牧场、b 与 j 同牧场，长度 = d(a,i) + dist(i,j) + d(j,b) ≤ mx[i] + dist(i,j) + mx[j]。两个上界都是可达的，所以新直径就是这三项的最大值。</p><p><b>复杂度。</b>Floyd 3.4×10⁶，标记与统计 O(n²)，枚举 O(n²)。n = 150 时总操作不到 10⁷，几十毫秒。</p><p><b>精度。</b>全程用 double，最后统一输出六位小数；不要在中间转成 int 或 float 存距离。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>① 全源最短路。 n ≤ 150，Floyd 三重循环 O(n³) = 3.4×10⁶，一次算出所有点对的距离。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>② 分牧场。 Floyd 跑完后 d[i][j] 仍然是 INF，说明 i、j 不同牧场；据此做一次 DFS 给</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>③ 两个量。 mx[i] = max{ d[i][j] : j 与 i 同牧场 }；dia[c] = max{ </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>④ 枚举新路。 对每一对不同牧场的点 i、j，新直径 = max( dia[ci], dia[cj], mx[i</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b147"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+Win Win Win Win Win Win Win
+Lose Win Lose Lose Win Lose Lose</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b69">把「怪物在哪个位置 + 现在轮到谁」当成状态，一共只有 2n 个；先找出显然已经结束的那些状态。</p><p id="b70">怪物落在 1 号黑洞时游戏已经结束，所以此刻轮到的那个人是输家——这 2 个状态（位置 1 与两种先后手）就是唯一已知的必败态，倒推从它们出发。</p><p id="b71">在状态图上做 BFS：能一步走到「对手必败」状态的状态是必胜；所有出边都通向「对手必胜」状态的状态才是必败；最后仍未被确定的状态都是 Loop。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b72"><p>状态定义：(pos, turn)，pos ∈ [0, n-1]（0 就是黑洞），turn ∈ {0, 1} 表示现在轮到哪位玩家。pos = 0 意味着上一位玩家刚把怪物推进黑洞，也就是此刻轮到的人输了。</p><p>判定规则与「胜 > 平 > 负」的偏好一致：状态必胜 ⟺ 存在一步走到对手的必败态；必败 ⟺ 无论怎么走都走到对手的必胜态；两者都不成立（能拖成平局）就是 Loop。这条规则正是靠着「宁平不输」才成立的。</p><p>倒推需要的是前驱。若 (pos, turn) 的玩家走了一步 x，新位置是 (pos + x) mod n；反过来，对于已定状态 (np, t)，它的前驱是 (np - x mod n, 1-t)，其中 x 取遍另一名玩家（即 1-t 那位）的数集——每个 x 恰好对应一个前驱，直接枚举集合即可。</p><p>传播规则：每次取出一个已定状态 u。(a) 若 u 必败，则所有能一步走到 u 的前驱 v 都必胜（v 把局面交给必败的对手），标记 v 并入队；(b) 若 u 必胜，则给每个前驱 v 的「剩余未定出边数」减一，减到 0 说明 v 的所有走法都通向对手必胜，v 必败，入队。计数初值取「轮到的那位玩家集合的大小」。</p><p>队列跑完后仍未被确定的状态就是 Loop。总代价 O(n·(k1+k2)) <= O(n^2)：2n 个状态，每个状态只被枚举一次出度不超过 n-1 的前驱集合。取模只需一次条件加法，因为 1 <= x <= n-1。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>状态定义：(pos, turn)，pos ∈ [0, n-1]（0 就是黑洞），turn ∈ {0, 1} 表示</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>判定规则与「胜 &gt; 平 &gt; 负」的偏好一致：状态必胜 ⟺ 存在一步走到对手的必败态；必败 ⟺ 无论怎么走都走到对</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>倒推需要的是前驱。若 (pos, turn) 的玩家走了一步 x，新位置是 (pos + x) mod n；反过</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>传播规则：每次取出一个已定状态 u。(a) 若 u 必败，则所有能一步走到 u 的前驱 v 都必胜（v 把局面交</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b73"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">155</span>;
-<span class="k">const</span> <span class="k">double</span> INF = <span class="n">1e18</span>;
-<span class="k">int</span> n;
-<span class="k">double</span> x[N], y[N];
-<span class="k">double</span> d[N][N];          <span class="c">// d[i][j]：i 到 j 的最短距离</span>
-<span class="k">double</span> far[N];           <span class="c">// far[i]：i 到本牧场内最远点的距离</span>
-<span class="k">double</span> dia[N];           <span class="c">// dia[c]：第 c 个连通块的直径</span>
-<span class="k">int</span> comp[N];
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
 
-<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> c) {  <span class="c">// 只沿“有路且连通”的边扩散，给连通块编号</span>
-    comp[u] = c;
-    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
-        <span class="k">if</span> (comp[v] == <span class="n">0</span> &amp;&amp; d[u][v] &lt; INF / <span class="n">2</span>) <span class="f">dfs</span>(v, c);
-}
+    <span class="k">int</span> k1;
+    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;k1);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">s1</span>(k1);
+    <span class="k">for</span> (<span class="k">auto</span> &amp;x : s1) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;x);
+    <span class="k">int</span> k2;
+    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;k2);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">s2</span>(k2);
+    <span class="k">for</span> (<span class="k">auto</span> &amp;x : s2) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;x);
+
+    <span class="k">const</span> <span class="k">int</span> WIN = <span class="n">1</span>, LOSE = <span class="n">2</span>;
+    <span class="k">int</span> S = <span class="n">2</span> * n;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">res</span>(S, <span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(S, <span class="n">0</span>);
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+
+    <span class="k">for</span> (<span class="k">int</span> pos = <span class="n">0</span>; pos &lt; n; pos++) {
+        <span class="k">for</span> (<span class="k">int</span> t = <span class="n">0</span>; t &lt; <span class="n">2</span>; t++) {
+            <span class="k">int</span> id = pos * <span class="n">2</span> + t;
+            cnt[id] = (t == <span class="n">0</span> ? k1 : k2);
+            <span class="k">if</span> (pos == <span class="n">0</span>) {
+                res[id] = LOSE;
+                q.<span class="f">push</span>(id);
+            }
+        }
+    }
+
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> id = q.<span class="f">front</span>();
+        q.<span class="f">pop</span>();
+        <span class="k">int</span> pos = id &gt;&gt; <span class="n">1</span>, t = id &amp; <span class="n">1</span>;
+        <span class="k">int</span> pt = <span class="n">1</span> - t;
+        <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt; &amp;mv = (pt == <span class="n">0</span> ? s1 : s2);
+        <span class="k">for</span> (<span class="k">int</span> x : mv) {
+            <span class="k">int</span> ppos = pos - x;
+            <span class="k">if</span> (ppos &lt; <span class="n">0</span>) ppos += n;
+            <span class="k">int</span> pid = ppos * <span class="n">2</span> + pt;
+            <span class="k">if</span> (res[pid] != <span class="n">0</span>) <span class="k">continue</span>;
+            <span class="k">if</span> (res[id] == LOSE) {
+                res[pid] = WIN;
+                q.<span class="f">push</span>(pid);
+            } <span class="k">else</span> <span class="k">if</span> (--cnt[pid] == <span class="n">0</span>) {
+                res[pid] = LOSE;
+                q.<span class="f">push</span>(pid);
+            }
+        }
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; i++) {
+        <span class="k">int</span> r = res[i * <span class="n">2</span> + <span class="n">0</span>];
+        <span class="k">printf</span>(<span class="s">"%s%c"</span>, r == WIN ? <span class="s">"Win"</span> : (r == LOSE ? <span class="s">"Lose"</span> : <span class="s">"Loop"</span>), i + <span class="n">1</span> &lt; n ? <span class="s">' '</span> : <span class="s">'\n'</span>);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; i++) {
+        <span class="k">int</span> r = res[i * <span class="n">2</span> + <span class="n">1</span>];
+        <span class="k">printf</span>(<span class="s">"%s%c"</span>, r == WIN ? <span class="s">"Win"</span> : (r == LOSE ? <span class="s">"Lose"</span> : <span class="s">"Loop"</span>), i + <span class="n">1</span> &lt; n ? <span class="s">' '</span> : <span class="s">'\n'</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (pos == 0) { res[id] = LOSE; q.push(id); }</code></td><td>怪物已经在黑洞里说明轮到的人输了，这是唯一的初始已知状态，整个逆向传播从这里出发。</td></tr><tr><td><code>if (res[id] == LOSE) { res[pid] = WIN; q.push(pid); } else if (--cnt[pid] == 0) { res[pid] = LOSE; q.push(pid); }</code></td><td>前驱若能把局面交给必败的对手就是必胜；否则说明这条出边通向对手必胜，把前驱的剩余出边数减一，减到 0 时它必败，两种结果都要入队继续传播。</td></tr><tr><td><code>int ppos = pos - x; if (ppos &lt; 0) ppos += n;</code></td><td>反推前驱位置：从 ppos 顺时针走 x 格到 pos，所以 ppos = pos - x (mod n)；x <= n-1 保证一次加法修正就够。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>输出只有 n-1 列：初始位置是 2..n，对应下标 1..n-1，不能把黑洞（下标 0）也输出；两行之间要换行，行内用单个空格分隔且行末不留多余空格。</li><li>计数 cnt 的初值必须是「轮到的那位玩家的集合大小」k1 或 k2，而不是 n-1；并且只有在遇到「对方必胜」的后继时才自减，遇到「对方必败」时应直接判必胜、不能再减。</li><li>有平局出边的状态既不是必胜也不是必败（只有所有出边都通向对方必胜才是必败），必须把队列跑完后仍未确定的状态输出成 Loop，不能默认判成 Lose。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b74">例题 3 · 最少坏段划分</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1992/F</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/1992/F" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b75">给定 n 张卡片，第 i 张上写着整数 a_i，再给定整数 x。要把这些卡片按原顺序划分成若干连续段（每张卡片恰好属于一段），并且「每一段都必须是坏段」：段内不存在任何非空子集，其元素乘积恰好等于 x。求最少需要划分成多少段。</p><p id="b76">输入格式：第一行 t 个测试点；每个测试点第一行 n 和 x，第二行 n 个整数 a_i。</p><p id="b77">输出格式：每个测试点输出一行，最少的坏段数量。</p><p id="b78">数据范围：1 <= t <= 1000，1 <= n <= 10^5，2 <= x <= 10^5，1 <= a_i <= 2*10^5 且 a_i != x，所有测试点的 n 之和不超过 10^5。x 很小是关键：能凑成 x 的元素只能是 x 的约数，而 10^5 以内约数个数最多 128 个。</p></div><div class="cap" id="b79">样例</div><div class="csample">输入：
+8
+6 4
+2 3 6 2 1 2
+9 100000
+50000 25000 12500 6250 3125 2 4 8 16
+5 2
+1 1 1 1 1
+8 6
+4 3 4 3 4 3 4 3
+7 12
+6 11 1 3 11 10 2
+10 5
+2 4 4 2 4 4 4 3 1 1
+7 8
+4 6 5 1 2 4 1
+8 27
+3 9 17 26 2 20 9 3
+
+输出：
+3
+2
+1
+1
+2
+1
+3
+3</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b80">先想「一段是不是坏段」怎么判。x 很小，任何乘积等于 x 的子集里每个元素都必须是 x 的约数；不整除 x 的卡片永远用不上，可以直接无视。</p><p id="b81">试贪心：从左往右尽量把当前段拉长，一旦加入某张卡片后段内就能凑出 x，就在这张卡片之前断开，让它成为下一段的开头。</p><p id="b82">判定「段内能否凑出 x」只需维护当前段内所有可达的子集乘积（它们全是 x 的约数），加入新元素时用「已有乘积 × 新元素」更新；x 一旦出现就断开并重置。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b83"><p>约数观察：若某个子集的乘积等于 x，那么子集中每个元素都整除 x（它是乘积 x 的因子）。所以 a_i 不整除 x 时它绝不可能参与任何乘积为 x 的子集，跳过它不改变任何一段的坏段性质。</p><p>对当前段维护集合 S = { d : d 是 x 的约数，且段内存在某个子集（允许空集）的乘积等于 d }。加入元素 v 后新的集合是 S ∪ { d·v : d ∈ S 且 d·v 整除 x }。</p><p>如果加进 v 之后 x 出现在集合里，说明这一段不再是坏段，必须让 v 另起一段。</p><p>贪心的正确性：设某个最优解的第一段比贪心的第一段短，那么贪心断点之前有个元素 e 在最优解里被分到了第二段。把 e 挪回第一段：贪心保证第一段在 e 之前仍是坏段，所以第一段依然坏；第二段少了元素只会更难凑出 x，也依然坏。于是段数不增加，反复调整就能把最优解变成贪心解。</p><p>断开的细节：v 进入新的一段，此后 v 是这一段的第一个元素，可达集合是 {1, v}（1 代表空乘积）。这里的 1 不能省，否则「不含 v 的子集」在后面无法继续组合，例如 x=3、段为 [2,3] 时会漏掉单独取 3 的情形。</p><p>复杂度：每加入一个元素最多遍历当前集合 |S| <= d(x) 次，x <= 10^5 时 d(x) 最多 128，总 O(sum n · d(x))。用 bool 数组 used[0..x] 加一个 vector 记录当前集合，重置时把 vector 里的标记清掉，避免 set 的 log 因子。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>约数观察：若某个子集的乘积等于 x，那么子集中每个元素都整除 x（它是乘积 x 的因子）。所以 a_i 不整除 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>对当前段维护集合 S = { d : d 是 x 的约数，且段内存在某个子集（允许空集）的乘积等于 d }。加入</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>如果加进 v 之后 x 出现在集合里，说明这一段不再是坏段，必须让 v 另起一段。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>贪心的正确性：设某个最优解的第一段比贪心的第一段短，那么贪心断点之前有个元素 e 在最优解里被分到了第二段。把 </span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b84"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%lf%lf"</span>, &amp;x[i], &amp;y[i]);
+    <span class="k">int</span> t;
+    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;t);
+    <span class="k">while</span> (t--) {
+        <span class="k">int</span> n, x;
+        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;x);
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(n);
+        <span class="k">for</span> (<span class="k">auto</span> &amp;v : a) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;v);
 
-    <span class="k">char</span> s[N];
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">scanf</span>(<span class="s">"%s"</span>, s + <span class="n">1</span>);
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) {
-            <span class="k">if</span> (i == j) d[i][j] = <span class="n">0</span>;
-            <span class="k">else</span> <span class="k">if</span> (s[j] == <span class="s">'1'</span>) d[i][j] = <span class="f">hypot</span>(x[i] - x[j], y[i] - y[j]);
-            <span class="k">else</span> d[i][j] = INF;
+        <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">used</span>(x + <span class="n">1</span>, <span class="n">0</span>);
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; reach;
+        reach.<span class="f">reserve</span>(<span class="n">256</span>);
+        used[<span class="n">1</span>] = <span class="n">1</span>;
+        reach.<span class="k">push_back</span>(<span class="n">1</span>);
+        <span class="k">int</span> cnt = <span class="n">1</span>;
+
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+            <span class="k">int</span> v = a[i];
+            <span class="k">if</span> (x % v != <span class="n">0</span>) <span class="k">continue</span>;
+            <span class="k">bool</span> cut = <span class="k">false</span>;
+            <span class="k">size_t</span> sz = reach.<span class="k">size</span>();
+            <span class="k">for</span> (<span class="k">size_t</span> j = <span class="n">0</span>; j &lt; sz; j++) {
+                <span class="k">long</span> <span class="k">long</span> nd = <span class="n">1LL</span> * reach[j] * v;
+                <span class="k">if</span> (nd &gt; x || x % nd != <span class="n">0</span>) <span class="k">continue</span>;
+                <span class="k">if</span> (nd == x) { cut = <span class="k">true</span>; <span class="k">break</span>; }
+                <span class="k">if</span> (!used[(<span class="k">int</span>)nd]) { used[(<span class="k">int</span>)nd] = <span class="n">1</span>; reach.<span class="k">push_back</span>((<span class="k">int</span>)nd); }
+            }
+            <span class="k">if</span> (cut) {
+                cnt++;
+                <span class="k">for</span> (<span class="k">int</span> d : reach) used[d] = <span class="n">0</span>;
+                reach.<span class="f">clear</span>();
+                used[<span class="n">1</span>] = <span class="n">1</span>;
+                reach.<span class="k">push_back</span>(<span class="n">1</span>);
+                <span class="k">if</span> (v != <span class="n">1</span>) { used[v] = <span class="n">1</span>; reach.<span class="k">push_back</span>(v); }
+            }
         }
+        <span class="k">printf</span>(<span class="s">"%d\n"</span>, cnt);
     }
-
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= n; ++k)                 <span class="c">// Floyd：n &lt;= 150，O(n^3) = 3.4e6</span>
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-            <span class="k">if</span> (d[i][k] &gt; INF / <span class="n">2</span>) <span class="k">continue</span>;
-            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
-                <span class="k">if</span> (d[i][k] + d[k][j] &lt; d[i][j]) d[i][j] = d[i][k] + d[k][j];
-        }
-
-    <span class="k">int</span> cc = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">if</span> (comp[i] == <span class="n">0</span>) <span class="f">dfs</span>(i, ++cc);
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        far[i] = <span class="n">0</span>;
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
-            <span class="k">if</span> (d[i][j] &lt; INF / <span class="n">2</span> &amp;&amp; d[i][j] &gt; far[i]) far[i] = d[i][j];
-    }
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">if</span> (far[i] &gt; dia[comp[i]]) dia[comp[i]] = far[i];
-
-    <span class="k">double</span> ans = INF;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)                 <span class="c">// 枚举新修的那条路的两端</span>
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) {
-            <span class="k">if</span> (comp[i] == comp[j]) <span class="k">continue</span>;    <span class="c">// 必须连两个不同牧场</span>
-            <span class="k">double</span> cur = far[i] + <span class="f">hypot</span>(x[i] - x[j], y[i] - y[j]) + far[j];
-            <span class="k">if</span> (dia[comp[i]] &gt; cur) cur = dia[comp[i]];    <span class="c">// 新直径不会小于原来的两段</span>
-            <span class="k">if</span> (dia[comp[j]] &gt; cur) cur = dia[comp[j]];
-            <span class="k">if</span> (cur &lt; ans) ans = cur;
-        }
-
-    <span class="k">printf</span>(<span class="s">"%.6f\n"</span>, ans);
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>d[i][j] = hypot(x[i] - x[j], y[i] - y[j]);</code></td><td><td>直接相连的两点，边长就是欧氏距离。用 hypot 免得自己写 sqrt 时漏掉开方或写错平方。</td></td></tr><tr><td><code>else d[i][j] = INF;</code></td><td><td>不直接相连先当不可达，交给 Floyd 去拼。INF 取 1e18，加法不会溢出。</td></td></tr><tr><td><code>dfs(i, ++cc)</code></td><td><td>分牧场靠一次 DFS，判据是 d[u][v] &lt; INF/2（最短路存在），不是邻接矩阵上的 1。</td></td></tr><tr><td><code>if (far[i] &gt; dia[comp[i]]) dia[comp[i]] = far[i];</code></td><td><td>牧场直径 = 场里所有 far 的最大值。far 是「到本场最远点」，两者差一层 max。</td></td></tr><tr><td><code>if (comp[i] == comp[j]) continue;</code></td><td><td>题目要求新路连接两个<b>不同</b>牧场。同一牧场内修路不改变直径，却会让答案变小。</td></td></tr><tr><td><code>if (dia[comp[i]] &gt; cur) cur = dia[comp[i]];</code></td><td><td>新直径必须同时不小于两片老牧场的直径——新路只是多了一条选择，不会让老距离变短。漏掉这一项答案偏小。</td></td></tr><tr><td><code>printf("%.6f\n", ans);</code></td><td><td>六位小数。double 有 15~16 位有效数字，n = 150、坐标 10⁵ 时精度足够。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把「牧区」当成「牧场」：n 是牧区数，牧场数是连通块个数，两者不是一个量。</li><li>用邻接矩阵判连通块：绕两个点才连上的牧区会被漏掉，牧场数偏大、直径偏小 → WA。</li><li>枚举 i、j 时不做牧场判断，或让 i == j：同一片牧场里的点对也参与了取最小，答案偏小。</li><li>新直径只算 far[i] + dist + far[j]，忘了跟两片老牧场的直径取最大：样例就会差一截。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b148">这一节最容易犯的 6 个错</div><p id="b149">dist 用默认值 0 初始化（全局数组、或 <code>vector&lt;ll&gt; dist(n + 1)</code>）：所有点都“已到达且距离 0”，一条边也松弛不动，输出一整行 0 → <b>WA</b>。这是本节第一大坑。</p><p id="b150">INF 取得太小（如 1e9）：真实最短路超过 1e9 时会被当成“不可达”，输出 1000000000 → <b>WA</b>。INF 取 INT_MAX：<code>INF + w</code> 溢出成负数，负数被当成更短的路 → <b>WA</b>。</p><p id="b151">删掉 <code>if (d != dist[u]) continue;</code>：答案仍对，但过期记录也会去扫一遍所有出边，高度数点被反复更新时工作量成倍上涨 → <b>TLE</b>。</p><p id="b152">pair 写成 <code>{u, d}</code>（点号在前）：堆顶变成“点号最小的记录”，距离没参与比较，复杂度退化到 SPFA 级别，构造数据 → <b>TLE</b>；若你还加了“弹出即确定”的 vis，则直接 <b>WA</b>。</p><p id="b153">忘记写 greater（用默认大根堆）：每次取当前<b>最大</b>距离的点，和“取最小即确定”完全相反。小数据可能因为反复入堆而碰巧收敛，一旦加 vis 就 <b>WA</b> —— 这种“样例能过”的隐患最危险。</p><p id="b154">Floyd 的 k 循环写进 i、j 里层：部分点对停在 INF 或偏大 → <b>WA</b>，而且小样例常常是过的。</p></div><div class="mathcard"><div class="mt" id="b155">数学补给 · 无穷大怎么选、复杂度怎么估、k 为什么必须在外层</div><p id="b156">先解决最容易出错的小事：<b>INF 要同时满足三条</b>。① 比任何可能的最短路都大；② <code>INF + w</code> 不溢出；③ <code>INF + w</code> 仍要远大于任何真实路径，这样“不可达”的点不会因为加了一次边权就变成“可达”。</p><p id="b157">若最短路长度的上界是 L = (n − 1)·w<sub>max</sub>，取 INF &gt; L 就够了。P4779 里 Σw ≤ 10⁹，所以 L ≤ 10⁹，INF = 10⁹ + 1 都行；但习惯上写 4e18。</p><table><thead><tr><th id="b158">选法</th><th id="b159">数值</th><th id="b160">两倍是否溢出</th><th id="b161">适用</th></tr></thead><tbody><tr><td id="b162">0x3f3f3f3f（int）</td><td id="b163">1061109567</td><td id="b164">2122219134 &lt; 2³¹−1，安全</td><td id="b165">int 版最短路，最常用</td></tr><tr><td id="b166">INT_MAX（int）</td><td id="b167">2147483647</td><td id="b168">溢出成负数，危险</td><td id="b169">不要用</td></tr><tr><td id="b170">4e18（long long）</td><td id="b171">4×10¹⁸</td><td id="b172">8×10¹⁸ &lt; 9.22×10¹⁸，安全</td><td id="b173">long long 版</td></tr><tr><td id="b174">1e18（long long）</td><td id="b175">10¹⁸</td><td id="b176">2×10¹⁸，安全</td><td id="b177">也常用，但要确认 L &lt; 10¹⁸</td></tr></tbody></table><p id="b178">再看复杂度怎么估，这是选算法的唯一依据。记 (n + m) log m 里的 log 按 18 算（m = 2×10⁵）：</p><table><thead><tr><th id="b179">n</th><th id="b180">m</th><th id="b181">一次 Dijkstra</th><th id="b182">n 次 Dijkstra（全源）</th><th id="b183">Floyd n³</th></tr></thead><tbody><tr><td id="b184">500</td><td id="b185">10⁵</td><td id="b186">1.7×10⁶</td><td id="b187">8.5×10⁸</td><td id="b188">1.25×10⁸</td></tr><tr><td id="b189">10³</td><td id="b190">10⁴</td><td id="b191">1.4×10⁵</td><td id="b192">1.4×10⁸</td><td id="b193">10⁹</td></tr><tr><td id="b194">10⁵</td><td id="b195">2×10⁵</td><td id="b196">5.4×10⁶</td><td id="b197">5.4×10¹¹</td><td id="b198">10¹⁵</td></tr></tbody></table><p id="b199">表里最值得盯的是第一行：<b>n = 500 的稠密图上，Floyd 比“跑 500 次 Dijkstra”快 7 倍</b>。原因很朴素：Floyd 的内层只有一次加法、一次比较、一次赋值，而 Dijkstra 每次出堆都要做 log 级别的比较，常数大得多。所以“Dijkstra 一定比 Floyd 快”是错的 —— <b>看 n、m 的比例</b>。</p><p id="b200">最后解释 k 循环的位置。Floyd 是一个 DP：阶段 k 表示“允许用编号 ≤ k 的点当中转”。转移只从 k−1 层来，所以必须<b>按层推进、层层算完</b>。k 放里层，等于在用“还没算好的中间结果”做转移，某些点对就会停留在旧值上。</p><p id="b201">换个角度也说得通：最短路满足三角不等式 d(i, j) ≤ d(i, k) + d(k, j)。松弛就是把违反它的估计值改小。Floyd 的第 k 轮做完时，所有“只允许 1..k 当中间点”的三角不等式都成立；k 从 1 跑到 n，所有可能的中转点都被检查过一遍，留下的就是最短路。</p><p id="b202">顺带两条能直接用的结论：<b>①</b> 跑完看 f[i][i] &lt; 0 就是在判负环；<b>②</b> 把 (min, +) 换成 (or, and) 就得到传递闭包 —— 同一个三重循环骨架，两种语义。这也是“矩阵乘法式”算法的开端：Floyd 本质上是 (min, +) 半环上的矩阵乘方。</p></div><div class="reproduce"><div class="rt" id="b203">自己动手复现</div><p id="b204">关掉页面，从空文件把 P4779 敲一遍并提交。</p><p id="b205">自测数据就用样例：<code>4 6 1</code> 加 6 条边，答案应为 <code>0 2 4 3</code>。手推一遍 Dijkstra 的出堆顺序（1 → 2 → 4 → 3），再和程序打印的对照。</p><p id="b206">改一改①：把 dist 的初值从 INF 改成 0，重跑样例。输出会变成一行 0 ——亲眼确认“默认 0 等于宣布所有点都可达”。</p><p id="b207">改一改②：删掉 <code>if (d != dist[u]) continue;</code>，在 while 里加一个计数器统计出堆次数。同一组数据对比加不加这一行时堆里到底弹了多少条过期记录。</p></div><div class="think"><div class="tt" id="b208">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b209"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能不看资料默写堆优化 Dijkstra：dist 初始化、堆、弹出、懒删除、松弛、入堆。；能说清为什么 first 必须是距离，并解释“取最小即确定”的证明中哪一步用到了非负权。；能写出 0x3f3f3f3f 与 4e18 两种 INF，并说明为什么 INT_MAX 不行。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b210"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b211"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b212">自测：能全部回答再进下一节</div><ul><li id="b213">不看笔记，能否说出 <b>【模板】单源最短路径（标准版）</b>（P4779）的：识别信号 → 关键转化 → 复杂度？</li><li id="b214">不看笔记，能否说出 <b>邮递员送信</b>（P1629）的：识别信号 → 关键转化 → 复杂度？</li><li id="b215">不看笔记，能否说出 <b>牛的旅行 Cow Tours</b>（P1522）的：识别信号 → 关键转化 → 复杂度？</li><li id="b216">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b217">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b218">延伸阅读 / 参考</div><ul><li id="b219">《算法竞赛进阶指南》第 0x61 节：最短路</li><li id="b220">《算法竞赛试炼场：洛谷 300 题精析》最短路章：堆优化与懒删除</li><li id="b221">洛谷 P4779、P1629 题解区的高赞思路</li></ul></div>
-<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把 BFS 的队列换成按 dist 排序的小根堆：Dijkstra 靠“每次取 dist 最小的点”做到 O((n + m) log n)，Floyd 用三重循环一次算出所有点对。重点是懒删除、INF 的选法，以及 k 循环为什么必须最外层。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">priority_queue 存 pair（堆里放 (距离, 点号)）</a><a class="rt-i lv1" href="#b46" data-t="b46">greater 对 pair 的比较（字典序，first 优先）</a><a class="rt-i lv1" href="#b78" data-t="b78">例题 · 单源最短路径（标准版）· 堆优化 Dijkstra</a><a class="rt-i lv2" href="#b115" data-t="b115">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b117" data-t="b117">例题 1 · 【模板】单源最短路径（标准版）</a><a class="rt-i lv1" href="#b127" data-t="b127">例题 2 · 邮递员送信</a><a class="rt-i lv1" href="#b138" data-t="b138">挑战 3 · 牛的旅行 Cow Tours</a><a class="rt-i lv2" href="#b148" data-t="b148">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b155" data-t="b155">数学补给 · 无穷大怎么选、复杂度怎么估、k 为什么必须在外层</a><a class="rt-i lv2" href="#b203" data-t="b203">自己动手复现</a><a class="rt-i lv1" href="#b208" data-t="b208">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b212" data-t="b212">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b218" data-t="b218">延伸阅读 / 参考</a></nav></aside>
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (x % v != 0) continue;</code></td><td>不整除 x 的卡片不可能出现在乘积为 x 的子集里，跳过它不会改变任何一段的坏段性质。</td></tr><tr><td><code>long long nd = 1LL * reach[j] * v; if (nd &gt; x || x % nd != 0) continue;</code></td><td>只有乘积仍然是 x 的约数才有意义；用 long long 算乘积防止溢出，同时把集合大小压在 d(x) 以内。</td></tr><tr><td><code>if (cut) { cnt++; for (int d : reach) used[d] = 0; reach.clear(); used[1] = 1; reach.push_back(1); if (v != 1) { used[v] = 1; reach.push_back(v); } }</code></td><td>x 一旦可达这一段就只能到此为止，v 滚进下一段；新段的可达集合要重置成 {1, v}，这样后续既能接着用 v，也能不使用 v。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>断开后新段的集合必须重置为 {1, v} 而不是 {v}：漏掉空乘积 1，后面「不含 v 的子集」就无法组合（例如 x=3、段为 [2,3] 时会漏掉单独取 3）。</li><li>更新集合时必须先固定旧的集合大小（先记 sz = reach.size()，这一轮只遍历前 sz 个），否则刚加入的 d·v 会在同一轮里再被乘一次 v，等于同一个元素用了两次。</li><li>整除判断的方向是 x % nd == 0（nd 必须整除 x）；写成 nd % x == 0 时，在 nd <= x 的前提下只有 nd == x 才成立，会把所有正常组合误杀。另外 used 数组大小是 x+1，每个测试点都要重新开。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b85">挑战 4 · 行重排的最大间距</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1102/F</span><span class="badge diff">2000</span><a href="https://codeforces.com/problemset/problem/1102/F" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b86">给定 n 行 m 列的矩阵 a。可以任意重排这 n 行的顺序（行内元素不能改）。排好后按列遍历：先从上到下访问第 1 列的 n 个格子，再从上到下访问第 2 列，……，把访问到的数依次记下来，得到长度 n·m 的序列 s。如果对每个 i 都有 |s_i - s_{i+1}| >= k，就称这次遍历是 k 可接受的。求最大的整数 k。</p><p id="b87">输入格式：第一行 n 和 m；接下来 n 行，每行 m 个整数。</p><p id="b88">输出格式：一个整数，即最大的 k（k 可以为 0）。</p><p id="b89">数据范围：1 <= n <= 16，1 <= m <= 10^4，2 <= n·m，1 <= a_ij <= 10^9。n 小到只有 16 行，提示用子集状压 DP 枚举行的排列；m 很大，但它只影响「两行之间最小差」的预处理。</p></div><div class="cap" id="b90">样例 1</div><div class="csample">输入：
+4 2
+9 9
+10 8
+5 3
+4 3
+
+输出：
+5</div><div class="cap" id="b91">样例 2</div><div class="csample">输入：
+2 4
+1 2 3 4
+10 3 7 3
+
+输出：
+0</div><div class="cap" id="b92">样例 3</div><div class="csample">输入：
+6 1
+3
+6
+2
+5
+1
+4
+
+输出：
+3</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b93">把「选一个行的排列」看成「在行之间找一条哈密顿路径」，n <= 16 正是状压 DP 的规模。</p><p id="b94">相邻关系只有两种：同一列里紧挨着的两行（用 min_c |a[i][c] - a[j][c]|），以及上一列的最后一行与下一列的第一行（用 min_c |a[i][c] - a[j][c+1]|）。</p><p id="b95">目标是「让路径上最小的一条边尽量大」：固定首行后 dp[mask][last] 记录瓶颈值的最大值，最后再补上「末行 -> 首行」那类跨列约束。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b96"><p>先看相邻关系。同一列中相邻的两行 i, j 会在每一列都相邻一次，所以 k 不能超过 mn1[i][j] = min_c |a[i][c] - a[j][c]|。列与列的接口只有一处：第 c 列的末行 i 与第 c+1 列的首行 j 相邻，所以 k 不能超过 mn2[i][j] = min_c |a[i][c] - a[j][c+1]|（m = 1 时根本没有这种相邻，当作无穷大）。</p><p>于是问题变成：在完全图上选一条哈密顿路径 p_0..p_{n-1}，最大化 min( min_k mn1[p_k][p_{k+1}], mn2[p_{n-1}][p_0] )。注意 mn2 只出现在「末行 -> 首行」这一处、和普通行间边不同，所以不能直接当成最小哈密顿环来求。</p><p>固定首行 st 做状压 DP：dp[mask][last] = 从 st 出发、恰好走过 mask 里的行、最后停在 last 时，路径上所有 mn1 边权最小值的最大值。转移时把新边权与当前瓶颈取 min，同一状态保留最大的那个。</p><p>全掩码后对每个末行 last 算出 min(dp[full][last], mn2[last][st]) 并取最大；再对所有首行 st 取最大就是答案。枚举首行不会漏也不会重：任何排列都有唯一的首行。</p><p>复杂度：固定首行是 O(2^n · n^2)，首行有 n 种，总计 O(2^n · n^3) 的上界；n = 16 时实际内层转移约 1.3*10^8 次，加上预处理 mn1、mn2 的 O(n^2 · m)，可以过。</p><p>边界：n = 1 时没有任何行间相邻，答案只由列间相邻决定，就是 mn2[0][0] = min_c |a[0][c] - a[0][c+1]|（题目保证 n·m >= 2，所以此时必有 m >= 2）。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先看相邻关系。同一列中相邻的两行 i, j 会在每一列都相邻一次，所以 k 不能超过 mn1[i][j] = m</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>于是问题变成：在完全图上选一条哈密顿路径 p_0..p_{n-1}，最大化 min( min_k mn1[p_k</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>固定首行 st 做状压 DP：dp[mask][last] = 从 st 出发、恰好走过 mask 里的行、最后</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>全掩码后对每个末行 last 算出 min(dp[full][last], mn2[last][st]) 并取最</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b97"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">2000000000</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m) != <span class="n">2</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(m));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; j++) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;a[i][j]);
+
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">mn2</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(n, INF));
+    <span class="k">if</span> (m &gt;= <span class="n">2</span>) {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; j++) {
+                <span class="k">int</span> best = INF;
+                <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c + <span class="n">1</span> &lt; m; c++) best = <span class="k">min</span>(best, <span class="k">abs</span>(a[i][c] - a[j][c + <span class="n">1</span>]));
+                mn2[i][j] = best;
+            }
+    }
+
+    <span class="k">if</span> (n == <span class="n">1</span>) {
+        <span class="k">printf</span>(<span class="s">"%d\n"</span>, mn2[<span class="n">0</span>][<span class="n">0</span>]);
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">mn1</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(n, <span class="n">0</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; j++) {
+            <span class="k">int</span> best = INF;
+            <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; m; c++) best = <span class="k">min</span>(best, <span class="k">abs</span>(a[i][c] - a[j][c]));
+            mn1[i][j] = best;
+        }
+
+    <span class="k">int</span> full = (<span class="n">1</span> &lt;&lt; n) - <span class="n">1</span>;
+    <span class="k">size_t</span> total = (<span class="k">size_t</span>)(<span class="n">1</span> &lt;&lt; n) * n;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">dp</span>(total, -<span class="n">1</span>);
+    <span class="k">int</span> ans = <span class="n">0</span>;
+
+    <span class="k">for</span> (<span class="k">int</span> st = <span class="n">0</span>; st &lt; n; st++) {
+        <span class="k">fill</span>(dp.<span class="k">begin</span>(), dp.<span class="k">end</span>(), -<span class="n">1</span>);
+        dp[(<span class="k">size_t</span>)(<span class="n">1</span> &lt;&lt; st) * n + st] = INF;
+        <span class="k">for</span> (<span class="k">int</span> mask = <span class="n">1</span> &lt;&lt; st; mask &lt;= full; mask++) {
+            <span class="k">if</span> (!(mask &amp; (<span class="n">1</span> &lt;&lt; st))) <span class="k">continue</span>;
+            <span class="k">int</span> base = mask * n;
+            <span class="k">for</span> (<span class="k">int</span> last = <span class="n">0</span>; last &lt; n; last++) {
+                <span class="k">if</span> (!(mask &amp; (<span class="n">1</span> &lt;&lt; last))) <span class="k">continue</span>;
+                <span class="k">int</span> cur = dp[base + last];
+                <span class="k">if</span> (cur &lt; <span class="n">0</span>) <span class="k">continue</span>;
+                <span class="k">for</span> (<span class="k">int</span> nxt = <span class="n">0</span>; nxt &lt; n; nxt++) {
+                    <span class="k">if</span> (mask &amp; (<span class="n">1</span> &lt;&lt; nxt)) <span class="k">continue</span>;
+                    <span class="k">int</span> val = <span class="k">min</span>(cur, mn1[last][nxt]);
+                    <span class="k">int</span> &amp;cell = dp[(<span class="k">size_t</span>)(mask | (<span class="n">1</span> &lt;&lt; nxt)) * n + nxt];
+                    <span class="k">if</span> (val &gt; cell) cell = val;
+                }
+            }
+        }
+        <span class="k">int</span> fbase = full * n;
+        <span class="k">for</span> (<span class="k">int</span> last = <span class="n">0</span>; last &lt; n; last++) {
+            <span class="k">int</span> cur = dp[fbase + last];
+            <span class="k">if</span> (cur &lt; <span class="n">0</span>) <span class="k">continue</span>;
+            ans = <span class="k">max</span>(ans, <span class="k">min</span>(cur, mn2[last][st]));
+        }
+    }
+    <span class="k">printf</span>(<span class="s">"%d\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>mn1[i][j] = min over c |a[i][c] - a[j][c]|</code></td><td>行 i 紧接行 j 时两行在每一列都相邻，k 受每一列的差限制，取所有列的最小值就是这条边的容量。</td></tr><tr><td><code>int val = min(cur, mn1[last][nxt]); if (val &gt; cell) cell = val;</code></td><td>路径的瓶颈就是所有边权的最小值：新加一条边与当前瓶颈取 min，同一状态保留最好的那个，这就是状压 DP 的全部转移。</td></tr><tr><td><code>ans = max(ans, min(cur, mn2[last][st]));</code></td><td>收尾时补上「末行 -> 首行」的跨列约束 mn2，再对每个末行、每个首行取最大。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>n = 1 必须单独处理：此时不存在任何 mn1 边，套状压 DP 会把答案算成哨兵值（无穷大）；正确答案是 min_c |a[0][c] - a[0][c+1]|。</li><li>m = 1 时没有列与列的相邻，mn2 必须是无穷大；如果写成按空循环求 min 得到 0，会把答案错误地压成 0（n=6、m=1 的样例答案应是 3）。</li><li>dp 的不可达状态要用 -1 这类负数标记：本题差值可以合法地等于 0，把 0 当成不可达会漏掉正确答案。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b98">这一节最容易犯的 4 个错</div><p id="b99">0/1 背包正序枚举：同一件物品被重复选，变成完全背包。</p><p id="b100">多测没清空 dp / 边界 W=0。</p><p id="b101">价值/答案超过 int：开 long long。</p><p id="b102">这组题都在 CF1900–2099 档：先保证暴力/边界正确，再谈优化。</p></div><div class="mathcard"><div class="mt" id="b103">数学补给 · 状态与转移的计数</div><p id="b104">状态数 × 每个状态的转移数 = 时间复杂度。先数状态，再数转移；如果转移是区间最值，可以用前缀/单调队列优化。</p></div><div class="reproduce"><div class="rt" id="b105">自己动手复现</div><p id="b106">合上题解，先写出每题的暴力，并说明复杂度。</p><p id="b107">给每题造一组 n=1 和一组全相同的小数据。</p><p id="b108">对拍的 1000 组随机数据里，至少覆盖 2 种边界。</p></div><div class="think"><div class="tt" id="b109">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b110"><div class="tq">完全背包把容量循环改成正序，为什么就允许重复选？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b111"><div class="tq">如果要求“恰好装满”，dp 初值应该怎么改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b112"><div class="tq">转移是 dp[i] = max(dp[j] + ...) 且 j 是一段区间，怎么优化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li></ol></div><div class="box ok"><div class="t" id="b113">自测：能全部回答再进下一节</div><ul><li id="b114">不看笔记，能否说出 <b>反转区间的路径查询</b>（1902/D）的：识别信号 → 关键转化 → 复杂度？</li><li id="b115">不看笔记，能否说出 <b>环上博弈胜负</b>（786/A）的：识别信号 → 关键转化 → 复杂度？</li><li id="b116">不看笔记，能否说出 <b>最少坏段划分</b>（1992/F）的：识别信号 → 关键转化 → 复杂度？</li><li id="b117">不看笔记，能否说出 <b>行重排的最大间距</b>（1102/F）的：识别信号 → 关键转化 → 复杂度？</li><li id="b118">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b119">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b120">延伸阅读 / 参考</div><ul><li id="b121">Codeforces 原题链接（每题卡上可点）</li><li id="b122">难度分章：CF1500 起，每 200 分一章。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">CF1900–2099 · 动态规划。4 道同档 CF 真题：1902/D、786/A、1992/F、1102/F</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">识别信号：动态规划</a><a class="rt-i lv1" href="#b17" data-t="b17">常见转化：把题面变成可算的东西</a><a class="rt-i lv1" href="#b30" data-t="b30">0/1 背包：倒序枚举容量</a><a class="rt-i lv2" href="#b46" data-t="b46">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b48" data-t="b48">例题 1 · 反转区间的路径查询</a><a class="rt-i lv1" href="#b61" data-t="b61">例题 2 · 环上博弈胜负</a><a class="rt-i lv1" href="#b74" data-t="b74">例题 3 · 最少坏段划分</a><a class="rt-i lv1" href="#b85" data-t="b85">挑战 4 · 行重排的最大间距</a><a class="rt-i lv2" href="#b98" data-t="b98">这一节最容易犯的 4 个错</a><a class="rt-i lv1" href="#b103" data-t="b103">数学补给 · 状态与转移的计数</a><a class="rt-i lv2" href="#b105" data-t="b105">自己动手复现</a><a class="rt-i lv1" href="#b109" data-t="b109">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b113" data-t="b113">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b120" data-t="b120">延伸阅读 / 参考</a></nav></aside>
 <div class="nav"><a href="45.html">← 45 上一节</a><a href="47.html">47 下一节 →</a></div>
 <footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
 题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>

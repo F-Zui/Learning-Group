@@ -1,0 +1,173 @@
+{
+  "section": 36,
+  "problems": [
+    {
+      "id": "863/C",
+      "name_zh": "循环猜拳",
+      "zh": [
+        "题意：两个机器人玩“1-2-3”猜拳，每局同时从 {1,2,3} 里选一个数：两数相同是平局，双方都不得分；不同则 3 胜 2、2 胜 1、1 胜 3，赢家得 1 分。游戏共进行 k 局，第一局 Alice 固定选 a、Bob 固定选 b。之后每一局，Alice 的选择只由上一局两人选择的数 (i,j) 决定，即表 A 中的 A[i][j]；Bob 的选择也只看 (i,j)，即表 B 中的 B[i][j]。给定两张转移表，求 k 局打完后两人的总得分。",
+        "输入格式：第一行三个整数 k, a, b（1≤k≤10^18，1≤a,b≤3）。接下来 3 行，每行 3 个整数，第 i 行第 j 个数是 A[i][j]，表示上一局 Alice 选 i、Bob 选 j 时 Alice 这一局选的数。再接下来 3 行同理给出 B[i][j]，表示 Bob 这一局选的数。",
+        "输出格式：输出一行两个整数，依次为 k 局结束后 Alice 和 Bob 的总得分。",
+        "关键约束：k 最大到 10^18，不能一局一局模拟；但状态 (Alice 的数, Bob 的数) 只有 3×3=9 种，转移完全确定，所以过程很快进入循环，答案可以用“循环前的部分 + 若干个完整循环 + 循环尾部”拼出来，得分和要用 long long 保存。"
+      ],
+      "hint": [
+        "提示 1：每局的得分只由当前 (Alice 选的数, Bob 选的数) 决定，而下一局的这个二元组也只由当前二元组决定，所以整个游戏是在 9 种状态上的确定性走法。",
+        "提示 2：9 种状态走 10 步必然出现重复；从第一次重复开始，局面会原样循环，循环内每一轮的得分也是固定的一份。",
+        "提示 3：用 k 减去进入循环前的局数，把剩余局数拆成“若干个完整循环 + 一段尾巴”，再用前缀得分一次算出答案，不必模拟 10^18 局。"
+      ],
+      "idea": [
+        "把第 t 局开始时两人选的数记成状态 s_t=(a_t,b_t)。第 1 局是给定的 (a,b)；对 t≥1，有 s_{t+1}=(A[a_t][b_t], B[a_t][b_t])，只依赖 s_t，因此这是一个在 9 个状态上的确定性走法。",
+        "状态只有 9 个，按抽屉原理，从 s_1 出发最多走 10 步就一定重复。顺着走并记录每局开始的状态：设第一次重复发生在模拟到第 m 个状态时，即 st[m]=st[s0]，且 st[0..m-1] 两两不同，那么 st[s0..m-1] 构成环，环长 L=m−s0。",
+        "模拟时维护前缀得分 preA[t],preB[t]，表示前 t 局的累计分。则一轮环的得分为 preA[m]−preA[s0]（Bob 同理），进入环之前已经打了 s0 局，得分是 preA[s0]。",
+        "若 k≤m，直接输出 preA[k],preB[k]。否则剩余 k−s0 局可拆成 ⌊(k−s0)/L⌋ 个完整环和长度 (k−s0) mod L 的尾巴：完整环用一轮得分乘个数，尾巴用 preA[s0+tail]−preA[s0] 取出。",
+        "最多只需模拟 10 局就能定位环，之后是 O(1) 乘法；k≤10^18，每轮得分不超过 9，乘积累加仍在 long long 范围内。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    long long k;\n    int a, b;\n    if (scanf(\"%lld %d %d\", &k, &a, &b) != 3) return 0;\n    int A[4][4], B[4][4];\n    for (int i = 1; i <= 3; ++i)\n        for (int j = 1; j <= 3; ++j) scanf(\"%d\", &A[i][j]);\n    for (int i = 1; i <= 3; ++i)\n        for (int j = 1; j <= 3; ++j) scanf(\"%d\", &B[i][j]);\n\n    vector<pair<int, int>> st;                  // 已经模拟过的每局初始状态\n    vector<long long> preA(1, 0), preB(1, 0);   // 前 t 局的累计得分\n    int vis[4][4];\n    memset(vis, -1, sizeof(vis));\n\n    long long sa = 0, sb = 0;\n    while (vis[a][b] == -1) {\n        vis[a][b] = (int)st.size();\n        st.push_back({a, b});\n        if (a != b) {\n            if ((a == 3 && b == 2) || (a == 2 && b == 1) || (a == 1 && b == 3)) ++sa;\n            else ++sb;\n        }\n        preA.push_back(sa);\n        preB.push_back(sb);\n        int na = A[a][b], nb = B[a][b];\n        a = na;\n        b = nb;\n    }\n\n    int s0 = vis[a][b];\n    long long m = (long long)st.size();\n    long long ansA, ansB;\n    if (k <= m) {\n        ansA = preA[k];\n        ansB = preB[k];\n    } else {\n        long long len = m - s0;\n        long long rem = k - s0;\n        long long cyc = rem / len, tail = rem % len;\n        long long cycA = preA[m] - preA[s0], cycB = preB[m] - preB[s0];\n        ansA = preA[s0] + cyc * cycA + (preA[s0 + tail] - preA[s0]);\n        ansB = preB[s0] + cyc * cycB + (preB[s0 + tail] - preB[s0]);\n    }\n    printf(\"%lld %lld\\n\", ansA, ansB);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "while (vis[a][b] == -1)",
+          "沿着确定的转移一直走，直到当前状态之前出现过；vis 记录每个状态第一次出现的下标，也就是环的入口 s0。"
+        ],
+        [
+          "long long len = m - s0;",
+          "st[s0..m-1] 是重复出现的循环节，长度为 len；进入循环前已经打了 s0 局。"
+        ],
+        [
+          "ansA = preA[s0] + cyc * cycA + (preA[s0 + tail] - preA[s0]);",
+          "前缀 + 整环 + 尾巴：cycA 是一轮环的得分，尾巴用前缀差取出，避免真的模拟 10^18 局。"
+        ]
+      ],
+      "pitfalls": [
+        "k=1 时只有第一局：必须输出这一局的得分（也可能是 0 0），代码用 k≤m 的分支直接取前缀，不要漏掉第一局就套循环公式。",
+        "环的起点 s0 不一定是 0：常见的是第一局之后才进环。前缀要用 pre[s0]，尾巴要用 s0+tail 处的前缀，写成 pre[tail] 会把环前那几局重复计算。",
+        "胜负关系是循环的：3 胜 2、2 胜 1、1 胜 3，不能按普通大小比较；平局双方都不得分，且 k 与得分都要用 long long。"
+      ]
+    },
+    {
+      "id": "1037/D",
+      "name_zh": "合法 BFS 序列",
+      "zh": [
+        "题意：给一棵 n 个点的无向树（点编号 1..n），再给一个长度为 n 的序列 a_1..a_n，问它是否能是某个从 1 号点出发的 BFS 遍历的输出序列。BFS 的过程是：队列初始只有 1 号点；每次取出队首 v 并打印，然后把 v 的所有尚未访问的邻居按任意顺序依次标记并加入队尾。因为每个点选择邻居的顺序可以不同，同一棵树可能产生多种合法序列。",
+        "输入格式：第一行一个整数 n（1≤n≤2·10^5）。接下来 n−1 行，每行两个整数 x,y，描述一条树边。最后一行 n 个互不相同的整数 a_1..a_n（1≤a_i≤n），即待检查的序列。",
+        "输出格式：如果序列可以是某个合法 BFS 遍历的输出，输出 Yes，否则输出 No（大小写不敏感）。",
+        "关键约束：n 到 2·10^5，需要 O(n log n) 或 O(n) 的做法；输入保证是一棵树且序列是 1..n 的一个排列。"
+      ],
+      "hint": [
+        "提示 1：合法的 BFS 序列第一个数必须是 1。除此之外，BFS 有固定结构：一个点 v 出队时，它所有“尚未访问的邻居”（以 1 为根时就是它的儿子）会被连续地放进队列。",
+        "提示 2：队列先入先出，所以这些儿子在序列中出现的先后，正好等于 v 遍历邻居的先后。序列一旦给定，每个点的儿子之间的相对顺序也就被确定了。",
+        "提示 3：于是可以按序列中的位置给每个点的邻接表排序，再从 1 真跑一遍 BFS；输出与给定序列完全相同就是 Yes，否则是 No。"
+      ],
+      "idea": [
+        "先以 1 为根。任意一次从 1 出发的 BFS 中，点按出队顺序被打印；而一个点 v 的所有儿子是在 v 出队的那一刻被依次入队的，它们同属下一层，之后按入队顺序出队。因此“v 的儿子们在序列里的相对顺序”就等于“v 遍历邻接表的顺序”。",
+        "于是给定序列 a 后，令 pos[a_i]=i，把每个点的邻接表按 pos 升序排序。这相当于规定每个点都按序列里出现的先后访问邻居；排序后从 1 做标准 BFS，得到的序列是唯一确定的候选答案。",
+        "正确性：若 a 确实是某个合法 BFS 的输出，那么那次 BFS 中每个点访问儿子的顺序必然与 a 一致（否则某两个儿子的出队顺序会反过来），按 pos 排序后的邻接表能复现同一遍历，BFS 输出就是 a。反过来，若排序后的 BFS 输出恰好是 a，则这次 BFS 本身就是合法遍历，a 自然合法。",
+        "实现时先检查 a[0]==1，然后排序邻接表并 BFS，最后逐项比较输出序列与 a。",
+        "复杂度：每个邻接表排序的总代价 O(Σ deg log deg)≤O(n log n)，BFS 与比较 O(n)；空间 O(n)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int x, y;\n        scanf(\"%d %d\", &x, &y);\n        adj[x].push_back(y);\n        adj[y].push_back(x);\n    }\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) scanf(\"%d\", &a[i]);\n\n    if (a[0] != 1) { puts(\"No\"); return 0; }\n\n    vector<int> pos(n + 1, 0);\n    for (int i = 0; i < n; ++i) pos[a[i]] = i;\n    for (int v = 1; v <= n; ++v)\n        sort(adj[v].begin(), adj[v].end(),\n             [&](int x, int y) { return pos[x] < pos[y]; });\n\n    vector<int> order;\n    order.reserve(n);\n    vector<char> used(n + 1, 0);\n    queue<int> q;\n    q.push(1);\n    used[1] = 1;\n    while (!q.empty()) {\n        int v = q.front();\n        q.pop();\n        order.push_back(v);\n        for (int u : adj[v]) {\n            if (!used[u]) {\n                used[u] = 1;\n                q.push(u);\n            }\n        }\n    }\n    puts(order == a ? \"Yes\" : \"No\");\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (a[0] != 1) { puts(\"No\"); return 0; }",
+          "BFS 从 1 出发，第一个被打印的一定是 1；首项不是 1 一定不合法，直接排除。"
+        ],
+        [
+          "sort(adj[v].begin(), adj[v].end(), ...pos...);",
+          "按序列位置给邻居排序，把“可任意选择邻居顺序”固定成给定序列要求的顺序，构造唯一的候选遍历。"
+        ],
+        [
+          "puts(order == a ? \"Yes\" : \"No\");",
+          "候选遍历的输出必须与给定序列逐位置相同；不同说明任何邻居顺序都无法复现该序列。"
+        ]
+      ],
+      "pitfalls": [
+        "n=1 时没有边，序列只能是 1，应输出 Yes；读边循环按 n−1 次写，不要假设一定存在父子边。",
+        "必须真正跑一遍 BFS 比对。只检查“父亲出现在儿子前面”不够：样例 1 2 4 3 中父亲条件都满足，但同一层里 3、4 的顺序错了，答案应是 No。",
+        "邻接表要存双向边，只加单向边会导致从 1 出发覆盖不到整棵树；n 到 2·10^5，也不要用逐层比较集合之类的 O(n^2) 做法。"
+      ]
+    },
+    {
+      "id": "1118/F1",
+      "name_zh": "树的漂亮切边",
+      "zh": [
+        "题意：给一棵 n 个点的树，每个点可能是红色（a_i=1）、蓝色（a_i=2）或无色（a_i=0），保证至少有一个红点和一个蓝点。删掉一条边会把树分成两个连通块；如果两个连通块中没有任何一个同时含有红点和蓝点，就称这条边是“漂亮边”。求漂亮边的条数。",
+        "输入格式：第一行一个整数 n（2≤n≤3·10^5）；第二行 n 个整数 a_1..a_n（0≤a_i≤2）；接下来 n−1 行，每行两个整数 v_i,u_i，描述一条树边，保证构成一棵树。",
+        "输出格式：输出一个整数，表示漂亮边的数量。",
+        "关键约束：n 到 3·10^5，需要 O(n)；颜色只有三种，且红、蓝各自至少一个，所以“一边只有红”时它必然包含树里全部的红点。"
+      ],
+      "hint": [
+        "提示 1：删边后的两部分互为补集。若一部分里只有红色、没有蓝色，那么另一部分绝不能有红色，也就是这一部分必须包含树里所有的红点。",
+        "提示 2：于是固定根，对每个点 v 统计它子树里的红点数、蓝点数；删去 v 与父亲之间的边时，条件就是“子树包含全部红点且没有蓝点”或者“子树包含全部蓝点且没有红点”。",
+        "提示 3：子树计数可以自底向上合并；每条父子边只对应 v 的整棵子树，所以可以在把 v 的计数合并给父亲之前检查这条边。"
+      ],
+      "idea": [
+        "先统计整棵树的红点数 totR、蓝点数 totB。删去父子边 (par(v),v) 后，两部分是 v 的子树和其余部分；其余部分含某颜色的数量等于总数减去子树里的数量。",
+        "因此“两部分都不同时含红蓝”只有两种可能：子树只含红且不含蓝，此时其余部分不能含红，只能是“子树红点数=totR”；或者子树只含蓝且不含红，此时“子树蓝点数=totB”。无色点不影响条件。",
+        "用一次遍历求出所有点的子树红/蓝计数：用显式栈得到父节点和遍历顺序，再按逆序遍历把每个点的计数累加到父亲上。",
+        "在把 v 的计数累加给父亲之前，检查 v 的子树是否满足上面两种情形；满足则这条父子边是漂亮边。根没有父边，不参与统计。",
+        "每个点、每条边只处理常数次，时间 O(n)，空间 O(n)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<int> col(n + 1);\n    long long totR = 0, totB = 0;\n    for (int i = 1; i <= n; ++i) {\n        scanf(\"%d\", &col[i]);\n        if (col[i] == 1) ++totR;\n        else if (col[i] == 2) ++totB;\n    }\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int v, u;\n        scanf(\"%d %d\", &v, &u);\n        adj[v].push_back(u);\n        adj[u].push_back(v);\n    }\n\n    vector<int> parent(n + 1, 0), order;\n    order.reserve(n);\n    vector<char> vis(n + 1, 0);\n    stack<int> st;\n    st.push(1);\n    vis[1] = 1;\n    while (!st.empty()) {\n        int v = st.top();\n        st.pop();\n        order.push_back(v);\n        for (int u : adj[v]) {\n            if (!vis[u]) {\n                vis[u] = 1;\n                parent[u] = v;\n                st.push(u);\n            }\n        }\n    }\n\n    vector<long long> subR(n + 1, 0), subB(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        if (col[i] == 1) subR[i] = 1;\n        else if (col[i] == 2) subB[i] = 1;\n    }\n\n    long long ans = 0;\n    for (int i = (int)order.size() - 1; i >= 0; --i) {\n        int v = order[i];\n        if (v == 1) continue;   // 根没有父边\n        if ((subR[v] == totR && subB[v] == 0) ||\n            (subB[v] == totB && subR[v] == 0))\n            ++ans;\n        subR[parent[v]] += subR[v];\n        subB[parent[v]] += subB[v];\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if ((subR[v] == totR && subB[v] == 0) || (subB[v] == totB && subR[v] == 0)) ++ans;",
+          "在合并前检查父子边：两种情形分别对应“子树拿走全部红点”和“子树拿走全部蓝点”。"
+        ],
+        [
+          "subR[parent[v]] += subR[v]; subB[parent[v]] += subB[v];",
+          "把子树的颜色计数合并给父亲，保证父亲被检查时它的计数已经完整。"
+        ],
+        [
+          "for (int i = (int)order.size() - 1; i >= 0; --i)",
+          "按遍历顺序的逆序处理，先处理儿子再处理父亲；遍历顺序用显式栈得到，避免 n=3·10^5 时递归爆栈。"
+        ]
+      ],
+      "pitfalls": [
+        "判据是“子树含全部红点”，不是“子树含红点”：写成 subR[v]>0 会把只切走一部分红点的边也算成漂亮边。",
+        "根节点 1 没有父边，要跳过；如果对根也套判断，会凭空多算一条不存在的边。",
+        "n 到 3·10^5 时递归 DFS 有爆栈风险，用显式栈；并且检查必须放在把 v 的计数合并进父亲之前，否则子树的计数会被污染。"
+      ]
+    },
+    {
+      "id": "1949/I",
+      "name_zh": "调整磁盘半径",
+      "zh": [
+        "题意：平面上有 n 个圆盘，第 i 个的圆心是 (x_i,y_i)、半径是 r_i，圆心坐标与半径都是整数。输入保证任意两个圆盘都不会重叠出正面积的区域，但允许相切（外切）。现在允许修改所有半径，要求同时满足：原来相切的两圆盘修改后仍然相切；修改后任意两圆盘不重叠出正面积；所有半径之和严格变小。问是否可能做到。",
+        "输入格式：第一行一个整数 n（1≤n≤1000）；接下来 n 行，每行三个整数 x_i,y_i,r_i（−10^9≤x_i,y_i≤10^9，1≤r_i≤10^9）。",
+        "输出格式：如果可行输出 YES，否则输出 NO。",
+        "关键约束：n≤1000，可以 O(n^2) 枚举所有点对判断是否相切；坐标与半径很大，判断相切必须用整数的“距离平方相等”，不能开方或依赖浮点 eps。"
+      ],
+      "hint": [
+        "提示 1：把每个圆盘看成一个点，原来相切的两盘连一条边。设第 i 个盘的半径变化量为 δ_i，要保持相切，每条边 (i,j) 都必须满足 δ_i+δ_j=0。",
+        "提示 2：沿边这个关系会把符号传播出去：同一连通块内任意两点的 δ 只能是 +x 或 −x 交替。若连通块里有奇环，绕一圈会得到 x=−x，于是只能全部 δ=0。",
+        "提示 3：若连通块是二分图，就把一侧全取 +x、另一侧全取 −x，半径总和的变化是 x·(白点数−黑点数)；两侧点数不等时，总可以选 x 的符号让总和变小。"
+      ],
+      "idea": [
+        "先建切触图：O(n^2) 枚举点对 i<j，若 (x_i−x_j)^2+(y_i−y_j)^2=(r_i+r_j)^2 就认为相切并连边。题目保证不重叠，等号恰好刻画相切；全部用整数（__int128）比较，避免浮点误差。",
+        "必要性：要保持一对相切圆盘仍相切，新半径之和必须仍等于圆心距，故 δ_i+δ_j=0。沿路径交替可知：同一连通块内所有 δ 由一个值 x 决定，颜色相同的点 δ=x，颜色相反的 δ=−x。",
+        "充分性：只要所有相切约束满足，且 |δ_i| 足够小，就能保证半径仍为正、原本不相切的圆盘之间仍有正间隙而不会重叠，所以“每条相切边两端 δ 之和为 0”也是充分的。",
+        "于是按连通块处理：BFS 染色并统计两侧点数。若染色冲突（奇环），该块只能取 x=0，对总和没有贡献；若是二分图，则总和变化为 x·(cnt0−cnt1)，两侧点数不等时选合适的 x 符号就能严格减小，相等时该块只能让总和不变。",
+        "各连通块可以独立选择 x，所以只要存在一个二分块两侧点数不等，答案就是 YES，否则 NO。复杂度 O(n^2)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<long long> x(n), y(n), r(n);\n    for (int i = 0; i < n; ++i) scanf(\"%lld %lld %lld\", &x[i], &y[i], &r[i]);\n\n    vector<vector<int>> adj(n);\n    for (int i = 0; i < n; ++i) {\n        for (int j = i + 1; j < n; ++j) {\n            __int128 dx = (__int128)x[i] - x[j];\n            __int128 dy = (__int128)y[i] - y[j];\n            __int128 d2 = dx * dx + dy * dy;\n            __int128 s = (__int128)r[i] + r[j];\n            if (d2 == s * s) {\n                adj[i].push_back(j);\n                adj[j].push_back(i);\n            }\n        }\n    }\n\n    vector<int> color(n, -1);\n    for (int i = 0; i < n; ++i) {\n        if (color[i] != -1) continue;\n        long long cnt[2] = {0, 0};\n        bool bip = true;\n        queue<int> q;\n        q.push(i);\n        color[i] = 0;\n        while (!q.empty()) {\n            int v = q.front();\n            q.pop();\n            ++cnt[color[v]];\n            for (int u : adj[v]) {\n                if (color[u] == -1) {\n                    color[u] = color[v] ^ 1;\n                    q.push(u);\n                } else if (color[u] == color[v]) {\n                    bip = false;\n                }\n            }\n        }\n        if (bip && cnt[0] != cnt[1]) {\n            puts(\"YES\");\n            return 0;\n        }\n    }\n    puts(\"NO\");\n    return 0;\n}\n",
+      "explain": [
+        [
+          "if (d2 == s * s) { ... }",
+          "用平方相等判断外切，等价于圆心距等于半径和；__int128 保证 (2·10^9)^2 级别的乘法不溢出。"
+        ],
+        [
+          "if (color[u] == -1) { ... } else if (color[u] == color[v]) bip = false;",
+          "BFS 二分染色；遇到同色边说明有奇环，该连通块只能全部 δ=0。"
+        ],
+        [
+          "if (bip && cnt[0] != cnt[1]) { puts(\"YES\"); return 0; }",
+          "二分块白黑点数不等时，取 x 使 x·(cnt0−cnt1)<0 即可严格减小总和；相等则无法减小。"
+        ]
+      ],
+      "pitfalls": [
+        "相切判断必须精确：用距离平方与 (r_i+r_j)^2 做整数比较；坐标差可达 2·10^9，平方和可达 8·10^18，普通 int 一定溢出，建议 __int128。",
+        "二分块两侧点数相等时总和只能不变，不能算 YES；注意孤立点本身是 1 对 0 的二分块，属于可以缩小的情形。",
+        "有奇环的连通块只能令 x=0，不能随便给它取 x；另外“减小”是严格小于，必须 x≠0 且两侧点数不等才成立。"
+      ]
+    }
+  ]
+}

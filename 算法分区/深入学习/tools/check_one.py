@@ -20,13 +20,8 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit("用法：python tools/check_one.py <节号>")
     i = int(sys.argv[1])
-    if i <= 65:
-        from content import basic
-        s = basic.get_section(i)
-    else:
-        mod = importlib.import_module("content.s%02d" % i)
-        importlib.reload(mod)
-        s = mod.SECTION
+    from content import cf
+    s = cf.get_section(i)
     html = deep.render_section(s)
     path = os.path.join(ROOT, "%02d.html" % i)
     open(path, "w", encoding="utf-8", newline="\n").write(html)

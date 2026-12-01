@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>47 · 最小生成树与并查集 · 深入学习 · 算法竞赛专题</title>
-<meta name="description" content="一张图里挑 n−1 条边把所有点连起来，还要最省。Kruskal 的两块拼图：并查集负责判断“会不会成环”，排序贪心负责“最省”。顺带把 MST 的唯一性与瓶颈路两个理论问题一次讲清。">
+<title>47 · CF1900 · 数据结构 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="CF1900–2099 · 数据结构。4 道同档 CF 真题：1902/E、757/C、819/B、724/D">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/deep.css">
@@ -18,291 +18,385 @@
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>47 · 最小生成树与并查集</h1><div class="sub">一张图里挑 n−1 条边把所有点连起来，还要最省。Kruskal 的两块拼图：并查集负责判断“会不会成环”，排序贪心负责“最省”。顺带把 MST 的唯一性与瓶颈路两个理论问题一次讲清。</div><div class="meta"><span class="badge diff">提高-</span><span>预计 70 分钟</span><span>3 道真题</span><span>Kruskal</span><span>并查集</span><span>瓶颈路</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">并查集 find（路径压缩）</a><a href="#b43">并查集 merge（按大小合并）</a><a href="#b82">例题 · 【模板】最小生成树 · Kruskal</a><a href="#b120">例题 1 · 【模板】最小生成树</a><a href="#b130">例题 2 · 无线通讯网</a><a href="#b141">挑战 3 · 关押罪犯</a><a href="#b159">数学补给 · 并查集为什么可以当成 O(1) 用</a><a href="#b186">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 43 节「最小生成树与并查集」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2">给定一张 n 个点、m 条带权边的连通图，从中选 n−1 条边把所有点连起来，使边权和最小——这就是最小生成树（MST）。先记住一个事实：<b>n 个点、n−1 条边、连通，这三条同时成立时，图一定是树</b>——任意两点之间路径唯一，没有环。于是“选一棵树”只剩一个自由度：到底选哪 n−1 条边。</p><p id="b3">Kruskal 的正文只有三句话：把边按权值升序排；从小到大逐条看；两端还没连通就要它，已经连通就扔掉。“连通”这个词在图上很难判，但对一张不断合并的图来说，它恰好是并查集的全部工作。</p><div class="quote">Kruskal 的正确性只靠一条性质：当前还未处理过的最轻的那条边，只要它跨了两个连通块，要它一定不吃亏。</div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">并查集 find（路径压缩）</b><span class="dcover">覆盖：并查集 find / 路径压缩 / 初始化</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">Kruskal 每看一条边都要回答同一个问题：<b>它的两个端点，现在是不是已经连通？</b>“连通”可以用一次 DFS 判，代价 O(n + m) —— 而 Kruskal 要问 m 次，2×10⁵ 条边乘 5000 个点就是 10⁹ 级，必超时。</p><p id="b6">更麻烦的是这张图在<b>不断变化</b>：每加一条边，两个连通块就合成一个。所以需要的不是“跑一次最短路”，而是一个能边合并边询问的数据结构。</p><p id="b7">先解决其中一半：给每个点一个“上级”，能不能用一条父指针链表示“我在哪个集合里”？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b8">尝试①：每个点只记一个上级</span></div><p id="b9">让每个集合是一棵<b>有根树</b>，<code>fa[x]</code> 是 x 的父指针。根的特征很好认：它的父指针指向自己。初始化 <code>fa[i] = i</code>，每个点自成一个集合、自己就是根。</p><div class="cap" id="b10">签名：一行路径压缩</div><pre id="b11"><code><span class="k">int</span> fa[N];
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
-    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]);
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b12">判“u、v 是否同集合”就变成判“<code>find(u) == find(v)</code>”—— 比一次 DFS 便宜得多，而且合并时只改一个父指针。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b13">尝试②：逐项确认这一行在干什么</span></div><table><thead><tr><th id="b14">组成部分</th><th id="b15">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b16">fa[x]</td><td id="b17">x 的父指针。fa[x] == x 时 x 就是所在集合的代表（根）。初始化 fa[i] = i，每个点自成一个集合。</td></tr><tr><td id="b18">fa[x] == x ? x :</td><td id="b19">递归出口：自己就是根，返回自己。整个函数只有这一个终止条件。</td></tr><tr><td id="b20">fa[x] = find(fa[x])</td><td id="b21">先递归找到根，再把 x <b>直接挂到根下面</b>——这就是路径压缩。赋值号不能省，省掉就只剩递归、没有压缩。</td></tr><tr><td id="b22">路径压缩的效果</td><td id="b23">链 a→b→c→root：第一次 find(a) 沿链走到底，返回时顺手把 a、b、c 全改成指向 root；之后再问就是 O(1)。</td></tr><tr><td id="b24">返回值</td><td id="b25">根节点的编号。它只用来判“是不是同一集合”，不代表任何顺序或大小。</td></tr><tr><td id="b26">为什么递归不会爆栈</td><td id="b27">没压缩前树高最多 log₂n（按大小合并保证），n = 5000 时不过 13 层；压缩后更浅。</td></tr><tr><td id="b28">初始化必写</td><td id="b29">for (int i = 1; i &lt;= n; ++i) fa[i] = i; 漏写时 fa 全是 0，所有点被认成同一集合 → 一条边都加不进去 → WA。</td></tr><tr><td id="b30">三目写法</td><td id="b31">比 if/else 短，能直接写成 return 表达式，编译器容易内联。竞赛里几乎只写这一种。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b32">注意“循环”和“递归”不是重点，<b>赋值号才是</b>：<code>fa[x] = find(fa[x])</code> 让压缩发生在返回的路上，没有这个等号，函数照样能正确找到根，只是永远不压缩。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b33">尝试③：跑一段，看链被压平</span></div><div class="cap" id="b34">示例：一次 find 压平整条链</div><pre id="b35"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>47 · CF1900 · 数据结构</h1><div class="sub">CF1900–2099 · 数据结构。4 道同档 CF 真题：1902/E、757/C、819/B、724/D</div><div class="meta"><span class="badge diff">CF1900–2099</span><span>预计 120 分钟</span><span>4 道真题</span><span>数据结构</span><span>CF1900–2099</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">识别信号：数据结构</a><a href="#b17">常见转化：把题面变成可算的东西</a><a href="#b30">树状数组：单点加、前缀和</a><a href="#b48">例题 1 · 折叠字符串</a><a href="#b60">例题 2 · 宝可梦进化方案</a><a href="#b76">例题 3 · 循环移位的最小偏差</a><a href="#b90">挑战 4 · 稠密子序列</a><a href="#b108">数学补给 · lowbit 与区间划分</a><a href="#b114">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">本章是 <b>CF1900–2099</b>。这一节 4 道题都落在这一档，练的是同一种难度下的识别与转化，而不是背某个模板。</p><p id="b2">本组四题：折叠字符串 · <a href="https://codeforces.com/problemset/problem/1902/E" target="_blank" rel="noopener">1902/E</a>（1900）；宝可梦进化方案 · <a href="https://codeforces.com/problemset/problem/757/C" target="_blank" rel="noopener">757/C</a>（1900）；循环移位的最小偏差 · <a href="https://codeforces.com/problemset/problem/819/B" target="_blank" rel="noopener">819/B</a>（1900）；稠密子序列 · <a href="https://codeforces.com/problemset/problem/724/D" target="_blank" rel="noopener">724/D</a>（1900）。</p><p id="b3">先读题，卡住 20 分钟再看提示；提示不够再点开思路。每道题都给出了完整 C++17 与易错点，代码跑过原题官方测试。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">识别信号：数据结构</b><span class="dcover">覆盖：数据范围 / 对象 / 操作 / 工具选择</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">这组 4 道题都在 <b>CF1900–2099</b> 段。先别写代码：题面里出现什么信号，会让你想到这一类方法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b6">先看数据范围</span></div><p id="b7">n 是 1e3、1e5 还是 1e18？它直接排除掉一半算法。</p><div class="dcheck"><b>验证 / 关键</b><p id="b8">复杂度是硬约束；先算 n 的上限，再谈优化。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b9">再看对象与操作</span></div><p id="b10">多次区间查询/单点修改、动态第 k 小、连通性变化，或需要把操作离线。</p><div class="dcheck"><b>验证 / 关键</b><p id="b11">把题面里的“对象”和“操作”各写一行；方法通常由这两行决定。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b12">最后选工具</span></div><p id="b13">把操作变成可合并的贡献；单点改区间查用 Fenwick，区间改区间查用线段树，连通性用 DSU。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">工具不是越多越好；能 O(n log n) 解决就不要上 O(n√n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b15">先认信号，再选工具；这一步错了，后面代码写得再对也是 0 分。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b16"><div class="tq">如果数据范围放大 10 倍，哪一步先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b17">常见转化：把题面变成可算的东西</b><span class="dcover">覆盖：等价转化 / 暴力对拍 / 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b18">同一道题换一种说法，往往就从“不会”变成“模板”。这一节练的是转化，不是背代码。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b19">去掉无关信息</span></div><p id="b20">只保留会影响答案的量：下标、大小关系、奇偶、余数、连通性。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">题面里的故事、名字、颜色通常都可以丢掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b22">找等价量</span></div><p id="b23">把“要求”写成等式/不等式/判定：答案 = 前缀差、最大子段和、逆序对、最短路……</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">把操作变成可合并的贡献；单点改区间查用 Fenwick，区间改区间查用线段树，连通性用 DSU。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b25">定复杂度，再写</span></div><p id="b26">先写暴力，确认样例；再按数据范围换优化。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">暴力不是浪费时间，它是对拍的基准。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b28">转化对了，代码通常只有二三十行；转化错了，写三百行也过不了。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b29"><div class="tq">怎么用暴力验证你的转化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：随机造 n≤8 的小数据，分别跑暴力和新算法，对拍 1000 组。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b30">树状数组：单点加、前缀和</b><span class="cover">覆盖：数据结构 / 模板 / 边界</span></div><div class="walk-req"><b>需求</b><p id="b31">给 n 个数，支持单点加、查询前缀和。</p><p id="b32">先看模板；真正的题会把“区间/数组/图”换掉，骨架不变。</p><p id="b33">本组真题：<a href="https://codeforces.com/problemset/problem/1902/E" target="_blank" rel="noopener">1902/E</a>（折叠字符串）</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>定状态/定顺序</div><p id="b34">先把要维护的量写清楚，再决定枚举顺序。</p><div class="ws-why"><b>为什么</b><p id="b35">顺序错了，后面的循环就会重复或漏算。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>核心循环</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">int</span> fa[<span class="n">10</span>];
-
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {                              <span class="c">// 找根 + 顺手压缩</span>
-    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]);
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">5</span>; ++i) fa[i] = i;    <span class="c">// 初始化：各自是根</span>
-    fa[<span class="n">3</span>] = <span class="n">2</span>; fa[<span class="n">2</span>] = <span class="n">1</span>;                      <span class="c">// 手工造一条链 3 → 2 → 1</span>
-
-    <span class="k">cout</span> &lt;&lt; <span class="f">find</span>(<span class="n">3</span>) &lt;&lt; <span class="s">"\n"</span>;                   <span class="c">// 1：根是 1</span>
-    <span class="k">cout</span> &lt;&lt; fa[<span class="n">3</span>] &lt;&lt; <span class="s">"\n"</span>;                     <span class="c">// 1：压缩后 3 直接指向 1</span>
-    <span class="k">cout</span> &lt;&lt; fa[<span class="n">2</span>] &lt;&lt; <span class="s">"\n"</span>;                     <span class="c">// 1：2 也被压平了</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b36">看输出：<code>find(3)</code> 返回 1，而且 <code>fa[3]</code>、<code>fa[2]</code> 都变成了 1 —— 一次调用就把整条链压平了。这就是“路径压缩”这个名字的由来。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b37">尝试④：两条必须记住的细节</span></div><ul><li id="b38">压缩发生在<b>返回的路上</b>：先递归到根，再一层层把 fa[x] 改成根。所以第一次调用最慢，之后全是 O(1)。</li><li id="b39">fa 数组是全局的，多组数据时必须重新 <code>for (i) fa[i] = i</code>，不然上一组的关系会被继承下来。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b40"><b>并查集的查找</b>：一行 <code>return fa[x] == x ? x : fa[x] = find(fa[x]);</code>，边找根边把沿途的点挂到根上。</p><p id="b41">一句话记住：<b>一行路径压缩：边找根边把沿途的点挂到根上</b>。它把“查一次 O(n)”压到“第一次贵、之后 O(1)”。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b42"><div class="tq">如果图里有自环和重边，Kruskal 会怎样？自环有可能被加进树里吗？重边会让 cnt 出错吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">自环永远进不了树：<code>find(u) == find(v)</code> 在 u == v 时恒成立，第一行就 continue 掉了，树里不可能有自环。重边只会留下第一条能起作用的，其余的在判环时被跳过，cnt 不会出错（它只在真加边时 ++）。重边的实际代价是排序变慢、以及“MST 方案数”会变（那属于生成树计数，不是本节内容）。常见错路：担心自环会把 cnt 撑过 n−1，或者给自环写特判——都不需要。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b43">并查集 merge（按大小合并）</b><span class="dcover">覆盖：并查集 merge / 按大小合并 / sz 维护</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b44">现在能查“谁是根”了，但还差一步：<b>加一条边时，怎么把两个集合合成一个？</b></p><p id="b45">最直接的做法是 <code>fa[find(x)] = find(y)</code>：把 x 的根直接挂到 y 的根下。能跑，但会出问题 —— <b>父指针的深度没有任何上界</b>。数据可以每次都把小集合挂到大集合下面，把树串成一条长链，单次 find 从 O(1) 退化成 O(n)。</p><p id="b46">所以合并时还得挑一下：谁挂谁？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b47">尝试①：把根接起来</span></div><p id="b48">第一步永远是把两个点换成各自的<b>根</b>：传进来的是普通点，直接 <code>fa[y] = x</code> 会把一条路径接乱，之后全错。</p><div class="cap" id="b49">签名：五行</div><pre id="b50"><code><span class="k">int</span> sz[N];
-<span class="k">void</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
-    x = <span class="f">find</span>(x); y = <span class="f">find</span>(y);
-    <span class="k">if</span> (x == y) <span class="k">return</span>;
-    <span class="k">if</span> (sz[x] &lt; sz[y]) <span class="k">swap</span>(x, y);
-    fa[y] = x; sz[x] += sz[y];
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b51">然后在挂之前判一次 <code>if (x == y) return;</code>：已经在同一集合，合并是空操作。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b52">尝试②：逐行确认</span></div><table><thead><tr><th id="b53">组成部分</th><th id="b54">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b55">x = find(x); y = find(y);</td><td id="b56">先把两个点换成各自的根。传进来的是普通点，直接 fa[y] = x 会把一条路径接乱，之后全错。</td></tr><tr><td id="b57">if (x == y) return;</td><td id="b58">已在同一集合，合并是空操作。漏写不崩，但 size 会重复累加、判环失效（见易错清单）。</td></tr><tr><td id="b59">if (sz[x] < sz[y]) swap(x, y);</td><td id="b60">保证 x 是大的那块。把小树挂到大树底下，树高最多涨 1。这就是按大小合并。</td></tr><tr><td id="b61">fa[y] = x;</td><td id="b62">把 y 的根接到 x 的根下面。整个集合的结构只靠这一行改动。</td></tr><tr><td id="b63">sz[x] += sz[y];</td><td id="b64">只维护新根 x 的 size。y 已经不是根了，它的 size 再没人读，不用清。</td></tr><tr><td id="b65">返回值</td><td id="b66">void。想知道“这次合并是否真的发生”，判 <code>find(u) == find(v)</code> 更好——Kruskal 正是靠它跳过成环的边。</td></tr><tr><td id="b67">按秩还是按大小</td><td id="b68">维护 size 比维护 rank（树高）简单，效果一样：都给 O(log n) 上界，配上路径压缩就都是 O(α(n))。本节用 size。</td></tr><tr><td id="b69">复杂度</td><td id="b70">单次 merge = 两次 find + 常数。α(n) ≤ 4，见本节数学补给。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b71">swap 那一行是全部智慧所在：<b>永远让小树挂到大树下面</b>。这样树高最多涨 1，深度被压在 log₂n 以内；配上路径压缩之后，单次操作均摊到常数（α(n) ≤ 4）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b72">尝试③：跑一段，看合并顺序</span></div><div class="cap" id="b73">示例</div><pre id="b74"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">int</span> fa[<span class="n">10</span>], sz[<span class="n">10</span>];
-
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) { <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]); }
-
-<span class="k">void</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
-    x = <span class="f">find</span>(x); y = <span class="f">find</span>(y);
-    <span class="k">if</span> (x == y) <span class="k">return</span>;                     <span class="c">// 已经在一起</span>
-    <span class="k">if</span> (sz[x] &lt; sz[y]) <span class="k">swap</span>(x, y);          <span class="c">// 小的挂到大的下面</span>
-    fa[y] = x;
-    sz[x] += sz[y];
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">5</span>; ++i) { fa[i] = i; sz[i] = <span class="n">1</span>; }
-
-    <span class="f">merge</span>(<span class="n">1</span>, <span class="n">2</span>);                            <span class="c">// {1,2}</span>
-    <span class="f">merge</span>(<span class="n">3</span>, <span class="n">4</span>);                            <span class="c">// {3,4}</span>
-    <span class="f">merge</span>(<span class="n">2</span>, <span class="n">3</span>);                            <span class="c">// 合成 {1,2,3,4}</span>
-
-    <span class="k">cout</span> &lt;&lt; <span class="f">find</span>(<span class="n">4</span>) &lt;&lt; <span class="s">" "</span> &lt;&lt; sz[<span class="f">find</span>(<span class="n">1</span>)] &lt;&lt; <span class="s">"\n"</span>;   <span class="c">// 1 4</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b75">输出 <code>1 4</code>：4 的根是 1，整块大小是 4。注意 <code>sz</code> 只在根上有意义 —— <code>sz[find(1)]</code> 就是这么读的。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b76">尝试④：两个容易漏的地方</span></div><ul><li id="b77">merge 内部一定会重新 find，所以调用时传原始点即可，别在外面再 find 一次（不报错，但容易忘）。</li><li id="b78">按大小合并防的是<b>最坏情况</b>：不加这一步，父指针的深度没有任何上界——数据可以把它串成一条长度为 n 的链，单次 find 从 O(1) 退化成 O(n)。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b79"><b>并查集的合并</b>：先 find 再判同集合，小树挂大树，只改 <code>fa</code> 与 <code>sz</code> 两处。</p><p id="b80">一句话记住：<b>先 find 再判同集合，小树挂大树，只改 fa 与 sz 两处</b>。因为合并时要判 x == y，它顺便也回答了“这条边会不会成环”。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b81"><div class="tq">除了判环，并查集还能维护集合大小、集合内最大边权。把 Kruskal 的每次合并建成一棵新树（合并点作为父亲），为什么就能 O(log n) 回答任意两点的瓶颈路？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">因为重构树把“合并的时刻”记成了一个点：每次 Kruskal 成功合并两块，就新建一个节点、权值 = 这条边的权，作为两块根的父亲；最后得到 2n−1 个点的二叉树，叶子是原来的点。任意两点 u、v 的 LCA 的权值，正好是“让它们第一次连通”的那条边的权，也就是 MST 上路径的最大边权 = 瓶颈路值——合并是按边权从小到大进行的，LCA 就是那一刻。查询用倍增 LCA 是 O(log n)，预处理 O(n log n)；注意树高最坏是 n−1（链状合并），不能想当然按 log n 估。常见错路：把“并查集按大小合并的树高 ≤ log n”套到重构树上——那是两棵不同的树。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b82">例题 · 【模板】最小生成树 · Kruskal</b><span class="cover">覆盖：洛谷 P3366 / Kruskal 最小生成树</span></div><div class="walk-req"><b>需求</b><p id="b83">例题 · 【模板】最小生成树 · <a href="https://www.luogu.com.cn/problem/P3366" target="_blank" rel="noopener">洛谷 P3366</a> <span class="badge diff">普及/提高-</span></p><p id="b84">给出一个包含 N 个结点的无向图，求它的最小生成树。</p><p id="b85">输入格式：第一行两个整数 N、M，表示 N 个结点、M 条无向边。<br>接下来 M 行，每行三个整数 Xᵢ、Yᵢ、Zᵢ，表示有一条长度为 Zᵢ 的边连接结点 Xᵢ 与 Yᵢ。</p><p id="b86">输出格式：如果图连通，输出一个整数，表示最小生成树各边长度之和；如果图不连通，输出 <code>orz</code>。</p><p id="b87">数据范围：1 ≤ N ≤ 5000，1 ≤ M ≤ 2×10⁵，1 ≤ Zᵢ ≤ 10⁴。</p><div class="cap" id="b88">样例</div><pre id="b89"><code>输入：
-<span class="n">4</span> <span class="n">5</span>
-<span class="n">1</span> <span class="n">2</span> <span class="n">2</span>
-<span class="n">1</span> <span class="n">3</span> <span class="n">2</span>
-<span class="n">1</span> <span class="n">4</span> <span class="n">3</span>
-<span class="n">2</span> <span class="n">3</span> <span class="n">4</span>
-<span class="n">3</span> <span class="n">4</span> <span class="n">3</span>
-输出：
-<span class="n">7</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① 把“选边”拆成三个问题</div><p id="b90"><b>问题一：什么样的边集是树？</b>n 个点、n−1 条边、连通。前两条用计数就能保证，第三条只能靠“加边时不成环”来保证——从 n 个孤立点开始，每加一条两端不在同一块的边，连通块数量恰好减 1。加满 n−1 条，块数变成 1。</p><p id="b91"><b>问题二：怎么保证最小？</b>用贪心：把边按权值升序，能加就加。正确性靠<b>割性质</b>。</p><p id="b92"><b>割性质（cut property）。</b>把点集任意分成两块，取所有“一端在这块、一端在另一块”的边里最轻的一条 e，则存在一棵最小生成树包含 e。<br>证明：设 T 是不含 e 的最小生成树。T 中从 e 的一个端点到另一个端点有唯一路径，这条路径必然在某处跨出该块，设为边 f。则 T − f + e 仍是生成树，且 w(e) ≤ w(f)，权值不增，故它也是最小生成树并含 e。∎</p><p id="b93"><b>问题三：Kruskal 选的那条边，凭什么是“跨割最轻”的？</b>设当前考察 eₖ，它的一端 u 在连通块 C、另一端不在。若有一条更轻的边 f 跨 (C, 外部)，它一定在 eₖ 之前被处理过：f 若被加入，C 早已跨出去；f 若被跳过，说明 f 两端当时已连通，那另一端的点今天也该在 C 里。两种都矛盾。所以 eₖ 就是跨这个割最轻的边，由割性质它可以进 MST。</p><div class="cap" id="b94">贪心骨架</div><pre id="b95"><code><span class="c">// 三个问题落到代码上，骨架只有这五行</span>
-<span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge &amp;a, <span class="k">const</span> Edge &amp;b) { <span class="k">return</span> a.w &lt; b.w; });
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m &amp;&amp; cnt &lt; n - <span class="n">1</span>; ++i) {
-    <span class="k">if</span> (<span class="f">find</span>(e[i].u) == <span class="f">find</span>(e[i].v)) <span class="k">continue</span>;   <span class="c">// 问题一：成环就扔</span>
-    <span class="f">merge</span>(e[i].u, e[i].v); ans += e[i].w; ++cnt;  <span class="c">// 问题二/三：跨割最轻，加它不吃亏</span>
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b96">三个问题各占一件事：计数管“是不是树”，割性质管“为什么贪心对”，问题三把两者接起来 —— 所以<b>“排序 + 判环就加”这个框架本身就是证明过的</b>，不需要再去验算每组数据。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 读入边、按权值排序</div><div class="cap" id="b97">读入 + 排序</div><pre id="b98"><code>    <span class="k">int</span> n, m;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cin</span> &gt;&gt; e[i].u &gt;&gt; e[i].v &gt;&gt; e[i].w;
-
-    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge &amp;a, <span class="k">const</span> Edge &amp;b) { <span class="k">return</span> a.w &lt; b.w; });</code></pre><div class="ws-why"><b>为什么</b><p id="b99">边存成结构体 <code>{u, v, w}</code>，排序时整条边一起搬。cmp 用 <code>&lt;</code> 而不是 <code>&lt;=</code>：相等时两边都返回 true 会破坏严格弱序，GCC 的 <code>sort</code> 在数据稍大时越界访问 → RE，而且报错位置在 sort 里面，看起来跟你的代码无关。</p><p id="b100">1-indexed 的数组要用 <code>e + 1, e + m + 1</code> 这两根指针。写成 <code>e, e + m</code> 会漏掉第 m 条边。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 初始化并查集，逐条加边</div><div class="cap" id="b101">Kruskal 主循环</div><pre id="b102"><code>    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { fa[i] = i; sz[i] = <span class="n">1</span>; }   <span class="c">// 并查集初始化</span>
-
-    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
-    <span class="k">int</span> cnt = <span class="n">0</span>;                                   <span class="c">// 已加入树的边数</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m &amp;&amp; cnt &lt; n - <span class="n">1</span>; ++i) {  <span class="c">// 凑够 n-1 条就停</span>
-        <span class="k">if</span> (<span class="f">find</span>(e[i].u) == <span class="f">find</span>(e[i].v)) <span class="k">continue</span>;  <span class="c">// 两端已连通，加了会成环</span>
-        <span class="f">merge</span>(e[i].u, e[i].v);
-        ans += e[i].w;
-        ++cnt;
-    }</code></pre><div class="ws-why"><b>为什么</b><p id="b103">初始化必须放在加边之前，而且要在读入 n 之后 —— 写在读入之前，n 还是 0，一个点都没初始化，<code>fa</code> 全是 0，所有点被认成同一集合，一条边都加不进去。</p><p id="b104">循环条件带 <code>cnt &lt; n - 1</code>：n−1 条边已经构成生成树，再看的边只可能更重。<code>ans += e[i].w; ++cnt;</code> 两条都要在 <code>continue</code> 之后：顺序反了（cnt 先加）会让计数多 1，判连通永远成立。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 最后判一次连通</div><div class="cap" id="b105">输出</div><pre id="b106"><code>    <span class="k">if</span> (cnt &lt; n - <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">"orz\n"</span>;              <span class="c">// 图不连通</span>
-    <span class="k">else</span> <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b107">加不满 n−1 条边时，<code>ans</code> 只是“最小生成森林”的权值，不是最小生成树 —— 题目要的是 <code>orz</code>。所以最后必须用 cnt 判一次，而不是直接输出 ans。</p><p id="b108"><code>ans</code> 用 <code>long long</code>：本题 5000 个点、边权 10⁴，上界 5×10⁷，int 也够；但求和一律 long long 是习惯，改题面时不用重想。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>⑤ 样例手推 + 完整程序</div><div class="cap" id="b109">完整可编译代码（C++17）</div><pre id="b110"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">5005</span>, M = <span class="n">200005</span>;      <span class="c">// 点数与边数差 40 倍，千万别共用一个上界</span>
-
-<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; } e[M];
-<span class="k">int</span> fa[N], sz[N];
-
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {                    <span class="c">// 路径压缩：找到根，顺便把路上的点挂到根上</span>
-    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]);
-}
-
-<span class="k">void</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
-    x = <span class="f">find</span>(x); y = <span class="f">find</span>(y);
-    <span class="k">if</span> (x == y) <span class="k">return</span>;              <span class="c">// 已同集合：不需要改任何东西</span>
-    <span class="k">if</span> (sz[x] &lt; sz[y]) <span class="k">swap</span>(x, y);   <span class="c">// 小树挂大树，保证树高只涨 1</span>
-    fa[y] = x;
-    sz[x] += sz[y];
-}
+<span class="k">struct</span> BIT {
+    <span class="k">int</span> n; <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; t;
+    <span class="f">BIT</span>(<span class="k">int</span> n) : <span class="f">n</span>(n), <span class="f">t</span>(n + <span class="n">1</span>, <span class="n">0</span>) {}
+    <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">for</span> (; i &lt;= n; i += i &amp; -i) t[i] += v;
+    }
+    <span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> i) {
+        <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+        <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= i &amp; -i) s += t[i];
+        <span class="k">return</span> s;
+    }
+};
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
 
-    <span class="k">int</span> n, m;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cin</span> &gt;&gt; e[i].u &gt;&gt; e[i].v &gt;&gt; e[i].w;
-
-    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge &amp;a, <span class="k">const</span> Edge &amp;b) { <span class="k">return</span> a.w &lt; b.w; });
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { fa[i] = i; sz[i] = <span class="n">1</span>; }   <span class="c">// 并查集初始化</span>
-
-    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
-    <span class="k">int</span> cnt = <span class="n">0</span>;                                   <span class="c">// 已加入树的边数</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m &amp;&amp; cnt &lt; n - <span class="n">1</span>; ++i) {  <span class="c">// 凑够 n-1 条就停</span>
-        <span class="k">if</span> (<span class="f">find</span>(e[i].u) == <span class="f">find</span>(e[i].v)) <span class="k">continue</span>;  <span class="c">// 两端已连通，加了会成环</span>
-        <span class="f">merge</span>(e[i].u, e[i].v);
-        ans += e[i].w;
-        ++cnt;
+    <span class="k">int</span> n, q;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; q;
+    BIT <span class="f">bit</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">int</span> x; <span class="k">cin</span> &gt;&gt; x; bit.<span class="f">add</span>(i, x); }
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="n">1</span>) bit.<span class="f">add</span>(x, y);
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; bit.<span class="f">sum</span>(y) - bit.<span class="f">sum</span>(x - <span class="n">1</span>) &lt;&lt; <span class="s">"\n"</span>;
     }
-
-    <span class="k">if</span> (cnt &lt; n - <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">"orz\n"</span>;              <span class="c">// 图不连通</span>
-    <span class="k">else</span> <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b111">两个上界要分开写：<code>N = 5005, M = 200005</code>。n ≤ 5000、m ≤ 2×10⁵，共用一个 5005 会读入越界 → RE。</p><p id="b112">样例手推：排序后依次看 (1,2,2)、(1,3,2)、(1,4,3)，三条都不成环，全加，权和 7；再看 (3,4,3)、(2,3,4) 时 1..4 已连通，被 <code>find</code> 挡掉，cnt 已经到 3 提前退出。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b113"><b>看到什么想到它</b>：“把所有点连通起来，总花费最小 / 总长度最短 / 边权和最小”，或者“用最小的最大边长连通”（瓶颈路）—— 前者是 MST，后者是 Kruskal 最后加进去那条边的权值。</p><p id="b114"><b>复杂度</b>：排序 O(m log m) ≈ 3.5×10⁶ 次比较；加边部分每条边至多两次 find，共 4×10⁵ 次、每次不超过 4 步。总计 10⁶ 量级，实测 20~40 ms。</p><p id="b115"><b>常见的坑</b>：① cmp 写成 <code>&lt;=</code>，大数据下 sort 越界 RE；② 漏写 <code>if (find(u) == find(v)) continue;</code>，每条边都 merge，cnt 超 n−1、ans 偏大；③ 并查集初始化漏写或写错位置，fa 全是 0，一条边都加不进去；④ find 省掉赋值、merge 又不按大小合并，父指针退化成链 → TLE；⑤ 边数组按 n 开（<code>e[5005]</code> 存 2×10⁵ 条边）→ RE 或随机 WA；⑥ 不连通时直接输出 ans，题目要 <code>orz</code>。</p><div class="tags"><span>模型：最小生成树（Kruskal）</span><span>O(m log m)</span><span>坑：cmp 写 &lt;= 会 RE</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b116"><div class="tq">题目问“最早加入第几条边时整张图连通”，用二分答案 + 并查集怎么做？为什么直接跑一遍 Kruskal、看第 n−1 条边是第几轻的，就更快？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">二分边的序号 k，check(k) 用并查集把排序后的前 k 条边合并，看是否只剩一个连通块——k 越大越容易连通，单调性成立；共 O(m log m · α(m))。而直接跑一遍 Kruskal 就够了：第 n−1 条成功加入的边，正是“连通块数第一次降到 1”的那条，它的位置就是答案，省掉了 log m 次从头合并。两者同阶，但常数差 log m 倍，而且不用写 check。常见错路：check 里忘了把 fa 重置成 <code>fa[i] = i</code>；或者把“第几条”当成输入顺序，而答案其实按排序后的位置。</div></details></li><li id="b117"><div class="tq">n = 10⁶ 但 m 只有 10⁵ 时，Kruskal 和 Prim 哪个更合适？这时内存瓶颈在哪？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">Kruskal 更合适，而且要先发现一件事：n = 10⁶、m = 10⁵，连 n−1 = 10⁶−1 条边都不到，图<b>不可能连通</b>，Kruskal 跑完 cnt &lt; n−1，得到的只是最小生成森林——题目多半就是要求森林，或者数据本身如此。Kruskal 只跟边数有关：O(m log m) ≈ 10⁵×17 = 1.7×10⁶，边集数组 10⁵ × 12 B ≈ 1.2 MB，再加 fa/sz 十几 MB。Prim 则必须建邻接表：10⁶ 个 <code>vector</code> 对象本身就 24 MB，堆里还要塞 n 个点，O((n+m)log n) ≈ 10⁶×20 = 2×10⁷，内存和时间都更贵。所以稀疏大点集选 Kruskal，稠密小点集才用 Prim。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b118">例题 · 先自己做，再看解析</div><p id="b119">下面 3 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b120">例题 1 · 【模板】最小生成树</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P3366</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P3366" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b121">给出一个包含 N 个结点的无向图，求它的最小生成树。</p><p id="b122">输入格式：第一行两个整数 N、M，表示 N 个结点、M 条无向边。<br>接下来 M 行，每行三个整数 Xᵢ、Yᵢ、Zᵢ，表示有一条长度为 Zᵢ 的边连接结点 Xᵢ 与 Yᵢ。</p><p id="b123">输出格式：如果图连通，输出一个整数，表示最小生成树各边长度之和；如果图不连通，输出 <code>orz</code>。</p><p id="b124">数据范围：1 ≤ N ≤ 5000，1 ≤ M ≤ 2×10⁵，1 ≤ Zᵢ ≤ 10⁴。</p></div><div class="cap" id="b125">样例</div><div class="csample">输入：
-4 5
-1 2 2
-1 3 2
-1 4 3
-2 3 4
-3 4 3
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b37">Fenwick 的每个节点管一段 lowbit 区间；修改沿 i += lowbit 上跳，查询沿 i -= lowbit 下跳，都是 O(log n)。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>边界与复杂度</div><p id="b38">跑 n=1、n=2、全相同、全不同四组小数据。</p><div class="ws-why"><b>为什么</b><p id="b39">模板的复杂度是这一类题的底线；真题可能还要多一层优化。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b40"><b>题型特征</b>：多次区间查询/单点修改、动态第 k 小、连通性变化，或需要把操作离线。</p><p id="b41"><b>复杂度</b>：模板是这一类题的起点；真题按数据范围再加 log/根号。</p><ul><li id="b42">先写暴力对拍。</li><li id="b43">边界：n=1、空输入、0 下标。</li><li id="b44">多测清空。</li></ul><div class="tags"><span>模型：数据结构</span><span>CF 模板</span><span>坑：边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b45"><div class="tq">模板能直接套到本组四题吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不一定；先看每题的对象/操作，模板只提供骨架。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b46">例题 · 先自己做，再看解析</div><p id="b47">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b48">例题 1 · 折叠字符串</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1902/E</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/1902/E" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b49">给定 n 个小写字母串 s1..sn。定义 collapse C(a,b)：若 a 非空、b 非空且 a 的最后一个字母等于 b 的第一个字母，就同时删掉这两个字母继续递归；否则直接返回拼接 a+b。要求计算 sum_{i=1..n} sum_{j=1..n} |C(s_i, s_j)|。</p><p id="b50">输入格式：第一行一个整数 n（1 <= n <= 10^6）；接下来 n 行每行一个非空小写字母串，单个串长度不超过 10^6，且所有串的总长度不超过 10^6。</p><p id="b51">输出格式：一行一个整数，表示所有有序对折叠后长度的和。数据没有多测。</p><p id="b52">关键约束：n 与总长度都是 10^6 量级，任何逐对比较的 O(n^2) 做法都会超时，必须做到与总长度同阶；答案最大约为 2 * 10^6 * 10^6 = 2 * 10^12，需要 64 位整数。</p></div><div class="cap" id="b53">样例 1</div><div class="csample">输入：
+3
+aba
+ab
+ba
 
 输出：
-7</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b126">先自己推一遍，别急着看代码。</p><p id="b127">提示：这题的关键是「三个问题各占一件事：计数管“是不是树”，割性质管“为什么贪心对”，问题三把两者接起来 —— 所以 “排序 + 判环就加”这个框架本身就是证明过的 ，不需要再去验」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b128"><p>三个问题各占一件事：计数管“是不是树”，割性质管“为什么贪心对”，问题三把两者接起来 —— 所以<b>“排序 + 判环就加”这个框架本身就是证明过的</b>，不需要再去验算每组数据。</p><p>边存成结构体 <code>{u, v, w}</code>，排序时整条边一起搬。cmp 用 <code>&lt;</code> 而不是 <code>&lt;=</code>：相等时两边都返回 true 会破坏严格弱序，GCC 的 <code>sort</code> 在数据稍大时越界访问 → RE，而且报错位置在 sort 里面，看起来跟你的代码无关。</p><p>1-indexed 的数组要用 <code>e + 1, e + m + 1</code> 这两根指针。写成 <code>e, e + m</code> 会漏掉第 m 条边。</p><p>初始化必须放在加边之前，而且要在读入 n 之后 —— 写在读入之前，n 还是 0，一个点都没初始化，<code>fa</code> 全是 0，所有点被认成同一集合，一条边都加不进去。</p><p>循环条件带 <code>cnt &lt; n - 1</code>：n−1 条边已经构成生成树，再看的边只可能更重。<code>ans += e[i].w; ++cnt;</code> 两条都要在 <code>continue</code> 之后：顺序反了（cnt 先加）会让计数多 1，判连通永远成立。</p><p>加不满 n−1 条边时，<code>ans</code> 只是“最小生成森林”的权值，不是最小生成树 —— 题目要的是 <code>orz</code>。所以最后必须用 cnt 判一次，而不是直接输出 ans。</p><p><code>ans</code> 用 <code>long long</code>：本题 5000 个点、边权 10⁴，上界 5×10⁷，int 也够；但求和一律 long long 是习惯，改题面时不用重想。</p><p>两个上界要分开写：<code>N = 5005, M = 200005</code>。n ≤ 5000、m ≤ 2×10⁵，共用一个 5005 会读入越界 → RE。</p><p>样例手推：排序后依次看 (1,2,2)、(1,3,2)、(1,4,3)，三条都不成环，全加，权和 7；再看 (3,4,3)、(2,3,4) 时 1..4 已连通，被 <code>find</code> 挡掉，cnt 已经到 3 提前退出。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>三个问题各占一件事：计数管“是不是树”，割性质管“为什么贪心对”，问题三把两者接起来 —— 所以 “排序 + 判</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>边存成结构体 {u, v, w} ，排序时整条边一起搬。cmp 用 &amp;lt; 而不是 &amp;lt;= ：相等时两边都</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>1-indexed 的数组要用 e + 1, e + m + 1 这两根指针。写成 e, e + m 会漏掉第 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>初始化必须放在加边之前，而且要在读入 n 之后 —— 写在读入之前，n 还是 0，一个点都没初始化， fa 全是</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b129"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">5005</span>, M = <span class="n">200005</span>;      <span class="c">// 点数与边数差 40 倍，千万别共用一个上界</span>
-
-<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; } e[M];
-<span class="k">int</span> fa[N], sz[N];
-
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {                    <span class="c">// 路径压缩：找到根，顺便把路上的点挂到根上</span>
-    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]);
-}
-
-<span class="k">void</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
-    x = <span class="f">find</span>(x); y = <span class="f">find</span>(y);
-    <span class="k">if</span> (x == y) <span class="k">return</span>;              <span class="c">// 已同集合：不需要改任何东西</span>
-    <span class="k">if</span> (sz[x] &lt; sz[y]) <span class="k">swap</span>(x, y);   <span class="c">// 小树挂大树，保证树高只涨 1</span>
-    fa[y] = x;
-    sz[x] += sz[y];
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n, m;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cin</span> &gt;&gt; e[i].u &gt;&gt; e[i].v &gt;&gt; e[i].w;
-
-    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge &amp;a, <span class="k">const</span> Edge &amp;b) { <span class="k">return</span> a.w &lt; b.w; });
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { fa[i] = i; sz[i] = <span class="n">1</span>; }   <span class="c">// 并查集初始化</span>
-
-    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
-    <span class="k">int</span> cnt = <span class="n">0</span>;                                   <span class="c">// 已加入树的边数</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m &amp;&amp; cnt &lt; n - <span class="n">1</span>; ++i) {  <span class="c">// 凑够 n-1 条就停</span>
-        <span class="k">if</span> (<span class="f">find</span>(e[i].u) == <span class="f">find</span>(e[i].v)) <span class="k">continue</span>;  <span class="c">// 两端已连通，加了会成环</span>
-        <span class="f">merge</span>(e[i].u, e[i].v);
-        ans += e[i].w;
-        ++cnt;
-    }
-
-    <span class="k">if</span> (cnt &lt; n - <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">"orz\n"</span>;              <span class="c">// 图不连通</span>
-    <span class="k">else</span> <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b130">例题 2 · 无线通讯网</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1991</span><span class="badge diff">提高-</span><a href="https://www.luogu.com.cn/problem/P1991" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b131">国防部计划用无线网络连接若干个边防哨所。每台哨所都配一台无线电收发器，收发器的通信距离为 d：两个哨所之间的距离不超过 d 时才能用无线电直接通信。</p><p id="b132">现在有 S 台哨所可以额外加装卫星电话，卫星电话之间的距离不受任何限制（装了卫星电话的两台哨所永远可以通信）。</p><p id="b133">给出 S、P 和 P 个哨所的坐标，求能连通所有哨所的最小的 d。</p><p id="b134">输入格式：第一行两个整数 S、P（1 ≤ S ≤ 100，S ≤ P ≤ 500）。<br>接下来 P 行，每行两个整数 xᵢ、yᵢ（0 ≤ xᵢ, yᵢ ≤ 10000），表示第 i 个哨所的坐标。</p><p id="b135">输出格式：一行一个实数，表示 d 的最小值，保留两位小数。</p></div><div class="cap" id="b136">样例</div><div class="csample">输入：
-2 4
-0 100
-0 300
-0 600
-150 750
-
+20</div><div class="cap" id="b54">样例 2</div><div class="csample">输入：
+5
+abab
+babx
+xab
+xba
+bab
 
 输出：
-212.13
-</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b137">先自己推一遍，别急着看代码。</p><p id="b138">提示：这题的关键是「把卫星电话翻译成连通块数。 S 台卫星电话各自装在一个连通块里，块与块之间靠卫星通信，块内部必须靠无线电连通。所以最终恰好允许剩下 S 个连通块。分成更少块就浪」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b139"><p><b>把卫星电话翻译成连通块数。</b>S 台卫星电话各自装在一个连通块里，块与块之间靠卫星通信，块内部必须靠无线电连通。所以最终恰好允许剩下 S 个连通块。分成更少块就浪费了电话，分成更多块则有一块没有电话、无法与外界通信。</p><p><b>问题变成：</b>把 P 个点分成 S 块，使每块内部连通所需的无线电距离尽可能小，并对所有块取最大值。这正是“最小化最大边”的瓶颈问题，交给 MST。</p><p><b>Kruskal 恰好是一个不断减少连通块的过程。</b>初始 P 块，每加入一条不成环的边，块数减 1。块数从 P 减到 S 需要 P − S 次合并，第 P − S 条被加入的边的长度就是答案——因为它正是“让块数刚好降到 S”的那道坎。</p><p><b>为什么不是第 P − S + 1 条？</b>第 P − S 条加入后块数已经是 S，此时可以收手了；再加一条就把块数压到 S − 1，等于浪费了一台卫星电话，而那条边只会更长。</p><p><b>边界：</b>S ≥ P 时每台哨所都能装卫星电话，不需要任何无线电，d = 0。不特判会让“凑够 P − S 条”永远不成立，ans 被更新到最大边。</p><p><b>复杂度。</b>边数 P(P−1)/2 ≤ 124750，排序约 1.2×10⁵ × 17 ≈ 2×10⁶ 次比较，并查集十余万次操作，几十毫秒。</p><p><b>等价写法。</b>也可以二分 d，判定“只用长度 ≤ d 的边能否把图连成 ≤ S 块”，复杂度 O(P² log)，能过但多一个 log，而 Kruskal 一次就做完了。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>把卫星电话翻译成连通块数。 S 台卫星电话各自装在一个连通块里，块与块之间靠卫星通信，块内部必须靠无线电连通。所</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>问题变成： 把 P 个点分成 S 块，使每块内部连通所需的无线电距离尽可能小，并对所有块取最大值。这正是“最小化</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>Kruskal 恰好是一个不断减少连通块的过程。 初始 P 块，每加入一条不成环的边，块数减 1。块数从 P 减</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>为什么不是第 P − S + 1 条？ 第 P − S 条加入后块数已经是 S，此时可以收手了；再加一条就把块数</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b140"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+126</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b55">先想 |C(a,b)| 到底等于什么：折叠只会同时删掉 a 的一个后缀和 b 的一个前缀，而且这两个串逐字符相等，删到第一个不相等的位置为止。</p><p id="b56">把 a 反转过来，'删 a 的后缀' 就变成 '删 reverse(a) 的前缀'，于是 |C(a,b)| = |a| + |b| - 2 * LCP(reverse(a), b)。</p><p id="b57">剩下的问题是：对每个 b，求它与所有 reverse(s_i) 的 LCP 之和。把所有 reverse(s_i) 建成一棵 trie，路径上的计数就是答案。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b58"><p>折叠过程可以看成两只手分别从 a 的末尾和 b 的开头往中间吃：每吃一对字符就必须相等，一旦不相等立刻停手。所以真正被删掉的，是 a 的一个长度为 L 的后缀和 b 的一个长度为 L 的前缀，且这两段完全相同，L 的最大值恰好是 reverse(a) 与 b 的最长公共前缀长度。由此 |C(a,b)| = |a| + |b| - 2 * LCP(reverse(a), b)。</p><p>把所有有序对加起来：sum_{i,j} (|s_i| + |s_j|) = 2n * sum_i |s_i|，这一项可以直接统计。问题因此归结为求 S = sum_{i,j} LCP(reverse(s_i), s_j)，再输出 2n * sum|s_i| - 2S。</p><p>把每个 reverse(s_i) 插入一棵 trie（根代表空前缀，每个节点代表一个前缀）。插入时每经过一个节点就给该节点的计数器加一，于是 cnt[u] 就等于「有多少个 reverse(s_i) 以 u 所代表的前缀为前缀」。</p><p>固定一个 s_j，让它在 trie 里沿着 s_j 的字符往下走。它走到的每个节点 u 都代表 s_j 的一个前缀；cnt[u] 个字符串与 s_j 共享这个前缀，也就是在 LCP 里恰好贡献 1。所以把路径上所有 cnt[u] 相加，就得到 sum_i LCP(reverse(s_i), s_j)，对全部 j 累加即得 S。</p><p>这里有一个极容易写错的方向问题：trie 是按 reverse(s_i) 建的，查询却必须按 s_j 的正向字符走。如果查询也走 reverse(s_j)，统计出的就不是 LCP(reverse(s_i), s_j)，样例 2 会得到 108 而不是 126。</p><p>复杂度：每个字符串的每个字符在插入和查询里各被处理一次，总代价 O(总长度)。字符集只有 26，用「每个节点挂一条出边链表」存 trie 即可，节点数不超过总长度 + 1，内存 O(总长度)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>折叠过程可以看成两只手分别从 a 的末尾和 b 的开头往中间吃：每吃一对字符就必须相等，一旦不相等立刻停手。所以</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>把所有有序对加起来：sum_{i,j} (|s_i| + |s_j|) = 2n * sum_i |s_i|，这</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>把每个 reverse(s_i) 插入一棵 trie（根代表空前缀，每个节点代表一个前缀）。插入时每经过一个节点</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>固定一个 s_j，让它在 trie 里沿着 s_j 的字符往下走。它走到的每个节点 u 都代表 s_j 的一个前</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b59"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> MAXP = <span class="n">505</span>, MAXE = MAXP * MAXP;   <span class="c">// 完全图最多 P(P-1)/2 条边</span>
-
-<span class="k">struct</span> Edge { <span class="k">int</span> u, v; <span class="k">double</span> w; } e[MAXE];
-<span class="k">int</span> fa[MAXP], sz[MAXP];
-<span class="k">double</span> x[MAXP], y[MAXP];
-
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> a) { <span class="k">return</span> fa[a] == a ? a : fa[a] = <span class="f">find</span>(fa[a]); }
-
-<span class="k">bool</span> <span class="f">merge</span>(<span class="k">int</span> a, <span class="k">int</span> b) {                  <span class="c">// 返回 true 表示这次真的合并了两块</span>
-    a = <span class="f">find</span>(a); b = <span class="f">find</span>(b);
-    <span class="k">if</span> (a == b) <span class="k">return</span> <span class="k">false</span>;               <span class="c">// 已连通，这条边会成环</span>
-    <span class="k">if</span> (sz[a] &lt; sz[b]) <span class="k">swap</span>(a, b);
-    fa[b] = a; sz[a] += sz[b];
-    <span class="k">return</span> <span class="k">true</span>;
-}
-
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; buf;
+    buf.<span class="f">reserve</span>(<span class="n">1</span> &lt;&lt; <span class="n">21</span>);
+    {
+        <span class="k">char</span> tmp[<span class="n">1</span> &lt;&lt; <span class="n">16</span>];
+        <span class="k">size_t</span> r;
+        <span class="k">while</span> ((r = <span class="f">fread</span>(tmp, <span class="n">1</span>, <span class="k">sizeof</span>(tmp), stdin)) &gt; <span class="n">0</span>)
+            buf.<span class="f">insert</span>(buf.<span class="k">end</span>(), tmp, tmp + r);
+    }
+    <span class="k">size_t</span> pos = <span class="n">0</span>, N = buf.<span class="k">size</span>();
+    <span class="k">auto</span> readInt = [&amp;]() -&gt; <span class="k">long</span> <span class="k">long</span> {
+        <span class="k">while</span> (pos &lt; N &amp;&amp; (buf[pos] &lt; <span class="s">'0'</span> || buf[pos] &gt; <span class="s">'9'</span>)) pos++;
+        <span class="k">long</span> <span class="k">long</span> v = <span class="n">0</span>;
+        <span class="k">while</span> (pos &lt; N &amp;&amp; buf[pos] &gt;= <span class="s">'0'</span> &amp;&amp; buf[pos] &lt;= <span class="s">'9'</span>) { v = v * <span class="n">10</span> + (buf[pos] - <span class="s">'0'</span>); pos++; }
+        <span class="k">return</span> v;
+    };
+    <span class="k">long</span> <span class="k">long</span> n = <span class="f">readInt</span>();
+    <span class="k">if</span> (n &lt;= <span class="n">0</span>) { <span class="f">puts</span>(<span class="s">"0"</span>); <span class="k">return</span> <span class="n">0</span>; }
 
-    <span class="k">int</span> S, P;
-    <span class="k">cin</span> &gt;&gt; S &gt;&gt; P;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= P; ++i) <span class="k">cin</span> &gt;&gt; x[i] &gt;&gt; y[i];
-
-    <span class="k">if</span> (S &gt;= P) {                           <span class="c">// 每台都装卫星电话，不需要无线电</span>
-        <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; <span class="n">0.0</span> &lt;&lt; <span class="s">"\n"</span>;
-        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">off</span>((<span class="k">size_t</span>)n), <span class="f">len</span>((<span class="k">size_t</span>)n);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; store;
+    store.<span class="f">reserve</span>(<span class="n">1</span> &lt;&lt; <span class="n">21</span>);
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">while</span> (pos &lt; N &amp;&amp; !(buf[pos] &gt;= <span class="s">'a'</span> &amp;&amp; buf[pos] &lt;= <span class="s">'z'</span>)) pos++;
+        off[(<span class="k">size_t</span>)i] = (<span class="k">int</span>)store.<span class="k">size</span>();
+        <span class="k">int</span> L = <span class="n">0</span>;
+        <span class="k">while</span> (pos &lt; N &amp;&amp; buf[pos] &gt;= <span class="s">'a'</span> &amp;&amp; buf[pos] &lt;= <span class="s">'z'</span>) { store.<span class="k">push_back</span>(buf[pos]); pos++; L++; }
+        len[(<span class="k">size_t</span>)i] = L;
     }
 
-    <span class="k">int</span> m = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= P; ++i)            <span class="c">// 建完全图：任意两点都可能用无线电通信</span>
-        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= P; ++j) {  <span class="c">// 从 i+1 开始，避免自环与重复边</span>
-            <span class="k">double</span> dx = x[i] - x[j], dy = y[i] - y[j];
-            e[++m] = {i, j, <span class="k">sqrt</span>(dx * dx + dy * dy)};
+    <span class="k">int</span> maxNodes = (<span class="k">int</span>)store.<span class="k">size</span>() + <span class="n">1</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">head</span>((<span class="k">size_t</span>)maxNodes, -<span class="n">1</span>);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>((<span class="k">size_t</span>)maxNodes, <span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; eto, enxt;
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; ech;
+    eto.<span class="f">reserve</span>(store.<span class="k">size</span>() + <span class="n">1</span>);
+    enxt.<span class="f">reserve</span>(store.<span class="k">size</span>() + <span class="n">1</span>);
+    ech.<span class="f">reserve</span>(store.<span class="k">size</span>() + <span class="n">1</span>);
+    <span class="k">int</span> nodes = <span class="n">1</span>;
+
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">int</span> u = <span class="n">0</span>;
+        <span class="k">const</span> <span class="k">char</span> *s = store.<span class="f">data</span>() + off[(<span class="k">size_t</span>)i];
+        <span class="k">for</span> (<span class="k">int</span> k = len[(<span class="k">size_t</span>)i] - <span class="n">1</span>; k &gt;= <span class="n">0</span>; k--) {
+            <span class="k">char</span> ch = s[k];
+            <span class="k">int</span> v = -<span class="n">1</span>;
+            <span class="k">for</span> (<span class="k">int</span> e = head[u]; e != -<span class="n">1</span>; e = enxt[e])
+                <span class="k">if</span> (ech[e] == ch) { v = eto[e]; <span class="k">break</span>; }
+            <span class="k">if</span> (v &lt; <span class="n">0</span>) {
+                v = nodes++;
+                eto.<span class="k">push_back</span>(v);
+                ech.<span class="k">push_back</span>(ch);
+                enxt.<span class="k">push_back</span>(head[u]);
+                head[u] = (<span class="k">int</span>)eto.<span class="k">size</span>() - <span class="n">1</span>;
+            }
+            u = v;
+            cnt[u]++;
         }
-
-    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge &amp;a, <span class="k">const</span> Edge &amp;b) { <span class="k">return</span> a.w &lt; b.w; });
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= P; ++i) { fa[i] = i; sz[i] = <span class="n">1</span>; }
-
-    <span class="k">int</span> need = P - S;                       <span class="c">// 从 P 块压到 S 块，需要 P-S 次合并</span>
-    <span class="k">int</span> got = <span class="n">0</span>;
-    <span class="k">double</span> ans = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
-        <span class="k">if</span> (!<span class="f">merge</span>(e[i].u, e[i].v)) <span class="k">continue</span>;   <span class="c">// 成环，跳过</span>
-        ans = e[i].w;                       <span class="c">// 记下这次合并用的边长</span>
-        <span class="k">if</span> (++got == need) <span class="k">break</span>;           <span class="c">// 凑够 P-S 条就停</span>
     }
 
-    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">long</span> <span class="k">long</span> sumLCP = <span class="n">0</span>, totalLen = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        totalLen += len[(<span class="k">size_t</span>)i];
+        <span class="k">int</span> u = <span class="n">0</span>;
+        <span class="k">const</span> <span class="k">char</span> *s = store.<span class="f">data</span>() + off[(<span class="k">size_t</span>)i];
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; len[(<span class="k">size_t</span>)i]; k++) {
+            <span class="k">char</span> ch = s[k];
+            <span class="k">int</span> v = -<span class="n">1</span>;
+            <span class="k">for</span> (<span class="k">int</span> e = head[u]; e != -<span class="n">1</span>; e = enxt[e])
+                <span class="k">if</span> (ech[e] == ch) { v = eto[e]; <span class="k">break</span>; }
+            <span class="k">if</span> (v &lt; <span class="n">0</span>) <span class="k">break</span>;
+            u = v;
+            sumLCP += cnt[u];
+        }
+    }
+
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">2LL</span> * n * totalLen - <span class="n">2LL</span> * sumLCP;
+    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, ans);
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>const int MAXE = MAXP * MAXP;</code></td><td><td>完全图有 P(P−1)/2 条边，P ≤ 500 时是 124750。开 P² 更宽松，也不用算半天。</td></td></tr><tr><td><code>bool merge(...)</code></td><td><td>把 merge 改成返回 bool：返回 true 表示“这次真的合并了两块”，Kruskal 的计数就靠它。返回值比在外面再判一次 find 更省一次查找。</td></td></tr><tr><td><code>S &gt;= P</code></td><td><td>每台哨所一台卫星电话，d 可以取 0。不特判的话 need ≤ 0，<code>++got == need</code> 永远不成立，循环会一路加到最后一条边，ans 变成最大边长 → WA。</td></td></tr><tr><td><code>for (int j = i + 1; ...)</code></td><td><td>只连 i &lt; j 的点对。写成 j = 1 会多出一倍的重复边和 P 条自环（距离 0，会排在最前面，被 merge 判成同集合跳过，不致命但白排一遍）。</td></td></tr><tr><td><code>sqrt(dx * dx + dy * dy)</code></td><td><td>欧氏距离。坐标差最大 10⁴，平方和最大 2×10⁸，double 有 53 位有效位，精度绰绰有余。</td></td></tr><tr><td><code>sort 按 w 升序</code></td><td><td>Kruskal 的核心。用 double 排序时 cmp 仍写 &lt;，别写 &lt;=。</td></td></tr><tr><td><code>int need = P - S;</code></td><td><td>P 个点最终要剩 S 个连通块，每次成功合并让块数减 1，所以需要 P − S 条边。</td></td></tr><tr><td><code>ans = e[i].w;</code></td><td><td>每次真合并都覆盖一次，最后一次覆盖的正是第 need 条边的长度。</td></td></tr><tr><td><code>if (++got == need) break;</code></td><td><td>凑够就停。后面的边更长，不可能让答案更小。</td></td></tr><tr><td><code>fixed &lt;&lt; setprecision(2)</code></td><td><td>固定两位小数。用 cout 而不是 printf，避免和关闭同步的 cin 混用出问题。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>忘了 S ≥ P 的特判：need ≤ 0 时 break 永远不触发，ans 变成最大边长 → WA。</li><li>距离用 int 存或让 sqrt 结果被截断成整数：排序顺序错，答案偏差可达 0.5 以上 → WA。</li><li>只统计到 P − S − 1 条（下标差一）：答案取到了第二大的那条，比正确答案小 → WA。</li><li>把 ++got == need 写成 got++ == need：先比较后自增，会多加一条边 → 答案偏大。</li><li>输出不带两位小数，或写成 cout << ans：评测要求 212.13 这样的格式 → WA。</li><li>二分答案的写法里把“连通块数 ≤ S”错写成“< S”：答案偏大 → WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b141">挑战 3 · 关押罪犯</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1525</span><span class="badge diff">提高-/提高</span><a href="https://www.luogu.com.cn/problem/P1525" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b142">S 城有两座监狱，关着 N 名罪犯，编号 1..N。有 M 对罪犯之间有仇恨，第 i 对的怨气值是 cᵢ。如果两名有仇恨的罪犯被关进同一座监狱，就会发生影响力为 cᵢ 的冲突；一年里所有冲突会按影响力从大到小排成一张表，市长只看最上面那一条。你要安排每名罪犯进哪座监狱，使这张表的第一条影响力最小。</p><p id="b143">输入格式：第一行两个整数 N、M；接下来 M 行，每行三个整数 aⱼ、bⱼ、cⱼ（1 ≤ aⱼ &lt; bⱼ ≤ N，0 &lt; cⱼ ≤ 10⁹），表示 aⱼ 与 bⱼ 之间有怨气值为 cⱼ 的仇恨，每对罪犯组合只出现一次。</p><p id="b144">数据范围：N ≤ 2×10⁴，M ≤ 10⁵。</p><p id="b145">输出格式：一行一个整数，表示市长看到的最小影响力；如果一座监狱里都不发生冲突，输出 0。</p><p id="b146"><b>样例输入</b><br><code>4 6<br>1 4 2534<br>2 3 3512<br>1 2 28351<br>1 3 6618<br>2 4 1805<br>3 4 12884</code><br><b>样例输出</b><br><code>3512</code><br>样例解释：把 1、3 关进一座、2、4 关进另一座，剩下唯一同监狱的一对是 2 和 3，怨气 3512。</p></div><div class="cap" id="b147">样例</div><div class="csample">输入：
-4 6
-1 4 2534
-2 3 3512
-1 2 28351
-1 3 6618
-2 4 1805
-3 4 12884
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>for (int k = len[(size_t)i] - 1; k &gt;= 0; k--) / cnt[u]++;</code></td><td>倒着遍历 s_i，等价于把 reverse(s_i) 插进 trie；每经过一个节点计数加一，得到「有多少串以该前缀为前缀」。</td></tr><tr><td><code>sumLCP += cnt[u];</code></td><td>查询时正着遍历 s_j：路径上每个节点 u 的 cnt 就是与多少 reverse(s_i) 共享该前缀，累加得到该 s_j 的 LCP 总和，再对全部 j 累加。</td></tr><tr><td><code>2LL * n * totalLen - 2LL * sumLCP</code></td><td>答案 = sum(|a|+|b|) - 2 * sum LCP；n 与总长都是 10^6，乘积可达 2*10^12，必须用 long long。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>trie 建在 reverse(s_i) 上，查询必须让 s_j 正向走；两边都用 reverse 会重复计数，样例 2 会输出 108 而不是 126。</li><li>节点数上限是总长度 + 1 而不是 n，head / cnt 数组要按总长度开；单个串长度也可达 10^6，递归建树会爆栈，一律用迭代。</li><li>答案量级是 2 * n * sum|s_i| ≈ 2 * 10^12，用 int 会溢出；cnt 本身不超过 n，用 int 就够，但累加和必须 64 位。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b60">例题 2 · 宝可梦进化方案</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 757/C</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/757/C" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b61">喜马拉雅地区有 n 个道馆、m 种宝可梦。第 i 个道馆里有 g_i 只宝可梦，并给出每只的类型。一次进化对应一个 1..m 的排列 f：所有类型为 x 的宝可梦都变成类型 f(x)。进化后要求在每一个道馆里，每种类型的数量都与进化前完全相同（即对每个道馆 i 和每个类型 y，两种统计方式下数目一致）。</p><p id="b62">问有多少个排列 f 满足这个条件，答案对 10^9+7 取模。</p><p id="b63">输入格式：第一行 n 和 m（1 <= n <= 10^5，1 <= m <= 10^6）；接下来 n 行，每行先是一个整数 g_i（1 <= g_i <= 10^5），随后是 g_i 个 1..m 的类型编号。所有 g_i 之和不超过 5*10^5。</p><p id="b64">输出格式：一行一个整数，表示合法进化方案数 mod 10^9+7。</p><p id="b65">关键约束：类型数 m 可达 10^6，而实际出现过的「类型-道馆」对数不超过 5*10^5，所以只能按实际出现的信息处理，不能对每个类型开长度为 n 的数组。</p></div><div class="cap" id="b66">样例 1</div><div class="csample">输入：
+2 3
+2 1 2
+2 2 3
 
 输出：
-3512</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b148">先自己推一遍，别急着看代码。</p><p id="b149">提示：这题的关键是「① 换一个问法。 答案是「最小的 x，使得把怨气 &gt; x 的仇恨对全部分隔到两座监狱是可行的」。x 越大越容易做到，单调性成立。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b150"><p><b>① 换一个问法。</b>答案是「最小的 x，使得把怨气 &gt; x 的仇恨对全部分隔到两座监狱是可行的」。x 越大越容易做到，单调性成立。</p><p><b>② 并查集 + 贪心（本节做法，与 Kruskal 同一个骨架）。</b>把边按怨气<b>从大到小</b>排序，依次处理。对边 (u, v, c)：如果 find(u) == find(v)，说明 u、v 已经被前面那些<b>更大的</b>怨气逼到了同一侧，这条 c 无论怎么分都躲不掉，它就是答案；否则把两人拆开——并查集里「u 与 v 的敌人同侧」、「v 与 u 的敌人同侧」。</p><p><b>③ 为什么贪心对。</b>处理到 (u,v,c) 时，所有怨气更大的边都已经被成功拆开了，所以存在一种分配把 &gt; c 的冲突全部消掉，答案 ≤ c 是上界；而此刻 find(u) == find(v) 说明「u、v 不同侧」这个要求与前缀里的约束已经矛盾，任何分配都无法避免这条 c 的冲突，答案 ≥ c。两边合起来就是答案 = c。</p><p><b>④ 输出 0 的情况。</b>整张图（所有仇恨对）本身能被二分，一次冲突都不会发生。此时循环一次也没 break，ans 保持初值 0。</p><p><b>等价做法：二分 + 二分图染色。</b>二分上界 x，只保留 c &gt; x 的边跑染色判定，O((n+m) log 10⁹)。两条路都对，选一条写熟即可；并查集版常数更小，且直接复用了本节 Kruskal 的并查集。</p><p><b>复杂度。</b>排序 O(m log m) = 10⁵ × 17 ≈ 1.7×10⁶ 次比较，并查集部分 2m 次 find，几乎不耗时。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>① 换一个问法。 答案是「最小的 x，使得把怨气 &amp;gt; x 的仇恨对全部分隔到两座监狱是可行的」。x 越大越</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>② 并查集 + 贪心（本节做法，与 Kruskal 同一个骨架）。 把边按怨气 从大到小 排序，依次处理。对边 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>③ 为什么贪心对。 处理到 (u,v,c) 时，所有怨气更大的边都已经被成功拆开了，所以存在一种分配把 &amp;gt;</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>④ 输出 0 的情况。 整张图（所有仇恨对）本身能被二分，一次冲突都不会发生。此时循环一次也没 break，an</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b151"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+1</div><div class="cap" id="b67">样例 2</div><div class="csample">输入：
+1 3
+3 1 2 3
+
+输出：
+6</div><div class="cap" id="b68">样例 3</div><div class="csample">输入：
+2 4
+2 1 2
+3 2 3 4
+
+输出：
+2</div><div class="cap" id="b69">样例 4</div><div class="csample">输入：
+2 2
+3 2 2 1
+2 1 2
+
+输出：
+1</div><div class="cap" id="b70">样例 5</div><div class="csample">输入：
+3 7
+2 1 2
+2 3 4
+3 5 6 7
+
+输出：
+24</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b71">把每个类型 x 描述成一个长度为 n 的向量 c[x][1..n]，第 i 位是它在道馆 i 里出现的次数。若 f(x)=y，进化后道馆 i 中类型 y 的数目就是 c[x][i]。</p><p id="b72">条件「进化前后每个道馆每种类型数量不变」于是等价于 c[x][i] = c[y][i] 对所有 i 成立：x 只能进化成和它次数向量完全相同的类型。</p><p id="b73">所以把类型按次数向量分组，每组内部可以任意置换、组之间不能交换，答案就是各组大小的阶乘之积。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b74"><p>记 c[x][i] 为类型 x 在道馆 i 中出现的次数。若 f(x)=y，进化后道馆 i 里类型 y 的数量恰好是原来类型 x 在该道馆的数量 c[x][i]；而协议要求进化前后每个道馆每种类型的数量都不变，所以必须 c[x][i] = c[y][i] 对所有 i 成立。</p><p>反过来，若两个类型次数向量完全相同，把它们互换（或在一个等价类内部做任意置换）不会改变任何道馆里任何类型的数量，方案合法。因此合法方案恰好是「每个等价类内部各做一次任意排列、类之间不动」，总数是 product(类大小!)。</p><p>实现上不需要真的把向量存下来：对每个道馆统计其中每种类型的出现次数，把 (类型, 道馆, 次数) 收集成三元组；三元组总数就是「类型-道馆」对数，不超过 5*10^5。按 (类型, 道馆) 排序后，同一类型的三元组序列就是它的次数向量的稀疏表示，序列相同的类型属于同一个等价类。</p><p>还有一个容易漏掉的等价类：从未出现过的那些类型，次数向量全为 0，它们彼此完全等价，必须合成一个大小为 (m - 出现过的类型数) 的组。</p><p>每组相等的判重用双 64 位滚动哈希：先按类型块顺序滚动 (道馆, 次数)，指纹相同即视为同一类。哈希初值只能依赖序列长度，绝不能掺入类型编号，否则同一个类的不同类型会得到不同指纹（样例 2 会被算成 1 而不是 6）。</p><p>复杂度：统计 O(总只数)，排序 O(总对数 log)，分组 O(出现类型数 log)，都在 5*10^5 量级，完全够用。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>记 c[x][i] 为类型 x 在道馆 i 中出现的次数。若 f(x)=y，进化后道馆 i 里类型 y 的数量恰</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>反过来，若两个类型次数向量完全相同，把它们互换（或在一个等价类内部做任意置换）不会改变任何道馆里任何类型的数量，</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>实现上不需要真的把向量存下来：对每个道馆统计其中每种类型的出现次数，把 (类型, 道馆, 次数) 收集成三元组；</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>还有一个容易漏掉的等价类：从未出现过的那些类型，次数向量全为 0，它们彼此完全等价，必须合成一个大小为 (m -</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b75"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
+<span class="k">typedef</span> <span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span> ull;
+<span class="k">static</span> <span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">1000000007LL</span>;
 
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">20005</span>, M = <span class="n">100005</span>;
-<span class="k">int</span> n, m;
-<span class="k">struct</span> Edge { <span class="k">int</span> a, b, c; } e[M];
-<span class="k">int</span> fa[N], enemy[N];
-
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) { <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]); }
-
-<span class="k">void</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
-    x = <span class="f">find</span>(x); y = <span class="f">find</span>(y);
-    <span class="k">if</span> (x != y) fa[x] = y;
+<span class="k">static</span> <span class="k">inline</span> ull <span class="f">splitmix64</span>(ull x) {
+    x += <span class="n">0x9E3779B97F4A7C15ULL</span>;
+    x = (x ^ (x &gt;&gt; <span class="n">30</span>)) * <span class="n">0xBF58476D1CE4E5B9ULL</span>;
+    x = (x ^ (x &gt;&gt; <span class="n">27</span>)) * <span class="n">0x94D049BB133111EBULL</span>;
+    <span class="k">return</span> x ^ (x &gt;&gt; <span class="n">31</span>);
 }
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">scanf</span>(<span class="s">"%d%d"</span>, &amp;n, &amp;m);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) <span class="k">scanf</span>(<span class="s">"%d%d%d"</span>, &amp;e[i].a, &amp;e[i].b, &amp;e[i].c);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; buf;
+    buf.<span class="f">reserve</span>(<span class="n">1</span> &lt;&lt; <span class="n">21</span>);
+    {
+        <span class="k">char</span> tmp[<span class="n">1</span> &lt;&lt; <span class="n">16</span>];
+        <span class="k">size_t</span> r;
+        <span class="k">while</span> ((r = <span class="f">fread</span>(tmp, <span class="n">1</span>, <span class="k">sizeof</span>(tmp), stdin)) &gt; <span class="n">0</span>)
+            buf.<span class="f">insert</span>(buf.<span class="k">end</span>(), tmp, tmp + r);
+    }
+    <span class="k">size_t</span> pos = <span class="n">0</span>, N = buf.<span class="k">size</span>();
+    <span class="k">auto</span> readInt = [&amp;]() -&gt; <span class="k">long</span> <span class="k">long</span> {
+        <span class="k">while</span> (pos &lt; N &amp;&amp; (buf[pos] &lt; <span class="s">'0'</span> || buf[pos] &gt; <span class="s">'9'</span>)) pos++;
+        <span class="k">long</span> <span class="k">long</span> v = <span class="n">0</span>;
+        <span class="k">while</span> (pos &lt; N &amp;&amp; buf[pos] &gt;= <span class="s">'0'</span> &amp;&amp; buf[pos] &lt;= <span class="s">'9'</span>) { v = v * <span class="n">10</span> + (buf[pos] - <span class="s">'0'</span>); pos++; }
+        <span class="k">return</span> v;
+    };
 
-    <span class="c">// 怨气大的先处理：先保证更严重的冲突被拆开（与 Kruskal 同一个贪心骨架）</span>
-    <span class="k">sort</span>(e, e + m, [](<span class="k">const</span> Edge &amp;p, <span class="k">const</span> Edge &amp;q) { <span class="k">return</span> p.c &gt; q.c; });
+    <span class="k">long</span> <span class="k">long</span> n = <span class="f">readInt</span>();
+    <span class="k">long</span> <span class="k">long</span> m = <span class="f">readInt</span>();
+    <span class="k">if</span> (n &lt;= <span class="n">0</span> || m &lt;= <span class="n">0</span>) { <span class="f">puts</span>(<span class="s">"1"</span>); <span class="k">return</span> <span class="n">0</span>; }
 
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) fa[i] = i;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>((<span class="k">size_t</span>)m + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; touched;
+    touched.<span class="f">reserve</span>(<span class="n">1</span> &lt;&lt; <span class="n">12</span>);
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; keys;
+    keys.<span class="f">reserve</span>(<span class="n">1</span> &lt;&lt; <span class="n">20</span>);
 
-    <span class="k">int</span> ans = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
-        <span class="k">int</span> u = e[i].a, v = e[i].b;
-        <span class="k">if</span> (<span class="f">find</span>(u) == <span class="f">find</span>(v)) { ans = e[i].c; <span class="k">break</span>; }   <span class="c">// 只能关进同一间：这条就是答案</span>
-        <span class="k">if</span> (enemy[u]) <span class="f">merge</span>(enemy[u], v); <span class="k">else</span> enemy[u] = v;   <span class="c">// u 的敌人和 v 同侧</span>
-        <span class="k">if</span> (enemy[v]) <span class="f">merge</span>(enemy[v], u); <span class="k">else</span> enemy[v] = u;
+    <span class="k">const</span> <span class="k">int</span> GB = <span class="n">17</span>, CB = <span class="n">17</span>;
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> gym = <span class="n">0</span>; gym &lt; n; gym++) {
+        <span class="k">long</span> <span class="k">long</span> g = <span class="f">readInt</span>();
+        touched.<span class="f">clear</span>();
+        <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> t = <span class="n">0</span>; t &lt; g; t++) {
+            <span class="k">long</span> <span class="k">long</span> v = <span class="f">readInt</span>();
+            <span class="k">if</span> (v &lt; <span class="n">1</span> || v &gt; m) <span class="k">continue</span>;
+            <span class="k">if</span> (cnt[(<span class="k">size_t</span>)v] == <span class="n">0</span>) touched.<span class="k">push_back</span>((<span class="k">int</span>)v);
+            cnt[(<span class="k">size_t</span>)v]++;
+        }
+        <span class="k">for</span> (<span class="k">int</span> v : touched) {
+            <span class="k">long</span> <span class="k">long</span> key = ((<span class="k">long</span> <span class="k">long</span>)v &lt;&lt; (GB + CB)) | (gym &lt;&lt; CB) | (<span class="k">long</span> <span class="k">long</span>)cnt[(<span class="k">size_t</span>)v];
+            keys.<span class="k">push_back</span>(key);
+            cnt[(<span class="k">size_t</span>)v] = <span class="n">0</span>;
+        }
+    }
+    <span class="k">sort</span>(keys.<span class="k">begin</span>(), keys.<span class="k">end</span>());
+
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;ull, ull&gt; &gt; sig;
+    sig.<span class="f">reserve</span>(keys.<span class="k">size</span>());
+    <span class="k">long</span> <span class="k">long</span> distinct = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">size_t</span> i = <span class="n">0</span>; i &lt; keys.<span class="k">size</span>(); ) {
+        <span class="k">long</span> <span class="k">long</span> t = keys[i] &gt;&gt; (GB + CB);
+        <span class="k">size_t</span> j = i;
+        <span class="k">while</span> (j &lt; keys.<span class="k">size</span>() &amp;&amp; (<span class="k">long</span> <span class="k">long</span>)(keys[j] &gt;&gt; (GB + CB)) == t) j++;
+        ull h1 = <span class="f">splitmix64</span>((ull)(j - i) + <span class="n">1</span>), h2 = <span class="f">splitmix64</span>((ull)(j - i) * <span class="n">31ULL</span> + <span class="n">7ULL</span>);
+        <span class="k">for</span> (<span class="k">size_t</span> p = i; p &lt; j; p++) {
+            <span class="k">long</span> <span class="k">long</span> gym = (keys[p] &gt;&gt; CB) &amp; ((<span class="n">1LL</span> &lt;&lt; GB) - <span class="n">1</span>);
+            <span class="k">long</span> <span class="k">long</span> c = keys[p] &amp; ((<span class="n">1LL</span> &lt;&lt; CB) - <span class="n">1</span>);
+            ull pv = ((ull)gym &lt;&lt; <span class="n">17</span>) | (ull)c;
+            h1 = h1 * <span class="n">1000003ULL</span> + <span class="f">splitmix64</span>(pv ^ <span class="n">0x1234567ULL</span>);
+            h2 = h2 * <span class="n">1125899906842597ULL</span> + <span class="f">splitmix64</span>(pv ^ <span class="n">0x89ABCDEFULL</span>);
+        }
+        sig.<span class="k">push_back</span>(<span class="f">make_pair</span>(h1, h2));
+        distinct++;
+        i = j;
+    }
+    <span class="k">sort</span>(sig.<span class="k">begin</span>(), sig.<span class="k">end</span>());
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">fact</span>((<span class="k">size_t</span>)m + <span class="n">2</span>);
+    fact[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> i = <span class="n">1</span>; i &lt;= m + <span class="n">1</span>; i++) fact[(<span class="k">size_t</span>)i] = fact[(<span class="k">size_t</span>)i - <span class="n">1</span>] * i % MOD;
+
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">size_t</span> i = <span class="n">0</span>; i &lt; sig.<span class="k">size</span>(); ) {
+        <span class="k">size_t</span> j = i;
+        <span class="k">while</span> (j &lt; sig.<span class="k">size</span>() &amp;&amp; sig[j] == sig[i]) j++;
+        ans = ans * fact[j - i] % MOD;
+        i = j;
+    }
+    <span class="k">long</span> <span class="k">long</span> absent = m - distinct;
+    <span class="k">if</span> (absent &gt; <span class="n">0</span>) ans = ans * fact[(<span class="k">size_t</span>)absent] % MOD;
+    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>long long key = ((long long)v &lt;&lt; (GB + CB)) | (gym &lt;&lt; CB) | ...;</code></td><td>把 (类型, 道馆, 该道馆内出现次数) 压进一个 64 位整数并排序，等价于按类型分块、块内按道馆递增地存下稀疏次数向量。</td></tr><tr><td><code>h1 = h1 * 1000003ULL + splitmix64(pv);</code></td><td>对稀疏次数向量做双 64 位滚动哈希（初值只与序列长度有关），指纹相同即认为次数向量相同，从而把 10^6 个类型排序分组。</td></tr><tr><td><code>ans = ans * fact[j - i] % MOD;</code></td><td>同组内类型可以任意置换，贡献组大小的阶乘；最后再乘上「从未出现的类型」那一类的阶乘。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>不能按「该类型总共出现几次」分组，必须按「在每个道馆里各出现几次」分组；样例 4 里两个类型总次数分别是 2 和 3，但分布不同，正确答案是 1。</li><li>从未出现过的类型必须并成同一组并贡献 (m - 出现过的类型数)!，漏掉这一步会让 m 很大、实际只用到少数类型的测试被算成 1。</li><li>哈希初值不要掺入类型编号，否则同类类型指纹互不相同；另外每个道馆统计完成后要用 touched 列表精确清零，不能对长度为 m 的数组整体清空，否则会被 n 个道馆拖成 O(nm)。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b76">例题 3 · 循环移位的最小偏差</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 819/B</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/819/B" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b77">给定 1..n 的一个排列 p。定义排列的偏差为 sum_{i=1..n} |p[i] - i|。把 p 循环右移 k 位（k = 0..n-1）可以得到 n 个不同的循环移位，其中 k 表示右移的次数：k = 0 是原排列，k = 1 是 p_n, p_1, ..., p_{n-1}，依此类推。</p><p id="b78">要求找出偏差最小的那个循环移位，输出最小偏差与它的编号 k；如果有多解，输出任意一个即可。</p><p id="b79">输入格式：第一行 n（2 <= n <= 10^6）；第二行 n 个互不相同的整数 p_1..p_n（1 <= p_i <= n），即一个排列。</p><p id="b80">输出格式：两个整数，最小偏差和取得它的移位编号 k。</p><p id="b81">关键约束：n 到 10^6，枚举所有移位再重算是 O(n^2)，必须在 O(n) 内递推出全部 n 个偏差。</p></div><div class="cap" id="b82">样例 1</div><div class="csample">输入：
+3
+1 2 3
+
+输出：
+0 0</div><div class="cap" id="b83">样例 2</div><div class="csample">输入：
+3
+2 3 1
+
+输出：
+0 1</div><div class="cap" id="b84">样例 3</div><div class="csample">输入：
+3
+3 2 1
+
+输出：
+2 1</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b85">直接从 shift k 推到 shift k+1：整体右移一位，除了从位置 n 绕回位置 1 的那一个元素，其余元素都只是位置加一。</p><p id="b86">某个值为 P 的元素位置从 i 变成 i+1 时，|P - i| 的变化只由 i 与 P 的大小关系决定：i < P 时减一，i >= P 时加一。</p><p id="b87">于是相邻两个移位的偏差差只取决于「当前有多少个元素满足 位置 >= 值」，而这个计数在移位过程中可以 O(1) 维护。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b88"><p>从 shift k 到 shift k+1 相当于整体右移一位：原来在位置 i 的元素走到 i+1（i < n），只有位置 n 的元素绕回位置 1。因此 n-1 个元素只是位置加一，唯一特殊的是那个绕回的元素。</p><p>对值为 P、位置为 i（i < n）的元素，它的贡献变化是 |P - (i+1)| - |P - i|：i < P 时为 -1，i >= P 时为 +1。对位置在 n 的元素，真实变化是 |P - 1| - |P - n| = 2P - n - 1，而按上面的规则本该记 +1（因为 n >= P 恒成立），两者相差 2P - n - 2。</p><p>令 C_k 表示 shift k 下满足「位置 >= 值」的元素个数（把位置 n 的那个也计进去）。那么 n-1 个普通元素的总变化是 (#{位置>=值}) - (#{位置<值}) = 2C_k - n。再加上绕回元素的修正，就得到 d_{k+1} = d_k + (2C_k - n) + (2P0 - n - 2)，其中 P0 是 shift k 时位于位置 n 的元素的值，也就是 p[n-k]（k = 0 时取 p[n]）。这一步是 O(1)。</p><p>接下来的关键是 O(1) 维护 C。值为 P（P >= 2）的元素只在位置落在 [P, n] 时被计入：它在「位置恰好变成 P」的那次转变里进入集合，在「位置从 n 绕回 1」的那次转变里离开集合。用 j 表示该元素的下标，两个转变分别是 k -> k+1 且 k = (P-1-j) mod n，以及 k = (n-j) mod n。值为 1 的元素永远满足 位置 >= 值，不需要进出。把所有进出事件预先累加到两个长度为 n 的数组上，扫 k 时 O(1) 更新 C 即可。</p><p>最后按 k 递增扫描，用严格小于更新最优值，就能在并列时输出编号最小的那个移位（官方答案正是这么取的）。d_0 直接 O(n) 算一遍即可。整体 O(n) 时间、O(n) 内存。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>从 shift k 到 shift k+1 相当于整体右移一位：原来在位置 i 的元素走到 i+1（i &lt; n）</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>对值为 P、位置为 i（i = P 时为 +1。对位置在 n 的元素，真实变化是 |P - 1| - |P - </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>令 C_k 表示 shift k 下满足「位置 &gt;= 值」的元素个数（把位置 n 的那个也计进去）。那么 n-1</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>接下来的关键是 O(1) 维护 C。值为 P（P &gt;= 2）的元素只在位置落在 [P, n] 时被计入：它在「位</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b89"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; buf;
+    buf.<span class="f">reserve</span>(<span class="n">1</span> &lt;&lt; <span class="n">22</span>);
+    {
+        <span class="k">char</span> tmp[<span class="n">1</span> &lt;&lt; <span class="n">16</span>];
+        <span class="k">size_t</span> r;
+        <span class="k">while</span> ((r = <span class="f">fread</span>(tmp, <span class="n">1</span>, <span class="k">sizeof</span>(tmp), stdin)) &gt; <span class="n">0</span>)
+            buf.<span class="f">insert</span>(buf.<span class="k">end</span>(), tmp, tmp + r);
+    }
+    <span class="k">size_t</span> pos = <span class="n">0</span>, N = buf.<span class="k">size</span>();
+    <span class="k">auto</span> readInt = [&amp;]() -&gt; <span class="k">long</span> <span class="k">long</span> {
+        <span class="k">while</span> (pos &lt; N &amp;&amp; (buf[pos] &lt; <span class="s">'0'</span> || buf[pos] &gt; <span class="s">'9'</span>)) pos++;
+        <span class="k">long</span> <span class="k">long</span> v = <span class="n">0</span>;
+        <span class="k">while</span> (pos &lt; N &amp;&amp; buf[pos] &gt;= <span class="s">'0'</span> &amp;&amp; buf[pos] &lt;= <span class="s">'9'</span>) { v = v * <span class="n">10</span> + (buf[pos] - <span class="s">'0'</span>); pos++; }
+        <span class="k">return</span> v;
+    };
+
+    <span class="k">int</span> n = (<span class="k">int</span>)<span class="f">readInt</span>();
+    <span class="k">if</span> (n &lt;= <span class="n">0</span>) { <span class="f">puts</span>(<span class="s">"0 0"</span>); <span class="k">return</span> <span class="n">0</span>; }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">p</span>((<span class="k">size_t</span>)n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) p[i] = (<span class="k">int</span>)<span class="f">readInt</span>();
+
+    <span class="k">long</span> <span class="k">long</span> d0 = <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> C = <span class="n">0</span>;  <span class="c">// #{ j : pos(j) &gt;= p[j] } for shift 0</span>
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; j++) {
+        d0 += <span class="k">abs</span>(p[j] - j);
+        <span class="k">if</span> (j &gt;= p[j]) C++;
     }
 
-    <span class="k">printf</span>(<span class="s">"%d\n"</span>, ans);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">enter</span>((<span class="k">size_t</span>)n, <span class="n">0</span>), <span class="f">leave</span>((<span class="k">size_t</span>)n, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; j++) {
+        <span class="k">int</span> P = p[j];
+        <span class="k">if</span> (P == <span class="n">1</span>) <span class="k">continue</span>;               <span class="c">// 永远满足 pos &gt;= P，不会进出</span>
+        <span class="k">int</span> ke = ((P - <span class="n">1</span> - j) % n + n) % n; <span class="c">// 转变 ke -&gt; ke+1 时 pos 变成 P</span>
+        <span class="k">int</span> kl = ((n - j) % n + n) % n;     <span class="c">// 转变 kl -&gt; kl+1 时 pos 从 n 绕回 1</span>
+        enter[ke]++;
+        leave[kl]++;
+    }
+
+    <span class="k">long</span> <span class="k">long</span> d = d0, best = d0;
+    <span class="k">int</span> bestk = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; n - <span class="n">1</span>; k++) {
+        <span class="k">int</span> j0 = n - k;  <span class="c">// shift k 中位于位置 n 的元素下标</span>
+        <span class="k">long</span> <span class="k">long</span> delta = (<span class="n">2LL</span> * C - n) + (<span class="n">2LL</span> * p[j0] - n - <span class="n">2</span>);
+        d += delta;
+        C += enter[k] - leave[k];
+        <span class="k">if</span> (d &lt; best) { best = d; bestk = k + <span class="n">1</span>; }
+    }
+    <span class="k">printf</span>(<span class="s">"%lld %d\n"</span>, best, bestk);
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>sort(e, e + m, [](const Edge &amp;p, const Edge &amp;q) { return p.c &gt; q.c; });</code></td><td><td>从大到小。和 Kruskal 反着来：先处理最不能容忍的冲突，小的留给后面。</td></td></tr><tr><td><code>if (find(u) == find(v)) { ans = e[i].c; break; }</code></td><td><td>两个人已经被更大的怨气逼到同一侧，这条必然同监狱。它是第一条躲不掉的，也就是答案。</td></td></tr><tr><td><code>if (enemy[u]) merge(enemy[u], v); else enemy[u] = v;</code></td><td><td>u 的敌人与 v 同侧。第一次遇到敌人时记下来，以后再遇到别的敌人就都并进这一侧——所以 enemy[u] 只需存一个代表。</td></td></tr><tr><td><code>if (enemy[v]) merge(enemy[v], u); else enemy[v] = u;</code></td><td><td>对称的另一半，一行都不能省。只写 u 那一边，等于只约束了一半的仇恨。</td></td></tr><tr><td><code>for (int i = 1; i &lt;= n; ++i) fa[i] = i;</code></td><td><td>并查集初始化。漏了这行所有 find 都返回 0，第一条边就判成「已经同侧」→ 答案直接是第一大的怨气。</td></td></tr><tr><td><code>int ans = 0;</code></td><td><td>一条冲突都躲不掉时才输出 0——注意是 0，不是 −1，也不是「Impossible」。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>只写 merge(enemy[u], v)，漏掉对称的 merge(enemy[v], u)：约束少一半，答案偏小。</li><li>把排序写成从小到大：先处理的是最轻的冲突，答案会变成「最小怨气」而不是「最小化最大值」。</li><li>enemy[u] 每次直接覆盖（写 enemy[u] = v 不判空）：只保留最后一条仇恨，前面的约束全丢 → WA。</li><li>答案是 0 的情形当成无解输出 −1：题目要求 0（冲突可以不发生）。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b152">这一节最容易犯的 6 个错</div><p id="b153">cmp 写成 <code>return a.w &lt;= b.w;</code>：违反严格弱序，GCC 的 <code>sort</code> 在数据稍大时越界访问 → <b>RE</b>，而且报错位置在 sort 里面，看起来跟你的代码无关，最难查。</p><p id="b154">漏写 <code>if (find(u) == find(v)) continue;</code>：每条边都被 merge、都计入 cnt，边数超过 n−1、ans 多加权值 → <b>WA</b>，并且程序不崩、不超时，只是答案偏大。</p><p id="b155">并查集初始化漏写或写错位置：<code>fa</code> 全是 0，所有点被判成同一集合 → 一条边都加不进去，cnt 恒为 0 → <b>WA</b>（输出 orz，或对 n = 1 才偶然正确）。</p><p id="b156">find 里省掉 <code>fa[x] = </code>，同时 merge 又不按大小合并：父指针退化成一条长链，每次 find 走 O(n)，2×10⁵ 条边 × 5000 步 = 10⁹ 次操作 → <b>TLE</b>。两个优化至少要留一个。</p><p id="b157">边数组按 n 开：n ≤ 5000 但 m ≤ 2×10⁵，只开 <code>e[5005]</code> 读入就写穿 → <b>RE</b>；开小了还能跑完时更可怕，表现为随机 <b>WA</b>。</p><p id="b158">不连通时直接输出 ans：题目要 <code>orz</code>，你输出了森林权值 → <b>WA</b>。养成“最后判 cnt == n−1”的习惯。</p></div><div class="mathcard"><div class="mt" id="b159">数学补给 · 并查集为什么可以当成 O(1) 用</div><p id="b160">并查集的均摊复杂度既不是 log 也不是常数，而是一个增长极慢的函数：<b>反阿克曼函数 α(n)</b>。</p><p id="b161">阿克曼函数的前几项：A(1) = 2，A(2) = 4，A(3) = 16，A(4) = 65536，A(5) = 2⁶⁵⁵³⁶ ≈ 10¹⁹⁷²⁹。递推规则是 A(k+1) = 2<sup>A(k)</sup>——每一层把上一层的值整个塞进指数。</p><p id="b162">α(n) 就是“取多少个 A 才盖得住 n”：α(n) = min{ k : A(k) ≥ n }。</p><table><thead><tr><th id="b163">n 的上界</th><th id="b164">α(n)</th><th id="b165">直观</th></tr></thead><tbody><tr><td id="b166">4</td><td id="b167">2</td><td id="b168">课上演示用的规模</td></tr><tr><td id="b169">16</td><td id="b170">3</td><td id="b171">再大一点也只多一步</td></tr><tr><td id="b172">65536</td><td id="b173">4</td><td id="b174">n = 5000 的 Kruskal 落在这一档</td></tr><tr><td id="b175">2⁶⁵⁵³⁶ ≈ 10¹⁹⁷²⁹</td><td id="b176">5</td><td id="b177">宇宙原子数约 10⁸⁰，离这档上界还差得远</td></tr></tbody></table><p id="b178">结论：只要 n 小于 10¹⁹⁷²⁹，单次 find / merge 的均摊代价不超过 5 步，可以直接写成 O(1)。注意前提是<b>路径压缩与按大小合并同时开</b>：只开一个，上界是 O(log n)；两个都不开，是 O(n)。</p><p id="b179"><b>那 Kruskal 的时间花在哪？排序。</b>m = 2×10⁵ 时 log₂m ≈ 17.6，比较次数约 m·log₂m = 3.5×10⁶；并查集部分只有约 2m = 4×10⁵ 次操作。排序占了九成以上。</p><p id="b180">这解释了两条实践结论：① 优化 Kruskal 先看排序，别抠 find 的常数；② 边权范围很小时（0/1，或 ≤ 10⁴ 的整数），把 sort 换成计数排序 / 桶排序，总复杂度压到 O(m + W)，2×10⁵ 条边几乎是线性的。</p></div><div class="reproduce"><div class="rt" id="b181">自己动手复现</div><p id="b182">关掉页面，把 P3366 的 45 行从零敲一遍，用样例验证答案是 7。</p><p id="b183">改一改①：把 cmp 的 <code>&lt;</code> 改成 <code>&lt;=</code>，交一遍。小数据可能过，用 n = 5000、m = 2×10⁵ 的随机数据看 RE。</p><p id="b184">改一改②：删掉 <code>if (find(...) == find(...)) continue;</code>，只用样例跑一遍。正确答案 7，你会得到 11——多出来的是那条成环的边 4。</p><p id="b185">改一改③：把 merge 的两行换成 <code>fa[find(x)] = find(y);</code>（不按大小），同时把 find 里的 <code>fa[x] = </code> 删掉。用链式数据 (1,2)、(2,3)、…、(4999,5000) 再补 19 万条 (1,i) 边，观察 TLE；把两处改回来，同样的数据 0.02 s 跑完。</p></div><div class="think"><div class="tt" id="b186">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b187"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能默写 find 的一行路径压缩，并说清 <code>fa[x] = </code> 省掉之后会发生什么。；能说清 merge 里“先 find、再判 x == y、最后按大小挂”这三步各防的是哪个 bug。；能说出 cnt 的两个用途（提前退出、判连通），以及漏写判环那一行时答案会怎么错。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b188"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b189"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b190">自测：能全部回答再进下一节</div><ul><li id="b191">不看笔记，能否说出 <b>【模板】最小生成树</b>（P3366）的：识别信号 → 关键转化 → 复杂度？</li><li id="b192">不看笔记，能否说出 <b>无线通讯网</b>（P1991）的：识别信号 → 关键转化 → 复杂度？</li><li id="b193">不看笔记，能否说出 <b>关押罪犯</b>（P1525）的：识别信号 → 关键转化 → 复杂度？</li><li id="b194">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b195">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b196">延伸阅读 / 参考</div><ul><li id="b197">《算法竞赛进阶指南》最小生成树与并查集两节（割性质、瓶颈路）</li><li id="b198">《算法竞赛入门笔记》图论篇：并查集的两种优化与均摊复杂度</li><li id="b199">洛谷 P3366、P2330、P1991 题解区的高赞实现</li></ul></div>
-<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">一张图里挑 n−1 条边把所有点连起来，还要最省。Kruskal 的两块拼图：并查集负责判断“会不会成环”，排序贪心负责“最省”。顺带把 MST 的唯一性与瓶颈路两个理论问题一次讲清。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">并查集 find（路径压缩）</a><a class="rt-i lv1" href="#b43" data-t="b43">并查集 merge（按大小合并）</a><a class="rt-i lv1" href="#b82" data-t="b82">例题 · 【模板】最小生成树 · Kruskal</a><a class="rt-i lv2" href="#b118" data-t="b118">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b120" data-t="b120">例题 1 · 【模板】最小生成树</a><a class="rt-i lv1" href="#b130" data-t="b130">例题 2 · 无线通讯网</a><a class="rt-i lv1" href="#b141" data-t="b141">挑战 3 · 关押罪犯</a><a class="rt-i lv2" href="#b152" data-t="b152">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b159" data-t="b159">数学补给 · 并查集为什么可以当成 O(1) 用</a><a class="rt-i lv2" href="#b181" data-t="b181">自己动手复现</a><a class="rt-i lv1" href="#b186" data-t="b186">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b190" data-t="b190">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b196" data-t="b196">延伸阅读 / 参考</a></nav></aside>
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (j &gt;= p[j]) C++;</code></td><td>shift 0 下统计满足「位置 >= 值」的元素个数，作为维护量 C 的初值；C 是递推式里唯一的全局状态。</td></tr><tr><td><code>int ke = ((P - 1 - j) % n + n) % n; int kl = ((n - j) % n + n) % n;</code></td><td>值为 P 的元素在转变 ke -> ke+1 时进入集合（位置正好变成 P），在转变 kl -> kl+1 时离开集合（位置从 n 绕回 1）；P = 1 永远在集合里，直接跳过。</td></tr><tr><td><code>delta = (2LL * C - n) + (2LL * p[j0] - n - 2);</code></td><td>前半是 n-1 个元素位置加一的总变化，后半是绕回元素相对「普通公式」的修正；j0 = n - k 即 shift k 中位于位置 n 的元素下标。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>必须用更新前的 C（shift k 的值）算 delta，再用 enter[k] - leave[k] 更新 C；顺序写反会让所有偏差整体错一位。</li><li>位置 n 上的元素下标是 j0 = n - k（k = 0 时就是 p[n]），写成 p[n-k-1] 或 p[n-k+1] 会整体错位。</li><li>偏差最大约 n^2/2 ≈ 5*10^11，累加与比较必须用 long long；并列最小的时候只有严格小于才更新，才能输出编号最小的 k。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b90">挑战 4 · 稠密子序列</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 724/D</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/724/D" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b91">给定一个由小写字母组成的字符串 s 和整数 m。要选出一些下标，使得任意一个长度为 m 的连续子段里都至少有一个被选中的下标；然后把选中位置上的字符取出来，允许按任意顺序重排，拼成一个新串。求所有可行选法能得到的字典序最小的串。</p><p id="b92">输入格式：第一行一个整数 m（1 <= m <= 100000）；第二行一个非空字符串 s（长度不超过 100000），保证 m 不超过 s 的长度。</p><p id="b93">输出格式：一行一个字符串，即通过上述过程能得到的最小字典序结果。</p><p id="b94">关键约束：答案只看「每种字母各选了几个」，因为字符可以任意重排，最终串一定是升序排列的多重集；比较两个答案就等价于按字母从小到大比较各自的数量。</p></div><div class="cap" id="b95">样例 1</div><div class="csample">输入：
+3
+cbabc
+
+输出：
+a</div><div class="cap" id="b96">样例 2</div><div class="csample">输入：
+2
+abcab
+
+输出：
+aab</div><div class="cap" id="b97">样例 3</div><div class="csample">输入：
+3
+bcabcbaccba
+
+输出：
+aaabb</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b98">答案串是由小到大排列的，所以首先要决定的是「最大的字母取到哪个」，以及在它之前每种字母取几个。</p><p id="b99">从 'a' 开始逐个字母考虑：如果光靠比 'c' 小的字符就已经能满足密度要求，那就只需要尽量少地补一些 'c'；否则说明答案里必须出现比 c 更大的字符。</p><p id="b100">一旦确认只靠比 'c' 小的字符不够，这些更小的字符就全都该被选上（它们更小，多选只会让答案更小）；这时只要用最少的 'c' 把每个没被覆盖的窗口补上，补的时候选窗口里最靠右的 'c'。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b101"><p>因为选中的字符可以任意重排，答案串就是所选字符的升序排列。所以比较两个可行解，等价于按 'a'、'b'、... 的顺序比较各自选了多少个。</p><p>贪心的方向：假设最终答案里最大的字母是 c。那么所有比 c 小的字符都应当被选中——因为答案里必然存在至少一个不小于 c 的字符（否则只靠比 c 小的字符就能满足密度，与 c 的最小性矛盾），此时每多选一个更小的字符，升序串就会在更靠前的位置变得更小。</p><p>于是对每个候选 c 做一次判定：把「所有比 c 小的字符所在位置」全部视为已选中，然后从左到右扫描每个长度为 m 的窗口；一旦发现窗口 [i-m+1, i] 内没有被选中的位置，就必须在这个窗口里额外选一个字符，而当前只允许选 c，为了让后面的窗口也尽量被覆盖，选窗口里最靠右的那个 c。</p><p>如果某个未覆盖窗口里根本没有 c，说明「比 c 小的字符 + c」也不够，需要换更大的 c 继续试。由于 c = 'z' 时所有位置都可用，循环一定会在 'z' 之内结束。</p><p>第一个可行的 c 就确定了答案的最大字母：答案是「所有比 c 小的字符」+「恰好 need 个 c」，need 就是上一步贪心补出来的个数。贪心的最优性在于：未覆盖窗口里的选择对更靠左的窗口毫无帮助，而选最靠右的位置能覆盖到最多的后续窗口，是标准的区间覆盖贪心。</p><p>复杂度：每个候选字母扫一遍串，26 * |s| 约 2.6*10^6，非常宽裕；实现上只需要一个「上一个被选位置」和「当前字母最靠右出现位置」两个游标。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>因为选中的字符可以任意重排，答案串就是所选字符的升序排列。所以比较两个可行解，等价于按 'a'、'b'、... </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>贪心的方向：假设最终答案里最大的字母是 c。那么所有比 c 小的字符都应当被选中——因为答案里必然存在至少一个不</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>于是对每个候选 c 做一次判定：把「所有比 c 小的字符所在位置」全部视为已选中，然后从左到右扫描每个长度为 m</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>如果某个未覆盖窗口里根本没有 c，说明「比 c 小的字符 + c」也不够，需要换更大的 c 继续试。由于 c =</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b102"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">string</span> s;
+    <span class="k">cin</span> &gt;&gt; s;
+    <span class="k">int</span> n = (<span class="k">int</span>)s.<span class="k">size</span>();
+    <span class="k">if</span> (n == <span class="n">0</span>) { <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">return</span> <span class="n">0</span>; }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(<span class="n">26</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) cnt[s[i] - <span class="s">'a'</span>]++;
+
+    <span class="k">int</span> chosen = -<span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> needC = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">26</span> &amp;&amp; chosen &lt; <span class="n">0</span>; c++) {
+        <span class="k">int</span> L = <span class="n">1</span> - m;   <span class="c">// 虚拟的“上一个被选中位置”</span>
+        <span class="k">int</span> lastc = -<span class="n">1000000000</span>;
+        <span class="k">long</span> <span class="k">long</span> used = <span class="n">0</span>;
+        <span class="k">bool</span> ok = <span class="k">true</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+            <span class="k">if</span> (s[i - <span class="n">1</span>] - <span class="s">'a'</span> &lt; c) L = i;
+            <span class="k">if</span> (s[i - <span class="n">1</span>] - <span class="s">'a'</span> == c) lastc = i;
+            <span class="k">if</span> (i &gt;= m &amp;&amp; i - L &gt;= m) {          <span class="c">// 窗口 [i-m+1, i] 未被覆盖</span>
+                <span class="k">if</span> (lastc &lt; i - m + <span class="n">1</span>) { ok = <span class="k">false</span>; <span class="k">break</span>; }
+                L = lastc;
+                used++;
+            }
+        }
+        <span class="k">if</span> (ok) { chosen = c; needC = used; }
+    }
+    <span class="k">if</span> (chosen &lt; <span class="n">0</span>) { chosen = <span class="n">25</span>; needC = <span class="n">0</span>; }
+
+    <span class="k">string</span> ans;
+    ans.<span class="f">reserve</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; chosen; c++) ans.<span class="f">append</span>(cnt[c], (<span class="k">char</span>)(<span class="s">'a'</span> + c));
+    ans.<span class="f">append</span>((<span class="k">size_t</span>)needC, (<span class="k">char</span>)(<span class="s">'a'</span> + chosen));
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (s[i - 1] - 'a' &lt; c) L = i;</code></td><td>比 c 小的字符全部视为已选，L 记录当前最靠右的被选中位置，后面用它判断窗口是否已被覆盖。</td></tr><tr><td><code>if (i &gt;= m &amp;&amp; i - L &gt;= m) { if (lastc &lt; i - m + 1) ok = false; else { L = lastc; used++; } }</code></td><td>窗口 [i-m+1, i] 未被覆盖时，必须在窗口内补一个 c；取窗口内最靠右的 c（lastc）能覆盖到最多的后续窗口，若窗口内没有 c 则当前字母不够用。</td></tr><tr><td><code>for (int c = 0; c &lt; chosen; c++) ans.append(cnt[c], 'a' + c); ans.append(needC, 'a' + chosen);</code></td><td>找到最小的可行字母后，所有更小的字母全部选中，再补上贪心确定的 need 个当前字母，得到升序的最小串。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>漏掉「所有比 c 小的字符都要选」这一步：样例 2（m = 2，s = abcab）会错成 ab，正确答案是 aab。</li><li>L 的初值要设成 1 - m（虚拟的上一个被选位置），设成 0 或 -1 会让第一个窗口的判定偏掉；判定未覆盖的条件是 i - L >= m，写成 > 会漏掉整整一段窗口。</li><li>补 c 时必须检查窗口内确实有 c（lastc >= i - m + 1），否则说明当前字母不够；另外 m = 1 时每个位置都必须选，答案就是整串排序，贪心不能跳过任何位置。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b103">这一节最容易犯的 4 个错</div><p id="b104">下标从 0 开始：Fenwick 必须从 1 开始。</p><p id="b105">区间和用 sum(r)-sum(l-1)，忘记减 1。</p><p id="b106">long long：多次累加会溢出 int。</p><p id="b107">这组题都在 CF1900–2099 档：先保证暴力/边界正确，再谈优化。</p></div><div class="mathcard"><div class="mt" id="b108">数学补给 · lowbit 与区间划分</div><p id="b109">lowbit(i)=i&-i。Fenwick 把前缀 [1..i] 拆成 O(log n) 个不相交区间，每个区间对应一个节点。</p></div><div class="reproduce"><div class="rt" id="b110">自己动手复现</div><p id="b111">合上题解，先写出每题的暴力，并说明复杂度。</p><p id="b112">给每题造一组 n=1 和一组全相同的小数据。</p><p id="b113">对拍的 1000 组随机数据里，至少覆盖 2 种边界。</p></div><div class="think"><div class="tt" id="b114">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b115"><div class="tq">区间加、单点查怎么用差分 + Fenwick 做？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b116"><div class="tq">区间加、区间和需要维护几个 BIT？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b117"><div class="tq">带删除的连通性，为什么普通 DSU 不够？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li></ol></div><div class="box ok"><div class="t" id="b118">自测：能全部回答再进下一节</div><ul><li id="b119">不看笔记，能否说出 <b>折叠字符串</b>（1902/E）的：识别信号 → 关键转化 → 复杂度？</li><li id="b120">不看笔记，能否说出 <b>宝可梦进化方案</b>（757/C）的：识别信号 → 关键转化 → 复杂度？</li><li id="b121">不看笔记，能否说出 <b>循环移位的最小偏差</b>（819/B）的：识别信号 → 关键转化 → 复杂度？</li><li id="b122">不看笔记，能否说出 <b>稠密子序列</b>（724/D）的：识别信号 → 关键转化 → 复杂度？</li><li id="b123">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b124">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b125">延伸阅读 / 参考</div><ul><li id="b126">Codeforces 原题链接（每题卡上可点）</li><li id="b127">难度分章：CF1500 起，每 200 分一章。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">CF1900–2099 · 数据结构。4 道同档 CF 真题：1902/E、757/C、819/B、724/D</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">识别信号：数据结构</a><a class="rt-i lv1" href="#b17" data-t="b17">常见转化：把题面变成可算的东西</a><a class="rt-i lv1" href="#b30" data-t="b30">树状数组：单点加、前缀和</a><a class="rt-i lv2" href="#b46" data-t="b46">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b48" data-t="b48">例题 1 · 折叠字符串</a><a class="rt-i lv1" href="#b60" data-t="b60">例题 2 · 宝可梦进化方案</a><a class="rt-i lv1" href="#b76" data-t="b76">例题 3 · 循环移位的最小偏差</a><a class="rt-i lv1" href="#b90" data-t="b90">挑战 4 · 稠密子序列</a><a class="rt-i lv2" href="#b103" data-t="b103">这一节最容易犯的 4 个错</a><a class="rt-i lv1" href="#b108" data-t="b108">数学补给 · lowbit 与区间划分</a><a class="rt-i lv2" href="#b110" data-t="b110">自己动手复现</a><a class="rt-i lv1" href="#b114" data-t="b114">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b118" data-t="b118">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b125" data-t="b125">延伸阅读 / 参考</a></nav></aside>
 <div class="nav"><a href="46.html">← 46 上一节</a><a href="48.html">48 下一节 →</a></div>
 <footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
 题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>

@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>34 · 动态规划入门：线性 DP 四步法 · 深入学习 · 算法竞赛专题</title>
-<meta name="description" content="把 DP 拆成四个必须回答的问题：状态、转移、边界、答案。用数字三角形和 LIS 建立“多阶段推进”与“以 i 结尾”两种模型，并第一次用滚动数组把二维表压成一维，为背包的倒序埋下伏笔。">
+<title>34 · CF1700 · 二分与双指针 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="CF1700–1899 · 二分与双指针。4 道同档 CF 真题：773/A、1732/C1、732/D、1118/D2">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/deep.css">
@@ -18,226 +18,243 @@
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>34 · 动态规划入门：线性 DP 四步法</h1><div class="sub">把 DP 拆成四个必须回答的问题：状态、转移、边界、答案。用数字三角形和 LIS 建立“多阶段推进”与“以 i 结尾”两种模型，并第一次用滚动数组把二维表压成一维，为背包的倒序埋下伏笔。</div><div class="meta"><span class="badge diff">普及/提高-</span><span>预计 70 分钟</span><span>3 道真题</span><span>DP 四步法</span><span>状态设计</span><span>线性 DP</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b7">状态怎么定：把子问题钉进下标</a><a href="#b42">初值：整张表刷成什么，决定“不可达”会不会被当成答案</a><a href="#b72">数字三角形：四步法在一条路径上落地</a><a href="#b106">例题 1 · 数字三角形</a><a href="#b114">例题 2 · 合唱队形</a><a href="#b123">挑战 3 · 乌龟棋</a><a href="#b140">数学补给 · DP 为什么一定对，复杂度怎么估</a><a href="#b171">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 31 节「动态规划入门：线性 DP 四步法」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2"><b>DP 不是一种算法，是一种把“重复计算”换成“查表”的写法。</b>数字三角形 n = 1000 层，从顶到底的路径有 2⁹⁹⁹ 条，暴搜到宇宙热寂也跑不完；但互不相同的子问题只有 n(n+1)/2 ≈ 5×10⁵ 个。同一个子问题被重复算了天文数字次，DP 的全部工作就是让每个子问题只算一次、把结果存进数组。</p><div class="quote">写 DP 之前先在草稿纸上回答四个问题：状态是什么、怎么转移、边界在哪、答案是哪个格子。四个问题答完，代码不到 10 行；答不出来，抄模板必错。</div><ul><li id="b3"><b>① 状态</b>：用 dp[...] 的下标把子问题编码出来，数组的值就是这个子问题的答案。判断状态定得好不好，只看一条——能不能用规模更小的状态把当前状态算出来。</li><li id="b4"><b>② 转移</b>：dp[当前] = 若干 dp[更小规模] 的 max / min / 和。本质是分类讨论“最后一步从哪来”，把所有来源列全，一个不漏。</li><li id="b5"><b>③ 边界</b>：最小的、不需要转移就能直接写出来的状态，通常是 dp[0] 或第一行。边界写错，整张表都是垃圾。</li><li id="b6"><b>④ 答案</b>：最终输出哪个格子？dp[n]？dp[n][n]？还是 max(dp[n][1..n])？至少三分之一的 WA 出在这一步。</li></ul></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b7">状态怎么定：把子问题钉进下标</b><span class="dcover">覆盖：dp 数组声明 / 第一维阶段 / 第二维位置 / 值 / 初值 / 注释</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b8">四步法走到第 ① 步就得先落笔写 <code>int dp[...]</code>，可偏偏是这里最容易卡死：下标写几个？每个下标代表什么？为什么数字三角形要写 <code>dp[i][j]</code>、LIS 却只写 <code>dp[i]</code>？状态定错的症状从来不是编译错误，而是转移式推不出来——代码能跑，答案全错。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b9">先试最省事的一维</span></div><p id="b10">最自然的想法是只留一个下标，表示“处理到第 i 个”。拿 LIS 试：让 <code>dp[i]</code> 记“前 i 个数的 LIS 长度”。</p><pre id="b11"><code><span class="c">// 反例：状态里没有“以 i 结尾”这个信息</span>
-<span class="k">int</span> dp[<span class="n">1005</span>];   <span class="c">// dp[i]：前 i 个数的 LIS 长度（错）</span>
-<span class="c">// a = {5, 1, 2, 3}</span>
-<span class="c">// 前 2 个数 {5,1} 的 LIS 是 1，可 a[2]=1 后面还能接上 2、3</span>
-<span class="c">// dp[i] 与 dp[i-1] 之间根本没有可用的转移式：a[i] 可能不在最优解里</span></code></pre><p id="b12">写完就发现推不动：<code>dp[i-1]</code> 到 <code>dp[i]</code> 之间没有可用的转移式。</p><div class="dcheck"><b>验证 / 关键</b><p id="b13">病根是信息不够。<code>dp[i-1]</code> 只告诉我“前 i−1 个数里最长能有多长”，却不告诉我那条最优串的结尾是几，于是我判断不了 <code>a[i]</code> 能不能接上去；更糟的是 <code>a[i]</code> 可能根本不在最优解里，<code>dp[i]</code> 甚至就等于 <code>dp[i-1]</code>。状态里缺了转移必需的信息，写不出转移式不是技巧问题，是信息不够。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b14">缺什么信息，就往下标里补一维</span></div><p id="b15">把“最后一个元素是谁”钉进下标：<code>f[i]</code> 只统计以 <code>a[i]</code> 结尾的上升子序列。这样每条候选都能被“它结尾是 i”唯一指认，转移就只剩“紧挨着的前一个是谁”。</p><pre id="b16"><code><span class="c">// 正例：把“最后一个元素是谁”钉进下标</span>
-<span class="k">int</span> f[<span class="n">1005</span>];    <span class="c">// f[i]：以 a[i] 结尾的 LIS 长度（对）</span>
-<span class="c">// f[i] = 1 + max{ f[j] : j &lt; i 且 a[j] &lt; a[i] }</span></code></pre><p id="b17">现在每条候选都能枚举，代价从“推不出”变成一次 O(n) 的扫描。</p><div class="dcheck"><b>验证 / 关键</b><p id="b18">检验状态定得好不好，只看一条：<b>能不能用规模更小的状态把当前状态算出来</b>。<code>f[i]</code> 只依赖 <code>j &lt; i</code>，规模严格更小，满足；<code>dp[i]</code> 虽然也依赖 <code>dp[i-1]</code>，但语义对不上，不满足。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b19">参数逐个过一遍：一个 dp 数组长什么样</span></div><pre id="b20"><code><span class="k">int</span> dp[MAXN][MAXN];   <span class="c">// dp[阶段][位置] = 这个子问题的最优值</span></code></pre><table><thead><tr><th id="b21">组成部分</th><th id="b22">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b23">dp</td><td id="b24">数组名。规模大（10⁶ 以上）或二维的，一律开在 main 外面，走静态区。</td></tr><tr><td id="b25">第一维：阶段</td><td id="b26">处理到第几行、前几个元素、走了几步、容量用了多少。挑一个<b>只会增大</b>的量当阶段，遍历顺序就天然合法。</td></tr><tr><td id="b27">第二维：位置</td><td id="b28">当前停在哪一列、下标多少、还剩多少容量。转移时在这一维上左右移动。</td></tr><tr><td id="b29">值</td><td id="b30">该子问题的答案：最大和 / 最小代价 / 方案数。值的类型决定会不会溢出，最值题一般 int 够，求和与计数先估上界。</td></tr><tr><td id="b31">初值</td><td id="b32">最省事的做法：整表填 0 或整表填 −INF，再单独写边界。绝不能让“没算过”的格子参与 max。</td></tr><tr><td id="b33">注释</td><td id="b34">每写一个 dp 数组，先写一行注释把含义写全。注释写不出来，说明状态还没想好，这时候敲代码只是在延长错误。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b35">六个格子逐项填完，状态才算定下来。第 ② ③ ④ 步（转移、边界、答案）都是在这张骨架上补肉：阶段与位置的组合数决定复杂度，值的类型决定会不会溢出。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b36"><b>状态 = 把“转移需要的那点信息”全部钉进下标，一个不漏、一个不多</b>。</p><ul><li id="b37">状态里必须装下“转移需要的那点信息”。LIS 需要知道“能接在谁后面”，所以下标里必须有 i。</li><li id="b38">同一道题可以有好几种状态定义，选那个让转移式最短的（本节末的三大模型就是三种常见选法）。</li></ul><p id="b39">写不出来就先停手：注释都写不出的数组，写下去只是在延长错误。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b40"><div class="tq">最大子段和（P1115）：状态怎么设？为什么 <code>dp[i] = max(a[i], dp[i-1] + a[i])</code> 就够了，答案为什么是 max(dp[i])？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">状态必须带“以 a[i] 结尾”：<code>f[i] = max(a[i], f[i-1] + a[i])</code> 就是二选一——要么从 a[i] 重新开一段，要么把 a[i] 接在前一段后面；f[i−1] 保证以 a[i−1] 结尾，所以右边一定接得上。<b>答案取 max(f[i])</b>，因为最优子段一定以某个位置结尾，而 f 只保证“以 i 结尾”，不知道哪个 i 最好。常见错路：状态写成“前 i 个数的最大子段和”，a[i] 选不选在转移式里说不清；或者答案写成 f[n]，全负数时必错。</div></details></li><li id="b41"><div class="tq">把 LIS 条件里的 &lt; 换成 &lt;=、&gt;、&gt;=，分别求的是什么？如果要求“最长上升子序列的个数”，状态要加什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">&lt; 是严格上升，&lt;= 是最长不下降，&gt; 是最长严格下降，&gt;= 是最长不上升——改的只是“a[j] 能不能接在 a[i] 前面”这一个判定里的等号。求“最长上升子序列的个数”时状态照旧，另开一个与 f 平行的 cnt[i]：f[j]+1 &gt; f[i] 时 cnt[i] = cnt[j]，相等时 cnt[i] += cnt[j]。常见错路：只看 cnt 不看长度，把所有更短的前驱也算进方案数，答案偏大；数值有重复时还得去重，同一个串会被不同下标记多次。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b42">初值：整张表刷成什么，决定“不可达”会不会被当成答案</b><span class="dcover">覆盖：fill / memset / 0x3f3f3f3f / sizeof 陷阱 / 多测清空</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b43">边界状态能单独赋值，可那些“还没算过”的格子该是什么？全局数组默认全 0，于是求最大值时，一个不可达的状态会以 0 的身份混进 <code>max</code>，被当成“合法的很差答案”。刷表这一步选错工具或选错值，都不会当场报错，而是几十行之后答案莫名偏大或偏小。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b44">先看“不刷表”会出什么事</span></div><p id="b45">求最大值且不要求“恰好”时，0 恰好是对的初值；但题目一旦要求“恰好凑出容量”，不可达状态必须被排除。此时它若是 0，就等于宣称“这个容量能凑出来，代价是 0”。</p><pre id="b46"><code><span class="k">int</span> dp[<span class="n">1005</span>];        <span class="c">// 全局，默认全 0</span>
-<span class="c">// 恰好装满容量 10 的题：dp[10] 没算过时是 0，</span>
-<span class="c">// max(dp[10], ...) 会把它当成一个真实答案，最终输出 0 而不是“无解”</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b47">所以“初值”不是顺手清零，而是在<b>告诉程序这个状态能不能用</b>：不要求“恰好”时填 0；要求“恰好”时先整表填 −INF，再把真正可达的格子覆盖掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b48">两个刷表工具：memset 按字节，fill 按元素</span></div><pre id="b49"><code><span class="k">const</span> <span class="k">int</span> INF =  <span class="n">0x3f3f3f3f</span>;      <span class="c">//  1061109567</span>
-<span class="k">const</span> <span class="k">int</span> NEG = -<span class="n">0x3f3f3f3f</span>;      <span class="c">// -1061109567</span>
-
-<span class="k">int</span> dp[<span class="n">1005</span>];
-
-<span class="k">memset</span>(dp, <span class="n">0</span>, <span class="k">sizeof</span> dp);          <span class="c">// 全 0：求最大值且不要求“恰好”时用</span>
-<span class="k">fill</span>(dp, dp + n + <span class="n">1</span>, NEG);         <span class="c">// 全 −INF：求最大值且要求“恰好凑出”时用</span>
-<span class="k">fill</span>(dp, dp + n + <span class="n">1</span>, <span class="n">0</span>);           <span class="c">// 只清前 n+1 个：多测时用它，省掉清整张 10⁶ 的表</span></code></pre><table><thead><tr><th id="b50">写法</th><th id="b51">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b52">fill(begin, end, v)</td><td id="b53">把左闭右开区间 [begin, end) 逐元素赋成 v。能填任意 int / long long 值，最通用。</td></tr><tr><td id="b54">memset(p, c, n)</td><td id="b55">把从 p 开始的 n 个<b>字节</b>都填成 c。只有“每个字节相同”的值才有效：0、−1、0x3f。</td></tr><tr><td id="b56">memset(dp, 0x3f, sizeof dp)</td><td id="b57">每字节 0x3f，拼成 int 就是 0x3f3f3f3f = 1061109567，常当正无穷。</td></tr><tr><td id="b58">sizeof dp</td><td id="b59">只有当 dp 还是数组时才是整张表的字节数。dp 当参数传进函数后退化成指针，sizeof 只剩 8。</td></tr><tr><td id="b60">为什么不用 INT_MAX</td><td id="b61">INT_MAX 加上任何正数都会溢出（未定义行为）。0x3f3f3f3f 加几百万也安全。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b62">memset 的单位是字节，所以只有“每个字节都相同”的值才写得出来：0、−1、0x3f。想填 1e18 或 4e18 这种数，只能用 fill。</p><p id="b63"><code>sizeof dp</code> 只在 dp 还是数组时等于整张表的字节数；一旦 dp 作为参数传进函数，它退化成指针，<code>sizeof</code> 只剩 8，这时 memset 只刷头 8 个字节——函数里的表全错。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b64">无穷大为什么不用 INT_MAX</span></div><pre id="b65"><code><span class="c">// 反例：INT_MAX 再往上加就溢出，未定义行为</span>
-<span class="k">const</span> <span class="k">int</span> BAD = <span class="k">INT_MAX</span>;
-
-<span class="c">// 正例：0x3f3f3f3f 加几百万仍安全</span>
-<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;   <span class="c">// 1061109567</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b66">转移里一定会出现 <code>dp[x] + w</code>。只要有一个格子是 INT_MAX，加任何正数都会溢出，结果是负数还是别的由编译器决定。<code>0x3f3f3f3f</code> 只有 10.6 亿，加上几百万的路径代价仍然安全；两个这样的数相加约 21.2 亿，也仍在 int 范围内。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b67"><b>先决定“不可达”长什么样，再选工具把它铺满整张表</b>。</p><pre id="b68"><code><span class="k">fill</span>(dp, dp + n + <span class="n">1</span>, NEG);
-<span class="k">memset</span>(dp, <span class="n">0</span>, <span class="k">sizeof</span> dp);</code></pre><ul><li id="b69">多测题每个测试点都要重新刷表，漏刷一次后面全错，且错得莫名其妙。</li><li id="b70">long long 数组不要用 memset(dp, 0x3f, ...)：得到的 0x3f3f3f3f3f3f3f3f ≈ 4.6×10¹⁸ 本身能用，但两个这样的数相加就溢出；老实用 fill 填 1e18 或 4e18。</li></ul></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b71"><div class="tq">数字三角形如果允许负数，<code>int ans = dp[n][1]</code> 还能用，但写成 0 起步就错了。为什么边界和答案初值要分开考虑？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">边界和答案初值是两件事：<code>dp[1][1] = a[1][1]</code> 是状态的地基，必须无条件等于真实值；<code>int ans = dp[n][1]</code> 只是扫描起点，必须取一个<b>合法格子</b>当前的值。写成 0 起步，等于假设“存在一条和 ≥ 0 的路径”，允许负数后这个假设不成立，全负数据会输出 0。常见错路：样例全非负时 0 起步也能过，于是以为这行无所谓。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b72">数字三角形：四步法在一条路径上落地</b><span class="cover">覆盖：洛谷 P1216 / 数字三角形 DP</span></div><div class="walk-req"><b>需求</b><p id="b73">例题 · 数字三角形 · <a href="https://www.luogu.com.cn/problem/P1216" target="_blank" rel="noopener">洛谷 P1216</a> <span class="badge diff">普及-</span></p><p id="b74">给出一个 n 层的数字三角形，第 i 层有 i 个整数。从顶层唯一的那个数出发，每一步可以走到下一层的正下方或右下方（第 i 层第 j 列可以走到第 i+1 层第 j 列或第 j+1 列）。求一条从顶到底的路径，使路径上所有数字之和最大，输出这个最大和。</p><p id="b75">输入：第一行一个整数 n（1 ≤ n ≤ 1000）；接下来 n 行，第 i 行 i 个非负整数（每个不超过 100）。输出：一行一个整数，即最大路径和。</p><div class="cap" id="b76">样例</div><pre id="b77"><code>输入：
-<span class="n">5</span>
-<span class="n">7</span>
-<span class="n">3</span> <span class="n">8</span>
-<span class="n">8</span> <span class="n">1</span> <span class="n">0</span>
-<span class="n">2</span> <span class="n">7</span> <span class="n">4</span> <span class="n">4</span>
-<span class="n">4</span> <span class="n">5</span> <span class="n">2</span> <span class="n">6</span> <span class="n">5</span>
-输出：
-<span class="n">30</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>状态（四步法 ①）：开表，把 a 和 dp 都放到全局区</div><pre id="b78"><code><span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1005</span>;         <span class="c">// n ≤ 1000，开 1005 让下标 1000 安全</span>
-<span class="k">int</span> a[MAXN][MAXN];             <span class="c">// 原始数字三角形</span>
-<span class="k">int</span> dp[MAXN][MAXN];            <span class="c">// dp[i][j]：从顶走到 (i,j) 的最大路径和</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n;
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j)
-            <span class="k">cin</span> &gt;&gt; a[i][j];</code></pre><p id="b79">两个数组各占 1005×1005×4 B ≈ 4 MB，合计约 8 MB。</p><div class="ws-why"><b>为什么</b><p id="b80">n 最大 1000，数组必须开到 1000 以上：写成 1000 时 <code>a[1000]</code> 越界，本地可能不报错、评测机 RE。</p><p id="b81">1005×1005 的 int 表只能放全局静态区；写进 main 里是栈内存，通常只有 1~8 MB，两个 4 MB 的表直接段错误。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>边界（四步法 ③）：把地基写死</div><pre id="b82"><code>    <span class="c">// ③ 边界：起点没有“上面”，它的路径和就是它自己</span>
-    dp[<span class="n">1</span>][<span class="n">1</span>] = a[<span class="n">1</span>][<span class="n">1</span>];</code></pre><p id="b83">整张表只有这一个状态不需要转移。</p><div class="ws-why"><b>为什么</b><p id="b84">不写这行，<code>dp[1][1]</code> 就是 0，后面每一个格子都跟着错；而错出来的答案往往还挺“合理”，是最难查的一类 WA。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>转移（四步法 ②）：两个前驱，三种位置</div><pre id="b85"><code>    <span class="c">// ② 转移：按行推进。第 i 行只依赖第 i-1 行，所以“按行的顺序”天然就是合法的计算顺序</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j) {
-            <span class="k">if</span> (j == <span class="n">1</span>)                       <span class="c">// 左边缘：没有左上格子，只能从正上方来</span>
-                dp[i][j] = a[i][j] + dp[i - <span class="n">1</span>][j];
-            <span class="k">else</span> <span class="k">if</span> (j == i)                  <span class="c">// 右边缘：没有正上格子，只能从左上方来</span>
-                dp[i][j] = a[i][j] + dp[i - <span class="n">1</span>][j - <span class="n">1</span>];
-            <span class="k">else</span>                              <span class="c">// 中间：两个前驱取优</span>
-                dp[i][j] = a[i][j] + <span class="k">max</span>(dp[i - <span class="n">1</span>][j - <span class="n">1</span>], dp[i - <span class="n">1</span>][j]);
-        }</code></pre><p id="b86">第 i 层只有 1..i 列存在，所以内层上界是 i 而不是 n：<code>j == 1</code> 时没有左上格，<code>j == i</code> 时没有正上格。</p><div class="ws-why"><b>为什么</b><p id="b87">i 从 2 开始，因为第 1 行已被边界处理完；按行推进之所以合法，是因为第 i 行只读第 i−1 行——遍历顺序就是状态图的拓扑序。</p><p id="b88">如果统一写 <code>max(dp[i-1][j-1], dp[i-1][j])</code>，就会读到 <code>dp[*][0]</code> 和 <code>dp[i-1][i]</code> 这两个不存在的格子：它们恒为 0，一旦进了 max，答案会被悄悄改小。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>答案（四步法 ④）：底行的最大值</div><pre id="b89"><code>    <span class="c">// ④ 答案：底行最大值，不是 dp[n][n]</span>
-    <span class="k">int</span> ans = dp[n][<span class="n">1</span>];
-    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">2</span>; j &lt;= n; ++j) ans = <span class="k">max</span>(ans, dp[n][j]);
-
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b90">走到最右下角不一定是最大和：样例里 <code>dp[5][5] = 24</code>，而答案是 <code>dp[5][2] = 30</code>。</p><p id="b91">ans 从 <code>dp[n][1]</code> 这个<b>合法格子</b>起步。本题数字非负，用 0 起步也能过，但换一道允许负数的题就是错的——养成用真实格子起步的习惯。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>完整代码：提交版</div><div class="cap" id="b92">完整代码</div><pre id="b93"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>34 · CF1700 · 二分与双指针</h1><div class="sub">CF1700–1899 · 二分与双指针。4 道同档 CF 真题：773/A、1732/C1、732/D、1118/D2</div><div class="meta"><span class="badge diff">CF1700–1899</span><span>预计 120 分钟</span><span>4 道真题</span><span>二分与双指针</span><span>CF1700–1899</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">识别信号：二分与双指针</a><a href="#b17">常见转化：把题面变成可算的东西</a><a href="#b30">二分答案：找最小的可行值</a><a href="#b48">例题 1 · 成功率</a><a href="#b59">例题 2 · 谢赫（简单版）</a><a href="#b70">例题 3 · 考试</a><a href="#b83">挑战 4 · 咖啡与课业（困难版）</a><a href="#b103">数学补给 · 二分答案的复杂度</a><a href="#b109">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">本章是 <b>CF1700–1899</b>。这一节 4 道题都落在这一档，练的是同一种难度下的识别与转化，而不是背某个模板。</p><p id="b2">本组四题：成功率 · <a href="https://codeforces.com/problemset/problem/773/A" target="_blank" rel="noopener">773/A</a>（1700）；谢赫（简单版） · <a href="https://codeforces.com/problemset/problem/1732/C1" target="_blank" rel="noopener">1732/C1</a>（1800）；考试 · <a href="https://codeforces.com/problemset/problem/732/D" target="_blank" rel="noopener">732/D</a>（1700）；咖啡与课业（困难版） · <a href="https://codeforces.com/problemset/problem/1118/D2" target="_blank" rel="noopener">1118/D2</a>（1700）。</p><p id="b3">先读题，卡住 20 分钟再看提示；提示不够再点开思路。每道题都给出了完整 C++17 与易错点，代码跑过原题官方测试。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">识别信号：二分与双指针</b><span class="dcover">覆盖：数据范围 / 对象 / 操作 / 工具选择</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">这组 4 道题都在 <b>CF1700–1899</b> 段。先别写代码：题面里出现什么信号，会让你想到这一类方法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b6">先看数据范围</span></div><p id="b7">n 是 1e3、1e5 还是 1e18？它直接排除掉一半算法。</p><div class="dcheck"><b>验证 / 关键</b><p id="b8">复杂度是硬约束；先算 n 的上限，再谈优化。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b9">再看对象与操作</span></div><p id="b10">题面出现“最大化最小值/最小化最大值/至少 k 个”，或答案有单调性。</p><div class="dcheck"><b>验证 / 关键</b><p id="b11">把题面里的“对象”和“操作”各写一行；方法通常由这两行决定。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b12">最后选工具</span></div><p id="b13">把答案当变量写 check(mid)；确认 check 单调；二分边界用 lo/hi 半开区间，最后核对。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">工具不是越多越好；能 O(n log n) 解决就不要上 O(n√n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b15">先认信号，再选工具；这一步错了，后面代码写得再对也是 0 分。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b16"><div class="tq">如果数据范围放大 10 倍，哪一步先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b17">常见转化：把题面变成可算的东西</b><span class="dcover">覆盖：等价转化 / 暴力对拍 / 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b18">同一道题换一种说法，往往就从“不会”变成“模板”。这一节练的是转化，不是背代码。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b19">去掉无关信息</span></div><p id="b20">只保留会影响答案的量：下标、大小关系、奇偶、余数、连通性。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">题面里的故事、名字、颜色通常都可以丢掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b22">找等价量</span></div><p id="b23">把“要求”写成等式/不等式/判定：答案 = 前缀差、最大子段和、逆序对、最短路……</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">把答案当变量写 check(mid)；确认 check 单调；二分边界用 lo/hi 半开区间，最后核对。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b25">定复杂度，再写</span></div><p id="b26">先写暴力，确认样例；再按数据范围换优化。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">暴力不是浪费时间，它是对拍的基准。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b28">转化对了，代码通常只有二三十行；转化错了，写三百行也过不了。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b29"><div class="tq">怎么用暴力验证你的转化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：随机造 n≤8 的小数据，分别跑暴力和新算法，对拍 1000 组。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b30">二分答案：找最小的可行值</b><span class="cover">覆盖：二分与双指针 / 模板 / 边界</span></div><div class="walk-req"><b>需求</b><p id="b31">给 n 个数，找最小的 x，使得至少 k 个数 ≤ x。</p><p id="b32">先看模板；真正的题会把“区间/数组/图”换掉，骨架不变。</p><p id="b33">本组真题：<a href="https://codeforces.com/problemset/problem/773/A" target="_blank" rel="noopener">773/A</a>（成功率）</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>定状态/定顺序</div><p id="b34">先把要维护的量写清楚，再决定枚举顺序。</p><div class="ws-why"><b>为什么</b><p id="b35">顺序错了，后面的循环就会重复或漏算。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>核心循环</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1005</span>;         <span class="c">// n ≤ 1000，开 1005 让下标 1000 安全</span>
-<span class="k">int</span> a[MAXN][MAXN];             <span class="c">// 原始数字三角形</span>
-<span class="k">int</span> dp[MAXN][MAXN];            <span class="c">// dp[i][j]：从顶走到 (i,j) 的最大路径和</span>
-
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
 
-    <span class="k">int</span> n;
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j)
-            <span class="k">cin</span> &gt;&gt; a[i][j];
+    <span class="k">int</span> n, k;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; k;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> &amp;x : a) <span class="k">cin</span> &gt;&gt; x;
+    <span class="k">sort</span>(a.<span class="k">begin</span>(), a.<span class="k">end</span>());
 
-    <span class="c">// ③ 边界：起点没有“上面”，它的路径和就是它自己</span>
-    dp[<span class="n">1</span>][<span class="n">1</span>] = a[<span class="n">1</span>][<span class="n">1</span>];
-
-    <span class="c">// ② 转移：按行推进。第 i 行只依赖第 i-1 行，所以“按行的顺序”天然就是合法的计算顺序</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j) {
-            <span class="k">if</span> (j == <span class="n">1</span>)                       <span class="c">// 左边缘：没有左上格子，只能从正上方来</span>
-                dp[i][j] = a[i][j] + dp[i - <span class="n">1</span>][j];
-            <span class="k">else</span> <span class="k">if</span> (j == i)                  <span class="c">// 右边缘：没有正上格子，只能从左上方来</span>
-                dp[i][j] = a[i][j] + dp[i - <span class="n">1</span>][j - <span class="n">1</span>];
-            <span class="k">else</span>                              <span class="c">// 中间：两个前驱取优</span>
-                dp[i][j] = a[i][j] + <span class="k">max</span>(dp[i - <span class="n">1</span>][j - <span class="n">1</span>], dp[i - <span class="n">1</span>][j]);
-        }
-
-    <span class="c">// ④ 答案：底行最大值，不是 dp[n][n]</span>
-    <span class="k">int</span> ans = dp[n][<span class="n">1</span>];
-    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">2</span>; j &lt;= n; ++j) ans = <span class="k">max</span>(ans, dp[n][j]);
-
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">int</span> lo = <span class="n">0</span>, hi = n;          <span class="c">// [lo,hi)</span>
+    <span class="k">while</span> (lo &lt; hi) {
+        <span class="k">int</span> mid = lo + (hi - lo) / <span class="n">2</span>;
+        <span class="k">if</span> (mid + <span class="n">1</span> &gt;= k) hi = mid;   <span class="c">// 至少有 k 个 &lt;= a[mid]</span>
+        <span class="k">else</span> lo = mid + <span class="n">1</span>;
+    }
+    <span class="k">cout</span> &lt;&lt; a[lo] &lt;&lt; <span class="s">"\n"</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b94">上面五段就是这份程序的五处，一段不多一段不少。抄一遍比读十遍有用：四步法落到代码上，正好是“开表 / 边界 / 转移 / 答案”四块加一个外壳。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b95"><b>题型特征</b>：看到“从左上走到右下”“每步只能往下或往右下”“求最大和 / 最小代价”，先想多阶段线性 DP——阶段是行，位置是列。</p><p id="b96"><b>复杂度</b>：状态数 n(n+1)/2 ≈ 5×10⁵，单次转移 O(1)，总时间 O(n²)、空间 O(n²)；n = 1000 时约 10⁶ 次基本操作，1 毫秒量级。空间可压到 O(n)（本节滚动数组）。</p><ul><li id="b97">答案写成 <code>dp[n][n]</code>：右下角不一定最优，样例就会输出 24。</li><li id="b98">漏写边界 <code>dp[1][1] = a[1][1]</code>：整表从 0 起，样例全对也可能 WA。</li><li id="b99"><code>MAXN</code> 写成 1000 且 n = 1000：<code>a[1000]</code> 越界。</li><li id="b100">允许负数时 ans 仍从 0 起步：全负数据会输出 0。</li></ul><p id="b101"><b>可扩展</b>：把外层换成从 n 到 1 倒推，就变成“从底走到顶”；把 max 换成 min 求最小路径和。</p><div class="tags"><span>模型：多阶段线性 DP</span><span>O(n²) 时间 / O(n²) 空间</span><span>坑：答案是底行最大值，不是 dp[n][n]</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b102"><div class="tq">如果题目要求输出这条最大和路径本身而不只是和，需要多存什么？为什么存“从哪来”比存“整条路径”省空间？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">多存一个 <code>pre[i][j]</code>，只记下 (i,j) 的最优值来自 (i−1,j−1) 还是 (i−1,j)，一个字节就够。因为“到前驱的那条路径”再加一步就是到当前格的最优路径，从底行最优格沿 pre 倒推 n 步即可还原整条。常见错路：在 dp 里存 vector 存整条路径，每次转移复制 O(n)，总复杂度从 O(n²) 涨到 O(n³)，n = 1000 时是 10⁹，既超时又爆内存。</div></details></li><li id="b103"><div class="tq">如果题目改成“可以从底边任意位置出发、走到顶”，状态定义和答案位置要怎么改？代码要改几行？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">把状态掉个头：dp[i][j] = 从 (i,j) 出发走到顶的最大和，边界仍是 <code>dp[1][1] = a[1][1]</code>，只是计算顺序改成 i 从 n−1 递减到 1；答案还是底行的 max(dp[n][1..n])，因为起点可以是底边任意一格。转移式一个字都不用改，向上走的两条来路仍然是 (i−1,j) 和 (i−1,j−1)。常见错路：以为要重推转移式或改答案位置；以及忘了必须先把整个三角形读进 a[][] 再倒着算，不能边读边推。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b104">例题 · 先自己做，再看解析</div><p id="b105">下面 3 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b106">例题 1 · 数字三角形</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1216</span><span class="badge diff">普及-</span><a href="https://www.luogu.com.cn/problem/P1216" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b107">给出一个 n 层的数字三角形，第 i 层有 i 个整数。从顶层唯一的那个数出发，每一步可以走到下一层的正下方或右下方（第 i 层第 j 列可以走到第 i+1 层第 j 列或第 j+1 列）。求一条从顶到底的路径，使路径上所有数字之和最大，输出这个最大和。</p><p id="b108">输入：第一行一个整数 n（1 ≤ n ≤ 1000）；接下来 n 行，第 i 行 i 个非负整数（每个不超过 100）。输出：一行一个整数，即最大路径和。</p></div><div class="cap" id="b109">样例</div><div class="csample">输入：
-5
-7
-3 8
-8 1 0
-2 7 4 4
-4 5 2 6 5
-
-输出：
-30</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b110">先自己推一遍，别急着看代码。</p><p id="b111">提示：这题的关键是「n 最大 1000，数组必须开到 1000 以上：写成 1000 时 a[1000] 越界，本地可能不报错、评测机 RE。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b112"><p>n 最大 1000，数组必须开到 1000 以上：写成 1000 时 <code>a[1000]</code> 越界，本地可能不报错、评测机 RE。</p><p>1005×1005 的 int 表只能放全局静态区；写进 main 里是栈内存，通常只有 1~8 MB，两个 4 MB 的表直接段错误。</p><p>不写这行，<code>dp[1][1]</code> 就是 0，后面每一个格子都跟着错；而错出来的答案往往还挺“合理”，是最难查的一类 WA。</p><p>i 从 2 开始，因为第 1 行已被边界处理完；按行推进之所以合法，是因为第 i 行只读第 i−1 行——遍历顺序就是状态图的拓扑序。</p><p>如果统一写 <code>max(dp[i-1][j-1], dp[i-1][j])</code>，就会读到 <code>dp[*][0]</code> 和 <code>dp[i-1][i]</code> 这两个不存在的格子：它们恒为 0，一旦进了 max，答案会被悄悄改小。</p><p>走到最右下角不一定是最大和：样例里 <code>dp[5][5] = 24</code>，而答案是 <code>dp[5][2] = 30</code>。</p><p>ans 从 <code>dp[n][1]</code> 这个<b>合法格子</b>起步。本题数字非负，用 0 起步也能过，但换一道允许负数的题就是错的——养成用真实格子起步的习惯。</p><p>上面五段就是这份程序的五处，一段不多一段不少。抄一遍比读十遍有用：四步法落到代码上，正好是“开表 / 边界 / 转移 / 答案”四块加一个外壳。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>n 最大 1000，数组必须开到 1000 以上：写成 1000 时 a[1000] 越界，本地可能不报错、评测</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>1005×1005 的 int 表只能放全局静态区；写进 main 里是栈内存，通常只有 1~8 MB，两个 4</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>不写这行， dp[1][1] 就是 0，后面每一个格子都跟着错；而错出来的答案往往还挺“合理”，是最难查的一类 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>i 从 2 开始，因为第 1 行已被边界处理完；按行推进之所以合法，是因为第 i 行只读第 i−1 行——遍历顺</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b113"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1005</span>;         <span class="c">// n ≤ 1000，开 1005 让下标 1000 安全</span>
-<span class="k">int</span> a[MAXN][MAXN];             <span class="c">// 原始数字三角形</span>
-<span class="k">int</span> dp[MAXN][MAXN];            <span class="c">// dp[i][j]：从顶走到 (i,j) 的最大路径和</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n;
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j)
-            <span class="k">cin</span> &gt;&gt; a[i][j];
-
-    <span class="c">// ③ 边界：起点没有“上面”，它的路径和就是它自己</span>
-    dp[<span class="n">1</span>][<span class="n">1</span>] = a[<span class="n">1</span>][<span class="n">1</span>];
-
-    <span class="c">// ② 转移：按行推进。第 i 行只依赖第 i-1 行，所以“按行的顺序”天然就是合法的计算顺序</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j) {
-            <span class="k">if</span> (j == <span class="n">1</span>)                       <span class="c">// 左边缘：没有左上格子，只能从正上方来</span>
-                dp[i][j] = a[i][j] + dp[i - <span class="n">1</span>][j];
-            <span class="k">else</span> <span class="k">if</span> (j == i)                  <span class="c">// 右边缘：没有正上格子，只能从左上方来</span>
-                dp[i][j] = a[i][j] + dp[i - <span class="n">1</span>][j - <span class="n">1</span>];
-            <span class="k">else</span>                              <span class="c">// 中间：两个前驱取优</span>
-                dp[i][j] = a[i][j] + <span class="k">max</span>(dp[i - <span class="n">1</span>][j - <span class="n">1</span>], dp[i - <span class="n">1</span>][j]);
-        }
-
-    <span class="c">// ④ 答案：底行最大值，不是 dp[n][n]</span>
-    <span class="k">int</span> ans = dp[n][<span class="n">1</span>];
-    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">2</span>; j &lt;= n; ++j) ans = <span class="k">max</span>(ans, dp[n][j]);
-
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b114">例题 2 · 合唱队形</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1091</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1091" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b115">n 位同学站成一排，音乐老师要请其中若干位出列，使剩下的同学排成“合唱队形”。</p><p id="b116">合唱队形指：剩下的 k 位同学从左到右编号 1..k，身高为 T₁…T_k，存在一个位置 i 使得 T₁ &lt; T₂ &lt; … &lt; T_i 且 T_i &gt; T_{i+1} &gt; … &gt; T_k。也就是先严格上升、再严格下降。</p><p id="b117">输入：第一行一个整数 n（2 ≤ n ≤ 100）；第二行 n 个整数，表示从左到右每位同学的身高（130 ≤ T ≤ 230）。输出：一行一个整数，表示最少需要几位同学出列。</p></div><div class="cap" id="b118">样例</div><div class="csample">输入：
-8
-186 186 150 200 160 130 197 220
-
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b37">排序后“至少 k 个 ≤ x”等价于 x 至少是第 k 小的数；二分下标找第 k 小。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>边界与复杂度</div><p id="b38">跑 n=1、n=2、全相同、全不同四组小数据。</p><div class="ws-why"><b>为什么</b><p id="b39">模板的复杂度是这一类题的底线；真题可能还要多一层优化。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b40"><b>题型特征</b>：题面出现“最大化最小值/最小化最大值/至少 k 个”，或答案有单调性。</p><p id="b41"><b>复杂度</b>：模板是这一类题的起点；真题按数据范围再加 log/根号。</p><ul><li id="b42">先写暴力对拍。</li><li id="b43">边界：n=1、空输入、0 下标。</li><li id="b44">多测清空。</li></ul><div class="tags"><span>模型：二分与双指针</span><span>CF 模板</span><span>坑：边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b45"><div class="tq">模板能直接套到本组四题吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不一定；先看每题的对象/操作，模板只提供骨架。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b46">例题 · 先自己做，再看解析</div><p id="b47">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b48">例题 1 · 成功率</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 773/A</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/773/A" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b49">题意：你在 Codeforces 上已经提交了 y 次，其中 x 次通过，当前成功率就是 x / y。你最喜欢的分数是 p / q（保证是最简分数），每次新的提交要么通过要么不通过，问最少还要再提交多少次，才能让成功率恰好等于 p / q；如果永远做不到，输出 -1。</p><p id="b50">输入格式：第一行一个整数 t（1 ≤ t ≤ 1000），表示测试组数。接下来每组一行四个整数 x, y, p, q（0 ≤ x ≤ y ≤ 10^9，0 ≤ p ≤ q ≤ 10^9，y > 0，q > 0），并且保证 p / q 是既约分数。</p><p id="b51">输出格式：每组输出一行一个整数，表示最少需要新增的提交次数；无解输出 -1。</p><p id="b52">关键约束：x、y、p、q 都到 10^9，t 到 1000，所以每组必须在 O(log 10^9) 内算完，并且所有中间量都要开 64 位整数。另外“p / q 既约”这个条件非常关键，它决定了终局的形态只有一种可能。</p></div><div class="cap" id="b53">样例</div><div class="csample">输入：
+4
+3 10 1 2
+7 14 3 8
+20 70 2 7
+5 6 1 1
 
 输出：
 4
-</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b119">先自己推一遍，别急着看代码。</p><p id="b120">提示：这题的关键是「枚举最高点 i（1 ≤ i ≤ n）。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b121"><p>枚举最高点 i（1 ≤ i ≤ n）。</p><p>左半边：以 i 结尾的最长严格上升子序列长度 f[i]，用标准 LIS 正着算一遍。</p><p>右半边：以 i 开头的最长严格下降子序列长度 g[i]。做法是把 i 从 n 往 1 倒着扫，对 j &gt; i 且 T[j] &lt; T[i] 的做 g[i] = max(g[i], g[j] + 1)——本质就是在反方向上求一次 LIS。</p><p>以 i 为峰能留下的最多人数是 f[i] + g[i] − 1（i 被两段各数了一次，减掉重复）。</p><p>答案 = n − max(f[i] + g[i] − 1)。复杂度 O(n²)，n ≤ 100 时约 10⁴ 次，瞬间出解。</p><p>为什么对：任何一个合法队形都有唯一的最高点 i，它左半边是 i 的上升前缀、右半边是 i 的下降后缀，长度不会超过 f[i] 与 g[i]；反过来取到 f[i]、g[i] 的两段拼起来一定合法。所以枚举 i 不重不漏。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>枚举最高点 i（1 ≤ i ≤ n）。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>左半边：以 i 结尾的最长严格上升子序列长度 f[i]，用标准 LIS 正着算一遍。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>右半边：以 i 开头的最长严格下降子序列长度 g[i]。做法是把 i 从 n 往 1 倒着扫，对 j &amp;gt; </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>以 i 为峰能留下的最多人数是 f[i] + g[i] − 1（i 被两段各数了一次，减掉重复）。</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b122"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+10
+0
+-1</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b54">提示 1：既然 p / q 是既约分数，那么最终“通过次数 / 总提交次数”只能是 (p·k) / (q·k) 的形式，k 是某个正整数。想一想为什么不能是别的分数。</p><p id="b55">提示 2：固定 k 之后能不能达到，只取决于两件事：通过次数要增加到 p·k（不能减少），不通过的次数要增加到 (q−p)·k。把这两句话写成两个不等式。</p><p id="b56">提示 3：两个不等式的左边都随着 k 变大而不减、右边是常数，所以“k 可行”这件事一旦成立就永远成立——二分最小的 k，答案就是 q·k − y。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b57"><p>关键观察一：既约分数锁死了终局。设最终有 X 次通过、Y 次总提交，则 X / Y = p / q，即 q·X = p·Y。因为 gcd(p, q) = 1，所以 q 必须整除 Y，可设 Y = q·k，代回得到 X = p·k。也就是说终局完全由一个整数 k 决定，不需要考虑别的分数形式。</p><p>关键观察二：失败次数只会增加，不会减少。当前有 x 次通过、y − x 次不通过；终局要有 p·k 次通过、(q − p)·k 次不通过。既然每做一次新提交要么让通过数 +1、要么让不通过数 +1，那么到达终局可行当且仅当 p·k ≥ x 且 (q − p)·k ≥ y − x：多出来的部分用对应的新提交补齐即可，两边都够就一定凑得出来。</p><p>可行性关于 k 单调：两个不等式左边都随 k 单调不减（p ≥ 0，q − p ≥ 0），右边是常数，所以只要某个 k 可行，更大的 k 也一定可行。于是可以二分出最小的可行 k；答案就是终局总提交 q·k 减去已有的 y。</p><p>二分的上界：只要可行，k = y 就一定够。因为 p ≥ 1 时 y·p ≥ x；而 q − p ≥ 1 时 y·(q − p) ≥ y ≥ y − x。所以只需在 [1, y] 里二分；如果连 k = y 都不可行，那更大的 k 也不可能可行（单调性），直接输出 -1。这一步顺便把 p = 0、p = q 这些退化情况统一处理掉了，不需要任何特判。</p><p>复杂度：每组 O(log y) 次判定，总计 O(t log 10^9)；p·k 最大约 10^18，用 long long 存中间结果。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>关键观察一：既约分数锁死了终局。设最终有 X 次通过、Y 次总提交，则 X / Y = p / q，即 q·X </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>关键观察二：失败次数只会增加，不会减少。当前有 x 次通过、y − x 次不通过；终局要有 p·k 次通过、(q</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>可行性关于 k 单调：两个不等式左边都随 k 单调不减（p ≥ 0，q − p ≥ 0），右边是常数，所以只要某</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>二分的上界：只要可行，k = y 就一定够。因为 p ≥ 1 时 y·p ≥ x；而 q − p ≥ 1 时 y</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b58"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">105</span>;
-<span class="k">int</span> t[MAXN];        <span class="c">// 身高</span>
-<span class="k">int</span> f[MAXN];        <span class="c">// f[i]：以 i 结尾的最长严格上升子序列长度</span>
-<span class="k">int</span> g[MAXN];        <span class="c">// g[i]：以 i 开头的最长严格下降子序列长度</span>
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n;
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; t[i];
-
-    <span class="c">// 正着推：f[i] = 1 + max{ f[j] : j &lt; i 且 t[j] &lt; t[i] }</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        f[i] = <span class="n">1</span>;                                  <span class="c">// 边界：自成一串</span>
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; i; ++j)
-            <span class="k">if</span> (t[j] &lt; t[i]) f[i] = <span class="k">max</span>(f[i], f[j] + <span class="n">1</span>);
+    <span class="k">int</span> t;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;t) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (t--) {
+        <span class="k">long</span> <span class="k">long</span> x, y, p, q;
+        <span class="k">scanf</span>(<span class="s">"%lld %lld %lld %lld"</span>, &amp;x, &amp;y, &amp;p, &amp;q);
+        <span class="c">// Since p/q is irreducible, the final state must be (p*k)/(q*k).</span>
+        <span class="c">// Feasible  &lt;=&gt;  p*k &gt;= x  and  (q-p)*k &gt;= y-x</span>
+        <span class="k">auto</span> ok = [&amp;](<span class="k">long</span> <span class="k">long</span> k) -&gt; <span class="k">bool</span> {
+            <span class="k">return</span> p * k &gt;= x &amp;&amp; (q - p) * k &gt;= y - x;
+        };
+        <span class="k">if</span> (!<span class="f">ok</span>(y)) { <span class="f">puts</span>(<span class="s">"-1"</span>); <span class="k">continue</span>; }   <span class="c">// k = y is already a large enough bound</span>
+        <span class="k">long</span> <span class="k">long</span> lo = <span class="n">1</span>, hi = y;               <span class="c">// ok(y) holds, so an answer exists in [1, y]</span>
+        <span class="k">while</span> (lo &lt; hi) {
+            <span class="k">long</span> <span class="k">long</span> mid = lo + (hi - lo) / <span class="n">2</span>;
+            <span class="k">if</span> (<span class="f">ok</span>(mid)) hi = mid; <span class="k">else</span> lo = mid + <span class="n">1</span>;
+        }
+        <span class="k">printf</span>(<span class="s">"%lld\n"</span>, q * lo - y);           <span class="c">// final submissions q*k minus the y we already have</span>
     }
-
-    <span class="c">// 倒着推：g[i] = 1 + max{ g[j] : j &gt; i 且 t[j] &lt; t[i] }</span>
-    <span class="c">// 必须 i 从 n 递减，才能保证用到 g[j] 时它已经算好</span>
-    <span class="k">for</span> (<span class="k">int</span> i = n; i &gt;= <span class="n">1</span>; --i) {
-        g[i] = <span class="n">1</span>;
-        <span class="k">for</span> (<span class="k">int</span> j = n; j &gt; i; --j)
-            <span class="k">if</span> (t[j] &lt; t[i]) g[i] = <span class="k">max</span>(g[i], g[j] + <span class="n">1</span>);
-    }
-
-    <span class="k">int</span> keep = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        keep = <span class="k">max</span>(keep, f[i] + g[i] - <span class="n">1</span>);         <span class="c">// i 被两段都数了一次，减 1</span>
-
-    <span class="k">cout</span> &lt;&lt; n - keep &lt;&lt; <span class="s">"\n"</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>for (int i = 1; i &lt;= n; ++i)</code></td><td><td>正推阶段。i 从小到大，f[j] (j &lt; i) 一定已经算好——遍历顺序就是拓扑序。</td></td></tr><tr><td><code>f[i] = 1;</code></td><td><td>边界：任何一个人自己都能当一段上升序列，长度 1。漏写这句 f 全 0。</td></td></tr><tr><td><code>for (int i = n; i &gt;= 1; --i)</code></td><td><td>倒推阶段。g 的定义是“以 i 开头往下走”，依赖 j &gt; i，所以 i 必须从 n 往 1。写成从 1 到 n，g[j] 还没值，全错。</td></td></tr><tr><td><code>if (t[j] &lt; t[i])</code></td><td><td>严格下降：站在 i 看后面，只有比 i 矮的人才能接在 i 后面。等号不能加，题目要求严格。</td></td></tr><tr><td><code>f[i] + g[i] - 1</code></td><td><td>减 1 是因为最高点 i 在 f 和 g 里各出现一次。忘了减，留下的人数虚高 1，输出答案偏小 1。</td></td></tr><tr><td><code>n - keep</code></td><td><td>题目问“最少出列几位”，等于总人数减最多留下的人数。别直接输出 keep。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>g 数组用 i 从 1 到 n 推：用到的 g[j] 还没算出来，全是 1，下降段全被算成 1。样例恰好还能输出 4（因为 max f[i] 就是 4），但输入 5 / 1 2 3 2 1 时正确输出 0，它输出 2。</li><li>忘记 f[i] + g[i] − 1 里的 −1，输出比正确答案小 1；有的数据能过，纯属运气。</li><li>把 f 和 g 都算成“整个序列的 LIS 长度”，两段长度对不上同一个峰，拼出来的队形不合法。</li><li>最高点写成 for (int i = 2; i < n; ++i)、跳过端点：输入 5 / 5 4 3 2 1 正确输出 0，跳端点后输出 1。标准解法是 1..n 全枚举。</li><li>输出 keep 而不是 n − keep。读题时把最后一句话圈出来再写输出。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b123">挑战 3 · 乌龟棋</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1541</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P1541" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b124">棋盘是一行 N 个格子，第 i 格有一个分数 aᵢ（非负整数）。棋子从第 1 格出发，终点是第 N 格。</p><p id="b125">有 M 张爬行卡片，每张卡片上写着 1、2、3、4 之一，表示用掉这张卡后棋子向前走几格。每次从还没用过的卡片里挑一张，每张只能用一次；用完所有卡片后棋子恰好停在第 N 格。棋子自动获得起点格的分数，之后每到达一格就得到那一格的分数，求最大总得分。</p><p id="b126">输入格式：第一行两个整数 N、M（1 ≤ N ≤ 350，1 ≤ M ≤ 120）。第二行 N 个非负整数 a₁…a_N（0 ≤ aᵢ ≤ 100）。第三行 M 个整数，每个在 1..4 之间，是卡片上的数字。</p><p id="b127">输出格式：一行一个整数，最大总得分。四种卡片每种不超过 40 张。</p></div><div class="cap" id="b128">样例</div><div class="csample">输入：
-9 5
-6 10 14 2 8 8 18 5 17
-1 3 1 2 1
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>return p * k &gt;= x &amp;&amp; (q - p) * k &gt;= y - x;</code></td><td>固定 k 的可行性判定：通过数和不通过数都只能增加，所以终局的两个分量都不能小于现在。</td></tr><tr><td><code>if (!ok(y)) { puts("-1"); continue; }</code></td><td>k = y 已经是足够大的上界：可行时它必然满足这两个不等式；若连它都不满足，由单调性可知永远无解。</td></tr><tr><td><code>printf("%lld\n", q * lo - y);</code></td><td>二分得到最小可行 k 后，终局总提交数是 q·k，减去已经提交的 y 就是新增次数；q·k 可达 10^18，必须用 long long。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>p = 0 与 p = q 这两类退化情况不要手写特判（很容易漏掉 x = y、x = 0 的细节），统一交给 ok(y) + 二分处理最稳。</li><li>判定式里的 p * k 与 (q - p) * k 都是 10^9 × 10^9 量级，结果可达 10^18，用 int 一定会溢出。</li><li>多测：t 最多 1000 组，lo / hi 必须在每组内部重新初始化，不能沿用上一组的状态。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b59">例题 2 · 谢赫（简单版）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1732/C1</span><span class="badge diff">1800</span><a href="https://codeforces.com/problemset/problem/1732/C1" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b60">题意：给定长度为 n 的数组 a，定义区间 [l, r] 的“代价”为 f(l, r) = sum(l, r) − xor(l, r)，其中 sum 是区间和、xor 是区间异或。简单版只有 1 次询问（q = 1），且保证 L = 1、R = n。要求在 [L, R] 内选一个子区间 [l, r]，使 f(l, r) 最大；若有多个，取长度 r − l + 1 最短的那个，输出任意一个最优解。</p><p id="b61">输入格式：多组测试。第一行一个整数 t（1 ≤ t ≤ 10^4）。每组第一行两个整数 n 和 q（1 ≤ n ≤ 10^5，q = 1），第二行 n 个整数 a_i（0 ≤ a_i ≤ 10^9），接下来 q 行每行两个整数 L_i, R_i（1 ≤ L_i ≤ R_i ≤ n）。保证所有测试的 n 之和不超过 2·10^5，且 L_1 = 1、R_1 = n。</p><p id="b62">输出格式：每组输出一行两个整数 l, r，表示找到的最优子区间。若有多组合法答案，输出其中任意一组。</p><p id="b63">关键约束：n 之和 2·10^5，不能枚举所有 O(n^2) 个区间；需要一个 O(n log n) 左右的做法，并且区间和最大约 10^14 要用 64 位整数。</p></div><div class="cap" id="b64">样例</div><div class="csample">输入：
+6
+1 1
+0
+1 1
+2 1
+5 10
+1 2
+3 1
+0 2 4
+1 3
+4 1
+0 12 8 3
+1 4
+5 1
+21 32 32 32 10
+1 5
+7 1
+0 1 0 1 0 1 0
+1 7
 
 输出：
-73</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b129">先自己推一遍，别急着看代码。</p><p id="b130">提示：这题的关键是「先统计 cnt[1..4]。状态 dp[i][j][k][l] = 四种卡片分别用掉 i、j、k、l 张时能拿到的最大得分。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b131"><p>先统计 cnt[1..4]。状态 dp[i][j][k][l] = 四种卡片分别用掉 i、j、k、l 张时能拿到的最大得分。</p><p>位置被四个下标完全决定：pos = 1 + i + 2j + 3k + 4l，这正是四步法里“把多余信息从状态里消掉”的做法。要是把 pos 也写进下标，状态数直接乘 350，内存爆掉。</p><p>转移：最后一次用的只可能是四种卡片之一，四类互斥且完备：dp[i][j][k][l] = a[pos] + max(dp[i−1][j][k][l], dp[i][j−1][k][l], dp[i][j][k−1][l], dp[i][j][k][l−1])，对应卡片张数为 0 的那一支跳过。</p><p>边界：dp[0][0][0][0] = a[1]。起点格自动得分，这一步漏了整题少 a[1]。</p><p>答案：dp[cnt1][cnt2][cnt3][cnt4]——所有卡片都用完，题目保证那时正好停在 N。不要取全表最大值。</p><p>顺序：i、j、k、l 全部从小到大。转移只引用下标更小的格子，四重循环的自然顺序就是拓扑序。</p><p>正确性：任意一个卡片使用顺序，都唯一对应一条从 (0,0,0,0) 走到 (cnt1,cnt2,cnt3,cnt4) 的路径（前缀里各类卡片的数量）；反过来，每个状态也唯一对应该前缀用掉了哪些卡片。所以状态不重不漏，而转移把“最后一张是哪类”四类情形列尽了，取 max 即得最优。</p><p>复杂度：状态数 ≤ 41⁴ ≈ 2.8×10⁶，每个状态 4 次比较，约 10⁷ 次运算；空间 41⁴×4 B ≈ 11 MB，必须开在全局。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先统计 cnt[1..4]。状态 dp[i][j][k][l] = 四种卡片分别用掉 i、j、k、l 张时能拿到</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>位置被四个下标完全决定：pos = 1 + i + 2j + 3k + 4l，这正是四步法里“把多余信息从状态里</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>转移：最后一次用的只可能是四种卡片之一，四类互斥且完备：dp[i][j][k][l] = a[pos] + ma</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>边界：dp[0][0][0][0] = a[1]。起点格自动得分，这一步漏了整题少 a[1]。</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b132"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+1 1
+1 1
+1 1
+2 3
+2 3
+2 4</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b65">提示 1：往区间右边多加一个数 x，区间和增加了 x，而异或最多也只能增加 x（异或只是把某些位由 0 变成 1）。由此比较一下 f(l, r) 与 f(l, r + 1)。</p><p id="b66">提示 2：f 对区间扩张是单调不减的，所以任何子区间的 f 都不会超过整个询问区间的 f——最大值其实是已知的。问题于是变成：在 f 等于最大值的前提下，把区间缩到最短。</p><p id="b67">提示 3：固定左端点 l，f(l, r) 关于 r 单调不减，可以二分出最小的 r 使 f(l, r) 达到最大值；对所有 l 做一遍即可。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b68"><p>关键观察（单调性）：把 x 接到区间右边，区间和增加 x，而区间异或会从 v 变成 v ⊕ x。恒有 v ⊕ x ≤ v + x，所以 f(l, r+1) − f(l, r) = x − ((v ⊕ x) − v) ≥ 0。对称地，往左边扩一个数也满足 f(l−1, r) ≥ f(l, r)。也就是说，区间越大，f 只增不减。</p><p>由单调性立刻得到：任意子区间 [l, r] ⊆ [L, R] 都可以扩张到 [L, R]，f 不会变小，因此最大值就是 F = f(L, R)，不需要真的去“找最大”。问题降级为：在满足 f(l, r) = F 的子区间中找长度最小的。</p><p>固定左端点 l 时，f(l, r) 关于 r 单调不减，并且永远不会超过 F（因为 [l, r] ⊆ [L, R]）。于是可以二分最小的 r 使 f(l, r) ≥ F；由“不超过 F”可知此时的 f 恰好等于 F，就得到以 l 开头的最短最优区间。若某个 l 连 r = R 都达不到 F，说明以 l 开头无解，跳过。</p><p>把所有 l 都试一遍，取长度最小者即为答案。由于二分判定要用 O(1) 求出 f(l, r)，预处理前缀和 ps 与前缀异或 px：sum = ps[r] − ps[l−1]，xor = px[r] ⊕ px[l−1]。总复杂度 O(n log n)。</p><p>平局处理：按 l 从小到大枚举，只在长度“严格变小”时更新答案，于是长度相同时保留最靠左的区间，符合“输出任意一个最优解”的要求。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>关键观察（单调性）：把 x 接到区间右边，区间和增加 x，而区间异或会从 v 变成 v ⊕ x。恒有 v ⊕ x</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>由单调性立刻得到：任意子区间 [l, r] ⊆ [L, R] 都可以扩张到 [L, R]，f 不会变小，因此最大</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>固定左端点 l 时，f(l, r) 关于 r 单调不减，并且永远不会超过 F（因为 [l, r] ⊆ [L, R</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>把所有 l 都试一遍，取长度最小者即为答案。由于二分判定要用 O(1) 求出 f(l, r)，预处理前缀和 ps</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b69"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">int</span> a[<span class="n">355</span>];                    <span class="c">// 棋盘第 i 格的分数</span>
-<span class="k">int</span> cnt[<span class="n">5</span>];                    <span class="c">// cnt[k]：数字 k 的卡片有几张</span>
-<span class="k">int</span> dp[<span class="n">41</span>][<span class="n">41</span>][<span class="n">41</span>][<span class="n">41</span>];        <span class="c">// dp[i][j][k][l]：四种卡片各用了 i/j/k/l 张时的最大得分</span>
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> t;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;t) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (t--) {
+        <span class="k">int</span> n, q;
+        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;q);
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">ps</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">px</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+            <span class="k">long</span> <span class="k">long</span> v;
+            <span class="k">scanf</span>(<span class="s">"%lld"</span>, &amp;v);
+            ps[i] = ps[i - <span class="n">1</span>] + v;
+            px[i] = px[i - <span class="n">1</span>] ^ v;
+        }
+        <span class="k">auto</span> f = [&amp;](<span class="k">int</span> l, <span class="k">int</span> r) -&gt; <span class="k">long</span> <span class="k">long</span> {
+            <span class="k">return</span> (ps[r] - ps[l - <span class="n">1</span>]) - (px[r] ^ px[l - <span class="n">1</span>]);
+        };
+        <span class="k">while</span> (q--) {
+            <span class="k">int</span> L, R;
+            <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;L, &amp;R);
+            <span class="k">long</span> <span class="k">long</span> best = <span class="f">f</span>(L, R);           <span class="c">// extending a segment never decreases f</span>
+            <span class="k">int</span> bl = L, br = R;
+            <span class="k">long</span> <span class="k">long</span> bestLen = R - L + <span class="n">1</span>;
+            <span class="k">for</span> (<span class="k">int</span> l = L; l &lt;= R; ++l) {
+                <span class="k">int</span> lo = l, hi = R, pos = -<span class="n">1</span>;
+                <span class="k">while</span> (lo &lt;= hi) {              <span class="c">// f(l, r) is non-decreasing in r</span>
+                    <span class="k">int</span> mid = lo + (hi - lo) / <span class="n">2</span>;
+                    <span class="k">if</span> (<span class="f">f</span>(l, mid) &gt;= best) { pos = mid; hi = mid - <span class="n">1</span>; }
+                    <span class="k">else</span> lo = mid + <span class="n">1</span>;
+                }
+                <span class="k">if</span> (pos != -<span class="n">1</span> &amp;&amp; (<span class="k">long</span> <span class="k">long</span>)(pos - l + <span class="n">1</span>) &lt; bestLen) {
+                    bestLen = pos - l + <span class="n">1</span>;
+                    bl = l; br = pos;
+                }
+            }
+            <span class="k">printf</span>(<span class="s">"%d %d\n"</span>, bl, br);
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>return (ps[r] - ps[l - 1]) - (px[r] ^ px[l - 1]);</code></td><td>用前缀和与前缀异或 O(1) 求出 f(l, r)，它既是二分里的判定函数，也是最后取值的工具。</td></tr><tr><td><code>long long best = f(L, R);</code></td><td>由扩张单调性，整个询问区间的 f 就是全局最大值，把它当作缩区间时要达到的目标值 F。</td></tr><tr><td><code>if (f(l, mid) &gt;= best) { pos = mid; hi = mid - 1; }</code></td><td>f(l, r) 关于 r 单调不减，二分最小的 r 使 f 达到 F；由于 f 不会超过 F，这个 r 就是最优区间按左端点 l 的最小右端点。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>a_i 可以等于 0：这些元素不影响 f 的值，但会影响区间长度，必须在“值相等”的前提下继续比较长度。</li><li>前缀和最大约 10^5 × 10^9 = 10^14，必须用 long long；前缀异或虽然不超过 2^30，也建议与和统一用 long long。</li><li>多测：前缀数组每组都要按当前 n 重新构造，不要把上一组的前缀残留带进来；每组都要把 q 次询问全部读完。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b70">例题 3 · 考试</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 732/D</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/732/D" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b71">题意：考试期共 n 天，Vasiliy 要考 m 门科目。给出每天可以考哪一科（d_i = 0 表示当天不能考任何科目），以及每门科目需要提前准备的天数 a_i。每天只能做一件事：考当天允许考的那一科（占满一整天），或者准备（准备时可以任意切换科目，不要求连续准备同一科）。每门科目必须且只能考一次，问最少在第几天结束时能考完全部科目。</p><p id="b72">输入格式：第一行两个整数 n, m（1 ≤ n, m ≤ 10^5）；第二行 n 个整数 d_1..d_n（0 ≤ d_i ≤ m），d_i 是第 i 天可以考的科目编号；第三行 m 个正整数 a_1..a_m（1 ≤ a_i ≤ 10^5），表示第 i 科需要准备的天数。</p><p id="b73">输出格式：输出一个整数，表示最少需要的天数；如果不可能考完，输出 -1。</p><p id="b74">关键约束：n、m 都到 10^5；每天最多考一科，每科只考一次，准备天数可以分散在多天里，而且可以先准备一部分再切换科目。</p></div><div class="cap" id="b75">样例 1</div><div class="csample">输入：
+7 2
+0 1 0 2 1 0 2
+2 1
+
+输出：
+5</div><div class="cap" id="b76">样例 2</div><div class="csample">输入：
+10 3
+0 0 1 2 3 0 2 0 1 2
+1 1 4
+
+输出：
+9</div><div class="cap" id="b77">样例 3</div><div class="csample">输入：
+5 1
+1 1 1 1 1
+5
+
+输出：
+-1</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b78">提示 1：如果 x 天能考完，那么 x + 1 天一定也能考完（多出来的那天随便休息或准备）。答案有单调性，试着二分“用多少天”。</p><p id="b79">提示 2：给定前 x 天，每科应该安排在哪天考？直觉是“越晚越好”——安排在这一科在 1..x 内的最后一次出现那天，这样能用来准备的天数最多。</p><p id="b80">提示 3：于是从第 1 天扫到第 x 天：凡是“不是某科最后一次出现”的日子都可以拿来准备；遇到某科的最后一次出现，就检查攒下的准备天数够不够 a_i，不够就失败。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b81"><p>单调性：设 f(x) 表示前 x 天能否考完。若 x 天可以，x + 1 天当然也可以（第 x+1 天什么都不做即可），所以可行的天数构成一个后缀。可以对天数二分，问题变成设计一个 O(n + m) 的 check(x)。</p><p>为什么“每科放在它的最后一次出现那天”最优：考试那天本来就不能用来准备，把某科的考试从第 p 天推到更晚的第 q 天（q 也是该科的合法考试日），只是把 p 这一天变成可准备日、把 q 这一天变成考试日，它在 q 之前可用的准备天数不会减少。所以越晚考越宽松，取 last[i] 是最优选择。</p><p>check(x) 的流程：先扫 1..x 求出每科的 last[i]；若有科目的 last[i] 不存在，说明前 x 天根本没机会考它，直接失败。然后从第 1 天扫到第 x 天，用一个 free 记录“目前可用来准备的天数”：不是某科最后出现的日子 free++；是某科 i 的最后出现日就要求 free ≥ a_i，然后 free −= a_i 并把该科记为已考。任何时刻不满足就失败。</p><p>正确性：这等价于经典的“按截止时间检查资源”模型。把每科的 last[i] 看成截止日、a_i 看成需要的准备量，所有准备天是同一个可互换的资源池；按截止日从小到大依次结算，只要每个截止点上累计资源都不少于累计需求，就存在合法安排。逐天扫描正好在每个截止点做了这个检查，因此贪心既必要又充分。</p><p>复杂度：每次 check 需要 O(x + m)（求 last 一遍、再扫一遍），二分 O(log n) 次，总计 O((n + m) log n)，1e5 规模轻松通过。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>单调性：设 f(x) 表示前 x 天能否考完。若 x 天可以，x + 1 天当然也可以（第 x+1 天什么都不做</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>为什么“每科放在它的最后一次出现那天”最优：考试那天本来就不能用来准备，把某科的考试从第 p 天推到更晚的第 q</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>check(x) 的流程：先扫 1..x 求出每科的 last[i]；若有科目的 last[i] 不存在，说明前</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>正确性：这等价于经典的“按截止时间检查资源”模型。把每科的 last[i] 看成截止日、a_i 看成需要的准备量</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b82"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">int</span> n, m;
-    <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;a[i]);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) { <span class="k">int</span> b; <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;b); ++cnt[b]; }
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m) != <span class="n">2</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">d</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;d[i]);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(m + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;a[i]);
 
-    dp[<span class="n">0</span>][<span class="n">0</span>][<span class="n">0</span>][<span class="n">0</span>] = a[<span class="n">1</span>];     <span class="c">// 起点第 1 格自动得分：这是唯一的边界</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= cnt[<span class="n">1</span>]; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= cnt[<span class="n">2</span>]; ++j)
-            <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt;= cnt[<span class="n">3</span>]; ++k)
-                <span class="k">for</span> (<span class="k">int</span> l = <span class="n">0</span>; l &lt;= cnt[<span class="n">4</span>]; ++l) {
-                    <span class="k">if</span> (i == <span class="n">0</span> &amp;&amp; j == <span class="n">0</span> &amp;&amp; k == <span class="n">0</span> &amp;&amp; l == <span class="n">0</span>) <span class="k">continue</span>;
-                    <span class="k">int</span> pos = <span class="n">1</span> + i + <span class="n">2</span> * j + <span class="n">3</span> * k + <span class="n">4</span> * l;   <span class="c">// 用了这些卡片后停在哪一格</span>
-                    <span class="k">int</span> best = <span class="n">0</span>;
-                    <span class="k">if</span> (i) best = <span class="k">max</span>(best, dp[i - <span class="n">1</span>][j][k][l]);
-                    <span class="k">if</span> (j) best = <span class="k">max</span>(best, dp[i][j - <span class="n">1</span>][k][l]);
-                    <span class="k">if</span> (k) best = <span class="k">max</span>(best, dp[i][j][k - <span class="n">1</span>][l]);
-                    <span class="k">if</span> (l) best = <span class="k">max</span>(best, dp[i][j][k][l - <span class="n">1</span>]);
-                    dp[i][j][k][l] = best + a[pos];            <span class="c">// 最后一步用的那张卡片决定这一格</span>
-                }
-    <span class="k">printf</span>(<span class="s">"%d\n"</span>, dp[cnt[<span class="n">1</span>]][cnt[<span class="n">2</span>]][cnt[<span class="n">3</span>]][cnt[<span class="n">4</span>]]);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">last</span>(m + <span class="n">1</span>, -<span class="n">1</span>);
+    <span class="k">auto</span> can = [&amp;](<span class="k">int</span> x) -&gt; <span class="k">bool</span> {
+        <span class="k">fill</span>(last.<span class="k">begin</span>(), last.<span class="k">end</span>(), -<span class="n">1</span>);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= x; ++i)
+            <span class="k">if</span> (d[i] &gt; <span class="n">0</span>) last[d[i]] = i;      <span class="c">// take every exam on its last possible day</span>
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+            <span class="k">if</span> (last[i] == -<span class="n">1</span>) <span class="k">return</span> <span class="k">false</span>;   <span class="c">// this subject cannot be passed within x days</span>
+        <span class="k">long</span> <span class="k">long</span> freeDays = <span class="n">0</span>;
+        <span class="k">int</span> done = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= x; ++i) {
+            <span class="k">if</span> (d[i] &gt; <span class="n">0</span> &amp;&amp; last[d[i]] == i) { <span class="c">// exam day: pay a[d[i]] preparation days</span>
+                <span class="k">if</span> (freeDays &lt; a[d[i]]) <span class="k">return</span> <span class="k">false</span>;
+                freeDays -= a[d[i]];
+                ++done;
+            } <span class="k">else</span> {
+                ++freeDays;                    <span class="c">// free day: can be used for preparation</span>
+            }
+        }
+        <span class="k">return</span> done == m;
+    };
+
+    <span class="k">if</span> (!<span class="f">can</span>(n)) { <span class="f">puts</span>(<span class="s">"-1"</span>); <span class="k">return</span> <span class="n">0</span>; }
+    <span class="k">int</span> lo = <span class="n">1</span>, hi = n;
+    <span class="k">while</span> (lo &lt; hi) {
+        <span class="k">int</span> mid = lo + (hi - lo) / <span class="n">2</span>;
+        <span class="k">if</span> (<span class="f">can</span>(mid)) hi = mid; <span class="k">else</span> lo = mid + <span class="n">1</span>;
+    }
+    <span class="k">printf</span>(<span class="s">"%d\n"</span>, lo);
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>int dp[41][41][41][41];</code></td><td><td>41⁴×4 B ≈ 11 MB，只能放全局静态区。</td></td></tr><tr><td><code>dp[0][0][0][0] = a[1];</code></td><td><td>边界：起点格的分数先拿到手，这是整张表的种子。</td></td></tr><tr><td><code>int pos = 1 + i + 2 * j + 3 * k + 4 * l;</code></td><td><td>位置由四类卡片的张数唯一确定，所以少了一维状态。</td></td></tr><tr><td><code>if (i) best = max(best, dp[i - 1][j][k][l]);</code></td><td><td>分类讨论“最后一张是 1”。四行各管一类，一类都不许漏。</td></td></tr><tr><td><code>dp[i][j][k][l] = best + a[pos];</code></td><td><td>最后一步落到的格子必须加上，它是这一步的收益。</td></td></tr><tr><td><code>for (int i = 0; i &lt;= cnt[1]; ++i)</code></td><td><td>上界用实际张数，不要一律写 40：多出来的格子会把 pos 推到 N 之外。</td></td></tr><tr><td><code>printf(... dp[cnt[1]][cnt[2]][cnt[3]][cnt[4]]);</code></td><td><td>答案格是“四类卡片全部用完”，不是 max。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把位置也写进状态（dp[位置][i][j][k][l]）：状态数乘 350，直接 MLE；位置本来就是四个下标算出来的。</li><li>漏掉边界 dp[0][0][0][0] = a[1]：样例从 73 变成 67，而且不报错。</li><li>四维数组写在 main 里：约 11 MB 栈内存，编译能过，运行直接爆栈。</li><li>答案写成全表最大值：本题分数非负时两者恰好相等，换一道允许负分的题立刻错。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b133">这一节最容易犯的 6 个错</div><p id="b134"><b>WA</b>：LIS 把答案写成 <code>f[n]</code>。测试点里只要有一个“最后一个元素很小”的数据就挂。</p><p id="b135"><b>WA</b>：边界没写。dp 初值全 0，LIS 输出 1 或 0，数字三角形输出 0。症状是“样例都对、提交全 WA”。</p><p id="b136"><b>WA</b>：数字三角形只从 (i−1,j−1) 转移，漏掉正上方；或者忘了处理 j = 1、j = i 两个边缘，把 0 当成了合法前驱。</p><p id="b137"><b>RE</b>：MAXN 写成 1000 而 n = 1000，访问 a[1000] 越界；二维数组写在 main 里，1005×1005×4 B ≈ 4 MB 直接爆栈。</p><p id="b138"><b>RE</b>：一维滚动写成正序，虽然多数情况只错答案不崩，但只要 n 稍大、数组只开到 n，就会读到 dp[-1]。</p><p id="b139"><b>TLE</b>：把 O(n²) 的 LIS 交到 n = 10⁵ 的题上（例如 P1020 导弹拦截）。10¹⁰ 次比较，必挂；需要 O(n log n)，本节不展开。</p></div><div class="mathcard"><div class="mt" id="b140">数学补给 · DP 为什么一定对，复杂度怎么估</div><p id="b141"><b>正确性：对“状态规模”做数学归纳。</b>① 基例：边界状态直接赋值，显然正确。② 归纳假设：所有规模小于当前的状态都已算对。③ 归纳步：当前状态引用的来源全都规模更小（数字三角形第 i 行只引用第 i−1 行），由假设它们都对，而转移式把所有可能的来源分类列尽、并在每一类里取了最优，所以当前状态也一定对。</p><p id="b142"><b>无后效性 = 状态图是一个 DAG。</b>把每个状态画成一个点，每条转移画成一条有向边。上面第 ③ 步要求“边只从规模小的点指向规模大的点”，这保证了图上无环。有向无环图必有拓扑序，按拓扑序递推就是合法的计算顺序——<b>这就是“循环怎么写”的全部依据</b>。</p><p id="b143">反过来：如果状态之间出现环（dp[i] 依赖 dp[i+1]，而 dp[i+1] 又依赖 dp[i]），就没有天然的递推序，只能改用记忆化搜索，或者把环上的方程解出来。所以“能不能按某个顺序把表填完”是 DP 可解性的判据。</p><table><thead><tr><th id="b144">题目</th><th id="b145">状态数</th><th id="b146">单次转移</th><th id="b147">总复杂度</th><th id="b148">暴搜复杂度</th></tr></thead><tbody><tr><td id="b149">数字三角形 n = 1000</td><td id="b150">n(n+1)/2 ≈ 5×10⁵</td><td id="b151">O(1)</td><td id="b152">O(n²)</td><td id="b153">2ⁿ⁻¹</td></tr><tr><td id="b154">LIS n = 1000</td><td id="b155">n</td><td id="b156">O(n)</td><td id="b157">O(n²)</td><td id="b158">2ⁿ</td></tr><tr><td id="b159">0/1 背包（下一节）</td><td id="b160">M×T = 10⁵</td><td id="b161">O(1)</td><td id="b162">O(MT)</td><td id="b163">2^M</td></tr></tbody></table><p id="b164">记住这个乘法：<b>总复杂度 = 状态数 × 单次转移代价</b>。设计状态时先把两个因子估出来。n = 1000 的 O(n²) 是 10⁶，随便过；n = 10⁵ 的 O(n²) 是 10¹⁰，必挂——这时要么压状态数，要么把转移降到 O(1) 或 O(log n)。</p><p id="b165">还有一条不写在书上的经验：<b>状态数通常控制在 10⁷ 以内</b>。因为每个状态至少要读写一次，10⁸ 次内存访问已经是 1 秒的极限，而 DP 的循环体往往不止一次访问。</p></div><div class="reproduce"><div class="rt" id="b166">自己动手复现</div><p id="b167">关掉页面，从空文件把 P1216 敲一遍并提交。再输入 <code>1 / 5</code>，确认输出 5 而不是 0。</p><p id="b168">改一改 ①：把 <code>max</code> 换成 <code>min</code>，求最小路径和。此时 <code>int ans = dp[n][1]</code> 还能写成 0 吗？为什么不能？</p><p id="b169">改一改 ②：照滚动数组那张推导卡改一遍，只留 <code>int dp[1005]</code>，用样例数据对比两次输出是否都是 30。再把内层 j 改成从 1 到 i 的正序，看答案变成多少——那就是“同一行内横着走”的后果。</p><p id="b170">改一改 ③：把 LIS 的 <code>a[j] &lt; a[i]</code> 改成 <code>a[j] &lt;= a[i]</code>，输入 <code>4 / 1 2 2 3</code>，答案从 3 变成 4。想清楚“严格”和“不下降”差在哪。</p></div><div class="think"><div class="tt" id="b171">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b172"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能默写四步法的四步，并指出每一步对应代码里的哪一行。；能解释为什么 LIS 的状态必须写成“以 i 结尾”，而“前 i 个数”不行。；拿到一道新题，能判断它是否满足无后效性；不满足时，知道该往状态里加什么。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b173"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b174"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b175">自测：能全部回答再进下一节</div><ul><li id="b176">不看笔记，能否说出 <b>数字三角形</b>（P1216）的：识别信号 → 关键转化 → 复杂度？</li><li id="b177">不看笔记，能否说出 <b>合唱队形</b>（P1091）的：识别信号 → 关键转化 → 复杂度？</li><li id="b178">不看笔记，能否说出 <b>乌龟棋</b>（P1541）的：识别信号 → 关键转化 → 复杂度？</li><li id="b179">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b180">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b181">延伸阅读 / 参考</div><ul><li id="b182">《算法竞赛进阶指南》动态规划入门：状态设计与无后效性</li><li id="b183">《算法竞赛黄金法则：提高算法和思考力的77项技巧》第 5 章：用表代替重复计算</li><li id="b184">洛谷 P1216、P1091 题解区的高赞推导</li></ul></div>
-<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把 DP 拆成四个必须回答的问题：状态、转移、边界、答案。用数字三角形和 LIS 建立“多阶段推进”与“以 i 结尾”两种模型，并第一次用滚动数组把二维表压成一维，为背包的倒序埋下伏笔。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b7" data-t="b7">状态怎么定：把子问题钉进下标</a><a class="rt-i lv1" href="#b42" data-t="b42">初值：整张表刷成什么，决定“不可达”会不会被当成答案</a><a class="rt-i lv1" href="#b72" data-t="b72">数字三角形：四步法在一条路径上落地</a><a class="rt-i lv2" href="#b104" data-t="b104">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b106" data-t="b106">例题 1 · 数字三角形</a><a class="rt-i lv1" href="#b114" data-t="b114">例题 2 · 合唱队形</a><a class="rt-i lv1" href="#b123" data-t="b123">挑战 3 · 乌龟棋</a><a class="rt-i lv2" href="#b133" data-t="b133">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b140" data-t="b140">数学补给 · DP 为什么一定对，复杂度怎么估</a><a class="rt-i lv2" href="#b166" data-t="b166">自己动手复现</a><a class="rt-i lv1" href="#b171" data-t="b171">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b175" data-t="b175">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b181" data-t="b181">延伸阅读 / 参考</a></nav></aside>
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>for (int i = 1; i &lt;= x; ++i) if (d[i] &gt; 0) last[d[i]] = i;</code></td><td>先求出每科在 1..x 内的最后一次出现日，它就是这一科最晚、也就是最有利的考试日；顺便用 last[i] == -1 判断某科是否根本没机会考。</td></tr><tr><td><code>if (freeDays &lt; a[d[i]]) return false;</code></td><td>在这科的最后出现日必须已经攒够 a_i 天的准备时间；不够就说明前 x 天来不及，直接判定 x 不可行。</td></tr><tr><td><code>if (!can(n)) { puts("-1"); return 0; }</code></td><td>先判断整个考试期是否可行：连 n 天都安排不下就必须输出 -1，否则二分一定会停在某个合法值上而掩盖无解。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>d_i = 0 的日子不能考试但完全可以用来准备，绝不能把它当成科目 0 去更新 last 或安排考试。</li><li>必须先用 can(n) 判无解：如果直接二分 [1, n]，无解时会把 n 当成答案输出，而正确答案是 -1。</li><li>每科只能考一次：只有 last[d[i]] == i 的那一天才安排考试并扣减准备天数，同一科更早的出现日都要当作准备日，否则会重复考试导致 free 被扣多次。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b83">挑战 4 · 咖啡与课业（困难版）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1118/D2</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1118/D2" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b84">题意：Polycarp 要写 m 页课业，手上有 n 杯咖啡，第 i 杯含 a_i 单位咖啡因。每天他可以按任意顺序喝若干杯（每杯最多喝一次，且不能把一杯分到多天）。同一天里喝的第 1 杯提供 a 页精力，第 2 杯只提供 max(0, a − 1) 页，第 3 杯提供 max(0, a − 2) 页，以此类推；某天如果一杯都不喝，那天就一页也写不了。求写完 m 页最少需要几天，写不完输出 -1。</p><p id="b85">输入格式：第一行两个整数 n 和 m（1 ≤ n ≤ 2·10^5，1 ≤ m ≤ 10^9）；第二行 n 个整数 a_1..a_n（1 ≤ a_i ≤ 10^9）。</p><p id="b86">输出格式：输出一个整数，表示最少需要的天数；无法完成输出 -1。</p><p id="b87">关键约束：n 到 2·10^5、m 到 10^9，枚举天数会超时；答案对天数有单调性，适合二分，每次判定 O(n)，总和最大约 2·10^5 × 10^9 = 2·10^14，必须用 long long。</p></div><div class="cap" id="b88">样例 1</div><div class="csample">输入：
+5 8
+2 3 1 1 2
+
+输出：
+4</div><div class="cap" id="b89">样例 2</div><div class="csample">输入：
+7 10
+1 3 4 2 1 4 2
+
+输出：
+2</div><div class="cap" id="b90">样例 3</div><div class="csample">输入：
+5 15
+5 5 5 5 5
+
+输出：
+1</div><div class="cap" id="b91">样例 4</div><div class="csample">输入：
+5 16
+5 5 5 5 5
+
+输出：
+2</div><div class="cap" id="b92">样例 5</div><div class="csample">输入：
+5 26
+5 5 5 5 5
+
+输出：
+-1</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b93">提示 1：如果 k 天能写完，那么 k + 1 天也一定行（多出的那天只喝一杯，收益非负）。答案关于天数单调，先二分天数。</p><p id="b94">提示 2：固定天数 k 后，怎样安排最划算？把 a 从大到小排序，让“大的咖啡因”去承担“小的扣除量”：第 i 杯（从 0 开始）放在第 i mod k 天，它就是那天的第 i / k + 1 杯。</p><p id="b95">提示 3：于是写出的总页数就是 Σ max(0, a[i] − i / k)，与 m 比较即可；如果 k = n（每杯单独一天）都写不完，就输出 -1。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b96"><p>单调性：多给一天不会让结果变差——追加的那天只喝一杯咖啡，收益非负，原有安排照旧。所以“k 天可行”关于 k 单调，可以二分最小的可行 k。</p><p>固定 k 后，每杯咖啡的收益只取决于它是当天的第几杯：第 j 杯（j 从 0 开始）收益是 max(0, a − j)。因此总页数 = Σ max(0, a_i − j_i)，其中 j_i 是这一杯在其所在天的序号。我们要把“序号”分配给各杯，使总和尽量大。</p><p>交换论证说明最优配对：若有 a ≥ b 但 a 被放在序号 j1、b 被放在更小的序号 j2（即 j1 > j2），把两杯交换，收益从 max(0,a−j1)+max(0,b−j2) 变成 max(0,a−j2)+max(0,b−j1)，不会变小。所以让大的 a 配小的序号最优，而序号集合本身是每个 j 出现 k 次的自然序列（第 0 层 k 个、第 1 层 k 个……）。</p><p>实现上无需真的模拟：把 a 降序排序后，第 i 杯（0 开始）就落在序号 i / k 上，收益为 max(0, a[i] − i/k)，累加与 m 比较即可。这样序号 0 给了最大的 k 杯、序号 1 给次大的 k 杯……正好与“大配小”一致。</p><p>边界与复杂度：k = n 时每杯单独一天，总收益等于 Σa_i，若仍小于 m 就永远写不完；否则二分 [1, n]。排序 O(n log n)，二分 O(log n) 次、每次 O(n)，总计约 O(n log n)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>单调性：多给一天不会让结果变差——追加的那天只喝一杯咖啡，收益非负，原有安排照旧。所以“k 天可行”关于 k 单</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>固定 k 后，每杯咖啡的收益只取决于它是当天的第几杯：第 j 杯（j 从 0 开始）收益是 max(0, a −</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>交换论证说明最优配对：若有 a ≥ b 但 a 被放在序号 j1、b 被放在更小的序号 j2（即 j1 &gt; j2</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>实现上无需真的模拟：把 a 降序排序后，第 i 杯（0 开始）就落在序号 i / k 上，收益为 max(0, </span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b97"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n;
+    <span class="k">long</span> <span class="k">long</span> m;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %lld"</span>, &amp;n, &amp;m) != <span class="n">2</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">a</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">scanf</span>(<span class="s">"%lld"</span>, &amp;a[i]);
+    <span class="k">sort</span>(a.<span class="f">rbegin</span>(), a.<span class="f">rend</span>());                 <span class="c">// biggest caffeine gets the smallest penalty</span>
+
+    <span class="k">auto</span> can = [&amp;](<span class="k">int</span> k) -&gt; <span class="k">bool</span> {
+        <span class="k">long</span> <span class="k">long</span> total = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">long</span> <span class="k">long</span> gain = a[i] - (<span class="k">long</span> <span class="k">long</span>)(i / k);
+            <span class="k">if</span> (gain &gt; <span class="n">0</span>) total += gain;        <span class="c">// a cup beyond its day's capacity gives 0, not negative</span>
+            <span class="k">if</span> (total &gt;= m) <span class="k">return</span> <span class="k">true</span>;
+        }
+        <span class="k">return</span> <span class="k">false</span>;
+    };
+
+    <span class="k">if</span> (!<span class="f">can</span>(n)) { <span class="f">puts</span>(<span class="s">"-1"</span>); <span class="k">return</span> <span class="n">0</span>; }      <span class="c">// one cup per day, total pages = sum of a</span>
+    <span class="k">int</span> lo = <span class="n">1</span>, hi = n;
+    <span class="k">while</span> (lo &lt; hi) {
+        <span class="k">int</span> mid = lo + (hi - lo) / <span class="n">2</span>;
+        <span class="k">if</span> (<span class="f">can</span>(mid)) hi = mid; <span class="k">else</span> lo = mid + <span class="n">1</span>;
+    }
+    <span class="k">printf</span>(<span class="s">"%d\n"</span>, lo);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>sort(a.rbegin(), a.rend());</code></td><td>降序排序：让咖啡因最大的杯去承担最小的扣除量，这是上面交换论证给出的最优配对方式。</td></tr><tr><td><code>long long gain = a[i] - (long long)(i / k);</code></td><td>第 i 杯是它所在那天的第 i/k + 1 杯，按题意收益是 a_i 减去 i/k；i/k 可能超过 a_i，所以下面要判正。</td></tr><tr><td><code>if (!can(n)) { puts("-1"); return 0; }</code></td><td>k = n 时每杯单独占一天，总收益正好是 Σa_i；它都不到 m 就永远写不完，必须先判 -1 再二分。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>收益必须写成 max(0, a[i] − i/k)：a_i 较小的杯被排到后面时这一杯收益是 0 而不是负数，直接累加负数会低估总页数。</li><li>m 到 10^9、总收益约 2·10^14，累加和比较都要用 long long，int 会溢出。</li><li>a_i 可以重复：排序即可，不要用去重或 set，数值相同的咖啡因同样是有效的独立一杯。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b98">这一节最容易犯的 4 个错</div><p id="b99">check 不单调还二分：先证明单调性。</p><p id="b100">边界：答案可能是 0 / n / 1e18，lo/hi 初值要覆盖。</p><p id="b101">mid 用 (lo+hi)/2 在 long long 下也可能溢出，写 lo+(hi-lo)/2。</p><p id="b102">这组题都在 CF1700–1899 档：先保证暴力/边界正确，再谈优化。</p></div><div class="mathcard"><div class="mt" id="b103">数学补给 · 二分答案的复杂度</div><p id="b104">check 一次 O(n)，二分 O(log V)，总 O(n log V)。V 是答案值域；如果答案在数组下标里，log n。</p></div><div class="reproduce"><div class="rt" id="b105">自己动手复现</div><p id="b106">合上题解，先写出每题的暴力，并说明复杂度。</p><p id="b107">给每题造一组 n=1 和一组全相同的小数据。</p><p id="b108">对拍的 1000 组随机数据里，至少覆盖 2 种边界。</p></div><div class="think"><div class="tt" id="b109">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b110"><div class="tq">“最大化最小值”和“最小化最大值”的 check 有什么区别？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1700–1899 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b111"><div class="tq">答案在实数域时，二分终止条件怎么写？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1700–1899 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b112"><div class="tq">双指针为什么要求决策单调？举一个不单调的反例。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1700–1899 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li></ol></div><div class="box ok"><div class="t" id="b113">自测：能全部回答再进下一节</div><ul><li id="b114">不看笔记，能否说出 <b>成功率</b>（773/A）的：识别信号 → 关键转化 → 复杂度？</li><li id="b115">不看笔记，能否说出 <b>谢赫（简单版）</b>（1732/C1）的：识别信号 → 关键转化 → 复杂度？</li><li id="b116">不看笔记，能否说出 <b>考试</b>（732/D）的：识别信号 → 关键转化 → 复杂度？</li><li id="b117">不看笔记，能否说出 <b>咖啡与课业（困难版）</b>（1118/D2）的：识别信号 → 关键转化 → 复杂度？</li><li id="b118">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b119">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b120">延伸阅读 / 参考</div><ul><li id="b121">Codeforces 原题链接（每题卡上可点）</li><li id="b122">难度分章：CF1500 起，每 200 分一章。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">CF1700–1899 · 二分与双指针。4 道同档 CF 真题：773/A、1732/C1、732/D、1118/D2</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">识别信号：二分与双指针</a><a class="rt-i lv1" href="#b17" data-t="b17">常见转化：把题面变成可算的东西</a><a class="rt-i lv1" href="#b30" data-t="b30">二分答案：找最小的可行值</a><a class="rt-i lv2" href="#b46" data-t="b46">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b48" data-t="b48">例题 1 · 成功率</a><a class="rt-i lv1" href="#b59" data-t="b59">例题 2 · 谢赫（简单版）</a><a class="rt-i lv1" href="#b70" data-t="b70">例题 3 · 考试</a><a class="rt-i lv1" href="#b83" data-t="b83">挑战 4 · 咖啡与课业（困难版）</a><a class="rt-i lv2" href="#b98" data-t="b98">这一节最容易犯的 4 个错</a><a class="rt-i lv1" href="#b103" data-t="b103">数学补给 · 二分答案的复杂度</a><a class="rt-i lv2" href="#b105" data-t="b105">自己动手复现</a><a class="rt-i lv1" href="#b109" data-t="b109">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b113" data-t="b113">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b120" data-t="b120">延伸阅读 / 参考</a></nav></aside>
 <div class="nav"><a href="33.html">← 33 上一节</a><a href="35.html">35 下一节 →</a></div>
 <footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
 题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>

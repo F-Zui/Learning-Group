@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>48 · 拓扑排序与 DAG 上的 DP · 深入学习 · 算法竞赛专题</title>
-<meta name="description" content="先把一张有依赖的有向图排成一个所有依赖都成立的顺序（Kahn + 入度表），再在这条顺序上做 DP。判环、最长路、方案数、字典序最小——四种问法共用同一副骨架，只改两三行。">
+<title>48 · CF1900 · 数据结构（二） · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="CF1900–2099 · 数据结构。4 道同档 CF 真题：1648/C、1661/D、1095/F、954/G">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/deep.css">
@@ -18,320 +18,305 @@
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>48 · 拓扑排序与 DAG 上的 DP</h1><div class="sub">先把一张有依赖的有向图排成一个所有依赖都成立的顺序（Kahn + 入度表），再在这条顺序上做 DP。判环、最长路、方案数、字典序最小——四种问法共用同一副骨架，只改两三行。</div><div class="meta"><span class="badge diff">提高-</span><span>预计 65 分钟</span><span>3 道真题</span><span>拓扑排序</span><span>DAG 最长路</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">入度表与 Kahn 算法</a><a href="#b45">小根堆拓扑序（字典序最小）</a><a href="#b82">例题 · 杂务 · DAG 上的最长路</a><a href="#b122">例题 1 · 杂务</a><a href="#b133">例题 2 · 最大食物链计数</a><a href="#b144">挑战 3 · 菜肴制作</a><a href="#b162">数学补给 · 无环、拓扑序、最长路：三件同一件事</a><a href="#b192">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 44 节「拓扑排序与 DAG 上的 DP」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2">有些事必须按顺序做：先和面才能擀皮，先擀皮才能包饺子。把每件事看成一个点，把“A 必须在 B 之前完成”看成一条有向边 A→B，整张图就必须无环——有环意味着“A 在 B 前”和“B 在 A 前”同时成立，这要求本身自相矛盾。</p><p id="b3">无环的有向图叫 <b>DAG</b>。把 DAG 的所有点排成一列，使每条边都从前指向后，这个排列就叫<b>拓扑序</b>。拓扑排序本身不是目的，它的价值是：<b>把 DAG 变成一条可以从左往右扫的序列</b>——扫到某个点时，它的所有前驱都已经处理完了。于是“必须先算谁”这个依赖问题被彻底消掉，剩下的事就是在一条链上做 DP。</p><div class="quote">拓扑序的全部意义就一句话：它给不出唯一答案，但它给出一个所有依赖都成立的顺序。有了这个顺序，DAG 上的 DP 就是线性 DP。</div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">入度表与 Kahn 算法</b><span class="dcover">覆盖：入度表 / Kahn / cnt 判环</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">依赖关系给出来了：A 必须在 B 之前完成。<b>现在要的是“一个合法的做事顺序”</b>。n 件事的排列有 n! 种，n = 10⁵ 时连枚举一下都不现实。</p><p id="b6">换一个角度：一个点什么时候可以动手做？<b>当它没有任何未完成的前驱时</b>。所以真正该记的不是“整张图长什么样”，而是每个点<b>还剩几个前驱没处理</b>——这个数减到 0，它就自由了。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b7">尝试①：只维护“每个点还有几个前驱”</span></div><p id="b8">把“有多少条边指向 v”记成 <code>in[v]</code>，每读一条边 u→v 就 <code>++in[v]</code>。开始时把所有 <code>in[i] == 0</code> 的点放进队列——它们没有前驱，第一步就能做。</p><div class="cap" id="b9">签名：Kahn 的全部</div><pre id="b10"><code><span class="k">int</span> in[N];                       <span class="c">// in[v]：还有多少条边指向 v</span>
-<span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-    <span class="k">if</span> (in[i] == <span class="n">0</span>) q.<span class="f">push</span>(i);   <span class="c">// 没有前驱的点先入队</span>
-
-<span class="k">int</span> cnt = <span class="n">0</span>;
-<span class="k">while</span> (!q.<span class="k">empty</span>()) {
-    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-    ++cnt;                       <span class="c">// 出队顺序就是一个拓扑序</span>
-    <span class="k">for</span> (<span class="k">int</span> v : g[u])
-        <span class="k">if</span> (--in[v] == <span class="n">0</span>) q.<span class="f">push</span>(v);
-}
-<span class="k">if</span> (cnt &lt; n) <span class="c">/* 有环 */</span>;</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b11">每出队一个 u，就把它的所有后继 v 的 <code>in[v]</code> 减一：u 做完了，v 少了一个未完成的前驱。减到 0 说明 v 的前驱全齐了，把 v 入队。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b12">尝试②：逐项确认，重点是“先减再判”</span></div><table><thead><tr><th id="b13">组成部分</th><th id="b14">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b15">in[v]</td><td id="b16">v 的入度 = 有多少条边指向 v = 还有多少个前驱没处理。每读一条边 u→v 就 ++in[v]。</td></tr><tr><td id="b17">in[i] == 0 的点</td><td id="b18">没有任何前驱，第一步就能做。它们是拓扑序的“第一层”，必须全部入队——漏一个就少一串点。</td></tr><tr><td id="b19">queue</td><td id="b20">存“前驱都已完成、但还没输出”的点。用 queue、stack、priority_queue 都合法，区别只在得到哪一个拓扑序。</td></tr><tr><td id="b21">--in[v] == 0</td><td id="b22">u 出队意味着 u 已完成，v 少了一个未完成的前驱。减到 0 说明 v 的前驱全齐了，可以入队。</td></tr><tr><td id="b23">必须先减再判</td><td id="b24">写成 <code>in[v] == 0</code>（忘了自减）→ v 永远不入队，算法只输出第一层；写成 <code>in[v]-- &gt; 0</code> → 入队时机全部推迟一层。两种都不报错，只是答案错。</td></tr><tr><td id="b25">cnt</td><td id="b26">出队的点数。cnt == n 说明所有点都被排进了序列；cnt &lt; n 说明剩下的点互相牵制，它们一定落在某个环上。</td></tr><tr><td id="b27">为什么 cnt &lt; n 就是有环</td><td id="b28">环上每个点的入度里至少有一条来自环内，永远不会减到 0；反之无环时总能不断找到入度为 0 的点（证明见数学补给）。</td></tr><tr><td id="b29">复杂度</td><td id="b30">每个点入队出队各一次，每条边被看一次：O(n + m)。m = 5×10⁵ 也就几毫秒。</td></tr><tr><td id="b31">自环</td><td id="b32">u→u 让 in[u] ≥ 1，u 永远进不了队列，最终 cnt &lt; n → 判成有环。这个结论是对的。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b33">“先减再判”这四个字值得大声念一遍：<code>if (--in[v] == 0)</code> 里的减号是语句的一部分。写成 <code>in[v] == 0</code> 或者 <code>in[v]-- &gt; 0</code> 都不报错，只有答案错 —— 这是本节最阴的一处。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b34">尝试③：完整跑一遍</span></div><div class="cap" id="b35">示例：五点五边</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>48 · CF1900 · 数据结构（二）</h1><div class="sub">CF1900–2099 · 数据结构。4 道同档 CF 真题：1648/C、1661/D、1095/F、954/G</div><div class="meta"><span class="badge diff">CF1900–2099</span><span>预计 120 分钟</span><span>4 道真题</span><span>数据结构</span><span>CF1900–2099</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">识别信号：数据结构</a><a href="#b17">常见转化：把题面变成可算的东西</a><a href="#b30">树状数组：单点加、前缀和</a><a href="#b48">例题 1 · 泰勒的字符串</a><a href="#b61">例题 2 · 等差数列覆盖</a><a href="#b75">例题 3 · 连通图</a><a href="#b88">挑战 4 · 城堡防守</a><a href="#b106">数学补给 · lowbit 与区间划分</a><a href="#b112">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">本章是 <b>CF1900–2099</b>。这一节 4 道题都落在这一档，练的是同一种难度下的识别与转化，而不是背某个模板。</p><p id="b2">本组四题：泰勒的字符串 · <a href="https://codeforces.com/problemset/problem/1648/C" target="_blank" rel="noopener">1648/C</a>（1900）；等差数列覆盖 · <a href="https://codeforces.com/problemset/problem/1661/D" target="_blank" rel="noopener">1661/D</a>（1900）；连通图 · <a href="https://codeforces.com/problemset/problem/1095/F" target="_blank" rel="noopener">1095/F</a>（1900）；城堡防守 · <a href="https://codeforces.com/problemset/problem/954/G" target="_blank" rel="noopener">954/G</a>（2000）。</p><p id="b3">先读题，卡住 20 分钟再看提示；提示不够再点开思路。每道题都给出了完整 C++17 与易错点，代码跑过原题官方测试。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">识别信号：数据结构</b><span class="dcover">覆盖：数据范围 / 对象 / 操作 / 工具选择</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">这组 4 道题都在 <b>CF1900–2099</b> 段。先别写代码：题面里出现什么信号，会让你想到这一类方法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b6">先看数据范围</span></div><p id="b7">n 是 1e3、1e5 还是 1e18？它直接排除掉一半算法。</p><div class="dcheck"><b>验证 / 关键</b><p id="b8">复杂度是硬约束；先算 n 的上限，再谈优化。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b9">再看对象与操作</span></div><p id="b10">多次区间查询/单点修改、动态第 k 小、连通性变化，或需要把操作离线。</p><div class="dcheck"><b>验证 / 关键</b><p id="b11">把题面里的“对象”和“操作”各写一行；方法通常由这两行决定。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b12">最后选工具</span></div><p id="b13">把操作变成可合并的贡献；单点改区间查用 Fenwick，区间改区间查用线段树，连通性用 DSU。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">工具不是越多越好；能 O(n log n) 解决就不要上 O(n√n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b15">先认信号，再选工具；这一步错了，后面代码写得再对也是 0 分。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b16"><div class="tq">如果数据范围放大 10 倍，哪一步先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b17">常见转化：把题面变成可算的东西</b><span class="dcover">覆盖：等价转化 / 暴力对拍 / 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b18">同一道题换一种说法，往往就从“不会”变成“模板”。这一节练的是转化，不是背代码。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b19">去掉无关信息</span></div><p id="b20">只保留会影响答案的量：下标、大小关系、奇偶、余数、连通性。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">题面里的故事、名字、颜色通常都可以丢掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b22">找等价量</span></div><p id="b23">把“要求”写成等式/不等式/判定：答案 = 前缀差、最大子段和、逆序对、最短路……</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">把操作变成可合并的贡献；单点改区间查用 Fenwick，区间改区间查用线段树，连通性用 DSU。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b25">定复杂度，再写</span></div><p id="b26">先写暴力，确认样例；再按数据范围换优化。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">暴力不是浪费时间，它是对拍的基准。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b28">转化对了，代码通常只有二三十行；转化错了，写三百行也过不了。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b29"><div class="tq">怎么用暴力验证你的转化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：随机造 n≤8 的小数据，分别跑暴力和新算法，对拍 1000 组。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b30">树状数组：单点加、前缀和</b><span class="cover">覆盖：数据结构 / 模板 / 边界</span></div><div class="walk-req"><b>需求</b><p id="b31">给 n 个数，支持单点加、查询前缀和。</p><p id="b32">先看模板；真正的题会把“区间/数组/图”换掉，骨架不变。</p><p id="b33">本组真题：<a href="https://codeforces.com/problemset/problem/1648/C" target="_blank" rel="noopener">1648/C</a>（泰勒的字符串）</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>定状态/定顺序</div><p id="b34">先把要维护的量写清楚，再决定枚举顺序。</p><div class="ws-why"><b>为什么</b><p id="b35">顺序错了，后面的循环就会重复或漏算。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>核心循环</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">10</span>;
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];                  <span class="c">// g[u]：u 的所有后继</span>
-<span class="k">int</span> in[N];
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> u, <span class="k">int</span> v) { g[u].<span class="k">push_back</span>(v); ++in[v]; }
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="f">add</span>(<span class="n">1</span>, <span class="n">2</span>); <span class="f">add</span>(<span class="n">1</span>, <span class="n">3</span>); <span class="f">add</span>(<span class="n">2</span>, <span class="n">4</span>); <span class="f">add</span>(<span class="n">3</span>, <span class="n">4</span>); <span class="f">add</span>(<span class="n">4</span>, <span class="n">5</span>);
-
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">5</span>; ++i)
-        <span class="k">if</span> (in[i] == <span class="n">0</span>) q.<span class="f">push</span>(i);       <span class="c">// 只有 1 号没有前驱</span>
-
-    <span class="k">int</span> cnt = <span class="n">0</span>;
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-        <span class="k">cout</span> &lt;&lt; u &lt;&lt; <span class="s">' '</span>;                <span class="c">// 出队即输出，天然是一个拓扑序</span>
-        ++cnt;
-        <span class="k">for</span> (<span class="k">int</span> v : g[u])
-            <span class="k">if</span> (--in[v] == <span class="n">0</span>) q.<span class="f">push</span>(v);
+<span class="k">struct</span> BIT {
+    <span class="k">int</span> n; <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; t;
+    <span class="f">BIT</span>(<span class="k">int</span> n) : <span class="f">n</span>(n), <span class="f">t</span>(n + <span class="n">1</span>, <span class="n">0</span>) {}
+    <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">for</span> (; i &lt;= n; i += i &amp; -i) t[i] += v;
     }
-    <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span> &lt;&lt; cnt &lt;&lt; <span class="s">"\n"</span>;         <span class="c">// 1 2 3 4 5 / 5</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b37">输出 <code>1 2 3 4 5</code> 和 <code>5</code>。注意 2 和 3 谁先出队都合法 —— queue 是先来先服务，所以这个顺序由邻接表的存储顺序决定，不是唯一的。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b38">尝试④：两条记下来</span></div><ul><li id="b39">拓扑序一般<b>不唯一</b>：本例 2 和 3 的顺序可以互换，queue 的先来先服务决定了你拿到哪一个。</li><li id="b40">要保存拓扑序就开一个 ord[]，在 ++cnt 的地方写 ord[cnt] = u。后面做 DP 时直接扫 ord 也行，边扫边推也行。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b41"><b>Kahn 算法</b>：统计入度 → 所有入度 0 的点入队 → 出队一个就把它的后继入度减一 → 减到 0 的后继入队 → 用 <code>cnt</code> 与 n 比来判环。</p><p id="b42">一句话记住：<b>入度减到 0 就入队；出队顺序是拓扑序，cnt 判环</b>。复杂度 O(n + m)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b43"><div class="tq">一个 DAG 再加一条边 u→v，怎么 O(n+m) 判断是否出现环？提示：先想“u 能不能从 v 走到”。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">成环 ⟺ 原图里 v 能走到 u：新增的 u→v 加上 v⇝u 正好闭成一个环。所以从 v 出发做一次 DFS/BFS，看能不能到达 u，O(n+m)。注意只是询问时别把边真加进去，否则图就有环，之后的拓扑排序失去前提。常见错路：反过来从 u 找 v——加了 u→v 之后 u 当然能到 v，这个判定与环无关；或者对每条待加的边都跑一遍，退化成 O(m(n+m))。</div></details></li><li id="b44"><div class="tq">如果图的规模是 n = 10⁵、m = 10⁶，Kahn 的队列里最多同时存多少个点？什么形状的图会让它最大？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">最多同时存 n 个点，不是 m 个。最坏的形状是“一个源点扇出到其余所有点”的星形：初始队列只有 1 个点，弹出它的一瞬间把 n−1 个点全压进来，队列达到 n−1 ≈ 10⁵；无边图（n 个孤立点）一开始就是 n 个，也是这个量级。所以队列只占 O(n) = 0.4 MB，不是内存瓶颈；真正吃内存的是邻接表——m = 10⁶ 条边光存边就要 4 MB 起，再加 10⁵ 个 vector 对象（每个 24 B）约 2.4 MB。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b45">小根堆拓扑序（字典序最小）</b><span class="dcover">覆盖：priority_queue 小根堆 / 字典序最小拓扑序</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b46">Kahn 已经把序列求出来了，但题目有时会加一句：<b>输出字典序最小</b>的那个拓扑序。刚才用 queue 得到的是“先来先服务”的序列 —— 它和编号大小毫无关系。</p><p id="b47">同一张图，邻接表里先压 3 后压 2，queue 就会给出 <code>1 3 2 4 5</code>；而字典序最小要的是 <code>1 2 3 4 5</code>。<b>差别只在“当前该选谁”这一步的规则上。</b></p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b48">尝试①：把“先来先服务”换成“每次取最小”</span></div><p id="b49">Kahn 的队列里存的是“当前所有可以做的点”。queue 取队首（最早进来的），而字典序最小应该取<b>编号最小的那个</b> —— 这正是小根堆的 top()。</p><div class="cap" id="b50">签名：把 queue 换成 priority_queue</div><pre id="b51"><code><span class="k">priority_queue</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;&gt; pq;
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">if</span> (in[i] == <span class="n">0</span>) pq.<span class="f">push</span>(i);
-<span class="k">while</span> (!pq.<span class="k">empty</span>()) {
-    <span class="k">int</span> u = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();      <span class="c">// 每次取当前可选的最小点</span>
-    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (--in[v] == <span class="n">0</span>) pq.<span class="f">push</span>(v);
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b52">只有两处改动：容器类型换掉、<code>front()</code> 换 <code>top()</code>。其余逻辑一个字不动 —— 因为 Kahn 的正确性不依赖容器的出队顺序。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b53">尝试②：参数与正确性</span></div><table><thead><tr><th id="b54">组成部分</th><th id="b55">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b56">priority_queue&lt;int, vector&lt;int&gt;, greater&lt;int&gt;&gt;</td><td id="b57">小根堆。三个模板参数依次是元素类型、底层容器、比较器。</td></tr><tr><td id="b58">greater&lt;int&gt;</td><td id="b59">比较器：greater(a,b) 表示 a 的优先级比 b 低，所以堆顶是<b>最小</b>的那个。默认的 less&lt;int&gt; 堆顶是最大值。</td></tr><tr><td id="b60">为什么换成它就能字典序最小</td><td id="b61">queue 是先进先出，谁先入队谁先出（跟编号无关）；小根堆每次弹“当前所有可选项里编号最小”的那个。</td></tr><tr><td id="b62">正确性（交换论证）</td><td id="b63">设当前可选取集合是 S，其中最小的是 x。任何一个合法拓扑序的这一位若不是 x，就把它挪到这里并把 x 提前：x 此刻没有未完成的前驱，前移不会违反任何约束，其余点相对顺序不变，字典序只会变小。所以每次取最小不吃亏。</td></tr><tr><td id="b64">复杂度</td><td id="b65">n 次入堆、n 次出堆，每次 O(log n)；每条边看一次。总计 O((n + m) log n)，n = 10⁵ 也轻松。</td></tr><tr><td id="b66">和 sort 的 cmp 方向相反</td><td id="b67">sort 的 cmp 返回 true 表示 a 排在 b 前面；堆的比较器返回 true 表示 a 的优先级<b>更低</b>。写反了就变成大根堆。</td></tr><tr><td id="b68">换自定义类型</td><td id="b69">要按多个关键字排时，写一个重载了 operator() 的结构体当第三个参数；元素是 int 时无需定义结构体。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b70">“每次取最小不吃亏”就是交换论证的全部：把最小的那个提到当前位，不会破坏任何依赖，所以贪心安全。这也是本节能直接写 <code>greater</code> 的原因。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b71">尝试③：同一张图跑两遍对比</span></div><div class="cap" id="b72">示例</div><pre id="b73"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">10</span>;
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];
-<span class="k">int</span> in[N];
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> u, <span class="k">int</span> v) { g[u].<span class="k">push_back</span>(v); ++in[v]; }
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="f">add</span>(<span class="n">1</span>, <span class="n">3</span>); <span class="f">add</span>(<span class="n">1</span>, <span class="n">2</span>);            <span class="c">// 注意：3 先入队</span>
-    <span class="f">add</span>(<span class="n">2</span>, <span class="n">4</span>); <span class="f">add</span>(<span class="n">3</span>, <span class="n">4</span>); <span class="f">add</span>(<span class="n">4</span>, <span class="n">5</span>);
-
-    <span class="k">priority_queue</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;&gt; pq;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">5</span>; ++i)
-        <span class="k">if</span> (in[i] == <span class="n">0</span>) pq.<span class="f">push</span>(i);
-
-    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
-        <span class="k">cout</span> &lt;&lt; u &lt;&lt; <span class="s">' '</span>;
-        <span class="k">for</span> (<span class="k">int</span> v : g[u])
-            <span class="k">if</span> (--in[v] == <span class="n">0</span>) pq.<span class="f">push</span>(v);
+    <span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> i) {
+        <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+        <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= i &amp; -i) s += t[i];
+        <span class="k">return</span> s;
     }
-    <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span>;                    <span class="c">// 1 2 3 4 5（用 queue 会得到 1 3 2 4 5）</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b74">注意 <code>add(1, 3); add(1, 2);</code> 的顺序：故意让 3 先进邻接表，queue 才会给出 1 3 2 4 5。同一张图，两种容器两种序列，都合法 —— 题目要哪一种，看它有没有说“字典序最小”。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b75">尝试④：两条容易混的</span></div><ul><li id="b76">“字典序最小”指整个序列按位比较最小，不是“编号 1 尽量靠前、再让 2 尽量靠前”。这两个目标<b>不是</b>一回事，遇到“让 1 最早、再让 2 最早”的问法，小根堆正着贪心不一定对，要另想办法。</li><li id="b77">priority_queue 不支持遍历和删除任意元素，需要时改用 multiset 或手写堆。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b78"><b>字典序最小的拓扑序</b>：Kahn 的容器从 queue 换成小根堆，每次取当前可选里编号最小的点。</p><p id="b79">一句话记住：<b>把 queue 换成小根堆，得到字典序最小的拓扑序</b>。代价是 O((n + m) log n)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b80"><div class="tq">把 queue 换成 stack，得到的序列还是拓扑序吗？为什么？它有没有可能是字典序最小的那个？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">还是拓扑序。合法性只依赖“出队时所有前驱都已出队”，而这由入度减到 0 保证，跟容器是队列还是栈无关——栈是后进先出，但只有入度为 0 的点才能进栈，所以弹出的点前驱一定都处理完了。但它一般不是字典序最小：反例 1→2、1→3，1 出栈时先压 2 再压 3，栈顶是 3，序列变成 1 3 2，而最小是 1 2 3。常见错路：以为换容器会破坏拓扑序；或者以为栈恰好给字典序最小——要最小必须用小根堆。</div></details></li><li id="b81"><div class="tq">题目要求“让 1 号尽量早完成，然后在满足这一点的前提下让 2 号尽量早完成……”——这和“序列字典序最小”是同一件事吗？造一个 3 个点的反例。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">不是同一件事。反例：3 个点、只有一条边 3→1。“让 1 尽量早”给出 <b>3 1 2</b>（1 在第二位）；而字典序最小是 <b>2 3 1</b>——它为了让第二位更小，把 1 推到了第三位。差别在优先级：字典序逐位比较，“第二位是 2”比“1 提前一位”更重要；而题目规则是先优化 1 的位置、再优化 2 的位置。常见错路：直接用小根堆正着贪心，P3243 的样例第一组立刻输出 2 3 4 1 而不是 3 4 1 2。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b82">例题 · 杂务 · DAG 上的最长路</b><span class="cover">覆盖：洛谷 P1113 / DAG 最长路（拓扑序 DP）</span></div><div class="walk-req"><b>需求</b><p id="b83">例题 · 杂务 · <a href="https://www.luogu.com.cn/problem/P1113" target="_blank" rel="noopener">洛谷 P1113</a> <span class="badge diff">普及/提高-</span></p><p id="b84">有 n 项杂务要完成，每项杂务需要一定的时间。杂务之间有先后关系：某些杂务必须在另一些杂务完成之后才能开始。</p><p id="b85">不违反先后关系的多个杂务可以同时进行，人手不限。求完成全部杂务所需的最短时间。</p><p id="b86">输入格式：第一行一个整数 n（n ≤ 10000）。<br>接下来 n 行，每行描述一项杂务：第一个数是杂务编号 i，第二个数是完成它需要的时间 lenᵢ，后面跟着若干整数，是这项杂务的全部前置杂务编号，以 0 结束。</p><p id="b87">输出格式：一行一个整数，表示完成所有杂务所需的最短时间。</p><p id="b88">数据保证先后关系不构成环，且每个杂务的时间是不超过 10⁴ 的正整数。</p><div class="cap" id="b89">样例</div><pre id="b90"><code>输入：
-<span class="n">5</span>
-<span class="n">1</span> <span class="n">5</span> <span class="n">0</span>
-<span class="n">2</span> <span class="n">3</span> <span class="n">1</span> <span class="n">0</span>
-<span class="n">3</span> <span class="n">2</span> <span class="n">1</span> <span class="n">0</span>
-<span class="n">4</span> <span class="n">4</span> <span class="n">2</span> <span class="n">3</span> <span class="n">0</span>
-<span class="n">5</span> <span class="n">1</span> <span class="n">4</span> <span class="n">0</span>
-输出：
-<span class="n">13</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① 把“最短时间”翻译成“最晚的前驱”</div><p id="b91"><b>先看一遍题目在问什么。</b>问的是“全部完成的最短时间”，而人手不限，所以限制时间的只有依赖关系：一项杂务不能早于它所有前置杂务的最晚完成时间开始。</p><p id="b92"><b>状态。</b>令 f[u] 表示杂务 u 的<b>最早完成时刻</b>（从 0 时刻开始计时）。它只可能由两件事决定：自己的耗时 len[u]，以及所有前置杂务里完成得最晚的那一个。</p><p id="b93"><code>f[u] = len[u] + max{ f[p] : p 是 u 的前置杂务 }</code>；没有前置时 f[u] = len[u]。<b>是 max 不是 sum</b>：前置可以并行，u 只需要等最慢的那个，其它人早就做完了。</p><p id="b94"><b>顺序。</b>f[u] 依赖所有前驱，所以必须按拓扑序算。Kahn 的出队顺序恰好满足“前驱先出”：u 能入队，说明它的入度已经被减到 0，也就是所有前驱都已经出队、f 值定稿。这就是“无后效性”落到代码上的样子。</p><p id="b95"><b>答案。</b>是所有 f[u] 的最大值，<b>不是 f[n]</b>。可以并行的图里，最后完成的不一定是编号最大的那项杂务。样例分叉成两支、两支又汇合，就是专门用来打这个坑的。</p><p id="b96"><b>转移怎么写最省事。</b>把初值设成 f[i] = len[i]（“只做自己”），然后在处理边 u→v 时写 <code>f[v] = max(f[v], f[u] + len[v])</code>。因为 len[v] 是常数，它可以从 max 里提出来：max(f[u] + len[v]) = len[v] + max(f[u])，正好是我们要的式子。</p><div class="cap" id="b97">状态与转移</div><pre id="b98"><code><span class="c">// 状态与转移：f[u] = len[u] + max{ f[p] : p 是 u 的前置杂务 }</span>
-f[i] = len[i];                        <span class="c">// 初值：假设自己没有前置</span>
-ans = <span class="k">max</span>(ans, f[u]);                 <span class="c">// 答案取所有 f 的最大值，不是 f[n]</span>
-f[v] = <span class="k">max</span>(f[v], f[u] + len[v]);       <span class="c">// 处理边 u→v 时把 u 的答案推给 v</span></code></pre><div class="ws-why"><b>为什么</b><p id="b99">这一小节把整道题的数学部分做完了：状态、转移、顺序、答案四件事全部对齐到“最长路”上。剩下的就是照着它读入、建图、跑 Kahn。</p><p id="b100"><b>复杂度。</b>每个点出队一次、每条边看一次，O(n + m)。n ≤ 10⁴ 时不到 0.1 ms，瓶颈在读入。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 读入：边方向由“谁先完成”决定</div><div class="cap" id="b101">读入与建图</div><pre id="b102"><code>    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">int</span> id, t, p;
-        <span class="k">cin</span> &gt;&gt; id &gt;&gt; t;                  <span class="c">// 用 id 而不是 i：编号以行首为准更稳</span>
-        len[id] = t;
-        <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; p, p) {            <span class="c">// 读到 0 为止</span>
-            g[p].<span class="k">push_back</span>(id);          <span class="c">// p 是 id 的前置 → 边 p → id</span>
-            ++in[id];                    <span class="c">// id 多了一个前置</span>
-        }
-    }</code></pre><div class="ws-why"><b>为什么</b><p id="b103">用编号 <code>id</code> 当下标而不是循环变量 <code>i</code>：题目每行第一个数就是编号，直接用它，行号与编号是否一致就不用关心了。时间也跟着编号存，后面出边时可以直接用 <code>len[v]</code>。</p><p id="b104"><code>while (cin &gt;&gt; p, p)</code> 是逗号表达式：先执行 <code>cin &gt;&gt; p</code>，再拿 p 当循环条件。读到 0 就停，读入失败也停。</p><p id="b105"><b>边的方向由“谁必须先完成”决定</b>：前置 p 在后继 id 之前，所以存 <code>g[p].push_back(id)</code>、<code>++in[id]</code>。存反了整个 DP 会倒着算，答案错 —— 而且样例不一定能发现。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 初始化与 Kahn 主循环</div><div class="cap" id="b106">初始化 + 主循环</div><pre id="b107"><code>    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        f[i] = len[i];                   <span class="c">// 初值：没有前置时，做完自己就完事</span>
-        <span class="k">if</span> (in[i] == <span class="n">0</span>) q.<span class="f">push</span>(i);       <span class="c">// 没有前置的杂务立刻可以开工</span>
-    }
-
-    <span class="k">int</span> ans = <span class="n">0</span>;
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>();
-        q.<span class="f">pop</span>();
-        ans = <span class="k">max</span>(ans, f[u]);            <span class="c">// 每个点都可能是“最后完成的那个”</span>
-        <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
-            f[v] = <span class="k">max</span>(f[v], f[u] + len[v]);   <span class="c">// v 要等所有前置，取最晚的</span>
-            <span class="k">if</span> (--in[v] == <span class="n">0</span>) q.<span class="f">push</span>(v);       <span class="c">// 前置全齐，v 可以开工了</span>
-        }
-    }
-
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b108"><code>f[i] = len[i]</code> 的含义是“假设没有任何前置”。有了它，转移里就不用再判“有没有前置”。入度为 0 的点<b>全部</b>入队，不是只入一个 —— 它们都是第 0 时刻就能开工的源点。</p><p id="b109"><b><code>ans = max(ans, f[u])</code> 是本题最容易错的一行</b>：答案取所有 f 的最大值，不是取 <code>f[n]</code>。在可以并行的图里，最后完成的很可能不是编号最大的杂务。</p><p id="b110"><code>f[v] = max(f[v], f[u] + len[v])</code> 与 <code>if (--in[v] == 0)</code> 是<b>并列</b>关系：无论 v 是否刚好入队，这条边都要贡献一次。写进大括号里就变成“只有最后一个前驱生效”。</p><p id="b111">本题保证无环，所以省掉了 <code>cnt</code> 判环；通用模板要留。队列空了但还有没出队的点，就是有环。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 样例手推 + 完整程序</div><div class="cap" id="b112">完整可编译代码（C++17）</div><pre id="b113"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">10005</span>;
-
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];          <span class="c">// g[p] 存 p 的所有后继：p 做完才能做它们</span>
-<span class="k">int</span> in[N];                 <span class="c">// 入度 = 还有多少个前置杂务没完成</span>
-<span class="k">int</span> len[N];                <span class="c">// 每项杂务自己的耗时</span>
-<span class="k">int</span> f[N];                  <span class="c">// f[u]：u 的最早完成时刻</span>
+};
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
 
-    <span class="k">int</span> n;
-    <span class="k">cin</span> &gt;&gt; n;
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">int</span> id, t, p;
-        <span class="k">cin</span> &gt;&gt; id &gt;&gt; t;                  <span class="c">// 用 id 而不是 i：编号以行首为准更稳</span>
-        len[id] = t;
-        <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; p, p) {            <span class="c">// 读到 0 为止</span>
-            g[p].<span class="k">push_back</span>(id);          <span class="c">// p 是 id 的前置 → 边 p → id</span>
-            ++in[id];                    <span class="c">// id 多了一个前置</span>
-        }
+    <span class="k">int</span> n, q;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; q;
+    BIT <span class="f">bit</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">int</span> x; <span class="k">cin</span> &gt;&gt; x; bit.<span class="f">add</span>(i, x); }
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="n">1</span>) bit.<span class="f">add</span>(x, y);
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; bit.<span class="f">sum</span>(y) - bit.<span class="f">sum</span>(x - <span class="n">1</span>) &lt;&lt; <span class="s">"\n"</span>;
     }
-
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        f[i] = len[i];                   <span class="c">// 初值：没有前置时，做完自己就完事</span>
-        <span class="k">if</span> (in[i] == <span class="n">0</span>) q.<span class="f">push</span>(i);       <span class="c">// 没有前置的杂务立刻可以开工</span>
-    }
-
-    <span class="k">int</span> ans = <span class="n">0</span>;
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>();
-        q.<span class="f">pop</span>();
-        ans = <span class="k">max</span>(ans, f[u]);            <span class="c">// 每个点都可能是“最后完成的那个”</span>
-        <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
-            f[v] = <span class="k">max</span>(f[v], f[u] + len[v]);   <span class="c">// v 要等所有前置，取最晚的</span>
-            <span class="k">if</span> (--in[v] == <span class="n">0</span>) q.<span class="f">push</span>(v);       <span class="c">// 前置全齐，v 可以开工了</span>
-        }
-    }
-
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b114">样例代进去：1 号 5 时刻完成；2 号等 1 号 → 5+3=8；3 号等 1 号 → 5+2=7；4 号等 2、3 两个 → max(8,7)+4=12；5 号等 4 号 → 12+1=13。输出 13，与手推一致。</p><p id="b115">邻接表存后继、入度单独一个数组：<b>存后继而不是存前驱</b>，是因为 DP 的方向是“从已完成推到未完成”。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b116"><b>看到什么想到它</b>：“先做 A 才能做 B”的依赖关系、要求最早/最晚完成时间、方案条数、能不能排完 —— 把依赖建成有向边，拓扑排序 + 在出队时推 DP，就是标准解法。</p><p id="b117"><b>复杂度</b>：O(n + m)。每个点出队一次、每条边看一次；n ≤ 10⁴ 时几乎免费。若题目要字典序最小的拓扑序，容器换小根堆，变成 O((n + m) log n)。</p><p id="b118"><b>常见的坑</b>：① 边存反（前置与后继对调），DP 倒着算；② 入度为 0 只入队一个点，其余源点全丢；③ 更新写进 <code>if (--in[v] == 0)</code> 里面，只有最后一个前驱生效；④ 答案写成 <code>f[n]</code>，而正解是 max(f)；⑤ 忘了 <code>f[i] = len[i]</code> 的初值；⑥ 有环的题不写 cnt 判环，输出一个看似正常的数。</p><div class="tags"><span>模型：DAG 最长路</span><span>O(n + m)</span><span>坑：答案取 max(f) 而非 f[n]</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b119"><div class="tq">DAG 上求最短路，为什么不建反图也能做？如果是有环图且没有负权，为什么必须用 Dijkstra？Dijkstra 到底用到了“边权非负”的哪一步？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">因为拓扑序本身就是合法的松弛顺序：所有指向 v 的边都来自排在 v 前面的点，扫到 v 时 dist 已经定稿，直接写 <code>f[v] = min(f[v], f[u] + w)</code> 即可，不需要“取最小即确定”这一步，所以也不用堆、不用反图。有环时拓扑序不存在，只能每步取当前 dist 最小的点并断言它已定稿，这就是 Dijkstra；它用到“边权非负”的正是证明里的 <code>d(y) ≤ d(u)</code>——沿最短路距离不减。常见错路：以为 DAG 上求最短路也要建反图；或者在带环图上随便按 DFS 顺序松弛，答案错但不崩。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b120">例题 · 先自己做，再看解析</div><p id="b121">下面 3 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b122">例题 1 · 杂务</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1113</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1113" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b123">有 n 项杂务要完成，每项杂务需要一定的时间。杂务之间有先后关系：某些杂务必须在另一些杂务完成之后才能开始。</p><p id="b124">不违反先后关系的多个杂务可以同时进行，人手不限。求完成全部杂务所需的最短时间。</p><p id="b125">输入格式：第一行一个整数 n（n ≤ 10000）。<br>接下来 n 行，每行描述一项杂务：第一个数是杂务编号 i，第二个数是完成它需要的时间 lenᵢ，后面跟着若干整数，是这项杂务的全部前置杂务编号，以 0 结束。</p><p id="b126">输出格式：一行一个整数，表示完成所有杂务所需的最短时间。</p><p id="b127">数据保证先后关系不构成环，且每个杂务的时间是不超过 10⁴ 的正整数。</p></div><div class="cap" id="b128">样例</div><div class="csample">输入：
-5
-1 5 0
-2 3 1 0
-3 2 1 0
-4 4 2 3 0
-5 1 4 0
-
-输出：
-13</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b129">先自己推一遍，别急着看代码。</p><p id="b130">提示：这题的关键是「这一小节把整道题的数学部分做完了：状态、转移、顺序、答案四件事全部对齐到“最长路”上。剩下的就是照着它读入、建图、跑 Kahn。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b131"><p>这一小节把整道题的数学部分做完了：状态、转移、顺序、答案四件事全部对齐到“最长路”上。剩下的就是照着它读入、建图、跑 Kahn。</p><p><b>复杂度。</b>每个点出队一次、每条边看一次，O(n + m)。n ≤ 10⁴ 时不到 0.1 ms，瓶颈在读入。</p><p>用编号 <code>id</code> 当下标而不是循环变量 <code>i</code>：题目每行第一个数就是编号，直接用它，行号与编号是否一致就不用关心了。时间也跟着编号存，后面出边时可以直接用 <code>len[v]</code>。</p><p><code>while (cin &gt;&gt; p, p)</code> 是逗号表达式：先执行 <code>cin &gt;&gt; p</code>，再拿 p 当循环条件。读到 0 就停，读入失败也停。</p><p><b>边的方向由“谁必须先完成”决定</b>：前置 p 在后继 id 之前，所以存 <code>g[p].push_back(id)</code>、<code>++in[id]</code>。存反了整个 DP 会倒着算，答案错 —— 而且样例不一定能发现。</p><p><code>f[i] = len[i]</code> 的含义是“假设没有任何前置”。有了它，转移里就不用再判“有没有前置”。入度为 0 的点<b>全部</b>入队，不是只入一个 —— 它们都是第 0 时刻就能开工的源点。</p><p><b><code>ans = max(ans, f[u])</code> 是本题最容易错的一行</b>：答案取所有 f 的最大值，不是取 <code>f[n]</code>。在可以并行的图里，最后完成的很可能不是编号最大的杂务。</p><p><code>f[v] = max(f[v], f[u] + len[v])</code> 与 <code>if (--in[v] == 0)</code> 是<b>并列</b>关系：无论 v 是否刚好入队，这条边都要贡献一次。写进大括号里就变成“只有最后一个前驱生效”。</p><p>本题保证无环，所以省掉了 <code>cnt</code> 判环；通用模板要留。队列空了但还有没出队的点，就是有环。</p><p>样例代进去：1 号 5 时刻完成；2 号等 1 号 → 5+3=8；3 号等 1 号 → 5+2=7；4 号等 2、3 两个 → max(8,7)+4=12；5 号等 4 号 → 12+1=13。输出 13，与手推一致。</p><p>邻接表存后继、入度单独一个数组：<b>存后继而不是存前驱</b>，是因为 DP 的方向是“从已完成推到未完成”。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>这一小节把整道题的数学部分做完了：状态、转移、顺序、答案四件事全部对齐到“最长路”上。剩下的就是照着它读入、建图</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>复杂度。 每个点出队一次、每条边看一次，O(n + m)。n ≤ 10⁴ 时不到 0.1 ms，瓶颈在读入。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>用编号 id 当下标而不是循环变量 i ：题目每行第一个数就是编号，直接用它，行号与编号是否一致就不用关心了。时</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>while (cin &amp;gt;&amp;gt; p, p) 是逗号表达式：先执行 cin &amp;gt;&amp;gt; p ，再拿 </span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b132"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">10005</span>;
-
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];          <span class="c">// g[p] 存 p 的所有后继：p 做完才能做它们</span>
-<span class="k">int</span> in[N];                 <span class="c">// 入度 = 还有多少个前置杂务没完成</span>
-<span class="k">int</span> len[N];                <span class="c">// 每项杂务自己的耗时</span>
-<span class="k">int</span> f[N];                  <span class="c">// f[u]：u 的最早完成时刻</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n;
-    <span class="k">cin</span> &gt;&gt; n;
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">int</span> id, t, p;
-        <span class="k">cin</span> &gt;&gt; id &gt;&gt; t;                  <span class="c">// 用 id 而不是 i：编号以行首为准更稳</span>
-        len[id] = t;
-        <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; p, p) {            <span class="c">// 读到 0 为止</span>
-            g[p].<span class="k">push_back</span>(id);          <span class="c">// p 是 id 的前置 → 边 p → id</span>
-            ++in[id];                    <span class="c">// id 多了一个前置</span>
-        }
-    }
-
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        f[i] = len[i];                   <span class="c">// 初值：没有前置时，做完自己就完事</span>
-        <span class="k">if</span> (in[i] == <span class="n">0</span>) q.<span class="f">push</span>(i);       <span class="c">// 没有前置的杂务立刻可以开工</span>
-    }
-
-    <span class="k">int</span> ans = <span class="n">0</span>;
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>();
-        q.<span class="f">pop</span>();
-        ans = <span class="k">max</span>(ans, f[u]);            <span class="c">// 每个点都可能是“最后完成的那个”</span>
-        <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
-            f[v] = <span class="k">max</span>(f[v], f[u] + len[v]);   <span class="c">// v 要等所有前置，取最晚的</span>
-            <span class="k">if</span> (--in[v] == <span class="n">0</span>) q.<span class="f">push</span>(v);       <span class="c">// 前置全齐，v 可以开工了</span>
-        }
-    }
-
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b133">例题 2 · 最大食物链计数</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P4017</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P4017" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b134">生态系统中有 n 种生物，它们构成一张食物网：若生物 a 被生物 b 吃，则有一条从 a 指向 b 的边。</p><p id="b135">一条“最大食物链”指从<b>生产者</b>（入度为 0 的生物）出发，到<b>最高级消费者</b>（出度为 0 的生物）结束的一条有向路径。</p><p id="b136">求这张食物网中最大食物链的条数，答案对 80112002 取模。</p><p id="b137">输入格式：第一行两个整数 n、m（1 ≤ n ≤ 5000，1 ≤ m ≤ 500000）。<br>接下来 m 行，每行两个整数 a、b，表示 a 被 b 吃（即存在边 a→b）。</p><p id="b138">输出格式：一行一个整数，表示最大食物链的条数 mod 80112002。</p></div><div class="cap" id="b139">样例</div><div class="csample">输入：
-5 7
-1 2
-1 3
-2 3
-3 5
-2 5
-4 5
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b37">Fenwick 的每个节点管一段 lowbit 区间；修改沿 i += lowbit 上跳，查询沿 i -= lowbit 下跳，都是 O(log n)。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>边界与复杂度</div><p id="b38">跑 n=1、n=2、全相同、全不同四组小数据。</p><div class="ws-why"><b>为什么</b><p id="b39">模板的复杂度是这一类题的底线；真题可能还要多一层优化。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b40"><b>题型特征</b>：多次区间查询/单点修改、动态第 k 小、连通性变化，或需要把操作离线。</p><p id="b41"><b>复杂度</b>：模板是这一类题的起点；真题按数据范围再加 log/根号。</p><ul><li id="b42">先写暴力对拍。</li><li id="b43">边界：n=1、空输入、0 下标。</li><li id="b44">多测清空。</li></ul><div class="tags"><span>模型：数据结构</span><span>CF 模板</span><span>坑：边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b45"><div class="tq">模板能直接套到本组四题吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不一定；先看每题的对象/操作，模板只提供骨架。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b46">例题 · 先自己做，再看解析</div><p id="b47">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b48">例题 1 · 泰勒的字符串</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1648/C</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/1648/C" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b49">题意：给一个长度为 n 的整数序列 s 和一个长度为 m 的整数序列 t（相同的数代表相同的字母，不同的数代表不同的字母）。把 s 的全部元素重新排列，可以得到长度为 n 的字符串 x。问有多少个不同的 x 在字典序上严格小于 t。注意 n 与 m 不一定相等：若 x 是 t 的前缀且 x 比 t 短，也算严格更小。答案对 998244353 取模。</p><p id="b50">输入：第一行两个整数 n 和 m（1 ≤ n, m ≤ 200000），分别表示 s 与 t 的长度；第二行 n 个整数 s_i，第三行 m 个整数 t_i，所有数字都在 1 到 200000 之间。</p><p id="b51">输出：一个整数，表示重排 s 得到的、字典序严格小于 t 的不同字符串个数，对 998244353 取模。</p><p id="b52">关键约束：n, m 最大 2×10^5，字母表取值也是 2×10^5，不能枚举字符串，必须按多重集排列数公式计数；统计「小于某个字母的剩余个数」需要 O(log) 的数据结构。</p></div><div class="cap" id="b53">样例 1</div><div class="csample">输入：
 3 4
+1 2 2
+2 1 2 1
 
 输出：
-5</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b140">先自己推一遍，别急着看代码。</p><p id="b141">提示：这题的关键是「状态。 f[u] = 从任意生产者出发、走到 u 的路径条数。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b142"><p><b>状态。</b>f[u] = 从任意生产者出发、走到 u 的路径条数。</p><p><b>初值。</b>每个入度为 0 的点（生产者）自己算一条“长度为 0 的前缀”，f = 1。注意是<b>所有</b>生产者，不是某一个。</p><p><b>转移。</b>由加法原理，到达 v 的路径 = 所有前驱 u 的路径各自拼上边 u→v。所以对每条边 u→v 做一次 f[v] += f[u]。拓扑序保证算 f[v] 时每个 f[u] 都已经定稿。</p><p><b>答案。</b>最大食物链必须以最高级消费者（出度为 0）结束，所以把<b>所有</b>出度为 0 的点的 f 加起来，边加边取模。</p><p><b>为什么不能直接 DFS 数路径。</b>路径数可能是指数级，DFS 会重复走同一批子路径；记忆化能救，但拓扑 DP 更直接：每个点的 f 只算一次，O(n+m)。</p><p><b>规模。</b>n ≤ 5000、m ≤ 5×10⁵，邻接表存 5×10⁵ 条边约 2 MB；拓扑排序 + 一次 DP，总操作不到 10⁶。</p><p><b>取模。</b>MOD = 80112002，不是常见的 10⁹+7。<b>每次加法后立刻取模</b>，别攒到最后，否则 int 溢出。</p><p><b>边界。</b>只有一个点、没有边时（若数据允许），它是生产者也是消费者，按 out == 0 统计会把它算成一条链；本题数据不出现这种孤立生物，换个题面时要留意。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>状态。 f[u] = 从任意生产者出发、走到 u 的路径条数。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>初值。 每个入度为 0 的点（生产者）自己算一条“长度为 0 的前缀”，f = 1。注意是 所有 生产者，不是某</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>转移。 由加法原理，到达 v 的路径 = 所有前驱 u 的路径各自拼上边 u→v。所以对每条边 u→v 做一次 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>答案。 最大食物链必须以最高级消费者（出度为 0）结束，所以把 所有 出度为 0 的点的 f 加起来，边加边取模</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b143"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
+2</div><div class="cap" id="b54">样例 2</div><div class="csample">输入：
+4 4
+1 2 3 4
+4 3 2 1
 
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">5005</span>, MOD = <span class="n">80112002</span>;
-
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];       <span class="c">// 邻接表：m 最大 5×10^5，绝不能开矩阵</span>
-<span class="k">int</span> in[N], out[N];      <span class="c">// 入度用于拓扑排序，出度用于找终点</span>
-<span class="k">int</span> f[N];               <span class="c">// f[u]：到达 u 的路径条数</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n, m;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
-        <span class="k">int</span> a, b;
-        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;                 <span class="c">// a 被 b 吃</span>
-        g[a].<span class="k">push_back</span>(b);             <span class="c">// 边 a → b</span>
-        ++in[b];                       <span class="c">// b 多了一个前驱</span>
-        ++out[a];                      <span class="c">// a 有一个后继，不再是最高级消费者</span>
-    }
-
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">if</span> (in[i] == <span class="n">0</span>) {              <span class="c">// 所有生产者都是起点</span>
-            f[i] = <span class="n">1</span>;
-            q.<span class="f">push</span>(i);
-        }
-
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>();
-        q.<span class="f">pop</span>();
-        <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
-            f[v] = (f[v] + f[u]) % MOD;    <span class="c">// 加法原理，边加边取模</span>
-            <span class="k">if</span> (--in[v] == <span class="n">0</span>) q.<span class="f">push</span>(v);
-        }
-    }
-
-    <span class="k">int</span> ans = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">if</span> (out[i] == <span class="n">0</span>)                   <span class="c">// 出度为 0：最高级消费者</span>
-            ans = (ans + f[i]) % MOD;
-
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>++in[b]; ++out[a];</code></td><td><td>读一条边同时统计入度和出度。入度给拓扑排序用，出度给最后找终点用，两个都不能少。</td></td></tr><tr><td><code>if (in[i] == 0) { f[i] = 1; q.push(i); }</code></td><td><td>所有生产者都是起点，各自算一条“空前缀”。只把某一个点当起点是本题最常见的错。</td></td></tr><tr><td><code>f[v] = (f[v] + f[u]) % MOD;</code></td><td><td>到达 v 的路径 = 每个前驱 u 的路径拼上 u→v，直接相加。写成 max 就变成求最长路，全错。</td></td></tr><tr><td><code>if (--in[v] == 0) q.push(v);</code></td><td><td>前驱全部处理完才能轮到 v，这样 f[v] 在入队时已经收集完所有前驱的贡献。</td></td></tr><tr><td><code>if (out[i] == 0) ans += f[i]</code></td><td><td>终点可能有很多个，必须全部累加。只加“编号最大的那个点”或只加 f[n] 都会漏。</td></td></tr><tr><td><code>const int MOD = 80112002;</code></td><td><td>题目指定的模数，不是 1e9+7。抄错模数 = 全篇 WA。</td></td></tr><tr><td><code>vector&lt;int&gt; g[N];</code></td><td><td>m ≤ 5×10⁵，邻接表存 2 MB 左右；换成 5000×5000 的 int 矩阵就是 100 MB，直接 MLE。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>只把 1 号点当起点：生产者有很多个，漏掉的起点的所有链条全部丢 → WA。</li><li>答案只取 f[n]：最高级消费者有很多个，而且编号最大的那一个 f 可能为 0 → WA。</li><li>模数写成 1000000007 或 998244353：与题目要求不符 → WA。</li><li>把所有加法攒到最后才取模：f 会超过 int 范围变成负数 → WA（而且样例很小，照样能过）。</li><li>用邻接矩阵存 n = 5000、m = 5×10⁵：内存 100 MB 起，再加重边开销 → MLE。</li><li>把边存成 b→a：拓扑序方向反了，f 全为 0，答案恒为 0 → WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b144">挑战 3 · 菜肴制作</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P3243</span><span class="badge diff">提高-/提高</span><a href="https://www.luogu.com.cn/problem/P3243" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b145">有 n 道菜肴，编号 1..n，编号越小表示质量预估越高。另有 m 条限制，每条写成 (x, y)，表示「x 号菜肴必须先于 y 号菜肴制作」。</p><p id="b146">要求给出一个最优的制作顺序，使小 A 尽量先吃到高质量的菜。具体规则是：</p><p id="b147">输入格式：第一行一个整数 t（1 ≤ t ≤ 3），表示数据组数。每组数据第一行两个整数 n、m（n, m ≤ 10⁵），接下来 m 行每行两个整数 x、y，表示 x 必须先于 y 制作。限制中可能有完全相同的条目。</p><p id="b148">输出格式：共 t 行，每行 n 个整数，表示最优制作顺序；若无解（限制成环），该行输出 <code>Impossible!</code>（首字母大写，末尾有感叹号）。</p><p id="b149"><b>样例输入</b><br><code>2<br>4 2<br>3 1<br>4 1<br>5 2<br>5 2<br>4 3</code><br><b>样例输出</b><br><code>3 4 1 2<br>1 5 2 4 3</code><br>样例解释：第一组里 1 号必须等 3、4 都做完，而 3 又该比 4 优先，所以是 3 4 1 2；第二组 1 号没有任何前置，直接先做。</p></div><div class="cap" id="b150">样例</div><div class="csample">输入：
-2
-4 2
-3 1
-4 1
-5 2
-5 2
+输出：
+23</div><div class="cap" id="b55">样例 3</div><div class="csample">输入：
 4 3
+1 1 1 2
+1 1 2
 
 输出：
-3 4 1 2
-1 5 2 4 3</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b151">先自己推一遍，别急着看代码。</p><p id="b152">提示：这题的关键是「① 为什么不能正着小根堆贪心。 「1 尽量靠前」不等于「每一步都取当前可用的最小点」：正着取最小会先把孤立的小编号消耗掉，反过来把 1 挤到后面。样例第一组里先」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b153"><p><b>① 为什么不能正着小根堆贪心。</b>「1 尽量靠前」不等于「每一步都取当前可用的最小点」：正着取最小会先把孤立的小编号消耗掉，反过来把 1 挤到后面。样例第一组里先取 2 就是这个错误。</p><p><b>② 把问题翻过来。</b>设正序答案是 F，把 F 倒着读得到 R。「F 里 1 的位置尽量小」等价于「R 里 1 的位置尽量大」，也就是<b>让小编号尽量晚出现</b>。而 x 必须先于 y 的约束在 R 上正好变成「y 出现在 x 之前」，即反图（边 y → x）的拓扑序。</p><p><b>③ 反图上怎么贪心。</b>每一步在反图当前入度为 0 的点里取<b>编号最大</b>的那个放到 R 的末尾——编号小的只要还有别的选择就继续往后拖。做完把 R 倒过来输出。</p><p><b>④ 正确性（交换论证）。</b>设当前反图可选集合是 S，x = max S。任何合法的 R 的最后一位 y 必属于 S；若 y ≠ x，把 x 移到末尾、y 及中间的点整体前移一位，仍然是一个合法拓扑序（x 此刻没有未处理的前驱），而 x 更大、放到末尾只会让小编号更靠前。所以取最大不吃亏。</p><p><b>⑤ 判无解。</b>反图出队点数 &lt; n 即有环，输出 <code>Impossible!</code>。这一条和本节例题的 cnt 判环完全一样。</p><p><b>⑥ 复杂度。</b>每组 O((n+m) log n)：n、m ≤ 10⁵、t ≤ 3，最坏约 3×10⁵ 次堆操作，稳过。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>① 为什么不能正着小根堆贪心。 「1 尽量靠前」不等于「每一步都取当前可用的最小点」：正着取最小会先把孤立的小编</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>② 把问题翻过来。 设正序答案是 F，把 F 倒着读得到 R。「F 里 1 的位置尽量小」等价于「R 里 1 的</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>③ 反图上怎么贪心。 每一步在反图当前入度为 0 的点里取 编号最大 的那个放到 R 的末尾——编号小的只要还有</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>④ 正确性（交换论证）。 设当前反图可选集合是 S，x = max S。任何合法的 R 的最后一位 y 必属于 </span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b154"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+1</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b56">按「x 与 t 的最长公共前缀长度 i」分类：前 i 位完全相同，第 i 位选一个严格小于 t_i 的字母，后面的位置随便排。这样每个 x 恰好被统计一次。</p><p id="b57">固定前缀后，剩余字母的多重集排列数是 R! / ∏ cnt_j!。再固定第 i 位为字母 c，方案数就是这个值乘 cnt_c / R。把所有 c < t_i 加起来，只依赖「小于 t_i 的剩余字母总数」。</p><p id="b58">用树状数组维护每种字母的剩余个数做到 O(log)；另外别忘了 x 是 t 的真前缀这一种情况（只在 n < m 且前 n 位都能对上时出现一次）。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b59"><p>关键观察：一个字符串 x 若与 t 有公共前缀 t[0..i-1]，且 x_i < t_i，则 x 一定小于 t，与后面怎么排无关；而首个不同位置 i 唯一，所以按 i 分类计数不重不漏。</p><p>设当前还剩 R 个字母、剩余字母种类计数为 cnt_j，此时所有剩余排列数为 base = R! / ∏ cnt_j!。若第 i 位放字母 c，则剩余方案数是 base·cnt_c / R（R 个位置中按比例分给字母 c），对 c < t_i 求和得 (base / R)·(∑_{c<t_i} cnt_c)。</p><p>用树状数组维护每种字母的剩余个数，前缀查询直接得到 ∑_{c<t_i} cnt_c；除法用预处理好的逆元转成乘法。预计算 1..n 的逆元、阶乘 fact 与阶乘逆元 invfact，初始 base = n! · ∏ invfact[cnt_j]。</p><p>为了继续让前缀与 t 相等，第 i 位必须取 t_i，此时把 base 更新成 base·cnt_{t_i}/R，并把 cnt_{t_i} 减一；一旦 cnt_{t_i}=0，说明这个前缀无法继续，直接停止。</p><p>最后补充真前缀的情况：当 n < m 且前 n 位都能匹配时，x 恰好等于 t 的长为 n 的前缀，它比 t 短因而更小，答案再加 1；n = m 时该串就是 t 本身，不能加。</p><p>复杂度：预处理 O(n + K)，每一步 O(log K)（K 为字母表大小 2×10^5），总计 O((n+K) log K)，空间 O(n+K)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>关键观察：一个字符串 x 若与 t 有公共前缀 t[0..i-1]，且 x_i &lt; t_i，则 x 一定小于 t</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>设当前还剩 R 个字母、剩余字母种类计数为 cnt_j，此时所有剩余排列数为 base = R! / ∏ cnt</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>用树状数组维护每种字母的剩余个数，前缀查询直接得到 ∑_{c&lt;t_i} cnt_c；除法用预处理好的逆元转成乘法</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>为了继续让前缀与 t 相等，第 i 位必须取 t_i，此时把 base 更新成 base·cnt_{t_i}/R</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b60"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
-<span class="k">int</span> n, m;
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; rg[N];        <span class="c">// 反图：限制 x 先于 y，就在反图里存 y -&gt; x</span>
-<span class="k">int</span> indeg[N], ans[N];
+<span class="k">static</span> <span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">998244353</span>;
+<span class="k">static</span> <span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">200005</span>;
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">pw</span>(<span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> e) {
+    <span class="k">long</span> <span class="k">long</span> r = <span class="n">1</span>;
+    <span class="k">while</span> (e &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (e &amp; <span class="n">1</span>) r = r * b % MOD;
+        b = b * b % MOD;
+        e &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="k">int</span> bit[MAXV + <span class="n">2</span>];
+
+<span class="k">void</span> <span class="f">upd</span>(<span class="k">int</span> i, <span class="k">int</span> v) {
+    <span class="k">for</span> (; i &lt;= MAXV; i += i &amp; -i) bit[i] += v;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">qry</span>(<span class="k">int</span> i) {
+    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= i &amp; -i) s += bit[i];
+    <span class="k">return</span> s;
+}
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">int</span> T;
-    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;T);
-    <span class="k">while</span> (T--) {
-        <span class="k">scanf</span>(<span class="s">"%d%d"</span>, &amp;n, &amp;m);
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { rg[i].<span class="f">clear</span>(); indeg[i] = <span class="n">0</span>; }
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
-            <span class="k">int</span> x, y;
-            <span class="k">scanf</span>(<span class="s">"%d%d"</span>, &amp;x, &amp;y);      <span class="c">// x 必须先于 y</span>
-            rg[y].<span class="k">push_back</span>(x);         <span class="c">// 反图边 y -&gt; x</span>
-            ++indeg[x];
-        }
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m) != <span class="n">2</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">s</span>(n), <span class="f">t</span>(m);
+    <span class="k">int</span> mx = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) { <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;s[i]); mx = <span class="k">max</span>(mx, s[i]); }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; i++) { <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;t[i]); mx = <span class="k">max</span>(mx, t[i]); }
 
-        <span class="k">priority_queue</span>&lt;<span class="k">int</span>&gt; pq;          <span class="c">// 反图上每次取编号最大的</span>
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-            <span class="k">if</span> (indeg[i] == <span class="n">0</span>) pq.<span class="f">push</span>(i);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(mx + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) cnt[s[i]]++;
 
-        <span class="k">int</span> tot = <span class="n">0</span>;
-        <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
-            <span class="k">int</span> u = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
-            ans[++tot] = u;              <span class="c">// 反图的拓扑序</span>
-            <span class="k">for</span> (<span class="k">int</span> v : rg[u])
-                <span class="k">if</span> (--indeg[v] == <span class="n">0</span>) pq.<span class="f">push</span>(v);
-        }
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">fact</span>(n + <span class="n">1</span>), <span class="f">invfact</span>(n + <span class="n">1</span>), <span class="f">inv</span>(n + <span class="n">1</span>);
+    fact[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) fact[i] = fact[i - <span class="n">1</span>] * i % MOD;
+    invfact[n] = <span class="f">pw</span>(fact[n], MOD - <span class="n">2</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = n; i &gt;= <span class="n">1</span>; i--) invfact[i - <span class="n">1</span>] = invfact[i] * i % MOD;
+    <span class="k">if</span> (n &gt;= <span class="n">1</span>) inv[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; i++) inv[i] = (MOD - (MOD / i) * inv[MOD % i] % MOD) % MOD;
 
-        <span class="k">if</span> (tot &lt; n) { <span class="f">puts</span>(<span class="s">"Impossible!"</span>); <span class="k">continue</span>; }   <span class="c">// 有环</span>
-        <span class="k">for</span> (<span class="k">int</span> i = n; i &gt;= <span class="n">1</span>; --i)     <span class="c">// 倒着输出就是正序答案</span>
-            <span class="k">printf</span>(<span class="s">"%d%c"</span>, ans[i], i == <span class="n">1</span> ? <span class="s">'\n'</span> : <span class="s">' '</span>);
+    <span class="k">long</span> <span class="k">long</span> base = fact[n];
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">1</span>; c &lt;= mx; c++) base = base * invfact[cnt[c]] % MOD;
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">1</span>; c &lt;= mx; c++) <span class="k">if</span> (cnt[c]) <span class="f">upd</span>(c, cnt[c]);
+
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">int</span> lim = <span class="k">min</span>(n, m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; lim; i++) {
+        <span class="k">int</span> R = n - i;
+        <span class="k">long</span> <span class="k">long</span> pref = <span class="f">qry</span>(t[i] - <span class="n">1</span>);
+        ans = (ans + base * inv[R] % MOD * (pref % MOD)) % MOD;
+        <span class="k">if</span> (cnt[t[i]] == <span class="n">0</span>) <span class="k">break</span>;
+        base = base * cnt[t[i]] % MOD * inv[R] % MOD;
+        cnt[t[i]]--;
+        <span class="f">upd</span>(t[i], -<span class="n">1</span>);
+        <span class="k">if</span> (i == n - <span class="n">1</span> &amp;&amp; n &lt; m) ans = (ans + <span class="n">1</span>) % MOD;
     }
+    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, ans);
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>rg[y].push_back(x);</code></td><td><td>整题唯一「反」的地方：正图边 x→y，反图存 y→x。后面的拓扑排序一行都不用改。</td></td></tr><tr><td><code>priority_queue&lt;int&gt; pq;</code></td><td><td>默认大根堆 = 每次取编号最大的。这里换成小根堆就退化成「最小字典序拓扑序」，样例第一组会输出 2 3 4 1。</td></td></tr><tr><td><code>ans[++tot] = u;</code></td><td><td>先把反图的拓扑序整段存下来。倒序输出时下标从 n 开始，所以 tot 必须正好等于 n。</td></td></tr><tr><td><code>for (int i = n; i &gt;= 1; --i) printf(...);</code></td><td><td>倒着输出才是答案。正序答案是反图拓扑序的逆序——这一句是全题最容易写反的地方。</td></td></tr><tr><td><code>if (tot &lt; n) { puts("Impossible!"); continue; }</code></td><td><td>出队点数不足 n 即有环。注意大小写和感叹号，评测是逐字符比对的。</td></td></tr><tr><td><code>for (int i = 1; i &lt;= n; ++i) { rg[i].clear(); indeg[i] = 0; }</code></td><td><td>多组数据必须清空。只清到 n 就够，别 memset 整个 10⁵ 的数组（t ≤ 3，但也没必要）。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把大根堆写成小根堆（或直接用 queue）：求出来的是最小字典序拓扑序，样例第一组立刻不对。</li><li>在正图上直接做大根堆拓扑排序：边和输出方向反了两次，结果是另一回事，照样 WA。</li><li>Impossible! 写成 Impossible / impossible!：逐字符比对，直接判错。</li><li>多组数据忘清 rg 与 indeg：第二组会读到上一组残留的边，输出长度都不对。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b155">这一节最容易犯的 6 个错</div><p id="b156">把 <code>if (--in[v] == 0)</code> 写成 <code>if (in[v] == 0)</code>：入度从不减少，只有第一层能入队 → cnt 极小、答案只有第一层 → <b>WA</b>，而且输出看着“很合理”，最难查。</p><p id="b157">初始入队写成 <code>for (i = 0; i &lt; n; ++i)</code>：编号是 1..n 的话，这样只扫了 0..n−1，漏掉 n 号点、又凭空多算一个不存在的 0 号点 → <b>WA</b>。下标从 1 开始就必须写 <code>i = 1; i &lt;= n</code>。</p><p id="b158">边存反了（该 <code>g[v].push_back(u)</code> 却写成 <code>g[u].push_back(v)</code>）：拓扑序整个倒过来 → <b>WA</b>。症状是“样例能过、稍大的数据全挂”，因为对称的图恰好对。</p><p id="b159">答案取 <code>f[n]</code> 而不是所有 f 的最大值：编号最大的杂务未必最后完成 → <b>WA</b>。</p><p id="b160">把 DP 更新写进 <code>if (--in[v] == 0)</code> 的括号里：只有最后一个前驱的那次更新生效 → <b>WA</b>，答案恒定偏小，且程序完全正常。</p><p id="b161">用邻接矩阵存边：n = 5000 时 25×10⁶ 个 int = 100 MB，加上别的开销直接 <b>MLE</b>；遍历一个点还要扫 n 格，m 小的时候反而更慢 → <b>TLE</b>。邻接表是唯一选择。</p></div><div class="mathcard"><div class="mt" id="b162">数学补给 · 无环、拓扑序、最长路：三件同一件事</div><p id="b163"><b>引理一：有向图有拓扑序 ⟺ 无环。</b></p><p id="b164">（⇒）若有环 x₁→x₂→…→xₖ→x₁，拓扑序要求 x₁ 在 x₂ 前、x₂ 在 x₃ 前……、xₖ 在 x₁ 前，串起来得到“x₁ 在 x₁ 之前”，矛盾。</p><p id="b165">（⇐）反设图无环但每个点入度都 ≥ 1。任取一点，沿入边往回走：每一步都有入边，走 n 步必然重复经过某个点，重复的那一段就是环，矛盾。所以无环图必存在入度为 0 的点。删掉它（连同它的出边），剩下的图仍无环，归纳即得拓扑序。<b>这段证明就是 Kahn 算法本身</b>——它每一步都在执行“找出入度为 0 的点”。</p><p id="b166"><b>引理二：拓扑序一般不唯一。</b>个数可以差得极远：</p><table><thead><tr><th id="b167">图（n 个点）</th><th id="b168">拓扑序个数</th><th id="b169">原因</th></tr></thead><tbody><tr><td id="b170">链 1→2→…→n</td><td id="b171">1</td><td id="b172">每对相邻点都被约束定死</td></tr><tr><td id="b173">无边（n 个孤立点）</td><td id="b174">n!</td><td id="b175">任意排列都合法；n = 10 时是 3 628 800</td></tr><tr><td id="b176">1→3、2→3</td><td id="b177">2</td><td id="b178">1 和 2 谁先都行</td></tr><tr><td id="b179">完全 DAG（i→j 对所有 i&lt;j）</td><td id="b180">1</td><td id="b181">任意两点都有约束，只剩自然序</td></tr></tbody></table><p id="b182">两个可以直接用的推论：① <b>n ≥ 21 时 n! 已超出 long long</b>（20! ≈ 2.43×10¹⁸，21! ≈ 5.11×10¹⁹），所以“数拓扑序个数”绝不能靠枚举，要用<b>状压 DP</b>（第 34 节），n ≤ 20 时才做得了。② 判断“能否确定唯一顺序”，就是看每一轮入度为 0 的点是否<b>恰好只有一个</b>。</p><p id="b183"><b>引理三：DAG 上的最长路 = 无限并行下的最短完工时间。</b>这条把抽象的最长路和现实的时间挂上了钩。</p><p id="b184">取本节的例子：5 项杂务，耗时分别是 5、3、2、4、1，边为 1→2、1→3、2→4、3→4、4→5。f₁ = 5，f₂ = 8，f₃ = 7，f₄ = max(8, 7) + 4 = 12，f₅ = 13。</p><p id="b185">串行做完的总耗时是 5+3+2+4+1 = <b>15</b>；如果人多到可以无限并行，总耗时是最长路 <b>13</b>——省下来的 2 正是 3 号杂务与 2 号杂务并行掉的那一段。最长路就是这条依赖链上的“关键路径”，它一秒都省不掉。</p><p id="b186">反过来也要警惕：一旦限制“同一时刻最多 k 个人干活”，问题立刻从 O(n+m) 变成 NP-hard 的调度问题，赛题不会这么出。看到“k 台机器 / k 个人 / k 条流水线”这类字眼，先想清楚它是不是改变了问题类型。</p></div><div class="reproduce"><div class="rt" id="b187">自己动手复现</div><p id="b188">关掉页面，把 P1113 的 40 行从零敲一遍。用这组数据验证：1 5 0 / 2 3 1 0 / 3 2 1 0 / 4 4 2 3 0 / 5 1 4 0，答案应该是 13。</p><p id="b189">改一改①：换一组数据 <code>1 5 0 / 2 3 1 0 / 3 9 1 0 / 4 2 2 0</code>，正确答案是 14。把 <code>ans = max(ans, f[u])</code> 删掉，循环后改成 <code>ans = f[n]</code>，重跑得到 10——f[n] 只是“编号最大的那项杂务”，不是全局最晚。</p><p id="b190">改一改②：回到第一组数据，把 <code>if (--in[v] == 0)</code> 改成 <code>if (in[v] == 0)</code>。程序不崩，但只有 1 号点出队，ans 变成 5。这就是“忘了自减”的症状。</p><p id="b191">改一改③：把 <code>queue</code> 换成 <code>stack</code>（<code>front</code> 改 <code>top</code>），出队顺序会变（合并点被提前处理），但 ans 仍然是 13——只要顺序合法，最长路的值与拓扑序的选取无关。</p></div><div class="think"><div class="tt" id="b192">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b193"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能默写 Kahn 的完整框架，并说清 cnt &lt; n 为什么等价于有环。；能说清 <code>--in[v] == 0</code> 里“先减再判”的顺序为什么不能反，反了会错成什么样。；能解释 P1113 的转移为什么是 max 而不是 sum，答案为什么不是 f[n]。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b194"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b195"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b196">自测：能全部回答再进下一节</div><ul><li id="b197">不看笔记，能否说出 <b>杂务</b>（P1113）的：识别信号 → 关键转化 → 复杂度？</li><li id="b198">不看笔记，能否说出 <b>最大食物链计数</b>（P4017）的：识别信号 → 关键转化 → 复杂度？</li><li id="b199">不看笔记，能否说出 <b>菜肴制作</b>（P3243）的：识别信号 → 关键转化 → 复杂度？</li><li id="b200">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b201">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b202">延伸阅读 / 参考</div><ul><li id="b203">《算法竞赛进阶指南》拓扑排序与 DAG 上的 DP（关键路径、方案计数）</li><li id="b204">《算法竞赛黄金法则》第 4 部分：把偏序关系变成线性顺序</li><li id="b205">洛谷 P1113、P4017、P1347 题解区的高赞实现</li></ul></div>
-<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">先把一张有依赖的有向图排成一个所有依赖都成立的顺序（Kahn + 入度表），再在这条顺序上做 DP。判环、最长路、方案数、字典序最小——四种问法共用同一副骨架，只改两三行。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">入度表与 Kahn 算法</a><a class="rt-i lv1" href="#b45" data-t="b45">小根堆拓扑序（字典序最小）</a><a class="rt-i lv1" href="#b82" data-t="b82">例题 · 杂务 · DAG 上的最长路</a><a class="rt-i lv2" href="#b120" data-t="b120">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b122" data-t="b122">例题 1 · 杂务</a><a class="rt-i lv1" href="#b133" data-t="b133">例题 2 · 最大食物链计数</a><a class="rt-i lv1" href="#b144" data-t="b144">挑战 3 · 菜肴制作</a><a class="rt-i lv2" href="#b155" data-t="b155">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b162" data-t="b162">数学补给 · 无环、拓扑序、最长路：三件同一件事</a><a class="rt-i lv2" href="#b187" data-t="b187">自己动手复现</a><a class="rt-i lv1" href="#b192" data-t="b192">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b196" data-t="b196">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b202" data-t="b202">延伸阅读 / 参考</a></nav></aside>
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>struct BIT + qry(t[i] - 1)</code></td><td>树状数组存每种字母还剩多少个，前缀查询 O(log K) 得到严格小于 t_i 的剩余字母总数。</td></tr><tr><td><code>ans += base * inv[R] % MOD * pref</code></td><td>R 个位置里先按比例分给「小于 t_i 的字母」，即 base/R·pref；除法用预处理逆元改成乘法。</td></tr><tr><td><code>if (i == n - 1 &amp;&amp; n &lt; m) ans++</code></td><td>x 恰为 t 的真前缀时字典序更小，它不属于「首个不同位置」的任何一类，需要单独统计一次。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>n 与 m 不一定相等：n > m 时不存在真前缀情况；n = m 时完全相等的串不是严格更小，不能无条件 +1。</li><li>树状数组按值域开到 2×10^5，t_i 可能比 s 中实际出现的最大字母还大，查询前仍需保证下标不越界（t_i-1 ≤ 200000）。</li><li>base·cnt 与 base·inv[R] 都是 1e9 量级相乘，必须用 long long；某字母剩余数减到 0 后要立即 break，否则前缀无法继续。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b61">例题 2 · 等差数列覆盖</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1661/D</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/1661/D" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b62">题意：数组 a 初始全为 0。一次操作可以选一个长度为 k 的连续子段，把 1, 2, …, k 依次加到这段上（左端加 1、第二个加 2，以此类推）。操作可以任意次，但每次选的子段必须完整落在 [1, n] 内。要求最终对每个 i 都有 a_i ≥ b_i，求最少需要多少次操作。</p><p id="b63">输入：第一行两个整数 n 和 k（1 ≤ k ≤ n ≤ 300000）；第二行 n 个整数 b_i（1 ≤ b_i ≤ 10^12）。</p><p id="b64">输出：一个整数，表示让所有 a_i ≥ b_i 同时成立所需的最少操作次数。</p><p id="b65">关键约束：n 最大 3×10^5，b_i 最大 10^12，所以答案与中间累计量都可能达到 3×10^17 量级，必须用 64 位整数；每次操作对每个位置的最大贡献是 min(k, i+1)（0 下标）。</p></div><div class="cap" id="b66">样例 1</div><div class="csample">输入：
+3 3
+5 4 6
+
+输出：
+5</div><div class="cap" id="b67">样例 2</div><div class="csample">输入：
+6 3
+1 2 3 2 2 3
+
+输出：
+3</div><div class="cap" id="b68">样例 3</div><div class="csample">输入：
+6 3
+1 2 4 1 2 3
+
+输出：
+3</div><div class="cap" id="b69">样例 4</div><div class="csample">输入：
+7 3
+50 17 81 25 42 39 96
+
+输出：
+92</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b70">不要从左往右贪心：处理第 i 位时不知道前面的操作该多给一点，还是现在新开一段。改成从右往左做——右边已经全部达标，此时第 i 位该怎么补就唯一了。</p><p id="b71">从右往左时，为满足 i 新开的段应该以 i 为右端点（左端点取 i-k+1，越界取 0），这样一次给 i 的增量最大，为 min(k, i+1)，且全部落在 i 及左侧，不会浪费在已达标的位置。</p><p id="b72">维护「当前总增量 sum」「生效操作数 cnt」「每个位置退出多少操作 stop」三个量，向左扫一格就 sum -= cnt、并按 stop 踢掉到期操作，O(n) 即可。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b73"><p>关键观察：从右往左处理时，位置 i 右侧已经全部满足。任何为了补 i 而新开的段，如果右端点超过 i，多出来的部分只会加在已经达标的右侧，纯属浪费；所以最优做法一定是把新段钉在右端点 i（左端点 i+1-el，el = min(k, i+1)）。</p><p>于是 i 处一次操作的贡献固定为 el，当前还差 rem = b_i - 已有增量，就必须新开 need = ceil(rem/el) 次。这个决定对 i 而言既充分又不浪费，右侧也不受影响，所以贪心成立。</p><p>如何维护 i 处已有的增量？每个生效操作在 i 处的贡献等于「它右端点到 i 的距离 +1」。从 i+1 走到 i 时，所有生效操作的贡献都减 1，于是 sum -= cnt；同时左端点正好在 i+1 的操作在新位置贡献变成 0，必须用 stop[] 记下它们的到期位置并从 cnt 中移除。</p><p>新开 need 次操作：sum 增加 el·need，cnt 增加 need，这些操作的左端点是 i+1-el，于是 stop[i+1-el] += need；之后继续向左扫时它们会按期退出。</p><p>复杂度 O(n)，空间 O(n)。答案最大约 3×10^5 × 10^12 = 3×10^17，long long 可存；sum 与 ans 同步用 64 位。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>关键观察：从右往左处理时，位置 i 右侧已经全部满足。任何为了补 i 而新开的段，如果右端点超过 i，多出来的部</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>于是 i 处一次操作的贡献固定为 el，当前还差 rem = b_i - 已有增量，就必须新开 need = c</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>如何维护 i 处已有的增量？每个生效操作在 i 处的贡献等于「它右端点到 i 的距离 +1」。从 i+1 走到 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>新开 need 次操作：sum 增加 el·need，cnt 增加 need，这些操作的左端点是 i+1-el，</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b74"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, k;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;k) != <span class="n">2</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">b</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">scanf</span>(<span class="s">"%lld"</span>, &amp;b[i]);
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">stop</span>(n + <span class="n">2</span>, <span class="n">0</span>);
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>, cnt = <span class="n">0</span>, ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">1</span>; i &gt;= <span class="n">0</span>; i--) {
+        <span class="k">if</span> (i &lt; n - <span class="n">1</span>) {
+            sum -= cnt;
+            cnt -= stop[i + <span class="n">1</span>];
+        }
+        <span class="k">long</span> <span class="k">long</span> rem = b[i] - sum;
+        <span class="k">if</span> (rem &gt; <span class="n">0</span>) {
+            <span class="k">long</span> <span class="k">long</span> el = <span class="k">min</span>((<span class="k">long</span> <span class="k">long</span>)k, (<span class="k">long</span> <span class="k">long</span>)i + <span class="n">1</span>);
+            <span class="k">long</span> <span class="k">long</span> need = (rem + el - <span class="n">1</span>) / el;
+            ans += need;
+            sum += el * need;
+            cnt += need;
+            <span class="k">long</span> <span class="k">long</span> l = (<span class="k">long</span> <span class="k">long</span>)i + <span class="n">1</span> - el;
+            stop[l] += need;
+        }
+    }
+    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (i &lt; n - 1) { sum -= cnt; cnt -= stop[i + 1]; }</code></td><td>从 i+1 左移一格：每个生效操作贡献减 1；左端点恰为 i+1 的操作在新位置贡献归零，从计数中移除。</td></tr><tr><td><code>need = (rem + el - 1) / el</code></td><td>位置 i 还差 rem，一次最多补 el，向上取整就是必须新开的操作数。</td></tr><tr><td><code>stop[i + 1 - el] += need</code></td><td>登记这批新操作的左端点：扫到它左边时贡献归零，需要在那一步把它们从 cnt 里摘掉。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>最右端 i = n-1 是起点，不能执行 sum -= cnt 的「左移」动作，否则会凭空多减一截，循环第一格要特殊处理。</li><li>新段长度是 el = min(k, i+1) 而不是 k：靠近左边界时右端点必须钉在 i，段长变短，用 k 直接去除会算出错误的操作数。</li><li>b_i 到 10^12、答案到 3×10^17，ans 与 sum 都必须 long long；stop 下标 i+1-el 保证 ≥ 0，不会越界。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b75">例题 3 · 连通图</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1095/F</span><span class="badge diff">1900</span><a href="https://codeforces.com/problemset/problem/1095/F" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b76">题意：给定 n 个点的无向图，第 i 个点有权值 a_i，初始没有任何边。你可以加两类边：在 x 与 y 之间加普通边花费 a_x + a_y；或者使用给出的 m 条优惠边 (x, y, w)，花费 w。求让整个图连通所需的最小总花费。</p><p id="b77">输入：第一行 n 和 m（1 ≤ n ≤ 200000，0 ≤ m ≤ 200000）；第二行 n 个整数 a_i（1 ≤ a_i ≤ 10^12）；接下来 m 行每行三个整数 x, y, w（1 ≤ w ≤ 10^12，x ≠ y），描述一条优惠边。</p><p id="b78">输出：一个整数，表示使图连通的最小花费。</p><p id="b79">关键约束：n 与 m 都是 2×10^5，普通边有 O(n^2) 条不能全部生成；但由 a_x + a_y 的对称结构，只有与 a 最小点相连的普通边可能有用。</p></div><div class="cap" id="b80">样例 1</div><div class="csample">输入：
+3 2
+1 3 3
+2 3 5
+2 1 1
+
+输出：
+5</div><div class="cap" id="b81">样例 2</div><div class="csample">输入：
+4 0
+1 3 3 7
+
+输出：
+16</div><div class="cap" id="b82">样例 3</div><div class="csample">输入：
+5 4
+1 2 3 4 5
+1 2 8
+1 3 10
+1 4 7
+1 5 15
+
+输出：
+18</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b83">普通边的花费是 a_x + a_y，最便宜的一条一定连着 a 最小的点。能否证明：其它普通边永远不会比「最小点到某点」的那条更优？</p><p id="b84">考虑任意一个把点集分成两半的切分：两半各自的最小 a 值分别是 A、B，最便宜的跨切普通边花费 A+B；而若最小点 p 在某一半里，p 连向另一半最小点的那条普通边花费不超过 A+B。</p><p id="b85">所以只需要生成「最小点连向其它所有点」的 n-1 条普通边，和 m 条优惠边一起排序跑 Kruskal，边数 O(n+m)，复杂度 O((n+m) log(n+m))。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b86"><p>关键观察：设 p 是 a 值最小的点。对任意切分 (S, V-S)，设 S 中最小 a 为 A、另一侧最小为 B，则最便宜的跨切普通边花费为 A+B。若 p∈S，边 (p, 另一侧最小点) 的代价 B+A_p ≤ A+B；若 p 在另一侧同理。也就是说，每个切分都存在一条「连向 p」的普通边，花费不超过最便宜的普通跨切边。</p><p>由最小生成树的切性质（cut property），MST 可以只使用不贵于最便宜跨切边的那些边。于是把所有普通边换成星形边 (p, i) 不会使 MST 总花费变大；反过来星形边本来就是合法普通边，所以最优值不变。</p><p>因此候选边集合只取：p 到除 p 外每个点的 n-1 条普通边，加上 m 条优惠边。注意优惠边可以不用，也可以在普通边更便宜时忽略优惠，全部按边权排序即可。</p><p>对候选边做 Kruskal：按边权升序扫描，用并查集合并，成功合并就把权值累加，合并满 n-1 次即可停止；n=1 时答案自然为 0。</p><p>复杂度 O((n+m) log(n+m))，空间 O(n+m)；边权与答案使用 long long（单边可达 2×10^12，总花费可达 4×10^17）。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>关键观察：设 p 是 a 值最小的点。对任意切分 (S, V-S)，设 S 中最小 a 为 A、另一侧最小为 B</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>由最小生成树的切性质（cut property），MST 可以只使用不贵于最便宜跨切边的那些边。于是把所有普通边</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>因此候选边集合只取：p 到除 p 外每个点的 n-1 条普通边，加上 m 条优惠边。注意优惠边可以不用，也可以在</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>对候选边做 Kruskal：按边权升序扫描，用并查集合并，成功合并就把权值累加，合并满 n-1 次即可停止；n=</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b87"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> DSU {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; p, rk;
+    <span class="f">DSU</span>(<span class="k">int</span> n) : <span class="f">p</span>(n + <span class="n">1</span>), <span class="f">rk</span>(n + <span class="n">1</span>, <span class="n">0</span>) {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; i++) p[i] = i;
+    }
+    <span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+        <span class="k">while</span> (p[x] != x) { p[x] = p[p[x]]; x = p[x]; }
+        <span class="k">return</span> x;
+    }
+    <span class="k">bool</span> <span class="f">unite</span>(<span class="k">int</span> a, <span class="k">int</span> b) {
+        a = <span class="f">find</span>(a); b = <span class="f">find</span>(b);
+        <span class="k">if</span> (a == b) <span class="k">return</span> <span class="k">false</span>;
+        <span class="k">if</span> (rk[a] &lt; rk[b]) <span class="k">swap</span>(a, b);
+        p[b] = a;
+        <span class="k">if</span> (rk[a] == rk[b]) rk[a]++;
+        <span class="k">return</span> <span class="k">true</span>;
+    }
+};
+
+<span class="k">struct</span> Edge { <span class="k">long</span> <span class="k">long</span> w; <span class="k">int</span> u, v; };
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m) != <span class="n">2</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">a</span>(n + <span class="n">1</span>);
+    <span class="k">int</span> mn = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+        <span class="k">scanf</span>(<span class="s">"%lld"</span>, &amp;a[i]);
+        <span class="k">if</span> (a[i] &lt; a[mn]) mn = i;
+    }
+    <span class="k">vector</span>&lt;Edge&gt; es;
+    es.<span class="f">reserve</span>(n + m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++)
+        <span class="k">if</span> (i != mn) es.<span class="k">push_back</span>({a[mn] + a[i], mn, i});
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; i++) {
+        <span class="k">int</span> x, y; <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">scanf</span>(<span class="s">"%d %d %lld"</span>, &amp;x, &amp;y, &amp;w);
+        es.<span class="k">push_back</span>({w, x, y});
+    }
+    <span class="k">sort</span>(es.<span class="k">begin</span>(), es.<span class="k">end</span>(), [](<span class="k">const</span> Edge &amp;p, <span class="k">const</span> Edge &amp;q) { <span class="k">return</span> p.w &lt; q.w; });
+    DSU <span class="f">d</span>(n);
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">int</span> used = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">size_t</span> i = <span class="n">0</span>; i &lt; es.<span class="k">size</span>() &amp;&amp; used &lt; n - <span class="n">1</span>; i++) {
+        <span class="k">if</span> (d.<span class="f">unite</span>(es[i].u, es[i].v)) {
+            ans += es[i].w;
+            used++;
+        }
+    }
+    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>int mn = 1; if (a[i] &lt; a[mn]) mn = i;</code></td><td>找出 a 最小的点 p：所有普通边都可以只保留从 p 出发的 n-1 条，对任意切分都不比别的普通边差。</td></tr><tr><td><code>sort(es) + DSU unite</code></td><td>Kruskal：边权升序尝试合并，成功就计入答案；连通后立即停，等价于最小生成树。</td></tr><tr><td><code>long long w, ans; a[mn] + a[i]</code></td><td>单边最大约 2×10^12，答案最大约 4×10^17，32 位整数会溢出，全程 64 位。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>m = 0 时图上只有星形普通边，此时答案 = a_p·(n-1) + Σa_i（i≠p），要保证这 n-1 条边确实被生成，且 n=1 时输出 0。</li><li>多个点的 a 值并列最小时任选一个都能保证正确（Kruskal 对等权边顺序不敏感），不会漏解。</li><li>a_i 最大 10^12，a_p + a_i 最大 2×10^12，读入的 w 与累加的 ans 都必须用 long long。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b88">挑战 4 · 城堡防守</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 954/G</span><span class="badge diff">2000</span><a href="https://codeforces.com/problemset/problem/954/G" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b89">题意：城墙被分成 n 段，第 i 段已有 a_i 名弓箭手。位于第 i 段的弓箭手可以射击所有满足 |i-j| ≤ r 的第 j 段。第 i 段的防御力是能覆盖它的弓箭手总数，整个防御方案的可靠度是各段防御力的最小值。你还有 k 名后备弓箭手可以任意分配到各段（可以全部放在同一段），求最大的可能可靠度。</p><p id="b90">输入：第一行三个整数 n, r, k（1 ≤ n ≤ 500000，0 ≤ r ≤ n，0 ≤ k ≤ 10^18）；第二行 n 个整数 a_i（0 ≤ a_i ≤ 10^9）。</p><p id="b91">输出：一个整数，表示通过最优分配后备弓箭手能得到的最大可靠度，即各段防御力最小值的最大值。</p><p id="b92">关键约束：n 达 5×10^5，k 达 10^18，答案可能大于 32 位范围；每段防御力是窗口 [i-r, i+r] 内的人数之和，需要 O(n) 的单调判定。</p></div><div class="cap" id="b93">样例 1</div><div class="csample">输入：
+5 0 6
+5 4 3 4 9
+
+输出：
+5</div><div class="cap" id="b94">样例 2</div><div class="csample">输入：
+4 2 0
+1 2 3 4
+
+输出：
+6</div><div class="cap" id="b95">样例 3</div><div class="csample">输入：
+5 1 1
+2 1 2 1 2
+
+输出：
+3</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b96">答案是单调的：如果能做到可靠度至少 x，那也一定能做到至少 x-1（什么都不改即可）。于是可以二分 x。</p><p id="b97">判定 x 时从左往右扫：找到第一个防御力不足 x 的段 i，它左侧都已达标。能覆盖 i 的新弓箭手只能放在 [i-r, i+r]；为了顺带照顾右侧，放在 min(i+r, n) 最划算。</p><p id="b98">把「已放弓箭手的贡献」用差分数组维护，配合前缀和算初始防御力，单次判定 O(n)，总复杂度 O(n log(答案范围))。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b99"><p>二分可行性：check(x) 表示「能否让每段防御力都 ≥ x」。若 check(x) 成立，则 check(x-1) 显然成立，可行性随 x 单调下降，所以可以二分最大的可行 x。</p><p>判定采用从左到右的贪心：设 i 是当前最左边防御力不足的位置，说明它左侧都已满足。能补到 i 的新弓箭手必须落在 [i-r, i+r] 内；把这些箭手统一放到 min(i+r, n) 处，既覆盖 i，又能覆盖 [i, i+2r]，是最靠右的选择，对右侧最有利，也绝不会让任何已满足的段变差。</p><p>位置 i 还差 need = x - 现有防御力，就一次性放 need 名，全部记在同一个位置；若累计用量超过 k，立即判定不可行。这样每个「缺口」只处理一次，判定是 O(n)。</p><p>实现上初始防御力用前缀和求窗口和；新增弓箭手的贡献用差分数组：放到 p 后在 p+r+1 处减掉 need，从左往右累加当前增量，就能 O(1) 地知道每段被新增了多少人。</p><p>二分上界取 10^18 + 2×10^9（任何一段的防御力都不可能超过初始值加上全部 k）；总复杂度 O(n log V)，空间 O(n)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>二分可行性：check(x) 表示「能否让每段防御力都 ≥ x」。若 check(x) 成立，则 check(x</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>判定采用从左到右的贪心：设 i 是当前最左边防御力不足的位置，说明它左侧都已满足。能补到 i 的新弓箭手必须落在</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>位置 i 还差 need = x - 现有防御力，就一次性放 need 名，全部记在同一个位置；若累计用量超过 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>实现上初始防御力用前缀和求窗口和；新增弓箭手的贡献用差分数组：放到 p 后在 p+r+1 处减掉 need，从左</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b100"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, r;
+    <span class="k">long</span> <span class="k">long</span> k;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d %lld"</span>, &amp;n, &amp;r, &amp;k) != <span class="n">3</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">a</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">scanf</span>(<span class="s">"%lld"</span>, &amp;a[i]);
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">pref</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) pref[i + <span class="n">1</span>] = pref[i] + a[i];
+
+    <span class="k">auto</span> baseDef = [&amp;](<span class="k">int</span> i) -&gt; <span class="k">long</span> <span class="k">long</span> {
+        <span class="k">int</span> l = <span class="k">max</span>(<span class="n">0</span>, i - r), rr = <span class="k">min</span>(n - <span class="n">1</span>, i + r);
+        <span class="k">return</span> pref[rr + <span class="n">1</span>] - pref[l];
+    };
+
+    <span class="k">auto</span> check = [&amp;](<span class="k">long</span> <span class="k">long</span> x) -&gt; <span class="k">bool</span> {
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">diff</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+        <span class="k">long</span> <span class="k">long</span> cur = <span class="n">0</span>, used = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+            cur += diff[i];
+            <span class="k">long</span> <span class="k">long</span> def = <span class="f">baseDef</span>(i) + cur;
+            <span class="k">if</span> (def &lt; x) {
+                <span class="k">long</span> <span class="k">long</span> need = x - def;
+                used += need;
+                <span class="k">if</span> (used &gt; k) <span class="k">return</span> <span class="k">false</span>;
+                <span class="k">int</span> p = <span class="k">min</span>(i + r, n - <span class="n">1</span>);
+                cur += need;
+                <span class="k">if</span> (p + r + <span class="n">1</span> &lt; n) diff[p + r + <span class="n">1</span>] -= need;
+            }
+        }
+        <span class="k">return</span> <span class="k">true</span>;
+    };
+
+    <span class="k">long</span> <span class="k">long</span> lo = <span class="n">0</span>, hi = <span class="n">1000000000000000000LL</span> + <span class="n">2000000000LL</span>;
+    <span class="k">while</span> (lo &lt; hi) {
+        <span class="k">long</span> <span class="k">long</span> mid = lo + (hi - lo + <span class="n">1</span>) / <span class="n">2</span>;
+        <span class="k">if</span> (<span class="f">check</span>(mid)) lo = mid;
+        <span class="k">else</span> hi = mid - <span class="n">1</span>;
+    }
+    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, lo);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>while (lo &lt; hi) { mid = lo + (hi - lo + 1) / 2; ... }</code></td><td>对可靠度二分：判定可行就抬低下界，否则降上界，最终 lo 即最大可行值。</td></tr><tr><td><code>int p = min(i + r, n - 1); cur += need; diff[p + r + 1] -= need;</code></td><td>把 new 名弓箭手放在能覆盖 i 的最右位置 p；差分标记这批人的覆盖终点，扫描过右端点后自动撤销。</td></tr><tr><td><code>if (used &gt; k) return false;</code></td><td>累计用量一旦超过后备人数就立刻判不可行，既保证正确也避免大数继续累加。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>r 可以等于 n，p+r+1 可能 ≥ n，写 diff[p+r+1] 前必须判边界，否则数组越界。</li><li>a_i ≤ 10^9、k ≤ 10^18，答案可达 10^18+10^9 量级，mid、prefix、used 全部用 long long，二分上界不能只开到 int 范围。</li><li>判定中「最左缺口」必须从左往右找，且放置位置按 min(i+r, n-1) 截断；若直接放在 i 处会浪费对右侧的覆盖，得到错误答案。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b101">这一节最容易犯的 4 个错</div><p id="b102">下标从 0 开始：Fenwick 必须从 1 开始。</p><p id="b103">区间和用 sum(r)-sum(l-1)，忘记减 1。</p><p id="b104">long long：多次累加会溢出 int。</p><p id="b105">这组题都在 CF1900–2099 档：先保证暴力/边界正确，再谈优化。</p></div><div class="mathcard"><div class="mt" id="b106">数学补给 · lowbit 与区间划分</div><p id="b107">lowbit(i)=i&-i。Fenwick 把前缀 [1..i] 拆成 O(log n) 个不相交区间，每个区间对应一个节点。</p></div><div class="reproduce"><div class="rt" id="b108">自己动手复现</div><p id="b109">合上题解，先写出每题的暴力，并说明复杂度。</p><p id="b110">给每题造一组 n=1 和一组全相同的小数据。</p><p id="b111">对拍的 1000 组随机数据里，至少覆盖 2 种边界。</p></div><div class="think"><div class="tt" id="b112">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b113"><div class="tq">区间加、单点查怎么用差分 + Fenwick 做？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b114"><div class="tq">区间加、区间和需要维护几个 BIT？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b115"><div class="tq">带删除的连通性，为什么普通 DSU 不够？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1900–2099 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li></ol></div><div class="box ok"><div class="t" id="b116">自测：能全部回答再进下一节</div><ul><li id="b117">不看笔记，能否说出 <b>泰勒的字符串</b>（1648/C）的：识别信号 → 关键转化 → 复杂度？</li><li id="b118">不看笔记，能否说出 <b>等差数列覆盖</b>（1661/D）的：识别信号 → 关键转化 → 复杂度？</li><li id="b119">不看笔记，能否说出 <b>连通图</b>（1095/F）的：识别信号 → 关键转化 → 复杂度？</li><li id="b120">不看笔记，能否说出 <b>城堡防守</b>（954/G）的：识别信号 → 关键转化 → 复杂度？</li><li id="b121">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b122">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b123">延伸阅读 / 参考</div><ul><li id="b124">Codeforces 原题链接（每题卡上可点）</li><li id="b125">难度分章：CF1500 起，每 200 分一章。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">CF1900–2099 · 数据结构。4 道同档 CF 真题：1648/C、1661/D、1095/F、954/G</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">识别信号：数据结构</a><a class="rt-i lv1" href="#b17" data-t="b17">常见转化：把题面变成可算的东西</a><a class="rt-i lv1" href="#b30" data-t="b30">树状数组：单点加、前缀和</a><a class="rt-i lv2" href="#b46" data-t="b46">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b48" data-t="b48">例题 1 · 泰勒的字符串</a><a class="rt-i lv1" href="#b61" data-t="b61">例题 2 · 等差数列覆盖</a><a class="rt-i lv1" href="#b75" data-t="b75">例题 3 · 连通图</a><a class="rt-i lv1" href="#b88" data-t="b88">挑战 4 · 城堡防守</a><a class="rt-i lv2" href="#b101" data-t="b101">这一节最容易犯的 4 个错</a><a class="rt-i lv1" href="#b106" data-t="b106">数学补给 · lowbit 与区间划分</a><a class="rt-i lv2" href="#b108" data-t="b108">自己动手复现</a><a class="rt-i lv1" href="#b112" data-t="b112">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b116" data-t="b116">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b123" data-t="b123">延伸阅读 / 参考</a></nav></aside>
 <div class="nav"><a href="47.html">← 47 上一节</a><a href="49.html">49 下一节 →</a></div>
 <footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
 题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>

@@ -1,0 +1,173 @@
+{
+ "section": 65,
+ "problems": [
+  {
+   "id": "954/I",
+   "name_zh": "字符串距离",
+   "zh": [
+    "题意：给两个等长字符串 s 和 t，一次操作可以选两个不同字母 c1、c2，把两个串里出现的所有 c1 都替换成 c2。把 s 变成 t 的最少操作次数称为它们的距离。例如 s=abcd、t=ddcb 的距离是 2：先把 a 全部换成 b，再把 b 全部换成 d，两个串都变成 ddcd。",
+    "现在给定两个只含 a~f 的字符串 S 和 T，要求对 S 的每一个长度为 |T| 的子串，都求出它与 T 的距离，即输出 |S|−|T|+1 个答案。",
+    "输入：第一行 S，第二行 T，满足 1 ≤ |T| ≤ |S| ≤ 125000，字符集只有 a,b,c,d,e,f 六个字母。输出：按起点顺序输出 |S|−|T|+1 个整数，用空格分隔。",
+    "关键约束：窗口最多 1.25e5 个，单次比较是 O(|T|)，直接做总复杂度 O(|S||T|) 会到 1.5e10；但字母表只有 6 个字符，每个窗口真正需要的信息只有 36 种有序字母对是否在某个对齐位置上同时出现。"
+   ],
+   "hint": [
+    "先想清楚固定两个串时距离怎么算：把某个位置上必须变成同一个字母的两个字母连成一条边，答案只和这张图的结构有关。",
+    "距离 = 出现过的字母种数 − 图的连通块数。所以每个窗口只要知道 6 个字母之间的连边情况，而连边情况来自 36 种有序字母对是否出现过。",
+    "对每种有序字母对 (a,b)，要判断是否存在对齐位置 j 使 S[i+j]=a 且 T[j]=b。把 T 反转，这个问题就变成一次卷积；用 FFT 对所有 36 对一起处理。"
+   ],
+   "idea": [
+    "固定一对等长串时建图：顶点是字母，若某个位置上两个字母不同就连一条边。同一条边上的两个字母最终必须变成同一个字母，传递下去，同一连通分量里的字母必须并成一个，不同连通分量互不影响。所以最少操作数 = Σ(分量大小−1) = 出现过的字母种数 − 连通分量个数。",
+    "于是对每个窗口 i，只需要得到 6 个字母在对齐位置上的出现关系：对每对有序字母 (a,b) 判断是否存在 j 使 S[i+j]=a 且 T[j]=b，共 36 个布尔值。有了它们，把出现过的字母（窗口里的 ∪ T 里的）用并查集合并，答案就是种数减连通块数。",
+    "36 个布尔值等价于 36 个“是否存在公共位置”的相关问题，正好可以用卷积算：设 A_a[x]=[S[x]=a]，把 T 反转成 R_b[x]=[T[|T|−1−x]=b]，则 (A_a * R_b)[i+|T|−1] = Σ_j [S[i+j]=a][T[j]=b]，结果大于 0 就说明这种字母对在窗口 i 里出现。",
+    "用 FFT 对 6 个 A_a 和 6 个 R_b 做 12 次正变换，再对 36 个有序对分别点乘、逆变换（36 次），把每个窗口的 36 个“是否出现”压进一个 64 位掩码里保存。",
+    "最后对每个窗口扫一遍 6 个字母做并查集和计数即可。总复杂度 O(36·N log N)，N 是 ≥|S|+|T| 的 2 的幂；36 位掩码用 unsigned long long 刚好装得下。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct Cpx {\n    double re, im;\n    Cpx(double r = 0, double i = 0) : re(r), im(i) {}\n};\nCpx operator+(Cpx a, Cpx b) { return Cpx(a.re + b.re, a.im + b.im); }\nCpx operator-(Cpx a, Cpx b) { return Cpx(a.re - b.re, a.im - b.im); }\nCpx operator*(Cpx a, Cpx b) { return Cpx(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re); }\n\nvoid fft(vector<Cpx> &a, bool inv) {\n    int n = (int)a.size();\n    for (int i = 1, j = 0; i < n; i++) {\n        int bit = n >> 1;\n        for (; j & bit; bit >>= 1) j ^= bit;\n        j ^= bit;\n        if (i < j) swap(a[i], a[j]);\n    }\n    for (int len = 2; len <= n; len <<= 1) {\n        double ang = 2.0 * acos(-1.0) / len * (inv ? -1.0 : 1.0);\n        Cpx wl(cos(ang), sin(ang));\n        for (int i = 0; i < n; i += len) {\n            Cpx w(1, 0);\n            int h = len >> 1;\n            for (int j = 0; j < h; j++) {\n                Cpx u = a[i + j], v = a[i + j + h] * w;\n                a[i + j] = u + v;\n                a[i + j + h] = u - v;\n                w = w * wl;\n            }\n        }\n    }\n    if (inv)\n        for (int i = 0; i < n; i++) { a[i].re /= n; a[i].im /= n; }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string S, T;\n    if (!(cin >> S >> T)) return 0;\n    int n = (int)S.size(), L = (int)T.size(), K = 6;\n    int sz = 1;\n    while (sz < n + L) sz <<= 1;\n\n    vector<vector<Cpx>> A(K, vector<Cpx>(sz)), B(K, vector<Cpx>(sz));\n    for (int i = 0; i < n; i++) A[S[i] - 'a'][i] = Cpx(1, 0);\n    for (int i = 0; i < L; i++) B[T[L - 1 - i] - 'a'][i] = Cpx(1, 0);\n    for (int c = 0; c < K; c++) { fft(A[c], false); fft(B[c], false); }\n\n    int m = n - L + 1;\n    vector<unsigned long long> mask(m, 0ULL);\n    vector<Cpx> cur(sz);\n    for (int a = 0; a < K; a++) {\n        for (int b = 0; b < K; b++) {\n            for (int t = 0; t < sz; t++) cur[t] = A[a][t] * B[b][t];\n            fft(cur, true);\n            unsigned long long bit = 1ULL << (a * K + b);\n            for (int i = 0; i < m; i++)\n                if (cur[i + L - 1].re > 0.5) mask[i] |= bit;\n        }\n    }\n\n    // 前缀和判断窗口内某字母是否出现\n    vector<array<int, 6>> pre(n + 1);\n    pre[0].fill(0);\n    for (int i = 0; i < n; i++) {\n        pre[i + 1] = pre[i];\n        pre[i + 1][S[i] - 'a']++;\n    }\n    array<int, 6> inT{};\n    for (char ch : T) inT[ch - 'a']++;\n\n    string out;\n    for (int i = 0; i < m; i++) {\n        int par[6];\n        bool vis[6] = {false, false, false, false, false, false};\n        int verts = 0;\n        for (int c = 0; c < K; c++) {\n            par[c] = c;\n            if (pre[i + L][c] - pre[i][c] > 0 || inT[c] > 0) { vis[c] = true; verts++; }\n        }\n        function<int(int)> find = [&](int x) { return par[x] == x ? x : par[x] = find(par[x]); };\n        for (int a = 0; a < K; a++)\n            for (int b = a + 1; b < K; b++)\n                if ((mask[i] >> (a * K + b) & 1ULL) || (mask[i] >> (b * K + a) & 1ULL)) {\n                    int ra = find(a), rb = find(b);\n                    if (ra != rb) par[ra] = rb;\n                }\n        int comp = 0;\n        for (int c = 0; c < K; c++)\n            if (vis[c] && find(c) == c) comp++;\n        out += to_string(verts - comp);\n        out += (i + 1 == m ? '\\n' : ' ');\n    }\n    fputs(out.c_str(), stdout);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "答案 = 出现字母种数 − 连通分量数",
+     "同一分量的字母必须并成一个（操作数 = 分量大小−1），不同分量之间没有约束，所以这个下界可以取到。"
+    ],
+    [
+     "B[T.size() - 1 - i] = 1（T[i] 处为该字母时）",
+     "把 T 反转后，窗口对齐变成卷积，卷积第 i+|T|−1 项正好统计起点 i 处所有对齐位置上两字母同时出现的次数。"
+    ],
+    [
+     "if (cur[i + L - 1].re > 0.5) mask[i] |= bit",
+     "FFT 结果带浮点误差，用 0.5 作阈值判断“出现次数 ≥ 1”；计数非负，简单取整不会误判。"
+    ]
+   ],
+   "pitfalls": [
+    "顶点集合要取“窗口里出现的字母 ∪ T 里出现的字母”，不能只统计出现过边的字母：如果整窗和 T 完全相同，36 个对里只有 a==a 的自对成立、没有边，但字母种数是 1、连通块也是 1，答案应为 0。",
+    "卷积数组长度要取到 ≥|S|+|T| 的 2 的幂，且窗口 i 对应的卷积下标是 i+|T|−1，不是 i；写成 i 会让答案整体左移。",
+    "FFT 结果是浮点数，必须用阈值/取整比较，不能和整数直接相等；每次逆变换前要重新把 cur 数组乘成点积，36 组之间不要复用未清零的数组。"
+   ]
+  },
+  {
+   "id": "1216/E2",
+   "name_zh": "数字序列（困难版）",
+   "zh": [
+    "题意：一个无限长的数字序列由块依次拼接而成，第 i 块是把 1,2,…,i 依次写成一串（不加分隔）。前几块是 1 | 12 | 123 | 1234 | …，整条序列开头为 112123123412345…，元素的编号从 1 开始。",
+    "给出 q 次询问，每次给一个 k，求序列第 k 个数字是多少。例如第 1 位是 1，第 3 位是 2，第 20 位是 5，第 56 位是 0。",
+    "输入：第一行 q（1 ≤ q ≤ 500），接下来 q 行每行一个整数 k（1 ≤ k ≤ 10^18）。输出：q 行，每行一个 0~9 的数字。",
+    "关键约束：第 i 块的长度是 1..i 的十进制总位数，k 到 1e18 意味着块号能到 4.7e8 量级，不能逐块模拟，必须用二分 + O(log) 的公式求和来定位。"
+   ],
+   "hint": [
+    "把定位拆成两步：先二分出答案落在第几块，再在块内二分出答案落在哪个数字，最后取那个数字的某一位。",
+    "第 i 块的长度 dig(i) 是 1..i 的十进制位数和，前 i 块总长 T(i)=Σ dig(j)。T(i) 可以按 j 的十进制长度分组，用等差数列一次算完。",
+    "分组求和时，长度为 l 的每个 j 的 dig(j) 是等差序列：前 D（更短数字的总位数）加上自己那几位；于是每组贡献形如 c·D + l·c(c+1)/2。"
+   ],
+   "idea": [
+    "记 dig(x) 为把 1..x 依次写出来占的总位数，则第 i 块长度是 dig(i)，前 i 块总长 T(i)=Σ_{j=1..i} dig(j)。先二分最小的 n 使 T(n) ≥ k，答案就落在第 n 块，块内位置是 k' = k − T(n−1)。",
+    "dig(x) 按十进制长度分组：长度为 l 的数从 10^{l−1} 到 min(x, 10^l−1)，共 c 个，贡献 c·l；再加上更短数字的总位数 D 即可，一次 O(19)。",
+    "T(n) 同样按 j 的十进制长度分组。设 D = dig(10^{l−1}−1)，长度 l 的 j 有 c 个且 dig(j) = D + (j−10^{l−1}+1)·l，于是这一组贡献 c·D + l·(1+2+…+c) = c·D + l·c(c+1)/2。",
+    "定位到块后 k' ≤ dig(n)，再二分最小的 m 使 dig(m) ≥ k'，答案就在数字 m 的十进制表示里，位置是 k'−dig(m−1)（从 1 数），输出 to_string(m)[pos−1]。",
+    "T(n) 在 n≈5e8 时就超过 1e18，long long 乘法有溢出风险，累加用 __int128；二分上界取 2e9 足够覆盖 k ≤ 1e18。每次询问两次二分、每次 O(19)，q ≤ 500 毫无压力。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\ntypedef __int128 lll;\n\n// 1..j 这些数的十进制位数之和\nll dig(ll j) {\n    if (j <= 0) return 0;\n    ll tot = 0, len = 1, st = 1;\n    while (st <= j) {\n        ll en = min(j, st * 10 - 1);\n        ll c = en - st + 1;\n        tot += (ll)((lll)c * len);\n        st *= 10;\n        len++;\n    }\n    return tot;\n}\n\n// 前 i 个块的总长度：sum_{j=1..i} dig(j)\nlll totalLen(ll i) {\n    lll tot = 0;\n    ll len = 1, st = 1;\n    lll D = 0;  // dig(st-1)\n    while (st <= i) {\n        ll en = min(i, st * 10 - 1);\n        ll c = en - st + 1;\n        tot += (lll)c * D + (lll)len * c * (c + 1) / 2;\n        D += (lll)c * len;\n        st *= 10;\n        len++;\n    }\n    return tot;\n}\n\nint main() {\n    int q;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    while (q--) {\n        ll k;\n        scanf(\"%lld\", &k);\n        ll lo = 1, hi = 2000000000LL;\n        while (lo < hi) {\n            ll mid = lo + (hi - lo) / 2;\n            if (totalLen(mid) >= (lll)k) hi = mid;\n            else lo = mid + 1;\n        }\n        ll blk = lo;                       // 答案落在第 blk 块\n        ll k2 = k - (ll)totalLen(blk - 1); // 块内位置\n        lo = 1, hi = blk;\n        while (lo < hi) {\n            ll mid = lo + (hi - lo) / 2;\n            if (dig(mid) >= k2) hi = mid;\n            else lo = mid + 1;\n        }\n        ll num = lo;                       // 答案在数字 num 里\n        ll pos = k2 - dig(num - 1);        // 从 1 开始\n        string s = to_string(num);\n        printf(\"%c\\n\", s[pos - 1]);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "while (st <= j) { en = min(j, st * 10 - 1); ... }",
+     "按十进制长度 1,2,3… 分组，每组内所有数的位数相同，可以整段求和，组数只有 19 个。"
+    ],
+    [
+     "tot += (lll)c * D + (lll)len * c * (c + 1) / 2",
+     "长度 len 的每个 j 的 dig(j) 是等差序列 D+len, D+2len, …，求和后就是 c·D + len·c(c+1)/2；右侧用 __int128 累加防止溢出。"
+    ],
+    [
+     "ll pos = k2 - dig(num - 1)",
+     "k2 是块内位置（从 1 数），dig(num−1) 是 num 之前所有数字的总长度，相减得到在 num 内部的第几位（从 1 数），转成字符串取下标再减 1。"
+    ]
+   ],
+   "pitfalls": [
+    "T(n) 会超过 long long（n≈5e8 时已在 1e18 量级），公式里的 c·D 与 len·c(c+1)/2 必须用 __int128 计算再和 k 比较，否则会溢出成负数导致二分跑飞。",
+    "第一个二分找的是最小的 n 使 T(n) ≥ k，块内位置必须用 k − T(n−1)；写成 k − T(n) 会整整少掉一块。",
+    "数字内部位置是 1 起（取 s[pos−1]），k 也是 1 起；另外 q 次询问之间所有中间量都要重新算，别把上一轮的 D 或 st 带进下一轮。"
+   ]
+  },
+  {
+   "id": "1776/G",
+   "name_zh": "品酒会",
+   "zh": [
+    "题意：2n−1 瓶酒排成一排，每瓶是红葡萄酒 R 或白葡萄酒 W。要选出 n 个两两不同的区间分配给 n 位评论家，每个区间长度至少为 n，并且每位评论家尝到的白葡萄酒瓶数完全相同，设这个数为 x。求一个合法的 x（题目保证至少存在一个）。",
+    "本题只需要输出 x，不需要输出具体区间。",
+    "输入：第一行 n（1 ≤ n ≤ 10^6），第二行一个长度 2n−1 的字符串 s，s_i 为 R 或 W。输出：任意一个合法的 x（本题多解均可；最常用的答案是长度恰为 n 的窗口里 W 数的最大值）。",
+    "关键约束：串长到 2e6，只能 O(n)；区间个数是 n 个且有长度下界 n，所以长度恰好为 n 的窗口（一共正好 n 个，起点 1..n）是唯一自然的候选来源。"
+   ],
+   "hint": [
+    "先只考虑所有长度恰好为 n 的窗口：它们正好 n 个且两两不同。记它们的 W 数最大值是 x，猜 x 就是答案。",
+    "证明可以“向两边滑动”：左半边从每个 l<k 向右找第一次达到 x 的位置，右半边从每个 r>k+n−1 向左找仍在长度下界内的起点。",
+    "关键要用到两条单调性：W 数随右端点右移不减、随左端点右移不增；以及最大窗口一定被所有这些扩展区间包含。"
+   ],
+   "idea": [
+    "记 w(l,r) 为区间内 W 的个数，取 x = max_{1≤l≤n} w(l, l+n−1)（长度恰为 n 的窗口一共 n 个），设 k 是取到最大值的某个起点。下面说明 x 能被 n 个互不相同、长度 ≥ n 的区间同时取到。",
+    "左半边：对每个 l<k，因为 w(l, l+n−1) ≤ x（按 x 的定义）而 w(l, k+n−1) ≥ w(k, k+n−1) = x（后缀包含最大窗口），且 W 数随右端点右移单调不减，所以从 l 往右扫第一次达到 x 的位置 r_l 存在，并且 r_l ≥ l+n−1。于是 [l, r_l] 长度 ≥ n、W 数恰为 x，且右端点都不超过 k+n−1。",
+    "右半边：对每个 r>k+n−1，在 l ≤ r−n+1 中用“最大的 l 使 w(l,r)=x”。存在性：w(1,r) ≥ x（包含最大窗口），而 w(r−n+1, r) ≤ x（它是某个长度 n 的窗口）；固定 r 时 w(l,r) 关于 l 单调不增，中间必然经过 x，取最大的那个 l 就保证长度 ≥ n。",
+    "这 n 个区间是 L_1,…,L_{k−1}、[k,k+n−1]、R_{k+n},…,R_{2n−1}，个数 (k−1)+1+(n−k)=n。互不相同：L 的起点都 < k 且右端点 ≤ k+n−1，R 的右端点都 > k+n−1 且起点 ≥ k，同一侧内部靠起点（或右端点）区分。",
+    "x=0 时更直接：所有长度 n 的窗口都是 0 个 W，它们本身就是 n 个合法区间。所以只需前缀和一遍 O(n) 求“长度 n 窗口的最大 W 数”即可；这也是唯一需要输出的东西。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n    vector<int> pre(2 * n, 0);\n    for (int i = 0; i < 2 * n - 1; i++) pre[i + 1] = pre[i] + (s[i] == 'W');\n    int mx = 0;\n    for (int l = 1; l <= n; l++) {\n        int c = pre[l + n - 1] - pre[l - 1];\n        if (c > mx) mx = c;\n    }\n    printf(\"%d\\n\", mx);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "pre[i + 1] = pre[i] + (s[i] == 'W')",
+     "前缀和让每个窗口的 W 数 O(1) 求出，总复杂度 O(n)，串长 2e6 也能过。"
+    ],
+    [
+     "for (int l = 1; l <= n; l++) mx = max(mx, pre[l + n - 1] - pre[l - 1])",
+     "长度恰为 n 的窗口正好 n 个（起点 1..n），x 就取它们 W 数的最大值；这一段同时也是构造证明里被滑动区间的基准窗口。"
+    ],
+    [
+     "printf(\"%d\\n\", mx)",
+     "输出最大窗口值即可：题目允许多解，上面的滑动论证保证这个 x 一定合法。"
+    ]
+   ],
+   "pitfalls": [
+    "前缀和数组要开到 2n（串长是 2n−1），只开 n 会下标越界；窗口右端是 l+n−1，最大到 2n−1。",
+    "长度恰为 n 的窗口只有 n 个，起点范围是 1..n；循环上界写成 2n−1 会越界或重复。",
+    "输出的是 x 本身而不是区间方案；n=1 时窗口就是整串，R 输出 0、W 输出 1，不要手动特判成 0。"
+   ]
+  },
+  {
+   "id": "1151/E",
+   "name_zh": "连通分量之和",
+   "zh": [
+    "题意：n 个点排成一条链（i 与 i+1 之间有边），第 i 个点有权值 a_i。对每一对 1 ≤ l ≤ r ≤ n，只保留权值落在 [l,r] 内的点（以及它们之间的边），记剩下的图的连通块数为 f(l,r)。求 Σ_{l=1..n} Σ_{r=l..n} f(l,r)。",
+    "输入：第一行 n（1 ≤ n ≤ 10^5），第二行 n 个整数 a_1..a_n（1 ≤ a_i ≤ n）。输出：一个整数，即所有 f(l,r) 之和。",
+    "关键约束：区间总数 n(n+1)/2 ≈ 5e9，不可能逐个求；但链结构下连通块数可以写成相邻点对上的局部贡献，于是求和能压到 O(n)。",
+    "答案量级约 1e14~1e15，需要用 long long。"
+   ],
+   "hint": [
+    "在链上，连通块的个数等于“从左往右第一次进入被保留的顶点”的次数；给每个顶点打标记 b_i = [l ≤ a_i ≤ r]，再在 0 号位放一个永远为 0 的哨兵。",
+    "把求和交换顺序：每个相邻对 (a_{i−1}, a_i) 只统计“左边出界、右边在界内”的 (l,r) 个数。",
+    "分 a_i > a_{i−1} 和 a_i < a_{i−1} 两类，各自数出 l 和 r 的可取范围，两个区间独立相乘。"
+   ],
+   "idea": [
+    "在链上令 b_i = [l ≤ a_i ≤ r]，并在 0 号位放哨兵 b_0 = 0（0 永远不在 [l,r] 里）。每一段连续的 1 都恰好贡献一次“b_{i−1}=0 且 b_i=1”，所以 f(l,r) = Σ_{i=1..n} [a_{i−1} ∉ [l,r] 且 a_i ∈ [l,r]]，其中 a_0 = 0。",
+    "把求和交换：Σ_{l≤r} f(l,r) = Σ_{i=1..n} #{ (l,r) : a_{i−1} ∉ [l,r], a_i ∈ [l,r] }。每对相邻数只和自己的值有关，与其他位置无关，因此可以独立统计贡献。",
+    "若 a_i > a_{i−1}：要让左边出界、右边在界内，只能 a_{i−1} < l ≤ a_i ≤ r，所以 l ∈ [a_{i−1}+1, a_i] 共 a_i−a_{i−1} 种、r ∈ [a_i, n] 共 n−a_i+1 种，贡献 (a_i−a_{i−1})·(n−a_i+1)。",
+    "若 a_i < a_{i−1}：此时左边出界只能是 r < a_{i−1}，于是 l ∈ [1, a_i] 共 a_i 种、r ∈ [a_i, a_{i−1}−1] 共 a_{i−1}−a_i 种，贡献 a_i·(a_{i−1}−a_i)。两者相等时它们总在或总不在，贡献为 0。",
+    "把 n 个贡献相加就是答案（a_0=0 保证每个连通块最左边那个点也被统计到），只需一次 O(n) 扫描；乘法结果用 long long。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    ll prev = 0, ans = 0;\n    for (int i = 0; i < n; i++) {\n        ll v;\n        scanf(\"%lld\", &v);\n        if (v > prev) ans += (v - prev) * (ll)(n - v + 1);\n        else if (v < prev) ans += v * (prev - v);\n        prev = v;\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "prev = 0; 每轮末尾 prev = v",
+     "把 a_0 视为 0：0 对任何区间 [l,r]（l ≥ 1）都在界外，于是每段被保留顶点的最左端点都会恰好被某个 i 计入一次。"
+    ],
+    [
+     "ans += (v - prev) * (ll)(n - v + 1)",
+     "上升情形：l 必须落在 (a_{i−1}, a_i]，r 必须落在 [a_i, n]；两种选择互不影响，直接相乘。"
+    ],
+    [
+     "ans += v * (prev - v)",
+     "下降情形：l 必须落在 [1, a_i]，r 必须落在 [a_i, a_{i−1}−1]，同样独立相乘。"
+    ]
+   ],
+   "pitfalls": [
+    "哨兵 a_0 = 0 不能省：它负责统计每段连通块的最左点，漏掉会少算（n=1 时答案直接是 a_1·(1−a_1+1)）。",
+    "a_{i−1} == a_i 时贡献为 0，两个分支都不能进；条件必须是严格大于或严格小于。",
+    "答案到 1e14~1e15 量级，必须用 long long；n−v+1 与 v 参与乘法时注意类型（用 long long 变量相乘即可）。"
+   ]
+  }
+ ]
+}

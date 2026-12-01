@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>36 · 区间 DP 与树形 DP · 深入学习 · 算法竞赛专题</title>
-<meta name="description" content="两种“没有下标顺序”的 DP：区间 DP 按长度从短到长，树形 DP 靠 DFS 后序自底向上。把石子合并的三层循环、破环成链，和“选/不选”这一维的树形状态设计一次讲透。">
+<title>36 · CF1700 · 图论与树 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="CF1700–1899 · 图论与树。4 道同档 CF 真题：863/C、1037/D、1118/F1、1949/I">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/deep.css">
@@ -18,305 +18,331 @@
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>36 · 区间 DP 与树形 DP</h1><div class="sub">两种“没有下标顺序”的 DP：区间 DP 按长度从短到长，树形 DP 靠 DFS 后序自底向上。把石子合并的三层循环、破环成链，和“选/不选”这一维的树形状态设计一次讲透。</div><div class="meta"><span class="badge diff">提高-/提高</span><span>预计 70 分钟</span><span>4 道真题</span><span>区间 DP</span><span>树形 DP</span><span>自底向上</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b21">区间 DP：三层循环的顺序为什么不能换</a><a href="#b63">树怎么存：n 个 vector，每个装自己的邻居</a><a href="#b94">石子合并 P1880：破环成链 + 按长度递推</a><a href="#b128">例题 1 · 没有上司的舞会</a><a href="#b138">例题 2 · 石子合并</a><a href="#b148">例题 3 · 最大子树和</a><a href="#b158">挑战 4 · 选课</a><a href="#b175">数学补给 · 区间 DP 的转移次数到底是多少</a><a href="#b211">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节对应《算竞教程》第 33 节「区间 DP 与树形 DP」。这里不重复从零讲语法，而是把那一节的知识卡拆成「在赛场上怎么认、怎么用」，再用真题验证。</p><p id="b2">第 31 节的线性 DP 从左往右扫，第 32 节的背包按容量递增，顺序都由下标决定。这一节的两个结构没有现成的下标顺序可用：<b>区间</b>要从短往长算，<b>树</b>要等儿子算完再算父亲。规矩其实是同一条——<b>递推顺序必须和状态依赖关系一致：依赖谁，就先算谁</b>。</p><div class="quote">区间 DP 的循环顺序不是风格问题，是正确性问题。<code>len</code> 一旦挪到内层，程序不报错、不崩，答案直接变成错的。</div><table><thead><tr><th id="b3"></th><th id="b4">区间 DP</th><th id="b5">树形 DP</th></tr></thead><tbody><tr><td id="b6">状态</td><td id="b7">f[l][r]：把第 l..r 个元素处理完的最优值</td><td id="b8">f[u][…]：以 u 为根的子树内部的最优值</td></tr><tr><td id="b9">依赖</td><td id="b10">两个更短的区间 [l,k]、[k+1,r]</td><td id="b11">所有儿子 v 的 f[v][…]</td></tr><tr><td id="b12">顺序</td><td id="b13">区间长度 len 从 2 到 n</td><td id="b14">DFS 后序：先递归儿子，回到 u 再合并</td></tr><tr><td id="b15">复杂度</td><td id="b16">状态 O(n²) × 转移 O(n) = O(n³)</td><td id="b17">每点算一次、每条边过一次 = O(n)</td></tr><tr><td id="b18">典型题</td><td id="b19">石子合并、能量项链、最长回文子序列</td><td id="b20">没有上司的舞会、最大子树和、树形背包</td></tr></tbody></table></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b21">区间 DP：三层循环的顺序为什么不能换</b><span class="dcover">覆盖：三层循环 / len 最外层 / k 的含义 / cost(l,r) / 答案位置</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b22">石子合并的转移式其实一眼就能写出来：<code>f[l][r]</code> 由两段更短的区间拼成。可真正落到三重循环时，外层写 <code>l</code>、内层写 <code>r</code>，程序不报错、不崩、样例还常常能过，交上去却 WA——因为有些格子在被用到的时候<b>还没算出来</b>。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b23">先看转移式依赖谁</span></div><p id="b24"><code>f[l][r] = min(f[l][k] + f[k+1][r]) + sum(l..r)</code>，k 取遍 l..r−1。等号右边出现的两个区间 <code>[l,k]</code> 与 <code>[k+1,r]</code>，长度都严格小于 <code>r−l+1</code>。</p><p id="b25"><b>一个区间的答案只依赖比它短的区间</b>——这句话就是整张表的拓扑序。</p><div class="dcheck"><b>验证 / 关键</b><p id="b26">所以“先算短的、后算长的”不是风格问题，是正确性的前提：只要保证所有更短的区间都在本区间之前算完，转移式读到的就一定是最终值。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b27">按 l 递增、r 递增会读到没算的格子</span></div><p id="b28">最直觉的写法是两重循环：<code>l</code> 从 1 到 n，<code>r</code> 从 l 到 n。</p><pre id="b29"><code><span class="c">// 错：k 依赖的 [k+1, r] 长度可能比当前区间短，但它可能还没被算过</span>
-<span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l &lt;= n; ++l)
-    <span class="k">for</span> (<span class="k">int</span> r = l; r &lt;= n; ++r)
-        <span class="k">for</span> (<span class="k">int</span> k = l; k &lt; r; ++k)
-            f[l][r] = <span class="k">min</span>(f[l][r], f[l][k] + f[k + <span class="n">1</span>][r] + s[r] - s[l - <span class="n">1</span>]);</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b30">比如算 <code>f[1][4]</code> 时要用 <code>f[3][4]</code>：它要等 l 走到 3 才被算，此刻仍是初值 0x3f3f3f3f。于是 <code>f[1][4]</code> 直接等于 INF，且程序一声不吭。</p><p id="b31">小数据时前面的轮次可能恰好把它填上，所以样例经常照样过——这一类 WA 最难查。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b32">把长度提到最外层</span></div><p id="b33">换一个枚举顺序：先固定长度 <code>len</code>，再扫左端点 <code>l</code>，右端点由 <code>r = l + len − 1</code> 推出。这样进入第 len 层时，所有长度 &lt; len 的区间都算完了。</p><pre id="b34"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>36 · CF1700 · 图论与树</h1><div class="sub">CF1700–1899 · 图论与树。4 道同档 CF 真题：863/C、1037/D、1118/F1、1949/I</div><div class="meta"><span class="badge diff">CF1700–1899</span><span>预计 120 分钟</span><span>4 道真题</span><span>图论与树</span><span>CF1700–1899</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">识别信号：图论与树</a><a href="#b17">常见转化：把题面变成可算的东西</a><a href="#b30">Dijkstra：非负权单源最短路</a><a href="#b48">例题 1 · 循环猜拳</a><a href="#b61">例题 2 · 合法 BFS 序列</a><a href="#b73">例题 3 · 树的漂亮切边</a><a href="#b86">挑战 4 · 调整磁盘半径</a><a href="#b103">数学补给 · 最短路的松弛</a><a href="#b109">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">本章是 <b>CF1700–1899</b>。这一节 4 道题都落在这一档，练的是同一种难度下的识别与转化，而不是背某个模板。</p><p id="b2">本组四题：循环猜拳 · <a href="https://codeforces.com/problemset/problem/863/C" target="_blank" rel="noopener">863/C</a>（1800）；合法 BFS 序列 · <a href="https://codeforces.com/problemset/problem/1037/D" target="_blank" rel="noopener">1037/D</a>（1700）；树的漂亮切边 · <a href="https://codeforces.com/problemset/problem/1118/F1" target="_blank" rel="noopener">1118/F1</a>（1800）；调整磁盘半径 · <a href="https://codeforces.com/problemset/problem/1949/I" target="_blank" rel="noopener">1949/I</a>（1800）。</p><p id="b3">先读题，卡住 20 分钟再看提示；提示不够再点开思路。每道题都给出了完整 C++17 与易错点，代码跑过原题官方测试。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">识别信号：图论与树</b><span class="dcover">覆盖：数据范围 / 对象 / 操作 / 工具选择</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">这组 4 道题都在 <b>CF1700–1899</b> 段。先别写代码：题面里出现什么信号，会让你想到这一类方法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b6">先看数据范围</span></div><p id="b7">n 是 1e3、1e5 还是 1e18？它直接排除掉一半算法。</p><div class="dcheck"><b>验证 / 关键</b><p id="b8">复杂度是硬约束；先算 n 的上限，再谈优化。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b9">再看对象与操作</span></div><p id="b10">题面出现点与边、连通块、最短路、树上路径、入度/出度、分层。</p><div class="dcheck"><b>验证 / 关键</b><p id="b11">把题面里的“对象”和“操作”各写一行；方法通常由这两行决定。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b12">最后选工具</span></div><p id="b13">先建图（显式/隐式/反向/分层）；无权用 BFS，非负权用 Dijkstra，DAG 用拓扑，树上用 DFS/换根。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">工具不是越多越好；能 O(n log n) 解决就不要上 O(n√n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b15">先认信号，再选工具；这一步错了，后面代码写得再对也是 0 分。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b16"><div class="tq">如果数据范围放大 10 倍，哪一步先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b17">常见转化：把题面变成可算的东西</b><span class="dcover">覆盖：等价转化 / 暴力对拍 / 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b18">同一道题换一种说法，往往就从“不会”变成“模板”。这一节练的是转化，不是背代码。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b19">去掉无关信息</span></div><p id="b20">只保留会影响答案的量：下标、大小关系、奇偶、余数、连通性。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">题面里的故事、名字、颜色通常都可以丢掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b22">找等价量</span></div><p id="b23">把“要求”写成等式/不等式/判定：答案 = 前缀差、最大子段和、逆序对、最短路……</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">先建图（显式/隐式/反向/分层）；无权用 BFS，非负权用 Dijkstra，DAG 用拓扑，树上用 DFS/换根。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b25">定复杂度，再写</span></div><p id="b26">先写暴力，确认样例；再按数据范围换优化。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">暴力不是浪费时间，它是对拍的基准。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b28">转化对了，代码通常只有二三十行；转化错了，写三百行也过不了。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b29"><div class="tq">怎么用暴力验证你的转化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：随机造 n≤8 的小数据，分别跑暴力和新算法，对拍 1000 组。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b30">Dijkstra：非负权单源最短路</b><span class="cover">覆盖：图论与树 / 模板 / 边界</span></div><div class="walk-req"><b>需求</b><p id="b31">n 点 m 边，边权非负，求 1 到每个点的最短路。</p><p id="b32">先看模板；真正的题会把“区间/数组/图”换掉，骨架不变。</p><p id="b33">本组真题：<a href="https://codeforces.com/problemset/problem/863/C" target="_blank" rel="noopener">863/C</a>（循环猜拳）</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>定状态/定顺序</div><p id="b34">先把要维护的量写清楚，再决定枚举顺序。</p><div class="ws-why"><b>为什么</b><p id="b35">顺序错了，后面的循环就会重复或漏算。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>核心循环</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">int</span> n = <span class="n">5</span>, a[<span class="n">105</span>], s[<span class="n">105</span>];
-<span class="k">int</span> f[<span class="n">105</span>][<span class="n">105</span>];                 <span class="c">// f[l][r]：把 a[l..r] 合并成一堆的最小代价</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { a[i] = i; s[i] = s[i - <span class="n">1</span>] + a[i]; }
-    <span class="k">memset</span>(f, <span class="n">0x3f</span>, <span class="k">sizeof</span> f);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) f[i][i] = <span class="n">0</span>;        <span class="c">// 长度 1：本来就是一堆，不需要合并</span>
-
-    <span class="k">for</span> (<span class="k">int</span> len = <span class="n">2</span>; len &lt;= n; ++len)               <span class="c">// ① 先短后长</span>
-        <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>, r = len; r &lt;= n; ++l, ++r)   <span class="c">// ② 再扫左端点</span>
-            <span class="k">for</span> (<span class="k">int</span> k = l; k &lt; r; ++k)              <span class="c">// ③ 最后枚举断点</span>
-                f[l][r] = <span class="k">min</span>(f[l][r], f[l][k] + f[k + <span class="n">1</span>][r] + s[r] - s[l - <span class="n">1</span>]);
-
-    <span class="k">cout</span> &lt;&lt; f[<span class="n">1</span>][n] &lt;&lt; <span class="s">"\n"</span>;                         <span class="c">// 1..5 合并的最小代价</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><p id="b35">r 由 l + len − 1 推出，就别再单独写一层 r 的循环了。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">进入某个 len 时，<code>f[l][k]</code> 与 <code>f[k+1][r]</code> 的长度都严格小于 len，所以在第 len 层里它们<b>全部已经算好</b>。这正是 len 必须在最外面的唯一理由。</p><p id="b37">把外层 len 换成“枚举 l，再枚举 r”，仍然是 r − l 递增；写成 l 从小到大、r 从 l 到 n 就用到未算的 f[k+1][r] → WA。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b38">参数逐个过一遍：三层循环的每一层管什么</span></div><pre id="b39"><code><span class="k">for</span> (<span class="k">int</span> len = <span class="n">2</span>; len &lt;= n; ++len)
-    <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>, r = len; r &lt;= n; ++l, ++r)
-        <span class="k">for</span> (<span class="k">int</span> k = l; k &lt; r; ++k)
-            f[l][r] = <span class="k">min</span>(f[l][r], f[l][k] + f[k + <span class="n">1</span>][r] + <span class="f">cost</span>(l, r));</code></pre><table><thead><tr><th id="b40">组成部分</th><th id="b41">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b42">len</td><td id="b43">区间长度。必须是最外层：长度更小的区间先算完，长区间才拿得到子区间的值。</td></tr><tr><td id="b44">l, r</td><td id="b45">左右端点，r 由 l + len − 1 推出。用一个变量加长度反推，别再单独写一层 r 的循环。</td></tr><tr><td id="b46">k</td><td id="b47">分割点，范围 l ≤ k &lt; r。它把 [l,r] 切成 [l,k] 与 [k+1,r] 两段，对应“最后一次操作”。</td></tr><tr><td id="b48">len 从 2 开始</td><td id="b49">长度 1 的区间不用合并，直接 f[i][i] = 0。从 1 开始只是白跑一层，不算错。</td></tr><tr><td id="b50">f[l][k] 与 f[k+1][r]</td><td id="b51">两者长度都严格小于 len，走到外层 len 时它们一定已经算好——这就是 len 必须在最外面的唯一理由。</td></tr><tr><td id="b52">cost(l, r)</td><td id="b53">把两段并成一段的额外代价，最常见是区间和 s[r] − s[l−1]，用前缀和 O(1) 取。</td></tr><tr><td id="b54">答案在哪</td><td id="b55">线性题答 f[1][n]；环形题先把数组复制成 2n，答所有长度 n 的窗口 f[l][l+n−1] 里的最优值。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b56">六个参数里只有 <code>len</code> 的位置是硬性的；l、r、k 交换顺序都不会错，只要保证“短区间先算”。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b57"><b>区间 DP 的循环顺序 = 区间长度的递增序 = 状态图的拓扑序</b>。</p><ul><li id="b58">把外层 len 换成“枚举 l，再枚举 r”，仍然是 r − l 递增；写成 l 从小到大、r 从 l 到 n 就用到未算的 f[k+1][r] → WA，而样例常常刚好能过，最难查。</li><li id="b59">求 min 的 f 必须初始化成大值（0x3f3f3f3f），求 max 初始化成 0 或 −INF。忘初始化 = 白送 WA。</li><li id="b60">n 到 1000 时 O(n³) = 1.7×10⁸ 且常数不小，先看数据范围，别硬刚。</li></ul></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b61"><div class="tq">把石子合并的得分规则改成“两堆石子数之差”，区间 DP 还成立吗？“最后一步的代价固定为 sum(l,r)”这个性质还在不在？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">还成立，但“代价与 k 无关”这条性质没了：两堆之差是 |(s[k]−s[l−1]) − (s[r]−s[k])|，它随 k 变。好在它<b>只</b>由 (l,r,k) 决定，不依赖两段内部怎么合的，最优子结构还在，转移式照写，代价仍是 O(1)，总复杂度不变。常见错路：发现 add 不能提到 k 循环外，就断定“这题不能用区间 DP”；真正会崩的是得分依赖合并历史形状的规则，那时 f[l][r] 这一个数不够用。</div></details></li><li id="b62"><div class="tq">如果每次允许合并相邻的 3 堆，len 的起点、k 的含义、cost 各要怎么改？复杂度变了吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">k 从“一个断点”变成“两个断点”：枚举 l ≤ k1 &lt; k2 &lt; r，把区间切成三段，f[l][r] = min(f[l][k1] + f[k1+1][k2] + f[k2+1][r] + sum(l,r))，len 从 3 开始。复杂度从 O(n³) 涨到 O(n⁴)：状态 O(n²)、转移 O(n²)，n = 100 时约 4×10<sup>6</sup> 次，n = 500 时约 2.6×10<sup>9</sup> 次。常见错路：只把 len 的起点从 2 改成 3，却仍只枚举一个 k——那还是在合并两堆，转移式根本没变，答案必错。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b63">树怎么存：n 个 vector，每个装自己的邻居</b><span class="dcover">覆盖：vector&lt;int&gt; g[N] / push_back / size / 范围 for / 有向与无向</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b64">树形 DP 的第一道坎不是转移式，是“树在内存里长什么样”。用邻接矩阵 <code>a[u][v]</code> 当然能存，可 n = 6000 时矩阵就是 36 MB，而且每遍历一个点都要扫 n 格——绝大多数格子还是空的。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b65">先算一笔邻接矩阵的账</span></div><pre id="b66"><code><span class="c">// 邻接矩阵：n = 6000 时是 6000 × 6000 个 int = 144 MB（按 bool 存也要 36 MB）</span>
-<span class="k">bool</span> a[<span class="n">6005</span>][<span class="n">6005</span>];
-<span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v) <span class="k">if</span> (a[u][v]) { ... }   <span class="c">// 每个点都扫 n 格</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b67">树只有 n−1 条边，矩阵里 99.9% 的位置是空的。存得下也不划算：遍历一次是 O(n)，做一遍树形 DP 就变成 O(n²)。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b68">每个点开一条不定长表</span></div><p id="b69">把“第 u 个点的所有邻居”当成一条表。<code>vector&lt;int&gt; g[N]</code> 就是 N 条表：第 u 条装 u 的邻居，长度随度数变化。</p><pre id="b70"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">6005</span>;
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];                 <span class="c">// 全局：默认全是空表</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="c">// 无向树：1-2, 1-3, 3-4，每条边两个方向都要存</span>
-    g[<span class="n">1</span>].<span class="k">push_back</span>(<span class="n">2</span>); g[<span class="n">2</span>].<span class="k">push_back</span>(<span class="n">1</span>);
-    g[<span class="n">1</span>].<span class="k">push_back</span>(<span class="n">3</span>); g[<span class="n">3</span>].<span class="k">push_back</span>(<span class="n">1</span>);
-    g[<span class="n">3</span>].<span class="k">push_back</span>(<span class="n">4</span>); g[<span class="n">4</span>].<span class="k">push_back</span>(<span class="n">3</span>);
-
-    <span class="k">for</span> (<span class="k">int</span> v : g[<span class="n">1</span>]) <span class="k">cout</span> &lt;&lt; v &lt;&lt; <span class="s">' '</span>;    <span class="c">// 2 3</span>
-    <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span> &lt;&lt; g[<span class="n">1</span>].<span class="k">size</span>() &lt;&lt; <span class="s">"\n"</span>;    <span class="c">// 2</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b71">树有 n−1 条边，无向存两次 → 共 2(n−1) 次追加，总长度和正好是 2(n−1)。遍历一个点只花 O(度数)，全树走一遍是 O(n)，比矩阵快一个量级。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b72">参数逐个过一遍：这行声明的四个用法</span></div><table><thead><tr><th id="b73">组成部分</th><th id="b74">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b75">vector&lt;int&gt; g[N]</td><td id="b76">开 N 个 vector，第 u 个装 u 的所有邻居。读法：一个数组，每个元素是一条不定长表。</td></tr><tr><td id="b77">g[u].push_back(v)</td><td id="b78">在 u 的表尾追加 v，O(1) 摊还。树有 n−1 条边，无向存两次 → 共 2(n−1) 次追加。</td></tr><tr><td id="b79">g[u].size()</td><td id="b80">u 的邻居个数。树里就是度数：根的儿子数 = 度数，其它节点 = 度数 − 1。</td></tr><tr><td id="b81">for (int v : g[u])</td><td id="b82">范围 for，依次取出邻居。等价于 <code>for (int i = 0; i &lt; (int)g[u].size(); ++i) { int v = g[u][i]; }</code>。</td></tr><tr><td id="b83">有向还是无向</td><td id="b84">有向树（父→子）只 push 一次；无向树要 push 两次：<code>g[u].push_back(v); g[v].push_back(u);</code></td></tr><tr><td id="b85">为什么不用邻接矩阵</td><td id="b86">n = 6000 的矩阵是 36 MB，遍历一个点还要扫 n 格；邻接表遍历一次只花 O(度数)。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b87"><code>vector&lt;int&gt; g[N]</code> 放全局才默认全空，且不占栈。放函数里是 n 个局部 vector，n 大时容易爆栈。</p><p id="b88">范围 for 里写 <code>int v</code> 是拷贝；要改表本身得写 <code>int &amp;v</code>。本节都只读。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b89"><b>用 N 条不定长表存树，空间 O(n)、遍历 O(度数)</b>。</p><pre id="b90"><code><span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];
-g[u].<span class="k">push_back</span>(v);
-<span class="k">for</span> (<span class="k">int</span> v : g[u]) { ... }</code></pre><ul><li id="b91"><code>vector&lt;int&gt; g[N]</code> 放全局才默认全空，且不占栈。放函数里是 n 个局部 vector，n 大时容易爆栈。</li><li id="b92">范围 for 里写 <code>int v</code> 是拷贝；要改表本身得写 <code>int &amp;v</code>。本节都只读。</li><li id="b93">边数记牢：树的边是 n−1 条，无向存两次，所以每个 vector 的总长度和是 2(n−1)。</li></ul></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b94">石子合并 P1880：破环成链 + 按长度递推</b><span class="cover">覆盖：洛谷 P1880 / 环形区间 DP / 破环成链</span></div><div class="walk-req"><b>需求</b><p id="b95">例题 · 石子合并 · <a href="https://www.luogu.com.cn/problem/P1880" target="_blank" rel="noopener">洛谷 P1880</a> <span class="badge diff">普及/提高-</span></p><p id="b96">在圆形操场四周摆了 N 堆石子，现要将石子有次序地合并成一堆。规定每次只能选<b>相邻</b>的两堆合并成新的一堆，并把新堆的石子数记为该次合并的得分。</p><p id="b97">求将 N 堆合并成 1 堆的<b>最小</b>得分与<b>最大</b>得分。</p><p id="b98">数据范围：1 ≤ N ≤ 100，0 ≤ aᵢ ≤ 20。</p><p id="b99">输入格式：第一行 N；第二行 N 个整数，第 i 个表示第 i 堆的石子数。<br>输出格式：两行，第一行最小得分，第二行最大得分。</p><div class="cap" id="b100">样例</div><pre id="b101"><code>输入：
-<span class="n">4</span>
-<span class="n">4</span> <span class="n">5</span> <span class="n">9</span> <span class="n">4</span>
-输出：
-<span class="n">43</span>
-<span class="n">54</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>破环成链：复制一份接在后面，顺便做前缀和</div><pre id="b102"><code><span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
-<span class="k">int</span> n, a[<span class="n">205</span>], s[<span class="n">205</span>];              <span class="c">// a 开两倍：破环成链</span>
-<span class="k">int</span> f[<span class="n">205</span>][<span class="n">205</span>], g[<span class="n">205</span>][<span class="n">205</span>];      <span class="c">// f 最小得分，g 最大得分</span>
+<span class="k">using</span> ll = <span class="k">long</span> <span class="k">long</span>;
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
 
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">cin</span> &gt;&gt; a[i]; a[i + n] = a[i]; }   <span class="c">// 复制一份接在后面</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) s[i] = s[i - <span class="n">1</span>] + a[i];          <span class="c">// 前缀和：O(1) 取区间和</span></code></pre><div class="ws-why"><b>为什么</b><p id="b103">环上有 n 种“从哪断开”的选择。暴力枚举断点各做一次 DP 是 O(n⁴)。把数组复制一份接在后面，得到长度 2n 的链——环上任何一种断法，都对应这条链上一个长度为 n 的连续窗口。</p><p id="b104">前缀和让区间和 <code>s[r]−s[l−1]</code> 变成 O(1)；否则在 k 循环里再求和就多一层 O(n)，直接 O(n⁴)。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>初始化：min 表要给足大值，max 表给 0</div><pre id="b105"><code>    <span class="k">memset</span>(f, <span class="n">0x3f</span>, <span class="k">sizeof</span> f);     <span class="c">// 求最小：初值要足够大</span>
-    <span class="k">memset</span>(g, <span class="n">0</span>, <span class="k">sizeof</span> g);        <span class="c">// 求最大：得分非负，初值 0 就行</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) f[i][i] = g[i][i] = <span class="n">0</span>;   <span class="c">// 单堆不用合并，得分 0</span></code></pre><div class="ws-why"><b>为什么</b><p id="b106">求最小值的表必须先铺满一个大数（0x3f3f3f3f ≈ 1.06×10⁹），否则 <code>min</code> 永远取到 0。求最大值的表得分非负，铺 0 就够。</p><p id="b107">长度 1 的区间（单堆）不需要合并，得分 0——这一行必须写在 memset <b>之后</b>，顺序反了会被重新铺回 INF。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>三层循环：长度最外层，断点最里层</div><pre id="b108"><code>    <span class="k">for</span> (<span class="k">int</span> len = <span class="n">2</span>; len &lt;= n; ++len)                 <span class="c">// ① 长度从小到大</span>
-        <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l + len - <span class="n">1</span> &lt;= <span class="n">2</span> * n; ++l) {   <span class="c">// ② 左端点</span>
-            <span class="k">int</span> r = l + len - <span class="n">1</span>;
-            <span class="k">for</span> (<span class="k">int</span> k = l; k &lt; r; ++k) {              <span class="c">// ③ 断点：左段 [l,k]，右段 [k+1,r]</span>
-                <span class="k">int</span> add = s[r] - s[l - <span class="n">1</span>];             <span class="c">// 本次合并的得分 = 两段总重</span>
-                f[l][r] = <span class="k">min</span>(f[l][r], f[l][k] + f[k + <span class="n">1</span>][r] + add);
-                g[l][r] = <span class="k">max</span>(g[l][r], g[l][k] + g[k + <span class="n">1</span>][r] + add);
-            }
-        }</code></pre><div class="ws-why"><b>为什么</b><p id="b109">最后一个合并动作的得分固定为 <code>sum(l..r)</code>，与 k 无关，所以提到 k 循环外算一次就够。前面两段内部的合并互不干扰，各自独立取最优不会冲突——这就是最优子结构。</p><p id="b110">长度上限是 n 而不是 2n：只有长度 n 的窗口才对应一个完整的环，更长的区间没有意义。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>答案：n 个窗口里取最优</div><pre id="b111"><code>    <span class="k">int</span> mn = INF, mx = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l &lt;= n; ++l) {                     <span class="c">// 枚举环的断点 = 长度 n 的每个窗口</span>
-        mn = <span class="k">min</span>(mn, f[l][l + n - <span class="n">1</span>]);
-        mx = <span class="k">max</span>(mx, g[l][l + n - <span class="n">1</span>]);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w});
     }
-    <span class="k">cout</span> &lt;&lt; mn &lt;&lt; <span class="s">"\n"</span> &lt;&lt; mx &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b112">l 从 1 到 n 就把 n 种断法全试了一遍；每种断法的答案就是 <code>f[l][l+n-1]</code>。</p><p id="b113"><code>mn</code> 从 INF 起步，和表里的初值一致；<code>mx</code> 从 0 起步，因为得分非负。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>完整代码：提交版</div><div class="cap" id="b114">完整代码</div><pre id="b115"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
-<span class="k">int</span> n, a[<span class="n">205</span>], s[<span class="n">205</span>];              <span class="c">// a 开两倍：破环成链</span>
-<span class="k">int</span> f[<span class="n">205</span>][<span class="n">205</span>], g[<span class="n">205</span>][<span class="n">205</span>];      <span class="c">// f 最小得分，g 最大得分</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">cin</span> &gt;&gt; a[i]; a[i + n] = a[i]; }   <span class="c">// 复制一份接在后面</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) s[i] = s[i - <span class="n">1</span>] + a[i];          <span class="c">// 前缀和：O(1) 取区间和</span>
-
-    <span class="k">memset</span>(f, <span class="n">0x3f</span>, <span class="k">sizeof</span> f);     <span class="c">// 求最小：初值要足够大</span>
-    <span class="k">memset</span>(g, <span class="n">0</span>, <span class="k">sizeof</span> g);        <span class="c">// 求最大：得分非负，初值 0 就行</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) f[i][i] = g[i][i] = <span class="n">0</span>;   <span class="c">// 单堆不用合并，得分 0</span>
-
-    <span class="k">for</span> (<span class="k">int</span> len = <span class="n">2</span>; len &lt;= n; ++len)                 <span class="c">// ① 长度从小到大</span>
-        <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l + len - <span class="n">1</span> &lt;= <span class="n">2</span> * n; ++l) {   <span class="c">// ② 左端点</span>
-            <span class="k">int</span> r = l + len - <span class="n">1</span>;
-            <span class="k">for</span> (<span class="k">int</span> k = l; k &lt; r; ++k) {              <span class="c">// ③ 断点：左段 [l,k]，右段 [k+1,r]</span>
-                <span class="k">int</span> add = s[r] - s[l - <span class="n">1</span>];             <span class="c">// 本次合并的得分 = 两段总重</span>
-                f[l][r] = <span class="k">min</span>(f[l][r], f[l][k] + f[k + <span class="n">1</span>][r] + add);
-                g[l][r] = <span class="k">max</span>(g[l][r], g[l][k] + g[k + <span class="n">1</span>][r] + add);
+    <span class="k">const</span> ll INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+    <span class="k">vector</span>&lt;ll&gt; <span class="f">d</span>(n + <span class="n">1</span>, INF);
+    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;ll,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; pq;
+    d[<span class="n">1</span>] = <span class="n">0</span>; pq.<span class="f">push</span>({<span class="n">0</span>, <span class="n">1</span>});
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [du, u] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+        <span class="k">if</span> (du != d[u]) <span class="k">continue</span>;       <span class="c">// 过期状态</span>
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+            <span class="k">if</span> (d[v] &gt; du + w) {
+                d[v] = du + w;
+                pq.<span class="f">push</span>({d[v], v});
             }
         }
-
-    <span class="k">int</span> mn = INF, mx = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l &lt;= n; ++l) {                     <span class="c">// 枚举环的断点 = 长度 n 的每个窗口</span>
-        mn = <span class="k">min</span>(mn, f[l][l + n - <span class="n">1</span>]);
-        mx = <span class="k">max</span>(mx, g[l][l + n - <span class="n">1</span>]);
     }
-    <span class="k">cout</span> &lt;&lt; mn &lt;&lt; <span class="s">"\n"</span> &lt;&lt; mx &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b116">五段就是这份程序的全部：破环 / 初始化 / 三层循环 / 取窗口 / 输出。最小和最大用同一个转移，只是 min 换成 max，所以两张表一起算，代码只多两行。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b117"><b>题型特征</b>：答案能由“最后一次操作把序列切成两半”描述；n 大概在 100~500；中间可以插一个断点 k。看到“相邻两堆合并”“删去一个数”“回文子序列”就想到它。</p><p id="b118"><b>复杂度</b>：状态 O(n²)，转移 O(n)，总 O(n³)。但真实转移次数是 C(n+1,3) = n(n−1)(n+1)/6，n = 100 时约 1.7×10⁵，一瞬间；n = 1000 时 1.7×10⁸，要压常数。</p><ul><li id="b119">三层循环写成 l、r、k：用到未算的 f[k+1][r]，WA 且不报错。</li><li id="b120">求 min 忘了初始化（全 0）：输出 0。</li><li id="b121">环形题忘了复制成 2n：只算了一个断点。</li><li id="b122">数组只按 n 开：复制成 2n 后访问 f[200][…] 越界。</li></ul><p id="b123"><b>可扩展</b>：得分规则改成“两堆之差”，转移式照写，因为代价仍只由 (l,r,k) 决定；允许一次合并 3 堆，则 k 变成两个断点，复杂度 O(n⁴)。</p><div class="tags"><span>模型：区间 DP（环形）</span><span>O(n³) 但实际 C(n+1,3)</span><span>坑：len 必须最外层，环形要复制 2n</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b124"><div class="tq">P1880 只要求得分。如果要求输出最优的合并顺序，你要多开一维数组，还是只记断点？空间差多少？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">只记断点就够，不用另开一维存方案。root[l][r] 存最优的 k，一张 int 表，复制成 2n 后是 (2n)² = 4×10⁴ 格，约 160 KB；而存每个区间的完整合并顺序要 O(n³) 个数（n = 100 时约 7×10<sup>5</sup> 个），还要为每个区间单独开 vector。为什么够：合并树被断点唯一确定——从 root[l][r] 递归查两个子区间就能还原整棵树，先序或后序输出就是合并顺序。常见错路：在 k 循环里比较或拼接字符串，复杂度直接多乘一个 len。</div></details></li><li id="b125"><div class="tq">环形问题的“复制成 2n”和“讨论首尾是否合并”两种写法，分别在什么时候更省时间和空间？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">复制成 2n 胜在代码短：不用分类，一次 DP 就把 n 种断点全算完，代价是表变成 (2n)²、有效区间约 2n² 个，转移次数约为线性版的 4 倍（n = 100 时 6.6×10<sup>5</sup> 对 1.7×10<sup>5</sup>）。首尾讨论法在 1..n 上做，只多一维“首尾合不合并”的状态，状态数和转移次数都只有前者的一半左右（约线性版的 2 倍），所以它其实更省时间和空间——代价是分类要想清楚，写错就整题全错，正文因此说“初学一律用前者”。常见错路：以为复制成 2n 只是多花点内存、时间差不多；或者反过来宣称它省空间——它省的是代码，费的是时间和空间。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b126">例题 · 先自己做，再看解析</div><p id="b127">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b128">例题 1 · 没有上司的舞会</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1352</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1352" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b129">某大学有 n 个职员，编号 1..n，他们的从属关系构成一棵以校长为根的树，父节点是子节点的直接上司。宴会每邀请一个职员都会增加快乐指数 rᵢ，但如果某职员的直接上司来了，这个职员就不肯来。</p><p id="b130">求邀请哪些职员能使快乐指数之和最大。</p><p id="b131">数据范围：1 ≤ n ≤ 6×10³，−128 ≤ rᵢ ≤ 127（可以为负）。</p><p id="b132">输入格式：第一行 n；接下来 n 行每行一个整数 rᵢ；再接下来 n−1 行，每行两个整数 l、k，表示 k 是 l 的直接上司。<br>输出格式：一行一个整数，最大快乐指数。</p></div><div class="cap" id="b133">样例</div><div class="csample">输入：
-7
-1 1 1 1 1 1 1
-1 3
-2 3
-6 4
-7 4
-4 5
-3 5
-
-输出：
-5</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b134">先自己推一遍，别急着看代码。</p><p id="b135">提示：这题的关键是「输入只告诉你“谁是上司”，不会直接告诉你谁是校长。读边时顺手记一笔 hasFa ，省掉一次入度统计。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b136"><p>输入只告诉你“谁是上司”，不会直接告诉你谁是校长。读边时顺手记一笔 <code>hasFa</code>，省掉一次入度统计。</p><p>本题的边是有向的（父→子），所以只 push 一次 <code>g[k].push_back(l)</code>，dfs 里也不会走回头路。</p><p>状态就是“这个人来不来”：<code>f[u][1]</code> 是 u 来时子树的最大快乐值，<code>f[u][0]</code> 是不来时。约束只发生在直接父子之间，爷爷来不来与 u 无关——这一维就够了。</p><p><code>r[u]</code> 可能是负数，照样加进去，不能“负的就不要”：选了 u 就是选了 u 这个前提。</p><p>u 不来 → 每个儿子 v 来不来都行，取 <code>max(f[v][0], f[v][1])</code>；u 来了 → 儿子一定不能来，只能加 <code>f[v][0]</code>。两句话就是全部转移。</p><p>顺序完全由递归结构给出：这里没有“长度为 1、2、3”可枚举，只有“儿子先算完”。合并语句必须写在 <code>dfs(v)</code> 之后，写在前面拿到的是初值。</p><p>根是唯一没有上司的点，从别的点开始 dfs 会漏掉根之上的部分，答案偏小。根来与不来都是合法方案，所以最后取一次 max 收尾。</p><p>注意 <code>dfs(int u)</code> 只有一个参数：本题边是有向的，从 u 出发只会往下走，不需要 fa 判回头。无向树才需要 <code>dfs(u, fa)</code>。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>输入只告诉你“谁是上司”，不会直接告诉你谁是校长。读边时顺手记一笔 hasFa ，省掉一次入度统计。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>本题的边是有向的（父→子），所以只 push 一次 g[k].push_back(l) ，dfs 里也不会走回头</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>状态就是“这个人来不来”： f[u][1] 是 u 来时子树的最大快乐值， f[u][0] 是不来时。约束只发生</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>r[u] 可能是负数，照样加进去，不能“负的就不要”：选了 u 就是选了 u 这个前提。</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b137"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">int</span> n, r[<span class="n">6005</span>];
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[<span class="n">6005</span>];        <span class="c">// g[u]：u 的所有直接下属（有向，父 → 子）</span>
-<span class="k">int</span> f[<span class="n">6005</span>][<span class="n">2</span>];             <span class="c">// f[u][0] u 不来；f[u][1] u 来</span>
-<span class="k">bool</span> hasFa[<span class="n">6005</span>];           <span class="c">// 用来找根：没有上司的人就是根</span>
-
-<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u) {
-    f[u][<span class="n">1</span>] = r[u];         <span class="c">// u 来：先拿到自己的快乐值</span>
-    f[u][<span class="n">0</span>] = <span class="n">0</span>;            <span class="c">// u 不来：自己贡献 0</span>
-    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {    <span class="c">// 有向树，边只从父指向子，不会走回头路</span>
-        <span class="f">dfs</span>(v);             <span class="c">// ★ 先把儿子的两个值算出来</span>
-        f[u][<span class="n">0</span>] += <span class="k">max</span>(f[v][<span class="n">0</span>], f[v][<span class="n">1</span>]);   <span class="c">// u 不来 → 儿子来不来都行</span>
-        f[u][<span class="n">1</span>] += f[v][<span class="n">0</span>];                 <span class="c">// u 来了 → 儿子一定不能来</span>
-    }
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; r[i];
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
-        <span class="k">int</span> l, k;                  <span class="c">// k 是 l 的直接上司</span>
-        <span class="k">cin</span> &gt;&gt; l &gt;&gt; k;
-        g[k].<span class="k">push_back</span>(l);         <span class="c">// 加边 k → l</span>
-        hasFa[l] = <span class="k">true</span>;           <span class="c">// l 有上司，不可能是根</span>
-    }
-
-    <span class="k">int</span> root = <span class="n">1</span>;
     <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">if</span> (!hasFa[i]) { root = i; <span class="k">break</span>; }   <span class="c">// 入度为 0 的点</span>
-
-    <span class="f">dfs</span>(root);
-    <span class="k">cout</span> &lt;&lt; <span class="k">max</span>(f[root][<span class="n">0</span>], f[root][<span class="n">1</span>]) &lt;&lt; <span class="s">"\n"</span>;
+        <span class="k">cout</span> &lt;&lt; (d[i] == INF ? -<span class="n">1</span> : d[i]) &lt;&lt; <span class="s">" \n"</span>[i == n];
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b138">例题 2 · 石子合并</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1880</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1880" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b139">在圆形操场四周摆了 N 堆石子，现要将石子有次序地合并成一堆。规定每次只能选<b>相邻</b>的两堆合并成新的一堆，并把新堆的石子数记为该次合并的得分。</p><p id="b140">求将 N 堆合并成 1 堆的<b>最小</b>得分与<b>最大</b>得分。</p><p id="b141">数据范围：1 ≤ N ≤ 100，0 ≤ aᵢ ≤ 20。</p><p id="b142">输入格式：第一行 N；第二行 N 个整数，第 i 个表示第 i 堆的石子数。<br>输出格式：两行，第一行最小得分，第二行最大得分。</p></div><div class="cap" id="b143">样例</div><div class="csample">输入：
-4
-4 5 9 4
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b37">每次取出当前距离最小的未确定点，它的最短路已经确定；松弛它的出边。过期状态用 du!=d[u] 跳过。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>边界与复杂度</div><p id="b38">跑 n=1、n=2、全相同、全不同四组小数据。</p><div class="ws-why"><b>为什么</b><p id="b39">模板的复杂度是这一类题的底线；真题可能还要多一层优化。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b40"><b>题型特征</b>：题面出现点与边、连通块、最短路、树上路径、入度/出度、分层。</p><p id="b41"><b>复杂度</b>：模板是这一类题的起点；真题按数据范围再加 log/根号。</p><ul><li id="b42">先写暴力对拍。</li><li id="b43">边界：n=1、空输入、0 下标。</li><li id="b44">多测清空。</li></ul><div class="tags"><span>模型：图论与树</span><span>CF 模板</span><span>坑：边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b45"><div class="tq">模板能直接套到本组四题吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不一定；先看每题的对象/操作，模板只提供骨架。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b46">例题 · 先自己做，再看解析</div><p id="b47">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b48">例题 1 · 循环猜拳</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 863/C</span><span class="badge diff">1800</span><a href="https://codeforces.com/problemset/problem/863/C" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b49">题意：两个机器人玩“1-2-3”猜拳，每局同时从 {1,2,3} 里选一个数：两数相同是平局，双方都不得分；不同则 3 胜 2、2 胜 1、1 胜 3，赢家得 1 分。游戏共进行 k 局，第一局 Alice 固定选 a、Bob 固定选 b。之后每一局，Alice 的选择只由上一局两人选择的数 (i,j) 决定，即表 A 中的 A[i][j]；Bob 的选择也只看 (i,j)，即表 B 中的 B[i][j]。给定两张转移表，求 k 局打完后两人的总得分。</p><p id="b50">输入格式：第一行三个整数 k, a, b（1≤k≤10^18，1≤a,b≤3）。接下来 3 行，每行 3 个整数，第 i 行第 j 个数是 A[i][j]，表示上一局 Alice 选 i、Bob 选 j 时 Alice 这一局选的数。再接下来 3 行同理给出 B[i][j]，表示 Bob 这一局选的数。</p><p id="b51">输出格式：输出一行两个整数，依次为 k 局结束后 Alice 和 Bob 的总得分。</p><p id="b52">关键约束：k 最大到 10^18，不能一局一局模拟；但状态 (Alice 的数, Bob 的数) 只有 3×3=9 种，转移完全确定，所以过程很快进入循环，答案可以用“循环前的部分 + 若干个完整循环 + 循环尾部”拼出来，得分和要用 long long 保存。</p></div><div class="cap" id="b53">样例 1</div><div class="csample">输入：
+10 2 1
+1 1 1
+1 1 1
+1 1 1
+2 2 2
+2 2 2
+2 2 2
 
 输出：
-43
-54</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b144">先自己推一遍，别急着看代码。</p><p id="b145">提示：这题的关键是「环上有 n 种“从哪断开”的选择。暴力枚举断点各做一次 DP 是 O(n⁴)。把数组复制一份接在后面，得到长度 2n 的链——环上任何一种断法，都对应这条链上一」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b146"><p>环上有 n 种“从哪断开”的选择。暴力枚举断点各做一次 DP 是 O(n⁴)。把数组复制一份接在后面，得到长度 2n 的链——环上任何一种断法，都对应这条链上一个长度为 n 的连续窗口。</p><p>前缀和让区间和 <code>s[r]−s[l−1]</code> 变成 O(1)；否则在 k 循环里再求和就多一层 O(n)，直接 O(n⁴)。</p><p>求最小值的表必须先铺满一个大数（0x3f3f3f3f ≈ 1.06×10⁹），否则 <code>min</code> 永远取到 0。求最大值的表得分非负，铺 0 就够。</p><p>长度 1 的区间（单堆）不需要合并，得分 0——这一行必须写在 memset <b>之后</b>，顺序反了会被重新铺回 INF。</p><p>最后一个合并动作的得分固定为 <code>sum(l..r)</code>，与 k 无关，所以提到 k 循环外算一次就够。前面两段内部的合并互不干扰，各自独立取最优不会冲突——这就是最优子结构。</p><p>长度上限是 n 而不是 2n：只有长度 n 的窗口才对应一个完整的环，更长的区间没有意义。</p><p>l 从 1 到 n 就把 n 种断法全试了一遍；每种断法的答案就是 <code>f[l][l+n-1]</code>。</p><p><code>mn</code> 从 INF 起步，和表里的初值一致；<code>mx</code> 从 0 起步，因为得分非负。</p><p>五段就是这份程序的全部：破环 / 初始化 / 三层循环 / 取窗口 / 输出。最小和最大用同一个转移，只是 min 换成 max，所以两张表一起算，代码只多两行。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>环上有 n 种“从哪断开”的选择。暴力枚举断点各做一次 DP 是 O(n⁴)。把数组复制一份接在后面，得到长度 </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>前缀和让区间和 s[r]−s[l−1] 变成 O(1)；否则在 k 循环里再求和就多一层 O(n)，直接 O(n</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>求最小值的表必须先铺满一个大数（0x3f3f3f3f ≈ 1.06×10⁹），否则 min 永远取到 0。求最大</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>长度 1 的区间（单堆）不需要合并，得分 0——这一行必须写在 memset 之后 ，顺序反了会被重新铺回 IN</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b147"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+1 9</div><div class="cap" id="b54">样例 2</div><div class="csample">输入：
+8 1 1
+2 2 1
+3 3 1
+3 1 3
+1 1 1
+2 1 1
+1 2 3
+
+输出：
+5 2</div><div class="cap" id="b55">样例 3</div><div class="csample">输入：
+5 1 1
+1 2 2
+2 2 2
+2 2 2
+1 2 2
+2 2 2
+2 2 2
+
+输出：
+0 0</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b56">提示 1：每局的得分只由当前 (Alice 选的数, Bob 选的数) 决定，而下一局的这个二元组也只由当前二元组决定，所以整个游戏是在 9 种状态上的确定性走法。</p><p id="b57">提示 2：9 种状态走 10 步必然出现重复；从第一次重复开始，局面会原样循环，循环内每一轮的得分也是固定的一份。</p><p id="b58">提示 3：用 k 减去进入循环前的局数，把剩余局数拆成“若干个完整循环 + 一段尾巴”，再用前缀得分一次算出答案，不必模拟 10^18 局。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b59"><p>把第 t 局开始时两人选的数记成状态 s_t=(a_t,b_t)。第 1 局是给定的 (a,b)；对 t≥1，有 s_{t+1}=(A[a_t][b_t], B[a_t][b_t])，只依赖 s_t，因此这是一个在 9 个状态上的确定性走法。</p><p>状态只有 9 个，按抽屉原理，从 s_1 出发最多走 10 步就一定重复。顺着走并记录每局开始的状态：设第一次重复发生在模拟到第 m 个状态时，即 st[m]=st[s0]，且 st[0..m-1] 两两不同，那么 st[s0..m-1] 构成环，环长 L=m−s0。</p><p>模拟时维护前缀得分 preA[t],preB[t]，表示前 t 局的累计分。则一轮环的得分为 preA[m]−preA[s0]（Bob 同理），进入环之前已经打了 s0 局，得分是 preA[s0]。</p><p>若 k≤m，直接输出 preA[k],preB[k]。否则剩余 k−s0 局可拆成 ⌊(k−s0)/L⌋ 个完整环和长度 (k−s0) mod L 的尾巴：完整环用一轮得分乘个数，尾巴用 preA[s0+tail]−preA[s0] 取出。</p><p>最多只需模拟 10 局就能定位环，之后是 O(1) 乘法；k≤10^18，每轮得分不超过 9，乘积累加仍在 long long 范围内。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>把第 t 局开始时两人选的数记成状态 s_t=(a_t,b_t)。第 1 局是给定的 (a,b)；对 t≥1，有</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>状态只有 9 个，按抽屉原理，从 s_1 出发最多走 10 步就一定重复。顺着走并记录每局开始的状态：设第一次重</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>模拟时维护前缀得分 preA[t],preB[t]，表示前 t 局的累计分。则一轮环的得分为 preA[m]−p</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>若 k≤m，直接输出 preA[k],preB[k]。否则剩余 k−s0 局可拆成 ⌊(k−s0)/L⌋ 个完整</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b60"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
-<span class="k">int</span> n, a[<span class="n">205</span>], s[<span class="n">205</span>];              <span class="c">// a 开两倍：破环成链</span>
-<span class="k">int</span> f[<span class="n">205</span>][<span class="n">205</span>], g[<span class="n">205</span>][<span class="n">205</span>];      <span class="c">// f 最小得分，g 最大得分</span>
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">long</span> <span class="k">long</span> k;
+    <span class="k">int</span> a, b;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%lld %d %d"</span>, &amp;k, &amp;a, &amp;b) != <span class="n">3</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> A[<span class="n">4</span>][<span class="n">4</span>], B[<span class="n">4</span>][<span class="n">4</span>];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">3</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= <span class="n">3</span>; ++j) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;A[i][j]);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">3</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= <span class="n">3</span>; ++j) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;B[i][j]);
+
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; st;                  <span class="c">// 已经模拟过的每局初始状态</span>
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">preA</span>(<span class="n">1</span>, <span class="n">0</span>), <span class="f">preB</span>(<span class="n">1</span>, <span class="n">0</span>);   <span class="c">// 前 t 局的累计得分</span>
+    <span class="k">int</span> vis[<span class="n">4</span>][<span class="n">4</span>];
+    <span class="k">memset</span>(vis, -<span class="n">1</span>, <span class="k">sizeof</span>(vis));
+
+    <span class="k">long</span> <span class="k">long</span> sa = <span class="n">0</span>, sb = <span class="n">0</span>;
+    <span class="k">while</span> (vis[a][b] == -<span class="n">1</span>) {
+        vis[a][b] = (<span class="k">int</span>)st.<span class="k">size</span>();
+        st.<span class="k">push_back</span>({a, b});
+        <span class="k">if</span> (a != b) {
+            <span class="k">if</span> ((a == <span class="n">3</span> &amp;&amp; b == <span class="n">2</span>) || (a == <span class="n">2</span> &amp;&amp; b == <span class="n">1</span>) || (a == <span class="n">1</span> &amp;&amp; b == <span class="n">3</span>)) ++sa;
+            <span class="k">else</span> ++sb;
+        }
+        preA.<span class="k">push_back</span>(sa);
+        preB.<span class="k">push_back</span>(sb);
+        <span class="k">int</span> na = A[a][b], nb = B[a][b];
+        a = na;
+        b = nb;
+    }
+
+    <span class="k">int</span> s0 = vis[a][b];
+    <span class="k">long</span> <span class="k">long</span> m = (<span class="k">long</span> <span class="k">long</span>)st.<span class="k">size</span>();
+    <span class="k">long</span> <span class="k">long</span> ansA, ansB;
+    <span class="k">if</span> (k &lt;= m) {
+        ansA = preA[k];
+        ansB = preB[k];
+    } <span class="k">else</span> {
+        <span class="k">long</span> <span class="k">long</span> len = m - s0;
+        <span class="k">long</span> <span class="k">long</span> rem = k - s0;
+        <span class="k">long</span> <span class="k">long</span> cyc = rem / len, tail = rem % len;
+        <span class="k">long</span> <span class="k">long</span> cycA = preA[m] - preA[s0], cycB = preB[m] - preB[s0];
+        ansA = preA[s0] + cyc * cycA + (preA[s0 + tail] - preA[s0]);
+        ansB = preB[s0] + cyc * cycB + (preB[s0 + tail] - preB[s0]);
+    }
+    <span class="k">printf</span>(<span class="s">"%lld %lld\n"</span>, ansA, ansB);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>while (vis[a][b] == -1)</code></td><td>沿着确定的转移一直走，直到当前状态之前出现过；vis 记录每个状态第一次出现的下标，也就是环的入口 s0。</td></tr><tr><td><code>long long len = m - s0;</code></td><td>st[s0..m-1] 是重复出现的循环节，长度为 len；进入循环前已经打了 s0 局。</td></tr><tr><td><code>ansA = preA[s0] + cyc * cycA + (preA[s0 + tail] - preA[s0]);</code></td><td>前缀 + 整环 + 尾巴：cycA 是一轮环的得分，尾巴用前缀差取出，避免真的模拟 10^18 局。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>k=1 时只有第一局：必须输出这一局的得分（也可能是 0 0），代码用 k≤m 的分支直接取前缀，不要漏掉第一局就套循环公式。</li><li>环的起点 s0 不一定是 0：常见的是第一局之后才进环。前缀要用 pre[s0]，尾巴要用 s0+tail 处的前缀，写成 pre[tail] 会把环前那几局重复计算。</li><li>胜负关系是循环的：3 胜 2、2 胜 1、1 胜 3，不能按普通大小比较；平局双方都不得分，且 k 与得分都要用 long long。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b61">例题 2 · 合法 BFS 序列</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1037/D</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1037/D" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b62">题意：给一棵 n 个点的无向树（点编号 1..n），再给一个长度为 n 的序列 a_1..a_n，问它是否能是某个从 1 号点出发的 BFS 遍历的输出序列。BFS 的过程是：队列初始只有 1 号点；每次取出队首 v 并打印，然后把 v 的所有尚未访问的邻居按任意顺序依次标记并加入队尾。因为每个点选择邻居的顺序可以不同，同一棵树可能产生多种合法序列。</p><p id="b63">输入格式：第一行一个整数 n（1≤n≤2·10^5）。接下来 n−1 行，每行两个整数 x,y，描述一条树边。最后一行 n 个互不相同的整数 a_1..a_n（1≤a_i≤n），即待检查的序列。</p><p id="b64">输出格式：如果序列可以是某个合法 BFS 遍历的输出，输出 Yes，否则输出 No（大小写不敏感）。</p><p id="b65">关键约束：n 到 2·10^5，需要 O(n log n) 或 O(n) 的做法；输入保证是一棵树且序列是 1..n 的一个排列。</p></div><div class="cap" id="b66">样例 1</div><div class="csample">输入：
+4
+1 2
+1 3
+2 4
+1 2 3 4
+
+输出：
+Yes</div><div class="cap" id="b67">样例 2</div><div class="csample">输入：
+4
+1 2
+1 3
+2 4
+1 2 4 3
+
+输出：
+No</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b68">提示 1：合法的 BFS 序列第一个数必须是 1。除此之外，BFS 有固定结构：一个点 v 出队时，它所有“尚未访问的邻居”（以 1 为根时就是它的儿子）会被连续地放进队列。</p><p id="b69">提示 2：队列先入先出，所以这些儿子在序列中出现的先后，正好等于 v 遍历邻居的先后。序列一旦给定，每个点的儿子之间的相对顺序也就被确定了。</p><p id="b70">提示 3：于是可以按序列中的位置给每个点的邻接表排序，再从 1 真跑一遍 BFS；输出与给定序列完全相同就是 Yes，否则是 No。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b71"><p>先以 1 为根。任意一次从 1 出发的 BFS 中，点按出队顺序被打印；而一个点 v 的所有儿子是在 v 出队的那一刻被依次入队的，它们同属下一层，之后按入队顺序出队。因此“v 的儿子们在序列里的相对顺序”就等于“v 遍历邻接表的顺序”。</p><p>于是给定序列 a 后，令 pos[a_i]=i，把每个点的邻接表按 pos 升序排序。这相当于规定每个点都按序列里出现的先后访问邻居；排序后从 1 做标准 BFS，得到的序列是唯一确定的候选答案。</p><p>正确性：若 a 确实是某个合法 BFS 的输出，那么那次 BFS 中每个点访问儿子的顺序必然与 a 一致（否则某两个儿子的出队顺序会反过来），按 pos 排序后的邻接表能复现同一遍历，BFS 输出就是 a。反过来，若排序后的 BFS 输出恰好是 a，则这次 BFS 本身就是合法遍历，a 自然合法。</p><p>实现时先检查 a[0]==1，然后排序邻接表并 BFS，最后逐项比较输出序列与 a。</p><p>复杂度：每个邻接表排序的总代价 O(Σ deg log deg)≤O(n log n)，BFS 与比较 O(n)；空间 O(n)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先以 1 为根。任意一次从 1 出发的 BFS 中，点按出队顺序被打印；而一个点 v 的所有儿子是在 v 出队的</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>于是给定序列 a 后，令 pos[a_i]=i，把每个点的邻接表按 pos 升序排序。这相当于规定每个点都按序列</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>正确性：若 a 确实是某个合法 BFS 的输出，那么那次 BFS 中每个点访问儿子的顺序必然与 a 一致（否则某</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>实现时先检查 a[0]==1，然后排序邻接表并 BFS，最后逐项比较输出序列与 a。</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b72"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n - <span class="n">1</span>; ++i) {
+        <span class="k">int</span> x, y;
+        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;x, &amp;y);
+        adj[x].<span class="k">push_back</span>(y);
+        adj[y].<span class="k">push_back</span>(x);
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;a[i]);
 
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">cin</span> &gt;&gt; a[i]; a[i + n] = a[i]; }   <span class="c">// 复制一份接在后面</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) s[i] = s[i - <span class="n">1</span>] + a[i];          <span class="c">// 前缀和：O(1) 取区间和</span>
+    <span class="k">if</span> (a[<span class="n">0</span>] != <span class="n">1</span>) { <span class="f">puts</span>(<span class="s">"No"</span>); <span class="k">return</span> <span class="n">0</span>; }
 
-    <span class="k">memset</span>(f, <span class="n">0x3f</span>, <span class="k">sizeof</span> f);     <span class="c">// 求最小：初值要足够大</span>
-    <span class="k">memset</span>(g, <span class="n">0</span>, <span class="k">sizeof</span> g);        <span class="c">// 求最大：得分非负，初值 0 就行</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) f[i][i] = g[i][i] = <span class="n">0</span>;   <span class="c">// 单堆不用合并，得分 0</span>
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">pos</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) pos[a[i]] = i;
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+        <span class="k">sort</span>(adj[v].<span class="k">begin</span>(), adj[v].<span class="k">end</span>(),
+             [&amp;](<span class="k">int</span> x, <span class="k">int</span> y) { <span class="k">return</span> pos[x] &lt; pos[y]; });
 
-    <span class="k">for</span> (<span class="k">int</span> len = <span class="n">2</span>; len &lt;= n; ++len)                 <span class="c">// ① 长度从小到大</span>
-        <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l + len - <span class="n">1</span> &lt;= <span class="n">2</span> * n; ++l) {   <span class="c">// ② 左端点</span>
-            <span class="k">int</span> r = l + len - <span class="n">1</span>;
-            <span class="k">for</span> (<span class="k">int</span> k = l; k &lt; r; ++k) {              <span class="c">// ③ 断点：左段 [l,k]，右段 [k+1,r]</span>
-                <span class="k">int</span> add = s[r] - s[l - <span class="n">1</span>];             <span class="c">// 本次合并的得分 = 两段总重</span>
-                f[l][r] = <span class="k">min</span>(f[l][r], f[l][k] + f[k + <span class="n">1</span>][r] + add);
-                g[l][r] = <span class="k">max</span>(g[l][r], g[l][k] + g[k + <span class="n">1</span>][r] + add);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; order;
+    order.<span class="f">reserve</span>(n);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">used</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    q.<span class="f">push</span>(<span class="n">1</span>);
+    used[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> v = q.<span class="f">front</span>();
+        q.<span class="f">pop</span>();
+        order.<span class="k">push_back</span>(v);
+        <span class="k">for</span> (<span class="k">int</span> u : adj[v]) {
+            <span class="k">if</span> (!used[u]) {
+                used[u] = <span class="n">1</span>;
+                q.<span class="f">push</span>(u);
             }
         }
-
-    <span class="k">int</span> mn = INF, mx = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l &lt;= n; ++l) {                     <span class="c">// 枚举环的断点 = 长度 n 的每个窗口</span>
-        mn = <span class="k">min</span>(mn, f[l][l + n - <span class="n">1</span>]);
-        mx = <span class="k">max</span>(mx, g[l][l + n - <span class="n">1</span>]);
     }
-    <span class="k">cout</span> &lt;&lt; mn &lt;&lt; <span class="s">"\n"</span> &lt;&lt; mx &lt;&lt; <span class="s">"\n"</span>;
+    <span class="f">puts</span>(order == a ? <span class="s">"Yes"</span> : <span class="s">"No"</span>);
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>读入 / 初始化</code></td><td>按题面顺序读入；注意数据范围与下标起点。</td></tr><tr><td><code>核心循环</code></td><td>把推导卡里的方法落到这一段；先写对再考虑常数。</td></tr><tr><td><code>输出</code></td><td>严格按题面格式，行末不要多空格。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>边界：n=1、空区间、0 下标。</li><li>数据范围：累加/乘法会不会溢出。</li><li>输出格式：多一个空格或换行都可能 WA。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b148">例题 3 · 最大子树和</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1122</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1122" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b149">一株花上共连有 n 朵花，n−1 条枝干把它们连成一棵树。每朵花有一个“美丽指数”，可能是负数。</p><p id="b150">一次“修剪”指删掉一条枝干，于是整株花分成两株，扔掉其中一株。可以进行任意次修剪（也可以不剪），使最后剩下的那一株（也可能只剩一朵花）上所有花的美丽指数之和最大，求这个最大值。</p><p id="b151">输入格式：第一行一个整数 n（1 ≤ n ≤ 16000）；第二行 n 个整数，第 i 个表示第 i 朵花的美丽指数（|aᵢ| ≤ 10⁹）；接下来 n−1 行，每行两个整数 a、b，表示 a 与 b 之间有枝干相连。<br>输出格式：一行一个整数，表示最大美丽指数之和。</p><p id="b152">数据保证答案的绝对值不超过 2147483647。</p></div><div class="cap" id="b153">样例</div><div class="csample">输入：
-7
--1 -1 -1 1 1 1 0
-1 4
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (a[0] != 1) { puts("No"); return 0; }</code></td><td>BFS 从 1 出发，第一个被打印的一定是 1；首项不是 1 一定不合法，直接排除。</td></tr><tr><td><code>sort(adj[v].begin(), adj[v].end(), ...pos...);</code></td><td>按序列位置给邻居排序，把“可任意选择邻居顺序”固定成给定序列要求的顺序，构造唯一的候选遍历。</td></tr><tr><td><code>puts(order == a ? "Yes" : "No");</code></td><td>候选遍历的输出必须与给定序列逐位置相同；不同说明任何邻居顺序都无法复现该序列。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>n=1 时没有边，序列只能是 1，应输出 Yes；读边循环按 n−1 次写，不要假设一定存在父子边。</li><li>必须真正跑一遍 BFS 比对。只检查“父亲出现在儿子前面”不够：样例 1 2 4 3 中父亲条件都满足，但同一层里 3、4 的顺序错了，答案应是 No。</li><li>邻接表要存双向边，只加单向边会导致从 1 出发覆盖不到整棵树；n 到 2·10^5，也不要用逐层比较集合之类的 O(n^2) 做法。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b73">例题 3 · 树的漂亮切边</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1118/F1</span><span class="badge diff">1800</span><a href="https://codeforces.com/problemset/problem/1118/F1" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b74">题意：给一棵 n 个点的树，每个点可能是红色（a_i=1）、蓝色（a_i=2）或无色（a_i=0），保证至少有一个红点和一个蓝点。删掉一条边会把树分成两个连通块；如果两个连通块中没有任何一个同时含有红点和蓝点，就称这条边是“漂亮边”。求漂亮边的条数。</p><p id="b75">输入格式：第一行一个整数 n（2≤n≤3·10^5）；第二行 n 个整数 a_1..a_n（0≤a_i≤2）；接下来 n−1 行，每行两个整数 v_i,u_i，描述一条树边，保证构成一棵树。</p><p id="b76">输出格式：输出一个整数，表示漂亮边的数量。</p><p id="b77">关键约束：n 到 3·10^5，需要 O(n)；颜色只有三种，且红、蓝各自至少一个，所以“一边只有红”时它必然包含树里全部的红点。</p></div><div class="cap" id="b78">样例 1</div><div class="csample">输入：
+5
+2 0 0 1 2
+1 2
+2 3
+2 4
 2 5
-3 6
-4 7
-5 7
-6 7
-
 
 输出：
-3</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b154">先自己推一遍，别急着看代码。</p><p id="b155">提示：这题的关键是「定根。 任取 1 号为根，把无向树变成有向的父子关系。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b156"><p><b>定根。</b>任取 1 号为根，把无向树变成有向的父子关系。</p><p><b>状态。</b>f[u] = 以 u 为根、<b>必须包含 u</b>、且只在 u 的子树内取点的连通块的最大权值和。</p><p><b>转移。</b>f[u] = a[u] + Σ<sub>v 是 u 的儿子</sub> max(0, f[v])。儿子那棵子树如果整体是负贡献，就连同这条边一起剪掉（这正是一次合法的修剪）；是正的才接上来。</p><p><b>答案。</b>剩下的那一块总有一个“最靠上的点” u，它就是那一块在根意义下的最高点，所以它一定被某个 f[u] 算到过。取所有 f[u] 的最大值即可。答案允许只留一朵花，所以初始答案不能是 0 —— 必须从 -∞ 起，否则全是负数时会被 0 顶掉。</p><p><b>复杂度。</b>每个点算一次，每条边过一次 → O(n)。n = 16000 时瞬间跑完。</p><p><b>类型。</b>单点权值到 10⁹，n 到 16000，一块的权值和最大可达 1.6×10¹³，必须用 long long。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>定根。 任取 1 号为根，把无向树变成有向的父子关系。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>状态。 f[u] = 以 u 为根、 必须包含 u 、且只在 u 的子树内取点的连通块的最大权值和。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>转移。 f[u] = a[u] + Σ v 是 u 的儿子 max(0, f[v])。儿子那棵子树如果整体是负贡</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>答案。 剩下的那一块总有一个“最靠上的点” u，它就是那一块在根意义下的最高点，所以它一定被某个 f[u] 算到</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b157"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">16005</span>;
-<span class="k">int</span> n;
-<span class="k">long</span> <span class="k">long</span> w[N], f[N], ans = LLONG_MIN;   <span class="c">// f[u]：必须含 u 的连通块最大权值和</span>
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];
-
-<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
-    f[u] = w[u];                         <span class="c">// 自己这一份先算上</span>
-    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
-        <span class="k">if</span> (v == fa) <span class="k">continue</span>;           <span class="c">// 父亲方向是来的路，跳过</span>
-        <span class="f">dfs</span>(v, u);                       <span class="c">// ★ 先递归：等 f[v] 算完</span>
-        <span class="k">if</span> (f[v] &gt; <span class="n">0</span>) f[u] += f[v];      <span class="c">// ★ 负贡献的子树整块剪掉（就是一次修剪）</span>
-    }
-    ans = <span class="k">max</span>(ans, f[u]);                <span class="c">// 每个点都可能是那一块的最高点</span>
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; w[i];
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
-        <span class="k">int</span> a, b;
-        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;
-        g[a].<span class="k">push_back</span>(b);
-        g[b].<span class="k">push_back</span>(a);               <span class="c">// 无向树，两个方向都要存</span>
-    }
-
-    <span class="f">dfs</span>(<span class="n">1</span>, <span class="n">0</span>);                           <span class="c">// 0 是虚点，编号从 1 起</span>
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>long long w[N], f[N], ans = LLONG_MIN</code></td><td><td>权值到 10⁹、点数到 16000，一块的和可达 1.6×10¹³，int 装不下。ans 用 −∞ 起头，保证全是负数时也能取到“最大的那个负数”。</td></td></tr><tr><td><code>vector&lt;int&gt; g[N]</code></td><td><td>1.6 万个 vector，总边数 3.2 万条，内存不到 1 MB。</td></td></tr><tr><td><code>dfs(int u, int fa)</code></td><td><td>无向树必须有 fa：否则 u→v→u 来回走，直接爆栈。</td></td></tr><tr><td><code>f[u] = w[u]</code></td><td><td>初始化就是“只留自己这一朵”，这是一切连通块的起点。</td></td></tr><tr><td><code>if (f[v] &gt; 0) f[u] += f[v]</code></td><td><td>正贡献接上，负贡献剪掉。这一行同时完成了“取或不取这棵子树”的决策，所以不需要再套一层 0/1 背包式的循环。</td></td></tr><tr><td><code>ans = max(ans, f[u])</code></td><td><td>答案不是 f[1]：只留一朵花、或最高的那朵在中途时，最高点未必是根。</td></td></tr><tr><td><code>g[a].push_back(b); g[b].push_back(a);</code></td><td><td>边是双向的。只存一次会有很多点根本走不到 → 答案偏小，且能跑完不报错。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>f、w、ans 用 int：n = 16000 且权值都是 10⁹ 时和到 1.6×10¹³，溢出后变成负数 → 大测试点全挂（WA）。</li><li>ans 初始化为 0：所有花都难看（全负）时正确答案是最大的那个负数，0 会把它顶掉 → WA。</li><li>漏写 if (v == fa) continue;：无向树会两点之间来回递归 → RE（爆栈）。</li><li>无向边只 push 一次：树被当成有向图，一部分子树永远访问不到 → WA，且不崩不报错。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b158">挑战 4 · 选课</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P2014</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2014" target="_blank" rel="noopener">去 洛谷 做这题 ↗</a></div><div class="st"><p id="b159">大学里有 N 门课，第 i 门有 sᵢ 学分，并且最多有一门直接先修课 kᵢ；只有学完先修课才能学这门课，kᵢ = 0 表示没有先修课。</p><p id="b160">要从这 N 门课里选 M 门学习，求能获得的最大学分。</p><p id="b161">输入格式：第一行 N、M（1 ≤ N ≤ 300，1 ≤ M ≤ 300）。接下来 N 行，第 i 行两个整数 kᵢ、sᵢ（0 ≤ kᵢ ≤ N，1 ≤ sᵢ ≤ 20）。数据保证至少有一门 kᵢ = 0，且先修关系不冲突。</p><p id="b162">输出格式：一行一个整数，选 M 门课的最大学分。</p></div><div class="cap" id="b163">样例</div><div class="csample">输入：
-7 4
-2 2
-0 1
-0 4
-2 1
-7 1
-7 6
-2 2
+1</div><div class="cap" id="b79">样例 2</div><div class="csample">输入：
+5
+1 0 0 0 2
+1 2
+2 3
+3 4
+4 5
 
 输出：
-13</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b164">先自己推一遍，别急着看代码。</p><p id="b165">提示：这题的关键是「先建树：对每门课 i，g[kᵢ].push_back(i)，kᵢ = 0 的课成为虚拟根 0 的儿子。」。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b166"><p>先建树：对每门课 i，g[kᵢ].push_back(i)，kᵢ = 0 的课成为虚拟根 0 的儿子。</p><p>状态 dp[u][j]：在 u 的子树里选 j 门课、且必选 u 时的最大学分。</p><p>转移：把每个儿子 v 看成一件物品——若在 v 的子树里选 t 门，得分是 dp[v][t]。合并是分组背包：dp[u][j] = max(dp[u][j], dp[u][j−t] + dp[v][t])，j 倒序、t 从 1 到 min(sz[v], j−1)。</p><p>j 倒序保证同一个儿子只被合并一次；t ≥ 1 是因为选 v 的子树必然包含 v 自己；j−t ≥ 1 是要给 u 留一个名额。</p><p>边界：dp[u][1] = s[u]，其余先置 −INF（不可达）。u = 0 时 s[0] = 0。</p><p>答案：dfs(0) 后输出 dp[0][M+1]——虚拟根占了 1 个名额，最后减掉。</p><p>为什么对：合法方案在树上是一个“含根、向下封闭”的点集。对 u 而言，各儿子方向选多少互相独立，只通过总名额耦合，所以逐个儿子做背包合并不重不漏。</p><p>复杂度：单个儿子合并 O(m·sz[v])，全树合计约 O(n·m²/2) = 300×300²/2 ≈ 1.4×10⁷，1 秒内；空间 O(n·m)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架：从条件到算法</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先建树：对每门课 i，g[kᵢ].push_back(i)，kᵢ = 0 的课成为虚拟根 0 的儿子。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>状态 dp[u][j]：在 u 的子树里选 j 门课、且必选 u 时的最大学分。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>转移：把每个儿子 v 看成一件物品——若在 v 的子树里选 t 门，得分是 dp[v][t]。合并是分组背包：d</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>j 倒序保证同一个儿子只被合并一次；t ≥ 1 是因为选 v 的子树必然包含 v 自己；j−t ≥ 1 是要给 </span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b167"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+4</div><div class="cap" id="b80">样例 3</div><div class="csample">输入：
+3
+1 1 2
+2 3
+1 3
+
+输出：
+0</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b81">提示 1：删边后的两部分互为补集。若一部分里只有红色、没有蓝色，那么另一部分绝不能有红色，也就是这一部分必须包含树里所有的红点。</p><p id="b82">提示 2：于是固定根，对每个点 v 统计它子树里的红点数、蓝点数；删去 v 与父亲之间的边时，条件就是“子树包含全部红点且没有蓝点”或者“子树包含全部蓝点且没有红点”。</p><p id="b83">提示 3：子树计数可以自底向上合并；每条父子边只对应 v 的整棵子树，所以可以在把 v 的计数合并给父亲之前检查这条边。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b84"><p>先统计整棵树的红点数 totR、蓝点数 totB。删去父子边 (par(v),v) 后，两部分是 v 的子树和其余部分；其余部分含某颜色的数量等于总数减去子树里的数量。</p><p>因此“两部分都不同时含红蓝”只有两种可能：子树只含红且不含蓝，此时其余部分不能含红，只能是“子树红点数=totR”；或者子树只含蓝且不含红，此时“子树蓝点数=totB”。无色点不影响条件。</p><p>用一次遍历求出所有点的子树红/蓝计数：用显式栈得到父节点和遍历顺序，再按逆序遍历把每个点的计数累加到父亲上。</p><p>在把 v 的计数累加给父亲之前，检查 v 的子树是否满足上面两种情形；满足则这条父子边是漂亮边。根没有父边，不参与统计。</p><p>每个点、每条边只处理常数次，时间 O(n)，空间 O(n)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先统计整棵树的红点数 totR、蓝点数 totB。删去父子边 (par(v),v) 后，两部分是 v 的子树和其</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>因此“两部分都不同时含红蓝”只有两种可能：子树只含红且不含蓝，此时其余部分不能含红，只能是“子树红点数=totR</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>用一次遍历求出所有点的子树红/蓝计数：用显式栈得到父节点和遍历顺序，再按逆序遍历把每个点的计数累加到父亲上。</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>在把 v 的计数累加给父亲之前，检查 v 的子树是否满足上面两种情形；满足则这条父子边是漂亮边。根没有父边，不参</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b85"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> NEG = -<span class="n">1000000000</span>;
-<span class="k">int</span> n, m;
-<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[<span class="n">305</span>];            <span class="c">// 先修课 → 后续课，树（多棵树挂在虚拟根 0 上）</span>
-<span class="k">int</span> s[<span class="n">305</span>];                    <span class="c">// 学分</span>
-<span class="k">int</span> sz[<span class="n">305</span>];                   <span class="c">// 子树大小</span>
-<span class="k">int</span> dp[<span class="n">305</span>][<span class="n">305</span>];              <span class="c">// dp[u][j]：在 u 的子树里、必选 u，一共选 j 门课的最大学分</span>
-
-<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u) {
-    sz[u] = <span class="n">1</span>;
-    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) dp[u][j] = NEG;
-    dp[u][<span class="n">1</span>] = s[u];                            <span class="c">// 只选 u 自己</span>
-    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
-        <span class="f">dfs</span>(v);                                 <span class="c">// 先算完儿子，再合并回 u</span>
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="k">min</span>(m, sz[u] + sz[v]); j &gt;= <span class="n">1</span>; --j)      <span class="c">// 倒序：一个儿子只能合并一次</span>
-            <span class="k">for</span> (<span class="k">int</span> t = <span class="n">1</span>; t &lt;= <span class="k">min</span>(sz[v], j - <span class="n">1</span>); ++t) {
-                <span class="k">if</span> (dp[u][j - t] == NEG || dp[v][t] == NEG) <span class="k">continue</span>;
-                dp[u][j] = <span class="k">max</span>(dp[u][j], dp[u][j - t] + dp[v][t]);
-            }
-        sz[u] += sz[v];
-    }
-}
-
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">col</span>(n + <span class="n">1</span>);
+    <span class="k">long</span> <span class="k">long</span> totR = <span class="n">0</span>, totB = <span class="n">0</span>;
     <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">int</span> k;
-        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;k, &amp;s[i]);
-        g[k].<span class="k">push_back</span>(i);                      <span class="c">// k = 0 的课挂在虚拟根 0 上</span>
+        <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;col[i]);
+        <span class="k">if</span> (col[i] == <span class="n">1</span>) ++totR;
+        <span class="k">else</span> <span class="k">if</span> (col[i] == <span class="n">2</span>) ++totB;
     }
-    <span class="k">if</span> (m &gt; n) m = n;
-    ++m;                                        <span class="c">// 虚拟根自己占掉一个名额，最后减掉</span>
-    <span class="f">dfs</span>(<span class="n">0</span>);
-    <span class="k">printf</span>(<span class="s">"%d\n"</span>, dp[<span class="n">0</span>][m]);
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n - <span class="n">1</span>; ++i) {
+        <span class="k">int</span> v, u;
+        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;v, &amp;u);
+        adj[v].<span class="k">push_back</span>(u);
+        adj[u].<span class="k">push_back</span>(v);
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">parent</span>(n + <span class="n">1</span>, <span class="n">0</span>), order;
+    order.<span class="f">reserve</span>(n);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">vis</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">stack</span>&lt;<span class="k">int</span>&gt; st;
+    st.<span class="f">push</span>(<span class="n">1</span>);
+    vis[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="k">while</span> (!st.<span class="k">empty</span>()) {
+        <span class="k">int</span> v = st.<span class="f">top</span>();
+        st.<span class="f">pop</span>();
+        order.<span class="k">push_back</span>(v);
+        <span class="k">for</span> (<span class="k">int</span> u : adj[v]) {
+            <span class="k">if</span> (!vis[u]) {
+                vis[u] = <span class="n">1</span>;
+                parent[u] = v;
+                st.<span class="f">push</span>(u);
+            }
+        }
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">subR</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">subB</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (col[i] == <span class="n">1</span>) subR[i] = <span class="n">1</span>;
+        <span class="k">else</span> <span class="k">if</span> (col[i] == <span class="n">2</span>) subB[i] = <span class="n">1</span>;
+    }
+
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = (<span class="k">int</span>)order.<span class="k">size</span>() - <span class="n">1</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">int</span> v = order[i];
+        <span class="k">if</span> (v == <span class="n">1</span>) <span class="k">continue</span>;   <span class="c">// 根没有父边</span>
+        <span class="k">if</span> ((subR[v] == totR &amp;&amp; subB[v] == <span class="n">0</span>) ||
+            (subB[v] == totB &amp;&amp; subR[v] == <span class="n">0</span>))
+            ++ans;
+        subR[parent[v]] += subR[v];
+        subB[parent[v]] += subB[v];
+    }
+    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, ans);
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>g[k].push_back(i);</code></td><td><td>k = 0 的课挂到虚拟根 0，森林变一棵树，dfs 只有一个入口。</td></td></tr><tr><td><code>dp[u][1] = s[u];</code></td><td><td>边界：只选 u 自己。u = 0 时学分 0，正好白占一个名额。</td></td></tr><tr><td><code>for (int j = 1; j &lt;= m; ++j) dp[u][j] = NEG;</code></td><td><td>先全部设成不可达，再单独写边界。0 会被误当成“合法但很差”。</td></td></tr><tr><td><code>for (int j = min(m, sz[u] + sz[v]); j &gt;= 1; --j)</code></td><td><td>j 倒序：dp[u][j−t] 必须是没合并 v 之前的旧值。</td></td></tr><tr><td><code>for (int t = 1; t &lt;= min(sz[v], j - 1); ++t)</code></td><td><td>t 至少 1（选 v 必选自己），至多 j−1（给 u 留一个名额）。</td></td></tr><tr><td><code>sz[u] += sz[v];</code></td><td><td>合并完再更新子树大小，它决定下一轮 j 的上界。</td></td></tr><tr><td><code>++m; ... dp[0][m]</code></td><td><td>虚拟根也占一个名额；答案在根上，不是全表最大值。</td></td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>j 写成正序：同一个儿子被反复合并，答案偏大，且没有任何报错。</li><li>dp 初值用 0 而不是 −INF：“不存在”的状态带着 0 分参与 max，答案偏大且查不出来。</li><li>忘了虚拟根 +1 名额：能选的门数少一，样例输出 7 而不是 13。</li><li>把合并语句写在 dfs(v) 之前：儿子的 dp 还没算，全是 −INF，整棵树答案都是 −INF。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b168">这一节最容易犯的 6 个错</div><p id="b169">区间 DP 写成 <code>for (l) for (r = l; r &lt;= n; ++r) for (k)</code>：用到还没算的 f[k+1][r] → <b>WA</b>，样例经常照样过，因为小数据正好被前几轮覆盖。</p><p id="b170">求最小却没给 f 初始化（全 0）→ 输出 0 或明显偏小的数 → <b>WA</b>。0x3f3f3f3f 是最稳的 INF。</p><p id="b171">环形题忘了复制成 2n，只在 1..n 上做：只算了一个断点 → <b>WA</b>，n 小的时候甚至可能蒙对。</p><p id="b172">树 DFS 漏了 <code>if (v == fa) continue;</code>：两个点互相调用 → 无限递归 → <b>RE</b>（爆栈），表现为进程直接退出、无任何输出。</p><p id="b173">合并儿子的语句写在 <code>dfs(v, u)</code> 之前：f[v] 还是初始值 → <b>WA</b>，答案恒定偏小，且能跑完不崩。</p><p id="b174">数组只按 n 开：n = 100 却开 f[105][105]，复制成 2n 后访问 f[200][…] → 越界 → <b>RE</b> 或随机 <b>WA</b>。习惯按“题目上界 × 2 再加几格”开。</p></div><div class="mathcard"><div class="mt" id="b175">数学补给 · 区间 DP 的转移次数到底是多少</div><p id="b176">状态数是 n²，但真跑起来不是 n³ 次，而是少得多。数一数三层循环总共进多少次最内层。</p><p id="b177">固定长度 len，区间有 n − len + 1 个，每个区间的断点有 len − 1 个。总次数：</p><p id="b178">T(n) = Σ<sub>len=2..n</sub> (n − len + 1)(len − 1) = <b>C(n+1, 3)</b> = n(n−1)(n+1)/6</p><p id="b179">代入验证：n = 3 时 C(4,3) = 4；手算 (2)(1) + (1)(2) = 4 ✓。n = 4 时 C(5,3) = 10；手算 (3)(1)+(2)(2)+(1)(3) = 10 ✓。</p><table><thead><tr><th id="b180">n</th><th id="b181">C(n+1,3)</th><th id="b182">1 秒内可行？</th><th id="b183">说明</th></tr></thead><tbody><tr><td id="b184">100</td><td id="b185">166650</td><td id="b186">轻松</td><td id="b187">石子合并的实际量级</td></tr><tr><td id="b188">300</td><td id="b189">4499500</td><td id="b190">很轻松</td><td id="b191">P1775 弱化版的数据</td></tr><tr><td id="b192">500</td><td id="b193">20833250</td><td id="b194">可以</td><td id="b195">常数要小，别在 k 循环里做加法以外的操作</td></tr><tr><td id="b196">1000</td><td id="b197">166666500</td><td id="b198">勉强</td><td id="b199">1.7×10⁸，要压常数</td></tr><tr><td id="b200">2000</td><td id="b201">1.33×10⁹</td><td id="b202">不行</td><td id="b203">必须换四边形不等式或决策单调性优化</td></tr></tbody></table><p id="b204">所以“区间 DP 能过 n ≤ 500 左右”是个可以直接背的数字。环形题因为数组翻倍、len 只到 n，转移次数约是线性版的两倍，n = 100 时仍是 3×10⁵ 量级。</p><p id="b205">树形 DP 那边则是另一套账：每个节点进一次 dfs，每次把每条出边看一遍，全部加起来 2(n−1) 次循环体。<b>树的 DP 复杂度永远是 O(n)（或 O(n·状态数)），跟深度无关，跟形状也无关。</b></p></div><div class="reproduce"><div class="rt" id="b206">自己动手复现</div><p id="b207">关掉页面，把 P1880 的完整代码从零敲一遍，交上去确认输出 43 和 54。</p><p id="b208">改一改①：把三层循环改成 l 从 1 到 2n、r 从 l 到 2n、k 在最里层（也就是不再按长度递增），再跑样例。第一行会输出 1061109567——那正是 INF 本身，说明 f 压根没算出来；程序却不报任何错。这就是“顺序即正确性”。</p><p id="b209">改一改②：拿 P1352 的代码，在 <code>dfs(u)</code> 开头加一句 <code>printf("进入 %d\n", u)</code>，在函数末尾加一句 <code>printf("离开 %d\n", u)</code>，观察“离开”总是先于父亲——后序就是这么来的。</p><p id="b210">改一改③：把 P1352 里 <code>f[u][1] += f[v][0]</code> 改成 <code>+= max(f[v][0], f[v][1])</code>，样例输出会从 5 变成 7，多出来的正是不该来的上级。</p></div><div class="think"><div class="tt" id="b211">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b212"><div class="tq">这一节的自测清单里，哪一条你现在还没把握？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：没把握的那一条，就是回去重看的位置。<b>理由</b>：能默写区间 DP 的三层循环，并说清 len 为什么必须最外层。；能手算 n = 4 的转移次数 10 次，并说出 n = 1000 时为什么撑不住。；能独立写出破环成链的 5 行代码，并解释答案为什么要取长度 n 的窗口。<b>常见错路</b>：把「看懂了」当成「会写了」；合上页面自己复述一遍才算。</div></details></li><li id="b213"><div class="tq">这一节的核心方法，为什么能把复杂度降下来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：把重复计算的部分预处理掉，查询/修改只做一次。<b>理由</b>：朴素做法每次都在算同一批东西；预处理后同一份结果只算一次。<b>常见错路</b>：只背模板，说不出「省掉了哪一次循环」。</div></details></li><li id="b214"><div class="tq">如果数据范围放大 10 倍，哪一步会先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。<b>常见错路</b>：忽略常数和 log 的差别，凭感觉选算法。</div></details></li></ol></div><div class="box ok"><div class="t" id="b215">自测：能全部回答再进下一节</div><ul><li id="b216">不看笔记，能否说出 <b>没有上司的舞会</b>（P1352）的：识别信号 → 关键转化 → 复杂度？</li><li id="b217">不看笔记，能否说出 <b>石子合并</b>（P1880）的：识别信号 → 关键转化 → 复杂度？</li><li id="b218">不看笔记，能否说出 <b>最大子树和</b>（P1122）的：识别信号 → 关键转化 → 复杂度？</li><li id="b219">不看笔记，能否说出 <b>选课</b>（P2014）的：识别信号 → 关键转化 → 复杂度？</li><li id="b220">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b221">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b222">延伸阅读 / 参考</div><ul><li id="b223">《算法竞赛进阶指南》区间 DP 与树形 DP 两节（环形处理、子树合并）</li><li id="b224">《算法竞赛试炼场：洛谷300题精析》DP 提高篇</li><li id="b225">洛谷 P1880、P1352、P1122 题解区的高赞实现</li></ul></div>
-<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">两种“没有下标顺序”的 DP：区间 DP 按长度从短到长，树形 DP 靠 DFS 后序自底向上。把石子合并的三层循环、破环成链，和“选/不选”这一维的树形状态设计一次讲透。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b21" data-t="b21">区间 DP：三层循环的顺序为什么不能换</a><a class="rt-i lv1" href="#b63" data-t="b63">树怎么存：n 个 vector，每个装自己的邻居</a><a class="rt-i lv1" href="#b94" data-t="b94">石子合并 P1880：破环成链 + 按长度递推</a><a class="rt-i lv2" href="#b126" data-t="b126">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b128" data-t="b128">例题 1 · 没有上司的舞会</a><a class="rt-i lv1" href="#b138" data-t="b138">例题 2 · 石子合并</a><a class="rt-i lv1" href="#b148" data-t="b148">例题 3 · 最大子树和</a><a class="rt-i lv1" href="#b158" data-t="b158">挑战 4 · 选课</a><a class="rt-i lv2" href="#b168" data-t="b168">这一节最容易犯的 6 个错</a><a class="rt-i lv1" href="#b175" data-t="b175">数学补给 · 区间 DP 的转移次数到底是多少</a><a class="rt-i lv2" href="#b206" data-t="b206">自己动手复现</a><a class="rt-i lv1" href="#b211" data-t="b211">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b215" data-t="b215">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b222" data-t="b222">延伸阅读 / 参考</a></nav></aside>
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if ((subR[v] == totR &amp;&amp; subB[v] == 0) || (subB[v] == totB &amp;&amp; subR[v] == 0)) ++ans;</code></td><td>在合并前检查父子边：两种情形分别对应“子树拿走全部红点”和“子树拿走全部蓝点”。</td></tr><tr><td><code>subR[parent[v]] += subR[v]; subB[parent[v]] += subB[v];</code></td><td>把子树的颜色计数合并给父亲，保证父亲被检查时它的计数已经完整。</td></tr><tr><td><code>for (int i = (int)order.size() - 1; i &gt;= 0; --i)</code></td><td>按遍历顺序的逆序处理，先处理儿子再处理父亲；遍历顺序用显式栈得到，避免 n=3·10^5 时递归爆栈。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>判据是“子树含全部红点”，不是“子树含红点”：写成 subR[v]>0 会把只切走一部分红点的边也算成漂亮边。</li><li>根节点 1 没有父边，要跳过；如果对根也套判断，会凭空多算一条不存在的边。</li><li>n 到 3·10^5 时递归 DFS 有爆栈风险，用显式栈；并且检查必须放在把 v 的计数合并进父亲之前，否则子树的计数会被污染。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b86">挑战 4 · 调整磁盘半径</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1949/I</span><span class="badge diff">1800</span><a href="https://codeforces.com/problemset/problem/1949/I" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b87">题意：平面上有 n 个圆盘，第 i 个的圆心是 (x_i,y_i)、半径是 r_i，圆心坐标与半径都是整数。输入保证任意两个圆盘都不会重叠出正面积的区域，但允许相切（外切）。现在允许修改所有半径，要求同时满足：原来相切的两圆盘修改后仍然相切；修改后任意两圆盘不重叠出正面积；所有半径之和严格变小。问是否可能做到。</p><p id="b88">输入格式：第一行一个整数 n（1≤n≤1000）；接下来 n 行，每行三个整数 x_i,y_i,r_i（−10^9≤x_i,y_i≤10^9，1≤r_i≤10^9）。</p><p id="b89">输出格式：如果可行输出 YES，否则输出 NO。</p><p id="b90">关键约束：n≤1000，可以 O(n^2) 枚举所有点对判断是否相切；坐标与半径很大，判断相切必须用整数的“距离平方相等”，不能开方或依赖浮点 eps。</p></div><div class="cap" id="b91">样例 1</div><div class="csample">输入：
+5
+0 2 1
+0 0 1
+4 -3 4
+11 0 3
+11 5 2
+
+输出：
+YES</div><div class="cap" id="b92">样例 2</div><div class="csample">输入：
+4
+2 2 2
+7 2 3
+7 7 2
+2 7 3
+
+输出：
+NO</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b93">提示 1：把每个圆盘看成一个点，原来相切的两盘连一条边。设第 i 个盘的半径变化量为 δ_i，要保持相切，每条边 (i,j) 都必须满足 δ_i+δ_j=0。</p><p id="b94">提示 2：沿边这个关系会把符号传播出去：同一连通块内任意两点的 δ 只能是 +x 或 −x 交替。若连通块里有奇环，绕一圈会得到 x=−x，于是只能全部 δ=0。</p><p id="b95">提示 3：若连通块是二分图，就把一侧全取 +x、另一侧全取 −x，半径总和的变化是 x·(白点数−黑点数)；两侧点数不等时，总可以选 x 的符号让总和变小。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b96"><p>先建切触图：O(n^2) 枚举点对 i<j，若 (x_i−x_j)^2+(y_i−y_j)^2=(r_i+r_j)^2 就认为相切并连边。题目保证不重叠，等号恰好刻画相切；全部用整数（__int128）比较，避免浮点误差。</p><p>必要性：要保持一对相切圆盘仍相切，新半径之和必须仍等于圆心距，故 δ_i+δ_j=0。沿路径交替可知：同一连通块内所有 δ 由一个值 x 决定，颜色相同的点 δ=x，颜色相反的 δ=−x。</p><p>充分性：只要所有相切约束满足，且 |δ_i| 足够小，就能保证半径仍为正、原本不相切的圆盘之间仍有正间隙而不会重叠，所以“每条相切边两端 δ 之和为 0”也是充分的。</p><p>于是按连通块处理：BFS 染色并统计两侧点数。若染色冲突（奇环），该块只能取 x=0，对总和没有贡献；若是二分图，则总和变化为 x·(cnt0−cnt1)，两侧点数不等时选合适的 x 符号就能严格减小，相等时该块只能让总和不变。</p><p>各连通块可以独立选择 x，所以只要存在一个二分块两侧点数不等，答案就是 YES，否则 NO。复杂度 O(n^2)。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先建切触图：O(n^2) 枚举点对 i&lt;j，若 (x_i−x_j)^2+(y_i−y_j)^2=(r_i+r_j</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>必要性：要保持一对相切圆盘仍相切，新半径之和必须仍等于圆心距，故 δ_i+δ_j=0。沿路径交替可知：同一连通块</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>充分性：只要所有相切约束满足，且 |δ_i| 足够小，就能保证半径仍为正、原本不相切的圆盘之间仍有正间隙而不会重</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>于是按连通块处理：BFS 染色并统计两侧点数。若染色冲突（奇环），该块只能取 x=0，对总和没有贡献；若是二分图</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b97"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">x</span>(n), <span class="f">y</span>(n), <span class="f">r</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">scanf</span>(<span class="s">"%lld %lld %lld"</span>, &amp;x[i], &amp;y[i], &amp;r[i]);
+
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">adj</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; n; ++j) {
+            __int128 dx = (__int128)x[i] - x[j];
+            __int128 dy = (__int128)y[i] - y[j];
+            __int128 d2 = dx * dx + dy * dy;
+            __int128 s = (__int128)r[i] + r[j];
+            <span class="k">if</span> (d2 == s * s) {
+                adj[i].<span class="k">push_back</span>(j);
+                adj[j].<span class="k">push_back</span>(i);
+            }
+        }
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">color</span>(n, -<span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">if</span> (color[i] != -<span class="n">1</span>) <span class="k">continue</span>;
+        <span class="k">long</span> <span class="k">long</span> cnt[<span class="n">2</span>] = {<span class="n">0</span>, <span class="n">0</span>};
+        <span class="k">bool</span> bip = <span class="k">true</span>;
+        <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+        q.<span class="f">push</span>(i);
+        color[i] = <span class="n">0</span>;
+        <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+            <span class="k">int</span> v = q.<span class="f">front</span>();
+            q.<span class="f">pop</span>();
+            ++cnt[color[v]];
+            <span class="k">for</span> (<span class="k">int</span> u : adj[v]) {
+                <span class="k">if</span> (color[u] == -<span class="n">1</span>) {
+                    color[u] = color[v] ^ <span class="n">1</span>;
+                    q.<span class="f">push</span>(u);
+                } <span class="k">else</span> <span class="k">if</span> (color[u] == color[v]) {
+                    bip = <span class="k">false</span>;
+                }
+            }
+        }
+        <span class="k">if</span> (bip &amp;&amp; cnt[<span class="n">0</span>] != cnt[<span class="n">1</span>]) {
+            <span class="f">puts</span>(<span class="s">"YES"</span>);
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+    }
+    <span class="f">puts</span>(<span class="s">"NO"</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (d2 == s * s) { ... }</code></td><td>用平方相等判断外切，等价于圆心距等于半径和；__int128 保证 (2·10^9)^2 级别的乘法不溢出。</td></tr><tr><td><code>if (color[u] == -1) { ... } else if (color[u] == color[v]) bip = false;</code></td><td>BFS 二分染色；遇到同色边说明有奇环，该连通块只能全部 δ=0。</td></tr><tr><td><code>if (bip &amp;&amp; cnt[0] != cnt[1]) { puts("YES"); return 0; }</code></td><td>二分块白黑点数不等时，取 x 使 x·(cnt0−cnt1)<0 即可严格减小总和；相等则无法减小。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>相切判断必须精确：用距离平方与 (r_i+r_j)^2 做整数比较；坐标差可达 2·10^9，平方和可达 8·10^18，普通 int 一定溢出，建议 __int128。</li><li>二分块两侧点数相等时总和只能不变，不能算 YES；注意孤立点本身是 1 对 0 的二分块，属于可以缩小的情形。</li><li>有奇环的连通块只能令 x=0，不能随便给它取 x；另外“减小”是严格小于，必须 x≠0 且两侧点数不等才成立。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b98">这一节最容易犯的 4 个错</div><p id="b99">有负权边：Dijkstra 不成立，要用 Bellman-Ford/SPFA。</p><p id="b100">INF 太小：路径和可能超过 1e18。</p><p id="b101">多测没清空邻接表和距离。</p><p id="b102">这组题都在 CF1700–1899 档：先保证暴力/边界正确，再谈优化。</p></div><div class="mathcard"><div class="mt" id="b103">数学补给 · 最短路的松弛</div><p id="b104">三角不等式：d[v] ≤ d[u] + w(u,v)。所有最短路算法都在反复用这条不等式把 d 变小，直到无法松弛。</p></div><div class="reproduce"><div class="rt" id="b105">自己动手复现</div><p id="b106">合上题解，先写出每题的暴力，并说明复杂度。</p><p id="b107">给每题造一组 n=1 和一组全相同的小数据。</p><p id="b108">对拍的 1000 组随机数据里，至少覆盖 2 种边界。</p></div><div class="think"><div class="tt" id="b109">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b110"><div class="tq">边权只有 0/1 时，为什么 0-1 BFS 比 Dijkstra 快？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1700–1899 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b111"><div class="tq">分层图最短路怎么建边？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1700–1899 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b112"><div class="tq">树上路径查询什么时候用 LCA，什么时候用换根 DP？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF1700–1899 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li></ol></div><div class="box ok"><div class="t" id="b113">自测：能全部回答再进下一节</div><ul><li id="b114">不看笔记，能否说出 <b>循环猜拳</b>（863/C）的：识别信号 → 关键转化 → 复杂度？</li><li id="b115">不看笔记，能否说出 <b>合法 BFS 序列</b>（1037/D）的：识别信号 → 关键转化 → 复杂度？</li><li id="b116">不看笔记，能否说出 <b>树的漂亮切边</b>（1118/F1）的：识别信号 → 关键转化 → 复杂度？</li><li id="b117">不看笔记，能否说出 <b>调整磁盘半径</b>（1949/I）的：识别信号 → 关键转化 → 复杂度？</li><li id="b118">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b119">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b120">延伸阅读 / 参考</div><ul><li id="b121">Codeforces 原题链接（每题卡上可点）</li><li id="b122">难度分章：CF1500 起，每 200 分一章。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">CF1700–1899 · 图论与树。4 道同档 CF 真题：863/C、1037/D、1118/F1、1949/I</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">识别信号：图论与树</a><a class="rt-i lv1" href="#b17" data-t="b17">常见转化：把题面变成可算的东西</a><a class="rt-i lv1" href="#b30" data-t="b30">Dijkstra：非负权单源最短路</a><a class="rt-i lv2" href="#b46" data-t="b46">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b48" data-t="b48">例题 1 · 循环猜拳</a><a class="rt-i lv1" href="#b61" data-t="b61">例题 2 · 合法 BFS 序列</a><a class="rt-i lv1" href="#b73" data-t="b73">例题 3 · 树的漂亮切边</a><a class="rt-i lv1" href="#b86" data-t="b86">挑战 4 · 调整磁盘半径</a><a class="rt-i lv2" href="#b98" data-t="b98">这一节最容易犯的 4 个错</a><a class="rt-i lv1" href="#b103" data-t="b103">数学补给 · 最短路的松弛</a><a class="rt-i lv2" href="#b105" data-t="b105">自己动手复现</a><a class="rt-i lv1" href="#b109" data-t="b109">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b113" data-t="b113">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b120" data-t="b120">延伸阅读 / 参考</a></nav></aside>
 <div class="nav"><a href="35.html">← 35 上一节</a><a href="37.html">37 下一节 →</a></div>
 <footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
 题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>

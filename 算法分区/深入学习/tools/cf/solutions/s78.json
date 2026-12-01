@@ -1,0 +1,173 @@
+{
+ "section": 78,
+ "problems": [
+  {
+   "id": "1511/F",
+   "name_zh": "链式填词",
+   "zh": [
+    "题意：链词是一条长度为 m 的字母格，它带上下两行提示。每行提示都把 m 个格子切成若干互不重叠、恰好覆盖全部的连续段，并且每一段拼出的字符串都必须是字典里的单词；两行提示的切法可以相同。一个实例由三部分组成：长度为 m 的字符串、第一行提示的切法、第二行提示的切法。两个实例只要字符串或任一行提示的切法不同就视为不同。求实例总数对 998244353 取模。",
+    "输入格式：第一行两个整数 n 与 m（1 ≤ n ≤ 8，1 ≤ m ≤ 10^9），表示字典单词数与字母格长度；接下来 n 行每行一个非空小写字母单词，长度不超过 5，所有单词两两不同。",
+    "输出格式：输出一个整数，表示不同实例的个数模 998244353。",
+    "数据范围与关键约束：n 很小、单词很短（前缀 Trie 结点数不超过 8×5+1=41），但 m 可达 10^9，所以必须把「逐字母推进的 DP」写成矩阵快速幂；同时单词之间可以互为前缀，走到单词结尾时不能强制重新开始，否则会漏算切法。"
+   ],
+   "hint": [
+    "先想怎么判断一个字符串能否被切成字典单词：用 Trie 记录「当前这一段」匹配到了哪个结点。走到某个单词结尾时，是结束这一段还是继续把词往后延伸？两种都要考虑。",
+    "上下两行提示共用同一个字符串，所以从左到右逐位放字母时，状态可以写成两行提示各自停在 Trie 的哪个结点 (v, u)。",
+    "m 有 10^9 而可达状态数很少：从 (0,0) 出发 BFS 求出所有可达状态，建转移矩阵做快速幂；答案就是 m 步后两行都停在单词结尾的状态之和。"
+   ],
+   "idea": [
+    "建 Trie。对某一行提示维护「当前这一段已经匹配到的 Trie 结点」。再读入一个字母时：如果该结点有这条出边，就可以继续延伸当前词；如果当前结点正好是某个单词的结尾，还可以在这里结束这一段，然后从根出发用这条字母开始一个新词。因为单词可能互为前缀（例如 a 与 aa、ababa 与 ab），这两种选择对应不同的切法，必须都作为转移保留。",
+    "两行提示共用同一个字母串，因此状态是 (v, u)：第一行停在 v、第二行停在 u。对 26 个字母逐一枚举，把两行各自的合法后继两两组合起来，就得到状态之间的转移条数。每条路径与一个实例一一对应：字母串由路径上选的字母决定，两行提示的切点由「每次是否结束一段并重新开始」决定，所以路径计数就是实例数。",
+    "直接开 41×41=1681 个状态的稠密矩阵会偏大。注意到两行提示都是同一个已读串的后缀，可达状态 (v,u) 只可能是「两个结点对应字符串互为后缀」的情况；用 BFS 从 (0,0) 只扩展真正可达的状态即可（官方数据中最多一百多个）。",
+    "答案为走满 m 步后、所有 v 与 u 都是单词结尾的状态的 dp 值之和：最后一段必须被完整读出，所以终态必须停在单词结尾，而不是根。初始状态 (0,0) 不是终态，不计入答案。",
+    "复杂度 O(S^3 log m)，其中 S 为可达状态数（本题最多两百多），空间 O(S^2)，m 再大也只需约 30 次矩阵乘法。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\ntypedef unsigned long long ull;\nconst ll MOD = 998244353;\n\nint N;            // number of trie vertices\nint ch[64][26];   // trie transitions\nbool term[64];\nvector<vector<vector<int>>> opt;  // opt[v][c] = possible next vertices for one hint\nint S;                            // number of reachable ordered pair states\nint sid[64 * 64];\nvector<int> sv, su;\n\n// C = A * B  (n x n, mod MOD), flat row-major\nstatic void matmul(const vector<ll>& A, const vector<ll>& B, vector<ll>& C, int n) {\n    fill(C.begin(), C.end(), 0);\n    for (int i = 0; i < n; ++i) {\n        ll* ci = C.data() + (size_t)i * n;\n        const ll* ai = A.data() + (size_t)i * n;\n        for (int k0 = 0; k0 < n; k0 += 8) {\n            int k1 = min(n, k0 + 8);\n            for (int k = k0; k < k1; ++k) {\n                ll a = ai[k];\n                if (!a) continue;\n                const ll* bk = B.data() + (size_t)k * n;\n                for (int j = 0; j < n; ++j) ci[j] += (ull)a * (ull)bk[j];\n            }\n            for (int j = 0; j < n; ++j) ci[j] %= MOD;\n        }\n    }\n}\n\n// out = v * A\nstatic void vecmul(const vector<ll>& v, const vector<ll>& A, vector<ll>& out, int n) {\n    fill(out.begin(), out.end(), 0);\n    for (int i0 = 0; i0 < n; i0 += 8) {\n        int i1 = min(n, i0 + 8);\n        for (int i = i0; i < i1; ++i) {\n            ll a = v[i];\n            if (!a) continue;\n            const ll* ai = A.data() + (size_t)i * n;\n            for (int j = 0; j < n; ++j) out[j] += (ull)a * (ull)ai[j];\n        }\n        for (int j = 0; j < n; ++j) out[j] %= MOD;\n    }\n}\n\nint main() {\n    int n;\n    long long m;\n    if (scanf(\"%d %lld\", &n, &m) != 2) return 0;\n    memset(ch, -1, sizeof(ch));\n    memset(term, 0, sizeof(term));\n    N = 1;\n    for (int i = 0; i < n; ++i) {\n        char buf[16];\n        scanf(\"%s\", buf);\n        int v = 0;\n        for (char* p = buf; *p; ++p) {\n            int c = *p - 'a';\n            if (ch[v][c] < 0) ch[v][c] = N++;\n            v = ch[v][c];\n        }\n        term[v] = true;\n    }\n    opt.assign(N, vector<vector<int>>(26));\n    for (int v = 0; v < N; ++v)\n        for (int c = 0; c < 26; ++c) {\n            if (ch[v][c] >= 0) opt[v][c].push_back(ch[v][c]);          // continue current word\n            if (term[v] && ch[0][c] >= 0) opt[v][c].push_back(ch[0][c]); // end word, start new one\n        }\n\n    memset(sid, -1, sizeof(sid));\n    vector<pair<int, int>> states;\n    vector<pair<int, int>> q;\n    q.push_back(make_pair(0, 0));\n    sid[0] = 0;\n    states.push_back(make_pair(0, 0));\n    for (size_t h = 0; h < q.size(); ++h) {\n        int v = q[h].first, u = q[h].second;\n        for (int c = 0; c < 26; ++c) {\n            const vector<int>& o1s = opt[v][c];\n            const vector<int>& o2s = opt[u][c];\n            for (size_t x = 0; x < o1s.size(); ++x)\n                for (size_t y = 0; y < o2s.size(); ++y) {\n                    int a = o1s[x], b = o2s[y];\n                    if (sid[a * N + b] < 0) {\n                        sid[a * N + b] = (int)states.size();\n                        states.push_back(make_pair(a, b));\n                        q.push_back(make_pair(a, b));\n                    }\n                }\n        }\n    }\n    S = (int)states.size();\n    sv.resize(S);\n    su.resize(S);\n    for (int i = 0; i < S; ++i) {\n        sv[i] = states[i].first;\n        su[i] = states[i].second;\n    }\n\n    vector<ll> base((size_t)S * S, 0);\n    for (int i = 0; i < S; ++i) {\n        int v = sv[i], u = su[i];\n        ll* row = base.data() + (size_t)i * S;\n        for (int c = 0; c < 26; ++c) {\n            const vector<int>& o1s = opt[v][c];\n            const vector<int>& o2s = opt[u][c];\n            for (size_t x = 0; x < o1s.size(); ++x)\n                for (size_t y = 0; y < o2s.size(); ++y) {\n                    int t = sid[o1s[x] * N + o2s[y]];\n                    row[t] = (row[t] + 1) % MOD;\n                }\n        }\n    }\n\n    vector<ll> vec(S, 0), tmp(S, 0), sq((size_t)S * S, 0);\n    vec[sid[0]] = 1;\n    long long e = m;\n    while (e > 0) {\n        if (e & 1LL) {\n            vecmul(vec, base, tmp, S);\n            vec.swap(tmp);\n        }\n        e >>= 1;\n        if (e > 0) {\n            matmul(base, base, sq, S);\n            base.swap(sq);\n        }\n    }\n\n    ll ans = 0;\n    for (int i = 0; i < S; ++i)\n        if (term[sv[i]] && term[su[i]]) ans = (ans + vec[i]) % MOD;\n    printf(\"%lld\\n\", ans % MOD);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (ch[v][c] >= 0) opt[v][c].push_back(ch[v][c]);\n            if (term[v] && ch[0][c] >= 0) opt[v][c].push_back(ch[0][c]);",
+     "每个提示只有两种合法动作：继续延伸当前段（有出边时），或当前结点恰好是完整单词时结束这一段、从根重新开始。这正是单词互为前缀时必须同时考虑的分支。"
+    ],
+    [
+     "int t = sid[o1s[x] * N + o2s[y]];\n                    row[t] = (row[t] + 1) % MOD;",
+     "把两行提示的后继结点按同一个字母两两组合，得到一个转移条数；同一对目标状态若由不同字母到达就累加，于是路径数恰好统计了「字符串 + 两行切法」的全部方案。"
+    ],
+    [
+     "if (term[sv[i]] && term[su[i]]) ans = (ans + vec[i]) % MOD;",
+     "m 步之后两行都必须停在某个单词的结尾（最后一段已经完整读出），这些状态之和就是实例总数。"
+    ]
+   ],
+   "pitfalls": [
+    "单词互为前缀时（如 a 与 aa、ababa 与 ab），走到单词结尾不能强制跳回根，否则会漏掉「继续延伸」的切法；必须把继续与重开都加入转移。",
+    "状态数不能用 41 平方的稠密矩阵硬算，要用 BFS 只保留从 (0,0) 可达的状态；同时矩阵乘法是三维循环，乘积要用 64 位并在累加若干项后取模，否则 64 位整数会溢出。",
+    "答案只统计「两行都停在单词结尾」的状态，初始状态不是终态；m 很大时不要按 m 步直接 DP，必须矩阵快速幂。"
+   ]
+  },
+  {
+   "id": "1419/F",
+   "name_zh": "火雨行军",
+   "zh": [
+    "题意：平面上有 n 个据点，坐标两两不同。Brimstone 可以从任意据点出发，每次选择上、下、左、右四个方向之一，以 1 单位/秒匀速直线前进，直到到达某个据点才停下；到达后可以继续选方向，也可以无限等待。每隔 t 秒火雨覆盖全图，那一刻他必须正好停在某个据点上。出发前他可以在任意空的整数坐标点新建至多 1 个据点，并且旅途中也必须访问这个新据点。求使所有据点都能被访问到的最小整数 t，做不到则输出 -1。",
+    "输入格式：第一行一个整数 n（2 ≤ n ≤ 1000）；接下来 n 行每行两个整数 x_i, y_i（|x_i|, |y_i| ≤ 10^9），保证所有点互不相同。",
+    "输出格式：输出最小整数 t；若不存在这样的 t（加一个点也不行），输出 -1。",
+    "模型转化：两个据点之间能互相到达，当且仅当它们在同一行或同一列且距离不超过 t；因此问题等价于：在「同 x 或同 y 且距离 ≤ t 就连边」的图上，能否通过至多加一个点使全图连通。t 越大边越多，判定单调，可以二分。"
+   ],
+   "hint": [
+    "先把移动条件翻译成图：同 x 或同 y 且距离 ≤ t 的两点之间可以互相到达。火雨的约束等价于每条边（每次移动）耗时不超过 t。",
+    "t 单调，可以二分。核心是判定「加一个点能否让图连通」：先求连通块，再看新增点最多能连接几个块。",
+    "一个新增点只有四个方向；同一方向射线上的两个点若都距它不超过 t，它们彼此也相距不超过 t，本来就在同一块，所以一个点最多连接 4 个块。按块数 1/2/3/4 分类讨论。"
+   ],
+   "idea": [
+    "建立图：同一行（或同一列）的点按坐标排序，只要相邻两点距离 ≤ t 就连边，这样整段同线点都连通。用并查集求连通块数 k。k=1 直接成功；k>4 一定失败（新点每个方向至多连接一个块）。t 的二分上界取 2·10^9，因为坐标差最大就是这个量级。",
+    "k=2 时枚举两个块中的点对 (a,b)：新点可以放在两点之间同一行或同一列上，要求 |差| ≤ 2t（新点分两段走）；也可以放在 L 形拐角 (a.x,b.y) 或 (b.x,a.y)，此时要求 |dx| ≤ t 且 |dy| ≤ t，新点到 a、b 的距离分别是 |dy| 与 |dx|。",
+    "k≥3 时，合法的新点 p 一定同时落在「某个点的竖直线」和「另一点的水平线」上，也就是某个形如 (x_a, y_b) 的 L 形拐角。固定一个连通块 A（取最小的块以减少枚举量），枚举 a∈A 与任意其它块中的 b；若 |x_a−x_b| ≤ t 且 |y_a−y_b| ≤ t，则 (x_a,y_b) 与 (x_b,y_a) 都同时与 a、b 相邻，只需再检查其余块是否都能连到 p。",
+    "为什么这样枚举是充分的：设合法新点 p 与块 A 中的 a 相邻。若 p 在 a 的竖直线上（p.x=a.x），再取另一块 B 中与 p 相邻的 b。若 p.y=b.y，则 p=(a.x,b.y) 已是 L 形拐角；若 p.x=b.x，则 a、b 与 p 在同一条竖直线上，此时第三块 C 的点 c 也要与 p 同线相邻——同一竖直线上只有上、下两个方向，三个不同块的点必有两个落在同一方向，它们距离 ≤ t 因而本就同块，矛盾。所以只能 p.y=c.y，即 p=(a.x,c.y)，仍是有 a∈A 的 L 形拐角。p.y=a.y 的情形对称。故所有可能的新点都被枚举到。",
+    "每个候选点用「每个块内部按 x 分组（键为 x、值为排序后的 y）以及按 y 分组」的哈希表 + 二分，就能 O(log n) 判断该块是否有据点能在同线且距离 ≤ t 地连到 p。总复杂度每轮 O(n log n + |A|·n·log n)，二分约 31 轮，n=1000 时很快。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nint n;\nvector<ll> X, Y;\nvector<int> dsu;\n\nint find(int x) {\n    while (dsu[x] != x) {\n        dsu[x] = dsu[dsu[x]];\n        x = dsu[x];\n    }\n    return x;\n}\nvoid uni(int a, int b) {\n    a = find(a);\n    b = find(b);\n    if (a != b) dsu[a] = b;\n}\n\nbool check(ll t) {\n    dsu.resize(n);\n    for (int i = 0; i < n; ++i) dsu[i] = i;\n    map<ll, vector<int>> byX, byY;\n    for (int i = 0; i < n; ++i) {\n        byX[X[i]].push_back(i);\n        byY[Y[i]].push_back(i);\n    }\n    for (map<ll, vector<int>>::iterator it = byX.begin(); it != byX.end(); ++it) {\n        vector<int>& v = it->second;\n        sort(v.begin(), v.end(), [&](int a, int b) { return Y[a] < Y[b]; });\n        for (size_t i = 1; i < v.size(); ++i)\n            if (Y[v[i]] - Y[v[i - 1]] <= t) uni(v[i], v[i - 1]);\n    }\n    for (map<ll, vector<int>>::iterator it = byY.begin(); it != byY.end(); ++it) {\n        vector<int>& v = it->second;\n        sort(v.begin(), v.end(), [&](int a, int b) { return X[a] < X[b]; });\n        for (size_t i = 1; i < v.size(); ++i)\n            if (X[v[i]] - X[v[i - 1]] <= t) uni(v[i], v[i - 1]);\n    }\n\n    vector<int> rootComp(n, -1);\n    vector<int> c(n, -1);\n    int k = 0;\n    for (int i = 0; i < n; ++i) {\n        int r = find(i);\n        if (rootComp[r] < 0) rootComp[r] = k++;\n        c[i] = rootComp[r];\n    }\n    if (k == 1) return true;\n    if (k > 4) return false;\n\n    vector<int> sz(k, 0);\n    for (int i = 0; i < n; ++i) sz[c[i]]++;\n\n    if (k == 2) {\n        for (int a = 0; a < n; ++a)\n            for (int b = 0; b < n; ++b) {\n                if (c[a] == c[b]) continue;\n                ll dx = llabs(X[a] - X[b]);\n                ll dy = llabs(Y[a] - Y[b]);\n                if (X[a] == X[b] && dy <= 2 * t) return true;\n                if (Y[a] == Y[b] && dx <= 2 * t) return true;\n                if (dx <= t && dy <= t) return true;\n            }\n        return false;\n    }\n\n    // k == 3 or 4: pick a smallest component, enumerate L-shaped candidates\n    int A = 0;\n    for (int i = 1; i < k; ++i)\n        if (sz[i] < sz[A]) A = i;\n\n    vector<unordered_map<ll, vector<ll>>> cmx(k), cmy(k);\n    for (int i = 0; i < n; ++i) {\n        cmx[c[i]][X[i]].push_back(Y[i]);\n        cmy[c[i]][Y[i]].push_back(X[i]);\n    }\n    for (int j = 0; j < k; ++j) {\n        for (unordered_map<ll, vector<ll>>::iterator it = cmx[j].begin(); it != cmx[j].end(); ++it)\n            sort(it->second.begin(), it->second.end());\n        for (unordered_map<ll, vector<ll>>::iterator it = cmy[j].begin(); it != cmy[j].end(); ++it)\n            sort(it->second.begin(), it->second.end());\n    }\n\n    // is component j adjacent to point (px,py) inside distance t?\n    auto adjComp = [&](int j, ll px, ll py) -> bool {\n        unordered_map<ll, vector<ll>>::iterator it = cmx[j].find(px);\n        if (it != cmx[j].end()) {\n            const vector<ll>& v = it->second;\n            vector<ll>::const_iterator lo = lower_bound(v.begin(), v.end(), py - t);\n            if (lo != v.end() && *lo <= py + t) return true;\n        }\n        it = cmy[j].find(py);\n        if (it != cmy[j].end()) {\n            const vector<ll>& v = it->second;\n            vector<ll>::const_iterator lo = lower_bound(v.begin(), v.end(), px - t);\n            if (lo != v.end() && *lo <= px + t) return true;\n        }\n        return false;\n    };\n\n    for (int a = 0; a < n; ++a) {\n        if (c[a] != A) continue;\n        for (int b = 0; b < n; ++b) {\n            if (c[b] == A) continue;\n            ll dx = llabs(X[a] - X[b]);\n            ll dy = llabs(Y[a] - Y[b]);\n            if (dx > t || dy > t) continue;\n            for (int o = 0; o < 2; ++o) {\n                ll px = (o == 0) ? X[a] : X[b];\n                ll py = (o == 0) ? Y[b] : Y[a];\n                bool ok = true;\n                for (int j = 0; j < k && ok; ++j) {\n                    if (j == A || j == c[b]) continue;\n                    if (!adjComp(j, px, py)) ok = false;\n                }\n                if (ok) return true;\n            }\n        }\n    }\n    return false;\n}\n\nint main() {\n    if (scanf(\"%d\", &n) != 1) return 0;\n    X.resize(n);\n    Y.resize(n);\n    for (int i = 0; i < n; ++i) scanf(\"%lld %lld\", &X[i], &Y[i]);\n    ll lo = 0, hi = 2000000000LL;\n    if (!check(hi)) {\n        printf(\"-1\\n\");\n        return 0;\n    }\n    while (lo < hi) {\n        ll mid = lo + (hi - lo) / 2;\n        if (check(mid)) hi = mid;\n        else lo = mid + 1;\n    }\n    printf(\"%lld\\n\", lo);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "sort(v.begin(), v.end(), [&](int a, int b) { return Y[a] < Y[b]; });\n        for (size_t i = 1; i < v.size(); ++i)\n            if (Y[v[i]] - Y[v[i - 1]] <= t) uni(v[i], v[i - 1]);",
+     "同一列（行）上的点按坐标排序，只需把相邻且距离 ≤ t 的点合并：若相邻间隔都 ≤ t，整段就能沿这条线互相到达，这就是连通块的精确划分。"
+    ],
+    [
+     "if (X[a] == X[b] && dy <= 2 * t) return true;\n                if (Y[a] == Y[b] && dx <= 2 * t) return true;\n                if (dx <= t && dy <= t) return true;",
+     "只剩两块时，新点要么放在两点之间同一行/列上（两点总距离 ≤ 2t），要么放在 L 形拐角；L 形拐角要求两个坐标差都不超过 t。"
+    ],
+    [
+     "ll px = (o == 0) ? X[a] : X[b];\n                ll py = (o == 0) ? Y[b] : Y[a];\n                for (int j = 0; j < k && ok; ++j) { if (j == A || j == c[b]) continue; if (!adjComp(j, px, py)) ok = false; }",
+     "三块以上时新点必是某点竖直线与另一点水平线的交点；a 取最小块中的点、b 取任意其它块中的点，两个 L 形拐角都要满足 |dx| ≤ t、|dy| ≤ t，再逐一检查剩余块。"
+    ]
+   ],
+   "pitfalls": [
+    "块数大于 4 一定无解；块数为 3 或 4 时不能只考虑「新点在两个端点之间」，L 形拐角（新点不在任何一条已有点连线上）也是合法位置，漏掉会 WA。",
+    "坐标差、2t 都会超过 int：|x| 可达 10^9，2t 可达 4·10^9，距离与边界必须用 long long 计算。",
+    "二分上界取 2·10^9 并先判 check(2·10^9)：它覆盖所有可能的同线边，若仍不行就说明加一个点也无法连通，输出 -1；另外新点要求整数且为空点，但候选点若与已有据点重合，它不可能同时连接两个不同块，所以不会影响判定。"
+   ]
+  },
+  {
+   "id": "1634/F",
+   "name_zh": "斐波那契区间加",
+   "zh": [
+    "题意：对一个整数数组 X 做参数为 (l,r) 的 Fibonacci 加法，指对每个 i∈[l,r] 把 X_i 加上 F_{i-l+1}，其中 F_1=F_2=1、F_i=F_{i-1}+F_{i-2}，所有运算都在模 MOD 意义下进行。给定长度相同的数组 A 与 B，按顺序执行 q 次 Fibonacci 加法（每次对 A 或对 B），要求每次操作之后回答：A 与 B 在模 MOD 下是否完全相同。",
+    "输入格式：第一行三个整数 n, q, MOD（1 ≤ n, q ≤ 3·10^5，1 ≤ MOD ≤ 10^9+7）；第二行 n 个整数为 A；第三行 n 个整数为 B；接下来 q 行每行一个字符 c 与两个整数 l, r（1 ≤ l ≤ r ≤ n），c 为 A 表示对 A 做 Fibonacci 加法，为 B 表示对 B 做。",
+    "输出格式：每次操作后输出一行 YES（两数组相等）或 NO（不相等），大小写不敏感。",
+    "数据范围与关键约束：n 与 q 都是 3·10^5，每次必须快速更新并回答，不能逐元素修改；MOD 不一定是质数，所以不能使用除法或求逆元。"
+   ],
+   "hint": [
+    "直接维护 A、B 的每个元素，一次操作要改 O(n) 个数，总复杂度爆炸。令 C=A−B（模 MOD），问题变成：每次对 C 做一个 Fibonacci 区间加，然后问 C 是否全零。",
+    "Fibonacci 序列满足 F_i−F_{i−1}−F_{i−2}=0，所以考虑 C 的二阶差分；一次 Fibonacci 区间加在它上面只有 3 个位置会变。",
+    "定义 D 使「D 全零」与「C 全零」等价，并且每次操作只改 D 的 l、r+1、r+2 三个位置；用非零个数计数器即可 O(1) 回答每次询问。"
+   ],
+   "idea": [
+    "令 C_i=(A_i−B_i) mod MOD。对 A 做一次 (l,r) 的 Fibonacci 加等价于对 C 做同样操作；对 B 做等价于对 C 减去同样的序列（加负的 F）。于是只需维护 C 的区间 Fibonacci 加，并回答 C 是否全零。",
+    "由于 F_i−F_{i−1}−F_{i−2}=0（i≥3），Fibonacci 序列属于二阶差分算子的零空间。定义 D_1=C_1，D_2=C_2−C_1，D_i=C_i−C_{i−1}−C_{i−2}（i≥3）。这是可逆的线性变换（由 D 可以依次还原 C），所以 C 全零当且仅当 D 全零，且整个过程只涉及加减、不依赖 MOD 是否质数。",
+    "把 (l,r) 的加法序列 F_1,…,F_{r−l+1} 代入 D 的定义：D_l 增加 F_1=1；区间内部的位置因为二阶差分关系不变；D_{r+1} 减少 F_{r−l+2}，D_{r+2} 减少 F_{r−l+1}；下标超过 n 的项直接忽略。对 B 操作时三个位置的增量全部取反。",
+    "预处理 F 到 n+2（模 MOD）。每次操作只修改常数个 D 的位置，维护「D[1..n] 中非零位置个数」cnt，cnt=0 就输出 YES。注意 D 的定义只需保证能反推 C_1..C_n，所以超过 n 的位置不必维护。",
+    "总复杂度 O(n+q)，空间 O(n)；MOD=1 时所有值恒为 0，答案永远 YES，代码里取模用 ((x%MOD)+MOD)%MOD 统一处理即可。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\n\nint main() {\n    int n, q;\n    long long MOD;\n    if (scanf(\"%d %d %lld\", &n, &q, &MOD) != 3) return 0;\n    vector<ll> A(n + 1), B(n + 1), D(n + 3, 0), F(n + 3, 0);\n    for (int i = 1; i <= n; ++i) scanf(\"%lld\", &A[i]);\n    for (int i = 1; i <= n; ++i) scanf(\"%lld\", &B[i]);\n    F[1] = 1 % MOD;\n    F[2] = 1 % MOD;\n    for (int i = 3; i <= n + 2; ++i) F[i] = (F[i - 1] + F[i - 2]) % MOD;\n\n    int nonzero = 0;\n    // D[1] = C[1], D[2] = C[2] - C[1], D[i] = C[i] - C[i-1] - C[i-2], C = A - B\n    for (int i = 1; i <= n; ++i) {\n        ll ci = ((A[i] - B[i]) % MOD + MOD) % MOD;\n        ll v;\n        if (i == 1) v = ci;\n        else if (i == 2) v = ((A[2] - B[2]) - (A[1] - B[1])) % MOD;\n        else v = (ci - (((A[i - 1] - B[i - 1]) % MOD + MOD) % MOD)\n                     - (((A[i - 2] - B[i - 2]) % MOD + MOD) % MOD)) % MOD;\n        v = ((v % MOD) + MOD) % MOD;\n        D[i] = v;\n        if (v) ++nonzero;\n    }\n\n    auto add = [&](int idx, ll delta) {\n        if (idx < 1 || idx > n) return;\n        if (D[idx]) --nonzero;\n        D[idx] = ((D[idx] + delta) % MOD + MOD) % MOD;\n        if (D[idx]) ++nonzero;\n    };\n\n    char buf[8];\n    while (q--) {\n        int l, r;\n        scanf(\"%s %d %d\", buf, &l, &r);\n        ll f1 = F[r - l + 2];  // F_{len+1}\n        ll f2 = F[r - l + 1];  // F_{len}\n        if (buf[0] == 'A') {\n            add(l, 1);\n            add(r + 1, -f1);\n            add(r + 2, -f2);\n        } else {\n            add(l, -1);\n            add(r + 1, f1);\n            add(r + 2, f2);\n        }\n        printf(\"%s\\n\", nonzero == 0 ? \"YES\" : \"NO\");\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "D[1] = C[1]; D[2] = C[2] - C[1]; D[i] = C[i] - C[i-1] - C[i-2]",
+     "二阶差分把满足 F_i−F_{i−1}−F_{i−2}=0 的 Fibonacci 序列压成只有端点非零的数组；该变换可逆，所以 D 全零等价于 C 全零。"
+    ],
+    [
+     "add(l, 1);\n            add(r + 1, -f1);\n            add(r + 2, -f2);",
+     "对 A 操作时区间内部被二阶差分完全消掉，只剩起点 +1 与右端点外两个位置分别减 F_{len+1}、F_len；对 B 操作把这三个增量取反。"
+    ],
+    [
+     "if (D[idx]) --nonzero;\n        D[idx] = ((D[idx] + delta) % MOD + MOD) % MOD;\n        if (D[idx]) ++nonzero;",
+     "只改三个位置，用非零计数器代替扫描；先把增量对 MOD 取模再修正成非负数，因此 MOD 可以任意（包括 1）。"
+    ]
+   ],
+   "pitfalls": [
+    "D 的起点定义特殊：D_1=C_1、D_2=C_2−C_1、D_i=C_i−C_{i−1}−C_{i−2}（i≥3），写成统一公式会错一位，导致后面全部算错。",
+    "MOD 可能等于 1（此时所有数恒为 0，答案永远 YES），也可能不整除某些负数；取模必须用 ((x%MOD)+MOD)%MOD，负增量不能直接用来比较非零。",
+    "每次操作只更新 l、r+1、r+2，但 r+1 或 r+2 超过 n 时要直接忽略；判断相等只看 D[1..n] 的非零个数，不要把越界位置计进去。"
+   ]
+  },
+  {
+   "id": "757/F",
+   "name_zh": "火箭队来袭",
+   "zh": [
+    "题意：有 n 个城市和 m 条双向道路，Bash 住在城市 s。对每个从 s 可达的城市，都会有一只 Pikachu 沿最短路（速度 1 米/秒）送礼物；不可达城市没有礼物。Team Rocket 要摧毁恰好一个除 s 以外的城市，让尽可能多「正在等礼物」的朋友不高兴：被摧毁城市的那个朋友必然不高兴；其它城市的礼物如果因为道路被毁而变慢或无法送达，也不高兴。求最多能让多少个朋友不高兴。",
+    "输入格式：第一行三个整数 n, m, s（2 ≤ n ≤ 2·10^5，1 ≤ m ≤ min(n(n−1)/2, 3·10^5)，1 ≤ s ≤ n）；接下来 m 行每行三个整数 u, v, w（1 ≤ u,v ≤ n，u≠v，1 ≤ w ≤ 10^9），表示一条长度为 w 的双向道路；保证无重边、无自环。",
+    "输出格式：输出一个整数，表示最多能让多少个朋友不高兴。",
+    "关键约束：n 最大 2·10^5、m 最大 3·10^5，必须用 O((n+m) log n) 级别的算法；路径长度最大可达 2·10^14，dist 要用 64 位整数。"
+   ],
+   "hint": [
+    "先跑 Dijkstra 求出 s 到所有点的最短路，并只保留所有满足 dist[u]+w=dist[v] 的有向边，得到最短路 DAG。",
+    "摧毁城市 x 会让城市 u 的礼物受影响，当且仅当从 s 到 u 的所有最短路都必须经过 x。这就是图论中的「支配」关系。",
+    "最短路 DAG 是有向无环图，可以按 dist 从小到大在线构造支配树：x 的父亲是所有入边起点在已建支配树上的 LCA。答案就是 x（x≠s）的子树大小。"
+   ],
+   "idea": [
+    "Dijkstra 求 dist。把满足 dist[u]+w=dist[v] 的边作为有向边 u→v 保留，得到最短路 DAG：其中每条 s 到 v 的路径都是原图的一条最短路，而原图的每条最短路都对应其中一条路径。",
+    "摧毁城市 x 后，城市 u 的礼物变慢或丢失，当且仅当 s→u 的所有最短路都经过 x，即 x 在 DAG 中支配 u。由于 x 自己的朋友也会因城市被毁而不高兴，对可达的 x≠s，能让不高兴的朋友数正是「支配树中以 x 为根的子树大小」（包含 x）。",
+    "DAG 上的支配树可以增量构造：按 dist 从小到大处理，此时 v 的所有前驱都已经处理完；v 在支配树上的父亲等于所有前驱在已建支配树中的 LCA。用倍增维护 LCA，把 v 挂到该 LCA 下面即可。",
+    "为什么父亲是 LCA：任何从 s 到 v 的路径都要先经过 v 的某个前驱，所以能支配 v 的点必须同时支配 v 的所有前驱；而在支配树中，同时支配若干结点的点正是它们在树上的 LCA 及其祖先，最近的公共祖先就是 v 的父亲。",
+    "构造完成后按 dist 逆序遍历，把子树大小累加给父亲；对所有可达且不等于 s 的 x 取最大子树大小。不可达城市不贡献（那里的朋友不在等礼物），s 不能被摧毁，所以它的子树不计入答案。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\nconst ll INF = (ll)4e18;\n\nint main() {\n    int n, m, s;\n    if (scanf(\"%d %d %d\", &n, &m, &s) != 3) return 0;\n    vector<vector<pair<int, int>>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        scanf(\"%d %d %d\", &u, &v, &w);\n        adj[u].push_back(make_pair(v, w));\n        adj[v].push_back(make_pair(u, w));\n    }\n    vector<ll> dist(n + 1, INF);\n    priority_queue<pair<ll, int>, vector<pair<ll, int>>, greater<pair<ll, int>>> pq;\n    dist[s] = 0;\n    pq.push(make_pair(0LL, s));\n    while (!pq.empty()) {\n        pair<ll, int> cur = pq.top();\n        pq.pop();\n        int u = cur.second;\n        if (cur.first != dist[u]) continue;\n        for (size_t i = 0; i < adj[u].size(); ++i) {\n            int v = adj[u][i].first, w = adj[u][i].second;\n            if (dist[u] + w < dist[v]) {\n                dist[v] = dist[u] + w;\n                pq.push(make_pair(dist[v], v));\n            }\n        }\n    }\n    // predecessors in the shortest-path DAG\n    vector<vector<int>> pred(n + 1);\n    for (int u = 1; u <= n; ++u) {\n        if (dist[u] == INF) continue;\n        for (size_t i = 0; i < adj[u].size(); ++i) {\n            int v = adj[u][i].first, w = adj[u][i].second;\n            if (dist[u] + w == dist[v]) pred[v].push_back(u);\n        }\n    }\n    vector<int> order;\n    for (int i = 1; i <= n; ++i)\n        if (dist[i] != INF) order.push_back(i);\n    sort(order.begin(), order.end(), [&](int a, int b) { return dist[a] < dist[b]; });\n\n    int LOG = 1;\n    while ((1 << LOG) < n + 2) ++LOG;\n    vector<vector<int>> up(LOG, vector<int>(n + 1, 0));\n    vector<int> depth(n + 1, 0), par(n + 1, 0);\n    vector<char> inTree(n + 1, 0);\n\n    auto lca = [&](int a, int b) {\n        if (depth[a] < depth[b]) swap(a, b);\n        int diff = depth[a] - depth[b];\n        for (int k = 0; k < LOG; ++k)\n            if ((diff >> k) & 1) a = up[k][a];\n        if (a == b) return a;\n        for (int k = LOG - 1; k >= 0; --k)\n            if (up[k][a] != up[k][b]) { a = up[k][a]; b = up[k][b]; }\n        return up[0][a];\n    };\n\n    for (size_t idx = 0; idx < order.size(); ++idx) {\n        int v = order[idx];\n        if (v == s) {\n            inTree[v] = 1;\n            depth[v] = 0;\n            for (int k = 0; k < LOG; ++k) up[k][v] = 0;\n            continue;\n        }\n        int p = -1;\n        for (size_t i = 0; i < pred[v].size(); ++i) {\n            int u = pred[v][i];\n            if (!inTree[u]) continue;  // should not happen\n            if (p < 0) p = u;\n            else p = lca(p, u);\n        }\n        par[v] = p;\n        depth[v] = depth[p] + 1;\n        up[0][v] = p;\n        for (int k = 1; k < LOG; ++k) up[k][v] = up[k - 1][up[k - 1][v]];\n        inTree[v] = 1;\n    }\n\n    vector<ll> sz(n + 1, 0);\n    for (size_t i = 0; i < order.size(); ++i) sz[order[i]] = 1;\n    ll ans = 0;\n    for (int i = (int)order.size() - 1; i >= 0; --i) {\n        int v = order[i];\n        if (v == s) continue;\n        if (sz[v] > ans) ans = sz[v];\n        sz[par[v]] += sz[v];\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (dist[u] + w == dist[v]) pred[v].push_back(u);",
+     "只保留最短路上的边得到最短路 DAG；后续所有支配关系都在这个 DAG 中讨论，而它忠实反映了原图的所有最短路。"
+    ],
+    [
+     "if (p < 0) p = u;\n            else p = lca(p, u);",
+     "v 在支配树上的父亲是所有前驱在已建支配树上的 LCA：从 s 到 v 必先到某个前驱，能同时支配全部前驱的最近点才支配 v。"
+    ],
+    [
+     "if (sz[v] > ans) ans = sz[v];\n        sz[par[v]] += sz[v];",
+     "支配树中 v 的子树就是「所有最短路都被 v 支配」的城市集合；摧毁 v 时这些城市的礼物都会受影响，按 dist 逆序累加子树大小即可。"
+    ]
+   ],
+   "pitfalls": [
+    "只能摧毁 s 以外的城市：s 的支配树子树覆盖所有可达点，不能拿来当答案；没有其它可达城市时答案是 0。",
+    "dist 必须用 long long（最短路最长可达 2·10^14），判边是否在最短路上要用 dist[u]+w==dist[v]，不能写成 dist[u]+w<=dist[v]。",
+    "倍增 LCA 表的大小按 n 的对数取，且在支配树在线构造过程中边建边查；不可达点既不能加入支配树，也不能计入子树大小。"
+   ]
+  }
+ ]
+}

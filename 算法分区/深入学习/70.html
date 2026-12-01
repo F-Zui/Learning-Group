@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>70 · 数论与计数：约数、同余、排列组合 · 深入学习 · 算法竞赛专题</title>
-<meta name="description" content="数论题的第一反应不该是 exgcd，而是「这个整除/同余条件，能翻译成数什么」。这一节用四道 1600–1700 的真题，把 lcm 分段计数、阶乘进位、排列前缀、余数分类练成条件反射。">
+<title>70 · CF2300 · 数据结构 · 深入学习 · 算法竞赛专题</title>
+<meta name="description" content="CF2300–2499 · 数据结构。4 道同档 CF 真题：1236/D、1598/F、1902/F、990/G">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/deep.css">
@@ -18,292 +18,504 @@
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>70 · 数论与计数：约数、同余、排列组合</h1><div class="sub">数论题的第一反应不该是 exgcd，而是「这个整除/同余条件，能翻译成数什么」。这一节用四道 1600–1700 的真题，把 lcm 分段计数、阶乘进位、排列前缀、余数分类练成条件反射。</div><div class="meta"><span class="badge diff">CF1500–1700</span><span>预计 150 分钟</span><span>4 道真题</span><span>数论</span><span>计数</span><span>lcm</span><span>同余</span><span>Trie</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b8">整除 → 按 lcm 分段计数</a><a href="#b34">同余 → 余数分类</a><a href="#b61">线性筛：一次 O(n) 拿到素数表和最小质因子</a><a href="#b90">例题 1 · Strange Function</a><a href="#b99">例题 2 · Factorial Divisibility</a><a href="#b112">例题 3 · Fixed Prefix Permutations</a><a href="#b124">挑战 4 · Koxia and Number Theory</a><a href="#b139">数学补给 · lcm 涨多快、取模在哪一步做</a><a href="#b210">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">这一节不教你写 exgcd、CRT、Miller–Rabin。那些模板你多半背过，可这一节的四道题一个都用不上。它们要的是另一件事：<b>把题面里的「整除」「同余」翻译成「数什么」</b>。翻译对了，代码常常只有二十行；翻译不出来，就会在「枚举 i 到 10¹⁶」这种死路上耗掉一整场。</p><ul><li id="b2"><b>信号 1</b>：要求「最小的不满足某个整除性质的数」，或者「所有 i 的某个函数值之和」，而 i 的范围大到 10¹⁶。→ 别逐个求值，<b>按答案分类去数</b>。</li><li id="b3"><b>信号 2</b>：出现 <code>a_i!</code> 的和、问能不能被 <code>x!</code> 整除。→ 阶乘之间有进位关系：<code>(v+1)·v! = (v+1)!</code>，低位攒够了就往高位搬。</li><li id="b4"><b>信号 3</b>：排列的乘积、前缀是否等于 <code>1..k</code>。→ 把「乘积的前缀」翻译成「<b>逆排列</b>的前缀」，比较就从乘法变成查表。</li><li id="b5"><b>信号 4</b>：<code>gcd(a_i+x, a_j+x)=1</code> 要对所有对成立，而 x 可以自己挑。→ 按素数分类，数每个余数类里有几个人。</li></ul><p id="b6">四道题从「按 lcm 分段」到「按余数分类」，中间夹着一个阶乘进位和一个排列前缀。它们的共同套路是同一句话：<b>先把「对每个元素成立的条件」变成「对某一类元素成立的条件」，再去数这一类有多大</b>。数论计数题真正通用的部分就这一句，剩下都是细节。</p><p id="b7">做题节奏建议：1542C 用来建立「分类计数」的手感（20 分钟）；1753B 学「进位合并」（20 分钟）；1792D 换个语言——排列（30 分钟）；1770C 把余数分类用出来（30 分钟）。四题都先自己写，卡够 20 分钟再看提示。</p><div class="quote">一句话记住这一节：<b>数论题的难点不在「会不会 exgcd」，而在「这个条件能翻译成数什么」。</b>翻译对了，剩下的都是二十行代码。</div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b8">整除 → 按 lcm 分段计数</b><span class="dcover">覆盖：f(i)=k ⇔ L[k−1]|i 且 L[k]∤i / ⌊n/L⌋ 数倍数 / lcm 增长上界</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b9">1542C 要算 <code>Σ f(i)</code>，其中 <code>f(i)</code> 是「最小的不整除 <code>i</code> 的正整数」，<code>n</code> 最大 <code>10¹⁶</code>。按定义硬来：对每个 <code>i</code> 从 1 开始试，看谁第一个不整除。一个 <code>i</code> 的代价是 <code>O(f(i))</code>，总数是 <code>10¹⁶</code> 个 <code>i</code>——这个方向没有任何优化余地，直接死。</p><p id="b10">所以得换个问法：不去求「每个 <code>i</code> 的 <code>f</code>」，而问「<b>哪些 <code>i</code> 的 <code>f</code> 等于同一个 <code>k</code></b>」。可这个「哪些」又该怎么数？这就是本节第一个要练的动作。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b11">把「求值」换成「分类」</span></div><p id="b12">先手算几个值找感觉：<code>f(1)=2</code>（1 只能被 1 整除）、<code>f(2)=3</code>、<code>f(3)=2</code>、<code>f(4)=3</code>、<code>f(5)=2</code>、<code>f(6)=4</code>（6 能被 1、2、3 整除，不能被 4 整除）。</p><p id="b13">按 <code>f</code> 的值分组：<code>f=2</code> 的是 1、3、5——全是奇数；<code>f=3</code> 的是 2、4、8、10——都是偶数但不是 3 的倍数。这时应该有一个猜想冒出来：<b><code>f(i)</code> 只取决于 <code>i</code> 被若干个小整数整除的情况</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">「只取决于整除情况」等价于说它是<b>周期性的</b>：存在一个周期 <code>L</code>，<code>f(i)</code> 只跟 <code>i mod L</code> 有关。周期一出现，就能一段一段地数，而不是一个一个地算。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b15">把「一堆数都整除 i」压成一个 lcm</span></div><p id="b16">按定义，<code>f(i)=k</code> 就是两件事：<code>1,2,...,k−1</code> 都整除 <code>i</code>，而 <code>k</code> 不整除 <code>i</code>。</p><p id="b17">前半句「一堆数都整除 <code>i</code>」不方便直接用。但有个基本事实：<b>若 <code>d₁,d₂</code> 都整除 <code>i</code>，则 <code>lcm(d₁,d₂)</code> 也整除 <code>i</code></b>；反过来 <code>lcm</code> 整除 <code>i</code> 当然推出每个 <code>d</code> 整除 <code>i</code>。所以「<code>1..k−1</code> 都整除 <code>i</code>」⇔「<code>lcm(1,...,k−1)</code> 整除 <code>i</code>」。</p><pre id="b18"><code><span class="k">long</span> <span class="k">long</span> L[<span class="n">50</span>];          <span class="c">// L[k] = lcm(1, 2, ..., k)</span>
-L[<span class="n">1</span>] = <span class="n">1</span>;
-<span class="k">for</span> (<span class="k">int</span> k = <span class="n">2</span>; k &lt; <span class="n">50</span> &amp;&amp; L[k-<span class="n">1</span>] &lt;= (<span class="k">long</span> <span class="k">long</span>)<span class="n">1e16</span>; ++k)
-    L[k] = L[k-<span class="n">1</span>] / <span class="f">__gcd</span>(L[k-<span class="n">1</span>], (<span class="k">long</span> <span class="k">long</span>)k) * k;
-<span class="c">// f(i) = k  ⇔  L[k-1] | i  且  L[k] ∤ i</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b19">用 <code>k=4</code> 验一遍：<code>L[3]=6</code>、<code>L[4]=12</code>，所以 <code>f(i)=4</code> ⇔ 6 整除 <code>i</code> 但 12 不整除 <code>i</code> ⇔ <code>i ≡ 6 (mod 12)</code>。拿 <code>i=18</code> 检查：18 能被 1、2、3 整除，不能被 4 整除，<code>f(18)=4</code> ✓，而 <code>18 ≡ 6 (mod 12)</code> ✓。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b20">倍数个数就是一次除法</span></div><p id="b21">在 <code>[1,n]</code> 里，是 <code>L</code> 的倍数的数有几个？<code>⌊n/L⌋</code> 个。这就是全部信息，一个循环都不需要。</p><p id="b22">于是 <code>f(i)=k</code> 的 <code>i</code> 有多少个？「<code>L[k−1]</code> 的倍数」减去「<code>L[k]</code> 的倍数」——后者是前者的子集，因为 <code>L[k−1] | L[k]</code>。两个商一减就是答案：</p><pre id="b23"><code><span class="k">long</span> <span class="k">long</span> cnt = n / L[k-<span class="n">1</span>] - n / L[k];   <span class="c">// f(i)=k 的 i 的个数</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b24">拿 <code>n=4</code> 手算整条链：<code>L[1]=1, L[2]=2, L[3]=6, L[4]=12</code>。<code>k=2</code>：<code>4/1−4/2 = 4−2 = 2</code> 个，贡献 <code>2×2=4</code>；<code>k=3</code>：<code>4/2−4/6 = 2−0 = 2</code> 个，贡献 <code>3×2=6</code>；<code>k=4</code>：<code>4/6−4/12 = 0</code> 个。合计 <code>10</code>，和样例对上 ✓。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b25">k 能走到多大：41 就停</span></div><p id="b26">最后一个担心：<code>k</code> 会不会大到没法枚举？<code>L[k]</code> 每碰到一个「素数的最高次幂」就乘一次，涨得非常猛：<code>L[10]=2520</code>、<code>L[20]≈2.3×10⁸</code>、<code>L[30]≈2.3×10¹²</code>、<code>L[40]≈5.3×10¹⁵</code>、<code>L[41]≈2.2×10¹⁷</code>。</p><p id="b27"><code>n</code> 最多 <code>10¹⁶</code>，所以 <code>k</code> 走到 41，<code>n/L[k]</code> 就一定是 0 了，后面每一段都是空段，贡献全是 0。整个循环最多 40 轮。</p><pre id="b28"><code><span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> k = <span class="n">2</span>; ; ++k) {
-    <span class="k">long</span> <span class="k">long</span> nL = L / <span class="f">__gcd</span>(L, k) * k;                 <span class="c">// L[k] = lcm(L[k-1], k)</span>
-    ans = (ans + k % MOD * ((n / L - n / nL) % MOD)) % MOD;
-    L = nL;
-    <span class="k">if</span> (n / L == <span class="n">0</span>) <span class="k">break</span>;                             <span class="c">// 后面全是空段</span>
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b29">顺手把溢出也检查掉：进循环体时 <code>L ≤ n ≤ 10¹⁶</code>，<code>k ≤ 41</code>，所以 <code>L/gcd·k ≤ 4.1×10¹⁷ &lt; 9.2×10¹⁸</code>，<code>long long</code> 完全够。这不是运气，是「循环只有 40 轮」顺带保证的——先想清楚上界，再写循环，溢出就一并解决了。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b30"><b>「<code>f(i)=k</code>」不是要求的东西，而是分类用的标签</b>。把标签的充要条件写成 lcm 的整除，再用 <code>⌊n/L⌋</code> 数倍数，逐个 <code>i</code> 的问题就变成了几十段的求和。</p><p id="b31">这个套路能复述成一句话：<b>当答案只有少数几种取值时，不要算每个位置的答案，而是算每种答案覆盖多少个位置</b>。本节四道题里有两道都是这句话的变体。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b32"><div class="tq">为什么停在 <code>n/L == 0</code> 之后是安全的？万一后面 <code>L</code> 又变小了呢？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：安全。<code>L[k]</code> 是非降的，一旦 <code>L[k] &gt; n</code>，对所有 <code>k' ≥ k</code> 都有 <code>n/L[k'] = 0</code>，贡献恒为 0。<b>理由</b>：lcm 是「加入一个数之后的最小公倍数」，只可能变大或不变，不会变小。<b>常见错路</b>：把终止条件写成 <code>L &gt; n</code> 并且在循环<b>开头</b>判，就会漏掉「<code>L[k−1] ≤ n &lt; L[k]</code>」那一项的贡献，答案偏小。</div></details></li><li id="b33"><div class="tq">如果题目要求对每个 <code>k</code> 单独输出 <code>f(i)=k</code> 的个数，这个做法还成立吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：成立，而且更直接——<code>n/L[k−1] − n/L[k]</code> 本来就是每个 <code>k</code> 的答案。<b>理由</b>：分段计数的本质是把「<code>i</code> 属于哪一段」判出来，每段的人数天然可读。<b>常见错路</b>：以为必须先把 <code>f</code> 数组算出来才能分组，于是又回到 <code>O(n)</code> 的枚举上——这正是本题要避开的循环。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b34">同余 → 余数分类</b><span class="dcover">覆盖：gcd&gt;1 ⇔ 存在素数 / 同余类 / 每类计数 / CRT 保证独立性</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b35">1770C：给 <code>n</code> 个正整数 <code>a_i</code>，问是否存在正整数 <code>x &gt; 0</code>，使<b>所有</b> <code>i &lt; j</code> 都有 <code>gcd(a_i+x, a_j+x)=1</code>。</p><p id="b36"><code>n ≤ 100</code>，<code>a_i ≤ 10¹⁸</code>。<code>x</code> 有无穷多个候选，逐个试不可能；而「所有对都互质」是 <code>n²/2</code> 个条件，看着像根本满足不了——可样例第一组 <code>5 7 10</code> 偏偏是 YES（取 <code>x=4</code>）。所以问题不在这两个方向，得换个语言。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b37">gcd &amp;gt; 1 等价于「存在一个素数同时整除」</span></div><p id="b38">两个数不互质，说明它们的 <code>gcd ≥ 2</code>，这个 gcd 有某个素因子 <code>p</code>，<code>p</code> 同时整除这两个数。反过来，只要存在这样的 <code>p</code>，<code>gcd</code> 就 &gt; 1。</p><p id="b39">于是「所有对都互质」可以等价地写成：「不存在任何一对 <code>(i,j)</code> 和任何素数 <code>p</code>，使 <code>p</code> 同时整除 <code>a_i+x</code> 和 <code>a_j+x</code>」。</p><pre id="b40"><code><span class="c">// gcd(a_i+x, a_j+x) &gt; 1</span>
-<span class="c">//   ⇔  存在素数 p，使 a_i+x ≡ 0 (mod p) 且 a_j+x ≡ 0 (mod p)</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b41">这一步的价值在于：<code>gcd</code> 是个一行算不完的东西，而「素数」是离散、可枚举的。把「判断一个 gcd」换成「枚举一个素数」，问题就从算术变成了计数。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b42">两个数同时被 p 整除 ⇔ 它们同余</span></div><p id="b43"><code>a_i+x ≡ 0</code> 和 <code>a_j+x ≡ 0</code> 同时成立，等价于 <code>a_i ≡ a_j ≡ −x (mod p)</code>。也就是说：<b>能被同一个 <code>p</code> 抓到的两个数，恰好是「都等于 <code>−x</code> 这个余数」的两个数</b>。</p><p id="b44">固定一个素数 <code>p</code>，把 <code>a</code> 里的数按 <code>a_i mod p</code> 分成 <code>p</code> 类。设 <code>r = (−x) mod p</code>，那么「<code>p</code> 抓到某一对」⇔「第 <code>r</code> 类里有 ≥2 个数」。</p><pre id="b45"><code><span class="c">// 固定 p 时，x 只剩「x mod p」这一个自由度</span>
-<span class="c">// 被 p 抓不到的区域只有一类：r = (-x) mod p</span>
-<span class="c">// 所以：min over r of cnt[r] 是否 &lt;= 1 ？</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b46">这里最容易走偏：不是「<code>p</code> 整除所有数」，而是「两个数都 <code>≡ 0</code>」。很多人第一反应是「把 <code>a_i+x</code> 都变成奇数」，那是把「同余 0」和「同余 1」搞混了——同余 1 的一对数完全可能互质。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b47">对每个 p，只要存在一个「人少」的类就过关</span></div><p id="b48">既然 <code>x mod p</code> 有 <code>p</code> 种选法，而危险类只有一个（<code>−x</code> 落进去的那个），结论就很干脆：</p><p id="b49"><b>只要存在某个余数类里只有 0 个或 1 个数，就把 <code>x mod p</code> 定成让这个类成为危险类的值（即 <code>x ≡ −r</code>），<code>p</code> 这关就过了。</b>反过来，如果每一类都 ≥2 个数，那么无论 <code>x mod p</code> 取什么，危险类里都至少有一对，<code>p</code> 一定抓得到 → 无解。</p><pre id="b50"><code><span class="k">for</span> (每个素数 p &lt;= n) {
-    cnt[r] = #{ i : a_i % p == r }
-    <span class="k">if</span> (<span class="k">min</span>(cnt) &gt;= <span class="n">2</span>) <span class="k">return</span> NO;      <span class="c">// 每一类都挤了 &gt;= 2 个人</span>
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b51">样例 1 的 <code>a = [5,7,10]</code>：<code>p=2</code> 时 <code>{0:1, 1:2}</code>（10 是偶数，5、7 是奇数），有只含 1 个数的类 → 过；<code>p=3</code> 时 <code>{0:0, 1:2, 2:1}</code>（5≡2、7≡1、10≡1），还有空类 → 过。所以答案是 YES。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt" id="b52">为什么只看 p ≤ n，为什么各 p 互不干扰</span></div><p id="b53">要让 <code>p</code> 这一关失败，需要 <code>p</code> 个类每类至少 2 个数，也就是至少 <code>2p</code> 个元素。<code>n</code> 个元素不够时自动过关，所以 <code>2p &gt; n</code> 的素数根本不用查；写代码时干脆筛到 <code>n</code>，多查几个也无害，反正是 <code>O(π(n)·n)</code>。</p><p id="b54">各素数之间会不会互相拖累？我们要同时满足「<code>x ≡ −r_p (mod p)</code>」对每个 <code>p</code> 成立。这些模两两互质（都是不同素数），中国剩余定理保证<b>一定有解</b>，而且解有无穷多个，取一个正整数就行。所以<b>不需要构造 <code>x</code></b>，只要每个 <code>p</code> 单独可行，整体就可行。</p><p id="b55">最后补一个边界：如果 <code>a_i = a_j</code>，那 <code>gcd(a_i+x, a_j+x) = a_i+x ≥ 2</code>，直接 NO。这个情况跟素数无关，得先查。</p><div class="dcheck"><b>验证 / 关键</b><p id="b56">「重复直接 NO」其实不是特例，它正是 <code>p</code> 取遍所有素数时的极限：<code>a_i − a_j = 0</code> 能被任何素数整除，所以这两个数永远同余，永远会被某个 <code>p</code> 一起抓到。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b57"><b>把 gcd 条件翻译成「对每个素数 <code>p</code>，<code>a_i mod p</code> 的分布不能每类都 ≥2」</b>。分类之后，条件变成「逐个素数独立验证」，而独立性由 CRT 兜底。</p><p id="b58">这类题的通用动作可以串成一条链：<b>看到 <code>gcd(...)=1</code> 就想「对每个素数 p，不同时为 0」；看到「同时」就想「同余类」；看到「x 可以自己挑」就想「每个素数单独挑，最后用 CRT 拼」</b>。这条链比背模板有用得多。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b59"><div class="tq">为什么不用检查合数（比如 4、6、9）？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不用。合数能同时整除两个数，必有某个素因子也能同时整除它们。<b>理由</b>：若 <code>d | a</code> 且 <code>d | b</code>，取 <code>p | d</code>，就有 <code>p | a</code>、<code>p | b</code>；所以「存在合数公共因子」⇒「存在素数公共因子」，检查素数就够了。<b>常见错路</b>：以为 <code>a_i+x ≡ a_j+x ≡ 0 (mod 4)</code> 是额外的坏情况，其实它必然伴随「同余 0 (mod 2)」，p=2 那关已经会拦住。</div></details></li><li id="b60"><div class="tq">如果 <code>n</code> 很大（比如 10⁵）而 <code>a_i</code> 很小，这个判法还能用吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：思路能，但复杂度变成 <code>O(π(n)·n)</code>，<code>n=10⁵</code> 时约 <code>10⁷</code>，勉强能过；再大就得换角度（比如直接算不同 <code>a_i mod p</code> 的种数是否 <code>≥2</code> 时提前退出）。<b>理由</b>：判法本身只依赖「每个余数类的计数」，与 <code>a_i</code> 的大小无关。<b>常见错路</b>：把 <code>cnt</code> 数组开成 <code>a_i</code> 大小，或者对每个 <code>p</code> 都开 <code>n</code> 大小的数组反复清零。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b61">线性筛：一次 O(n) 拿到素数表和最小质因子</b><span class="cover">覆盖：线性筛 / 最小质因子 / 判素数幂 / lcm 链</span></div><div class="walk-req"><b>需求</b><p id="b62">玩具数据：<code>N = 30</code>。要两样东西：① 不超过 30 的所有素数；② <code>lcm(1..k)</code> 随 <code>k</code> 怎么变，用来确认它只在「素数幂」上跳。</p><p id="b63">手算的预期：素数一共 10 个——2、3、5、7、11、13、17、19、23、29；<code>lcm</code> 从 1 开始，只在 <code>k = 2,3,4,5,7,8,9,11,13,16,17,19,23,25,27,29</code> 处变（这些正好是不超过 30 的素数幂）。最后 <code>lcm(1..30) = 2329089562800</code>，可以先记住这个数用来对答案。</p><p id="b64">题单见 <a href="https://codeforces.com/problemset?tags=number+theory" target="_blank" rel="noopener">Codeforces · number theory</a>。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>先想清楚「为什么要筛」</div><p id="b65">本节两道题都要小素数：1770C 要枚举所有 <code>p ≤ n</code> 的素数（<code>n ≤ 100</code>）；1542C 里那条 <code>lcm(1..k)</code> 链，手算时靠「只在素数幂处跳」才能估出它有几轮。两件事都离不开<b>素数表</b>和<b>每个数的最小质因子</b>。</p><p id="b66">试除的复杂度是 <code>O(n√n)</code>，够用但浪费；线性筛 <code>O(n)</code>，顺手还给每个合数记下最小质因子 <code>lp[i]</code>。这是数论题里性价比最高的一个预处理。</p><pre id="b67"><code><span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">lp</span>(N + <span class="n">1</span>, <span class="n">0</span>), primes;   <span class="c">// lp[i] = i 的最小质因子</span></code></pre><div class="ws-why"><b>为什么</b><p id="b68">别小看 <code>lp</code>：有了它，判「<code>k</code> 是不是素数幂」只要反复除以 <code>lp[k]</code>，看能不能除到 1；判「<code>k</code> 有几个不同素因子」也只要沿 <code>lp</code> 跳。只存一个 <code>isPrime</code> 布尔数组是拿不到这些的。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>线性筛的两行核心</div><p id="b69">线性筛的想法：<b>每个合数只被它的最小质因子筛掉一次</b>。枚举 <code>i</code>，用已经筛出来的素数 <code>p</code> 去乘 <code>i</code> 得到 <code>i·p</code>，一旦 <code>p &gt; lp[i]</code> 就停——这时候 <code>lp[i·p] = p</code> 才成立。</p><pre id="b70"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= N; ++i) {
-    <span class="k">if</span> (lp[i] == <span class="n">0</span>) { lp[i] = i; primes.<span class="k">push_back</span>(i); }     <span class="c">// i 自己是素数</span>
-    <span class="k">for</span> (<span class="k">int</span> p : primes) {
-        <span class="k">if</span> (p &gt; lp[i] || (<span class="k">long</span> <span class="k">long</span>)i * p &gt; N) <span class="k">break</span>;
-        lp[i * p] = p;                                      <span class="c">// p 就是 i*p 的最小质因子</span>
-    }
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b71">为什么 <code>p &gt; lp[i]</code> 必须停？<code>i·p</code> 的最小质因子是 <code>min(lp[i], p)</code>。若 <code>p &gt; lp[i]</code>，那 <code>i·p</code> 的最小质因子其实是 <code>lp[i]</code>，它应该在「乘 <code>lp[i]</code>」的那一轮被筛掉；现在筛就是重复。停在 <code>p = lp[i]</code> 之后，每个合数恰好被筛一次，总复杂度 <code>O(n)</code>。</p><p id="b72">另外注意 <code>i * p</code> 要转 <code>long long</code> 再比 <code>N</code>，<code>int</code> 相乘在 <code>N</code> 接近 <code>2×10⁹</code> 时会溢出成负数——虽然本节 <code>N</code> 很小，但模板要写对，将来 <code>N=10⁷</code> 才不会翻车。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>用 lp 判素数幂，验证 lcm 只在素数幂处跳</div><p id="b73"><code>k</code> 是素数幂 ⇔ 反复除以 <code>lp[k]</code> 能把 <code>k</code> 除成 1。判出来之后，只在素数幂上更新 <code>lcm</code>——因为 <code>k</code> 不是素数幂时，它的每个素因子的最高次幂 <code>p^a</code> 都满足 <code>p^a ≤ k/2 &lt; k</code>，早就作为 <code>1..k−1</code> 里的某一项被 <code>L</code> 收进去了，所以 <code>lcm</code> 根本不会变。</p><pre id="b74"><code><span class="k">int</span> t = k;
-<span class="k">while</span> (t % lp[k] == <span class="n">0</span>) t /= lp[k];
-<span class="k">if</span> (t == <span class="n">1</span>) L = L / <span class="f">__gcd</span>(L, (<span class="k">long</span> <span class="k">long</span>)k) * k;    <span class="c">// k 是素数幂，lcm 真的会变</span></code></pre><div class="ws-why"><b>为什么</b><p id="b75">验两个：<code>k=12</code>，<code>lp[12]=2</code>，<code>12→6→3</code>，<code>3 % 2 ≠ 0</code>，<code>t=3≠1</code>，不是素数幂，跳过——确实 <code>lcm(1..12) = lcm(1..11) = 27720</code>；<code>k=25</code>，<code>lp=5</code>，<code>25→5→1</code>，是素数幂，<code>L</code> 从 <code>5354228880</code> 变成 <code>26771144400</code> ✓。</p><p id="b76">这条「lcm 只在素数幂处跳」是手算 <code>L[k]</code> 的捷径，也是 1542C 里判断循环轮数的依据。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>完整程序：把筛和 lcm 链拼起来</div><p id="b77">读入 <code>N</code>，先筛，再输出素数表，最后输出 <code>k=2..N</code> 的 <code>lcm</code> 链。用 <code>N=30</code> 跑一遍，和上面手算的预期逐行对。</p><pre id="b78"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>70 · CF2300 · 数据结构</h1><div class="sub">CF2300–2499 · 数据结构。4 道同档 CF 真题：1236/D、1598/F、1902/F、990/G</div><div class="meta"><span class="badge diff">CF2300–2499</span><span>预计 120 分钟</span><span>4 道真题</span><span>数据结构</span><span>CF2300–2499</span></div><nav class="local-toc" aria-label="本节目录"><div class="lt-h">本节目录 <span>本页所有小节，点击直达</span></div><div class="lt-list"><a href="#b4">识别信号：数据结构</a><a href="#b17">常见转化：把题面变成可算的东西</a><a href="#b30">树状数组：单点加、前缀和</a><a href="#b48">例题 1 · 玩偶走迷宫</a><a href="#b62">例题 2 · 括号串重排</a><a href="#b77">例题 3 · 树上路径异或</a><a href="#b88">挑战 4 · 路径公约数计数</a><a href="#b106">数学补给 · lowbit 与区间划分</a><a href="#b112">举一反三 · 想清楚这些再往下走</a></div></nav><div class="box info"><div class="t" id="b0">本节训练目标：在赛场上认出这个信号</div><p id="b1">本章是 <b>CF2300–2499</b>。这一节 4 道题都落在这一档，练的是同一种难度下的识别与转化，而不是背某个模板。</p><p id="b2">本组四题：玩偶走迷宫 · <a href="https://codeforces.com/problemset/problem/1236/D" target="_blank" rel="noopener">1236/D</a>（2300）；括号串重排 · <a href="https://codeforces.com/problemset/problem/1598/F" target="_blank" rel="noopener">1598/F</a>（2400）；树上路径异或 · <a href="https://codeforces.com/problemset/problem/1902/F" target="_blank" rel="noopener">1902/F</a>（2400）；路径公约数计数 · <a href="https://codeforces.com/problemset/problem/990/G" target="_blank" rel="noopener">990/G</a>（2400）。</p><p id="b3">先读题，卡住 20 分钟再看提示；提示不够再点开思路。每道题都给出了完整 C++17 与易错点，代码跑过原题官方测试。</p></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b4">识别信号：数据结构</b><span class="dcover">覆盖：数据范围 / 对象 / 操作 / 工具选择</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b5">这组 4 道题都在 <b>CF2300–2499</b> 段。先别写代码：题面里出现什么信号，会让你想到这一类方法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b6">先看数据范围</span></div><p id="b7">n 是 1e3、1e5 还是 1e18？它直接排除掉一半算法。</p><div class="dcheck"><b>验证 / 关键</b><p id="b8">复杂度是硬约束；先算 n 的上限，再谈优化。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b9">再看对象与操作</span></div><p id="b10">多次区间查询/单点修改、动态第 k 小、连通性变化，或需要把操作离线。</p><div class="dcheck"><b>验证 / 关键</b><p id="b11">把题面里的“对象”和“操作”各写一行；方法通常由这两行决定。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b12">最后选工具</span></div><p id="b13">把操作变成可合并的贡献；单点改区间查用 Fenwick，区间改区间查用线段树，连通性用 DSU。</p><div class="dcheck"><b>验证 / 关键</b><p id="b14">工具不是越多越好；能 O(n log n) 解决就不要上 O(n√n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b15">先认信号，再选工具；这一步错了，后面代码写得再对也是 0 分。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b16"><div class="tq">如果数据范围放大 10 倍，哪一步先失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：看复杂度里指数最高的一项。<b>理由</b>：n 变大 10 倍，O(n²) 变 100 倍，O(n log n) 只变约 11 倍。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b17">常见转化：把题面变成可算的东西</b><span class="dcover">覆盖：等价转化 / 暴力对拍 / 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b18">同一道题换一种说法，往往就从“不会”变成“模板”。这一节练的是转化，不是背代码。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b19">去掉无关信息</span></div><p id="b20">只保留会影响答案的量：下标、大小关系、奇偶、余数、连通性。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">题面里的故事、名字、颜色通常都可以丢掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b22">找等价量</span></div><p id="b23">把“要求”写成等式/不等式/判定：答案 = 前缀差、最大子段和、逆序对、最短路……</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">把操作变成可合并的贡献；单点改区间查用 Fenwick，区间改区间查用线段树，连通性用 DSU。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b25">定复杂度，再写</span></div><p id="b26">先写暴力，确认样例；再按数据范围换优化。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">暴力不是浪费时间，它是对拍的基准。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b28">转化对了，代码通常只有二三十行；转化错了，写三百行也过不了。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b29"><div class="tq">怎么用暴力验证你的转化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：随机造 n≤8 的小数据，分别跑暴力和新算法，对拍 1000 组。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">方法落地</span><b class="wtl" id="b30">树状数组：单点加、前缀和</b><span class="cover">覆盖：数据结构 / 模板 / 边界</span></div><div class="walk-req"><b>需求</b><p id="b31">给 n 个数，支持单点加、查询前缀和。</p><p id="b32">先看模板；真正的题会把“区间/数组/图”换掉，骨架不变。</p><p id="b33">本组真题：<a href="https://codeforces.com/problemset/problem/1236/D" target="_blank" rel="noopener">1236/D</a>（玩偶走迷宫）</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>定状态/定顺序</div><p id="b34">先把要维护的量写清楚，再决定枚举顺序。</p><div class="ws-why"><b>为什么</b><p id="b35">顺序错了，后面的循环就会重复或漏算。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>核心循环</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> BIT {
+    <span class="k">int</span> n; <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; t;
+    <span class="f">BIT</span>(<span class="k">int</span> n) : <span class="f">n</span>(n), <span class="f">t</span>(n + <span class="n">1</span>, <span class="n">0</span>) {}
+    <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">for</span> (; i &lt;= n; i += i &amp; -i) t[i] += v;
+    }
+    <span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> i) {
+        <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+        <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= i &amp; -i) s += t[i];
+        <span class="k">return</span> s;
+    }
+};
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
 
-    <span class="k">int</span> N;
-    <span class="k">cin</span> &gt;&gt; N;
-
-    <span class="c">// ---- 线性筛：lp[i] = i 的最小质因子</span>
-    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">lp</span>(N + <span class="n">1</span>, <span class="n">0</span>), primes;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= N; ++i) {
-        <span class="k">if</span> (lp[i] == <span class="n">0</span>) { lp[i] = i; primes.<span class="k">push_back</span>(i); }
-        <span class="k">for</span> (<span class="k">int</span> p : primes) {
-            <span class="k">if</span> (p &gt; lp[i] || (<span class="k">long</span> <span class="k">long</span>)i * p &gt; N) <span class="k">break</span>;
-            lp[i * p] = p;
-        }
-    }
-
-    <span class="k">cout</span> &lt;&lt; <span class="s">"primes &lt;= "</span> &lt;&lt; N &lt;&lt; <span class="s">" : "</span> &lt;&lt; primes.<span class="k">size</span>() &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">for</span> (<span class="k">int</span> p : primes) <span class="k">cout</span> &lt;&lt; p &lt;&lt; <span class="s">' '</span>;
-    <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span>;
-
-    <span class="c">// ---- lcm(1..k) 只在 k 是素数幂时变化</span>
-    <span class="k">long</span> <span class="k">long</span> L = <span class="n">1</span>;
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">2</span>; k &lt;= N; ++k) {
-        <span class="k">int</span> t = k;
-        <span class="k">while</span> (t % lp[k] == <span class="n">0</span>) t /= lp[k];            <span class="c">// 剥掉 lp[k] 的所有因子</span>
-        <span class="k">if</span> (t == <span class="n">1</span>) L = L / <span class="f">__gcd</span>(L, (<span class="k">long</span> <span class="k">long</span>)k) * k;
-        <span class="k">cout</span> &lt;&lt; <span class="s">"k="</span> &lt;&lt; k &lt;&lt; <span class="s">"  lcm="</span> &lt;&lt; L &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">int</span> n, q;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; q;
+    BIT <span class="f">bit</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">int</span> x; <span class="k">cin</span> &gt;&gt; x; bit.<span class="f">add</span>(i, x); }
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="n">1</span>) bit.<span class="f">add</span>(x, y);
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; bit.<span class="f">sum</span>(y) - bit.<span class="f">sum</span>(x - <span class="n">1</span>) &lt;&lt; <span class="s">"\n"</span>;
     }
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b79">这份程序的两半正好对应本节的两个套路：<b>筛</b>给 1770C 提供 <code>p ≤ n</code> 的素数；<b>lcm 链</b>给 1542C 提供分段点。写不出 1542C 的时候，回来把这段 lcm 链跑一遍，看看 <code>k</code> 停在几，基本就有思路了。</p><p id="b80">真实比赛里 <code>L</code> 一旦超过 <code>n</code> 就该停：<code>N</code> 到 <code>10⁷</code> 时 <code>lcm(1..k)</code> 会迅速超出 <code>long long</code>，所以模板里必须加一句 <code>if (L &gt; n) break;</code>。这里故意不加，是因为 <code>N=30</code> 时最大才 <code>2.3×10¹²</code>，加了反而看不出链的走势。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b81"><b>识别信号</b>：题面出现「素因子」「<code>p ≤ n</code>」「最小质因子」「<code>lcm</code>」「幂次」时，先把筛子搭好，再谈别的。</p><p id="b82"><b>复杂度</b>：筛 <code>O(N)</code>、空间 <code>O(N)</code>；之后判素数幂是 <code>O(log N)</code>，枚举素数 <code>O(π(n))</code>。整节四题里没有一道需要 <code>O(n²)</code> 以上的数论预处理。</p><ul><li id="b83"><code>lp[i]</code> 顺手把「判素数幂」「求不同素因子」都解决了，比布尔筛多花不了几行。</li><li id="b84"><code>i * p</code> 先转 <code>long long</code> 再比上界。</li><li id="b85">多组数据时筛子别每次重开：<code>N</code> 取所有查询的最大值，筛一次就够。</li><li id="b86">lcm 一定要写 <code>L / __gcd(L,k) * k</code>，先乘后除在 <code>L</code> 大时会溢出。</li></ul><div class="tags"><span>模型：线性筛</span><span>O(n) 预处理</span><span>坑：lcm 溢出与 i*p 越界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b87"><div class="tq">为什么用「每个合数只被最小质因子筛一次」就能保证 O(n)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为每个合数 <code>x</code> 只有一条「产生路径」——<code>x = lp[x] · (x/lp[x])</code>，而且当 <code>i = x/lp[x]</code>、<code>p = lp[x]</code> 时必有 <code>p ≤ lp[i]</code>，不会被 <code>break</code> 掉。<b>理由</b>：<code>lp[x] ≤ lp[x/lp[x]]</code> 恒成立（最小质因子最小的那个因子一定会留下），所以那一轮一定会执行到，且只有那一轮会执行。<b>常见错路</b>：把判断写成 <code>p &gt;= lp[i]</code> 才 break，会让 <code>p = lp[i]</code> 被跳过，<code>lp</code> 数组出现 0，后面 <code>t % lp[k]</code> 直接除零。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b88">例题 · 先自己做，再看解析</div><p id="b89">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b90">例题 1 · Strange Function</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1542C</span><span class="badge diff">1600</span><a href="https://codeforces.com/problemset/problem/1542/C" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b91">定义 <code>f(i)</code> 为<b>最小的、不整除 <code>i</code> 的正整数</b>。例如 <code>f(1)=2</code>（1 只能被 1 整除，2 不整除 1）、<code>f(2)=3</code>、<code>f(4)=3</code>（4 能被 1、2 整除，不能被 3 整除）。给定 <code>n</code>，求 <code>f(1)+f(2)+...+f(n)</code> 对 <code>10⁹+7</code> 取模的结果。</p><p id="b92"><b>输入</b>：第一行 <code>t</code>（<code>1≤t≤10⁴</code>）组数据。每组一行一个整数 <code>n</code>（<code>1≤n≤10¹⁶</code>）。</p><p id="b93"><b>输出</b>：每组一行，<code>Σ_{i=1..n} f(i) mod (10⁹+7)</code>。</p></div><div class="cap" id="b94">样例</div><div class="csample">输入：
-6
-1
-2
-3
-4
-10
-10000000000000000
-
-输出：
-2
-5
-7
-10
-26
-366580019
-
-样例说明：n=4 时 f(1)=2、f(2)=3、f(3)=2、f(4)=3，和是 10；最后一组的 366580019 是 n=10¹⁶ 时的答案取模后的值。</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b95">别急着求 f(i)。先问一句：f(i)=k 的那些 i，在数轴上长什么样？</p><p id="b96">「1,2,...,k−1 都整除 i」是很多个整除条件，能不能压成<b>一个</b>？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b97"><p>先把「逐个 i 求 f」这条路过掉：<code>n</code> 到 <code>10¹⁶</code>，就算每个 i 只花 O(1)，也要算 <code>10¹⁶</code> 次，超时几十个数量级。必须换个维度。</p><p>换个维度就是<b>按 f 的值分类</b>：不数「每个 i 的 f 是多少」，而数「f 等于同一个 k 的 i 有几个」。理由很直接——<code>f(i)</code> 的取值范围太窄了，绝大多数 i 的 f 都是 2 或 3，值域小、定义域大，这正是该反过来数的形状。</p><p>按定义，<code>f(i)=k</code> 就是 <code>1..k−1</code> 全都整除 <code>i</code>，而 <code>k</code> 不整除 <code>i</code>。前半句「一堆数都整除 i」可以压成一句：<code>lcm(1..k−1)</code> 整除 <code>i</code>。为什么？因为对任意一堆数，它们的最小公倍数是「能被它们全部整除」的最小正整数；lcm 整除 i 就一定每个都整除 i，反之每个都整除 i 也推得出 lcm 整除 i。于是条件变成一层整除：</p><pre><code><span class="c">// 记 L[k] = lcm(1, 2, ..., k)</span>
-<span class="c">// f(i) = k   ⇔   L[k-1] | i  且  L[k] ∤ i</span></code></pre><p>在 <code>[1,n]</code> 里，<code>L</code> 的倍数有 <code>⌊n/L⌋</code> 个。所以 <code>f(i)=k</code> 的个数就是两个商相减：<code>⌊n/L[k−1]⌋ − ⌊n/L[k]⌋</code>。答案再乘上 <code>k</code> 累加。</p><figure class="dia dia-matrix"><figcaption>n=10 的前四段：L[k] 越大，⌊n/L⌋ 越小；两个商相减就是 f=k+1 的人数</figcaption><div class="dmatrix" style="--cols:5"><div class="dmh"></div><div class="dmh">k=1</div><div class="dmh">k=2</div><div class="dmh">k=3</div><div class="dmh">k=4</div><div class="dmh dmhc">lcm(1..k)</div><div class="dmc">1</div><div class="dmc">2</div><div class="dmc">6</div><div class="dmc">12</div><div class="dmh dmhc">⌊10/L⌋</div><div class="dmc">10</div><div class="dmc">5</div><div class="dmc">1</div><div class="dmc">0</div><div class="dmh dmhc">f=k+1 的个数</div><div class="dmc hl">5</div><div class="dmc hl">4</div><div class="dmc hl">1</div><div class="dmc">0</div></div><div class="dnote">5 个 i 的 f=2、4 个 f=3、1 个 f=4，贡献 5×2+4×3+1×4=26，正好是样例里 n=10 的答案。从 k=4 开始 ⌊10/L⌋=0，后面全是空段。</div></figure><p>剩下的问题只有一个：<code>k</code> 能走到多大？<code>L[k]</code> 每遇到一个「素数的最高次幂」就乘一次，涨得极快：<code>L[30]≈2.3×10¹²</code>、<code>L[40]≈5.3×10¹⁵</code>、<code>L[41]≈2.2×10¹⁷</code>。<code>n</code> 最多 <code>10¹⁶</code>，所以走到 41 就会出现 <code>n/L[k]=0</code>，循环最多 40 轮。这同时解决了溢出担心：进循环体时 <code>L ≤ n</code>，<code>k ≤ 41</code>，<code>L/gcd·k ≤ 4.1×10¹⁷</code>，<code>long long</code> 够。</p><p>再补一个等价写法，可以用来交叉验证自己没算重：把每段的人数代回求和，整条式子能化简成 <code>n + Σ_{k≥1} ⌊n/L[k]⌋</code>——相邻两项互相抵消，这就是一次「望远镜求和」。拿 <code>n=4</code> 验：<code>4 + (4 + 2 + 0 + ...) = 10</code> ✓。两种写法答案一样，但代码里用<b>差分</b>那种更好写：每一步只依赖两个相邻的商，不用记前缀；而望远镜形式的好处是「每一项都非负」，一眼能看出不会出现负数取模。</p></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b98"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">using</span> ll = <span class="k">long</span> <span class="k">long</span>;
-<span class="k">const</span> ll MOD = <span class="n">1000000007LL</span>;
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> T;
-    <span class="k">cin</span> &gt;&gt; T;
-    <span class="k">while</span> (T--) {
-        ll n;
-        <span class="k">cin</span> &gt;&gt; n;
-
-        ll L = <span class="n">1</span>;      <span class="c">// L = lcm(1..k-1)，从 k=2 开始</span>
-        ll ans = <span class="n">0</span>;
-        <span class="k">for</span> (ll k = <span class="n">2</span>; ; ++k) {
-            ll nL = L / <span class="f">__gcd</span>(L, k) * k;          <span class="c">// L[k] = lcm(L[k-1], k)</span>
-            ll cnt = n / L - n / nL;              <span class="c">// f(i) = k 的 i 有多少个</span>
-            ans = (ans + (k % MOD) * (cnt % MOD)) % MOD;
-            L = nL;
-            <span class="k">if</span> (n / L == <span class="n">0</span>) <span class="k">break</span>;                <span class="c">// 再往后每段都是空段</span>
-        }
-        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    }
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>ll nL = L / __gcd(L, k) * k;</code></td><td>算 lcm 要先除后乘：<code>L*k</code> 在 L 接近 1e16 时直接溢出，先除 gcd 让中间量最小。</td></tr><tr><td><code>ll cnt = n / L - n / nL;</code></td><td>L[k−1] 的倍数个数减掉 L[k] 的倍数个数——后者是前者子集，差就是「f 恰好等于 k」的那一段。</td></tr><tr><td><code>ans = (ans + (k % MOD) * (cnt % MOD)) % MOD;</code></td><td>两个因子都先取模再相乘；k 虽然最大只有 41，但习惯统一，换成别的题就不用再想一遍。</td></tr><tr><td><code>if (n / L == 0) break;</code></td><td>放在更新之后：先吃掉 L 刚超过 n 的那一段贡献，再停，否则会漏掉最后一段。</td></tr><tr><td><code>ll L = 1;  for (ll k = 2; ; ++k)</code></td><td>L 是 long long：链会走到 10¹⁷ 量级；用 int 的话 k 到 23 就溢出成负数了。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>用 <code>int</code> 存 <code>L</code>：<code>lcm(1..13)=360360</code> 还好，<code>lcm(1..23)≈5.4×10⁹</code> 就已经超出 int 了。</li><li>把终止条件写在循环<b>开头</b>（<code>while (L &lt;= n)</code>）：会漏掉「<code>L[k−1] ≤ n &lt; L[k]</code>」这一段，答案偏小。</li><li>真的去枚举 <code>i=1..n</code> 求 <code>f(i)</code>：<code>n=10¹⁶</code>，连样例最后一组都跑不出来。</li><li>把 <code>n/L</code> 先取模再相减：两个商取模后大小关系丢了，差会变成负数。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b99">例题 2 · Factorial Divisibility</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1753B</span><span class="badge diff">1600</span><a href="https://codeforces.com/problemset/problem/1753/B" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b100">给定 <code>n</code>、<code>x</code> 和长度为 <code>n</code> 的数组 <code>a</code>（<code>1 ≤ a_i ≤ x</code>），判断 <code>a_1! + a_2! + ... + a_n!</code> 能否被 <code>x!</code> 整除。</p><p id="b101"><b>输入</b>：第一行 <code>n</code> 和 <code>x</code>（<code>1≤n≤5×10⁵</code>，<code>1≤x≤5×10⁵</code>）。第二行 <code>n</code> 个整数 <code>a_i</code>（<code>1≤a_i≤x</code>）。</p><p id="b102"><b>输出</b>：一行 <code>Yes</code> 或 <code>No</code>。</p></div><div class="cap" id="b103">样例 1</div><div class="csample">输入：
-6 4
-3 2 2 2 3 3
-
-输出：
-Yes
-
-样例说明：3!+2!+2!+2!+3!+3! = 6+2+2+2+6+6 = 24，正好等于 4! = 24。（官方另外几组：8 3 / 3 2 2 2 2 2 1 1 是 Yes；7 8 / 七个 7 是 No；10 5 / 4 3 2 1 4 3 2 4 3 4 是 No。）</div><div class="cap" id="b104">样例 2</div><div class="csample">输入：
-8 3
-3 2 2 2 2 2 1 1
-
-输出：
-Yes</div><div class="cap" id="b105">样例 3</div><div class="csample">输入：
-7 8
-7 7 7 7 7 7 7
-
-输出：
-No</div><div class="cap" id="b106">样例 4</div><div class="csample">输入：
-10 5
-4 3 2 1 4 3 2 4 3 4
-
-输出：
-No</div><div class="cap" id="b107">样例 5</div><div class="csample">输入：
-2 500000
-499999 499999
-
-输出：
-No</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b108"><code>a_i = x</code> 的项模 <code>x!</code> 是 0，可以直接扔。剩下的都是 <code>v!</code>（<code>v&lt;x</code>），而 <code>(v+1)</code> 个 <code>v!</code> 恰好能合成一个 <code>(v+1)!</code>。</p><p id="b109">从 <code>v=1</code> 往上进位。什么样的情况可以当场判定「不行」？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b110"><p>先做一件必然对的事：<code>a_i = x</code> 的那些项，<code>a_i!</code> 本身就是 <code>x!</code> 的整数倍，对「能不能整除」没有任何影响，直接扔掉。扔完之后，数组里剩下的都是 <code>v! (1 ≤ v &lt; x)</code>。</p><p>然后用<b>进位</b>的想法把它们合并。关键恒等式是 <code>(v+1)·v! = (v+1)!</code>：也就是说，<b><code>v+1</code> 个 <code>v!</code> 正好等于一个 <code>(v+1)!</code></b>。这跟十进制里「10 个 1 进成 1 个 10」是同一件事，只不过进位基数是 <code>v+1</code>，而且每一级的基数都不一样。</p><p>所以按 <code>v</code> 从小到大扫，记 <code>cnt[v]</code> 为当前有「多少个 <code>v!</code>」。每 <code>v+1</code> 个就能进一位到 <code>v+1</code>。如果 <code>cnt[v]</code> 不能被 <code>v+1</code> 整除，那么余下 <code>r = cnt[v] mod (v+1)</code> 个 <code>v!</code> 没法再合并，它们加起来是 <code>r·v!</code>，其中 <code>1 ≤ r ≤ v</code>。</p><p><b>为什么这就一定是 No？</b>因为 <code>(v+1)!</code> 整除 <code>x!</code>（注意 <code>v+1 ≤ x</code>）。而 <code>r·v!</code> 里 <code>v!</code> 只乘了一个 <code>r ≤ v</code>，凑不出因子 <code>v+1</code>，所以 <code>r·v!</code> 不是 <code>(v+1)!</code> 的倍数，自然也不是 <code>x!</code> 的倍数。别的高位项都是 <code>(v+1)!</code> 的倍数，救不了它。反过来，如果每一级都能整除，一路进到 <code>x!</code> 上，总和就是 <code>x!</code> 的倍数，答案 Yes。</p><figure class="dia dia-array"><figcaption>样例 1（6 4 / 3 2 2 2 3 3）的 cnt：左起分别是 cnt[1]、cnt[2]、cnt[3]</figcaption><div class="darr"><div class="dcell"><b>0</b><u>cnt[1]</u></div><div class="dcell hl"><b>3</b><u>cnt[2]</u></div><div class="dcell hl"><b>3</b><u>cnt[3]</u></div></div><div class="dnote">v=1：cnt[1]=0，0 能被 2 整除，不进位；v=2：3 个 2! 正好是 3!，3 能被 3 整除，进 1 个给 cnt[3]，cnt[3] 变 4；v=3：4 能被 4 整除，进 1 个 4!，而 4! 就是 x! 本身 → Yes。</div></figure><p>复杂度：读入 <code>O(n)</code>，进位 <code>O(x)</code>，<code>n, x ≤ 5×10⁵</code>，几百毫秒都不到。注意 <code>cnt</code> 要开到 <code>x+1</code>：<code>v = x−1</code> 时会往 <code>cnt[x]</code> 里写。</p><p>为什么不能偷懒只判「总和能不能被 <code>x!</code> 整除」，非要逐级进位？因为阶乘太大了，求和本身就做不了：<code>5×10⁵!</code> 有二百六十多万位，写都写不出来。逐级进位其实是在<b>用结构代替数值</b>——把「这个和有多大」换成「它在每一个阶乘位上的系数是多少」，而这张系数表只有 <code>x</code> 个格子，每个格子不超过 <code>n</code>。这也是本节反复出现的主线：<b>能数结构，就不要算数值</b>。</p></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b111"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n, x;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; x;
-
-    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">cnt</span>(x + <span class="n">2</span>, <span class="n">0</span>);   <span class="c">// cnt[v] = 有多少个 v!；v 到 x 就够</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
-        <span class="k">int</span> v;
-        <span class="k">cin</span> &gt;&gt; v;
-        <span class="k">if</span> (v &lt; x) ++cnt[v];           <span class="c">// v == x 的项是 x! 的倍数，直接丢掉</span>
-    }
-
-    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt; x; ++v) {
-        <span class="k">if</span> (cnt[v] % (v + <span class="n">1</span>) != <span class="n">0</span>) {   <span class="c">// 余下的 v! 凑不成 (v+1)!</span>
-            <span class="k">cout</span> &lt;&lt; <span class="s">"No\n"</span>;
-            <span class="k">return</span> <span class="n">0</span>;
-        }
-        cnt[v + <span class="n">1</span>] += cnt[v] / (v + <span class="n">1</span>); <span class="c">// 每 v+1 个 v! 合成一个 (v+1)!</span>
-    }
-    <span class="k">cout</span> &lt;&lt; <span class="s">"Yes\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (v &lt; x) ++cnt[v];</code></td><td><code>a_i = x</code> 的项是 <code>x!</code> 的倍数，对整除性零贡献，先扔掉能少一整类边界讨论。</td></tr><tr><td><code>vector&lt;long long&gt; cnt(x + 2, 0);</code></td><td>下标最大会用到 <code>cnt[x]</code>，所以至少要开 <code>x+1</code>；再宽一格纯粹是防手滑。<code>x=1</code> 时这个数组只有 3 格，循环一次都不跑，直接 Yes。</td></tr><tr><td><code>if (cnt[v] % (v + 1) != 0)</code></td><td>余下 <code>r</code> 个 <code>v!</code>，<code>r·v!</code> 不是 <code>(v+1)!</code> 的倍数，而 <code>(v+1)! | x!</code>，所以整个和也除不尽 <code>x!</code>。</td></tr><tr><td><code>cnt[v + 1] += cnt[v] / (v + 1);</code></td><td>把能合并的部分整体搬上去。先判再搬，顺序反了就会把余数也搬走。</td></tr><tr><td><code>for (int v = 1; v &lt; x; ++v)</code></td><td>必须从低位到高位：高位的进位来自低位已经合并完的数量，倒着扫等于没合并。循环到 <code>v &lt; x</code> 正好，不用管 <code>cnt[x]</code>——它已经是 <code>x!</code> 的倍数。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>从 <code>v = x−1</code> 往下扫：低位还没进位，高位就已经被判完了，答案是随机的。</li><li><code>cnt</code> 只开到 <code>x</code>：<code>v = x−1</code> 时写 <code>cnt[x]</code> 越界，RE 或悄悄写坏别的变量。</li><li>把 <code>a_i = x</code> 也记进 <code>cnt[x]</code>，然后对它判 <code>cnt[x] % (x+1)</code>：<code>x!</code> 本来就是自己的倍数，不该再往上合并。</li><li>想真算阶乘：<code>x</code> 到 <code>5×10⁵</code>，<code>x!</code> 有几百万位，只能比结构不能比数值。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b112">例题 3 · Fixed Prefix Permutations</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1792D</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1792/D" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b113">给 <code>n</code> 个长度为 <code>m</code> 的排列 <code>a_1..a_n</code>（每个都是 <code>1..m</code> 的排列）。</p><p id="b114"><b>beauty</b>：排列 <code>p</code> 的 beauty 是最大的 <code>k</code>，使得 <code>p_1=1, p_2=2, ..., p_k=k</code>；如果 <code>p_1 ≠ 1</code>，beauty 就是 0。</p><p id="b115"><b>乘积</b>：两个排列的积 <code>p·q</code> 定义为排列 <code>r</code>，其中 <code>r_j = q_{p_j}</code>（也就是「先按 <code>p</code> 查位置，再用结果去 <code>q</code> 里取值」）。</p><p id="b116">对每个 <code>i</code>，求 <code>max_{1≤j≤n} beauty(a_i · a_j)</code>（<code>j</code> 可以和 <code>i</code> 相同）。</p><p id="b117"><b>输入</b>：第一行 <code>t</code>（<code>1≤t≤10⁴</code>）。每组第一行 <code>n m</code>（<code>1≤n≤5×10⁴</code>，<code>1≤m≤10</code>），接下来 <code>n</code> 行每行 <code>m</code> 个数。所有数据的 <code>n</code> 之和 ≤ <code>5×10⁴</code>。</p><p id="b118"><b>输出</b>：每组一行 <code>n</code> 个整数，第 <code>i</code> 个是第 <code>i</code> 个排列的答案。</p></div><div class="cap" id="b119">样例</div><div class="csample">输入：
-3
-3 4
-2 4 1 3
-1 2 4 3
-2 1 3 4
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b37">Fenwick 的每个节点管一段 lowbit 区间；修改沿 i += lowbit 上跳，查询沿 i -= lowbit 下跳，都是 O(log n)。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>边界与复杂度</div><p id="b38">跑 n=1、n=2、全相同、全不同四组小数据。</p><div class="ws-why"><b>为什么</b><p id="b39">模板的复杂度是这一类题的底线；真题可能还要多一层优化。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b40"><b>题型特征</b>：多次区间查询/单点修改、动态第 k 小、连通性变化，或需要把操作离线。</p><p id="b41"><b>复杂度</b>：模板是这一类题的起点；真题按数据范围再加 log/根号。</p><ul><li id="b42">先写暴力对拍。</li><li id="b43">边界：n=1、空输入、0 下标。</li><li id="b44">多测清空。</li></ul><div class="tags"><span>模型：数据结构</span><span>CF 模板</span><span>坑：边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b45"><div class="tq">模板能直接套到本组四题吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不一定；先看每题的对象/操作，模板只提供骨架。</div></details></li></ol></div></div><div class="box tip"><div class="t" id="b46">例题 · 先自己做，再看解析</div><p id="b47">下面 4 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。每题都配了一张图，图在「完整思路」里。</p></div><div class="challenge"><div class="ct" id="b48">例题 1 · 玩偶走迷宫</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1236/D</span><span class="badge diff">2300</span><a href="https://codeforces.com/problemset/problem/1236/D" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b49">题意：有一个 n 行 m 列的网格，其中 k 个格子是障碍。一只玩偶从左上角 (1,1) 出发，初始朝右（沿行的下标递增方向）。每步它可以沿当前朝向走进相邻格，或在当前格右转 90°；同一个格子内最多右转一次（起点也算），不能走进障碍格，也不能走出边界。</p><p id="b50">四个方向依次编号 1→2→3→4：朝 1 时从 (x,y) 走到 (x,y+1)，朝 2 时走到 (x+1,y)，朝 3 时走到 (x,y−1)，朝 4 时走到 (x−1,y)；右转就是 1→2、2→3、3→4、4→1。注意“右转”本身不移动，转完再沿着新方向走。</p><p id="b51">问：是否存在一种走法，从 (1,1) 出发，把所有非障碍格子恰好走一遍（终点任意，走完即可停下）。</p><p id="b52">输入：第一行三个整数 n,m,k（1≤n,m≤10^5，0≤k≤10^5）。接下来 k 行，每行两个整数 x_i,y_i（1≤x_i≤n，1≤y_i≤m）表示一个障碍；保证没有两个障碍在同一格，且 (1,1) 不会是障碍。</p><p id="b53">输出：如果存在这样的走法输出 Yes，否则输出 No。</p></div><div class="cap" id="b54">样例 1</div><div class="csample">输入：
+3 3 2
 2 2
-1 2
 2 1
-8 10
-3 4 9 6 10 2 7 8 1 5
-3 9 1 8 5 7 4 10 2 6
-3 10 1 7 5 9 6 4 2 8
-1 2 3 4 8 6 10 7 9 5
-1 2 3 4 10 6 8 5 7 9
-9 6 1 2 10 4 7 8 3 5
-7 9 3 2 5 6 4 8 1 10
-9 4 3 7 5 6 1 10 8 2
 
 输出：
-1 4 4 
-2 2 
-10 8 1 6 8 10 1 7 
+Yes</div><div class="cap" id="b55">样例 2</div><div class="csample">输入：
+3 3 2
+3 1
+2 2
 
-样例输出每行末尾带一个空格，本页程序输出不带；判题会忽略行末空白。</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b120">先把 beauty 翻译成「前 k 项就是 1..k」。再问：<code>(a_i·a_j)_t = t</code> 这句话，用 <code>a_i</code> 和 <code>a_j</code> 各自的性质怎么写？</p><p id="b121">答案只和「某个排列的前缀」有关。那能不能把所有排列的前缀放进一棵树里，让每个 <code>a_i</code> 只走一次？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b122"><p>第一步先把 beauty 这个定义翻译掉：<code>beauty(p) ≥ k</code> ⇔ <code>p</code> 的前 <code>k</code> 项恰好是 <code>1,2,...,k</code>。所以「求 beauty 的最大值」本质上就是<b>求最长的一段前缀，使得它和 <code>1..k</code> 完全一样</b>。</p><p>第二步展开乘积。<code>(a_i · a_j)_t = a_j[a_i[t]]</code>。要求它等于 <code>t</code>：</p><pre><code>a_j[ a_i[t] ] = t       对 t = <span class="n">1..k</span> 都成立
-⇔  a_i[t] = <span class="f">inv</span>(a_j)[t]   对 t = <span class="n">1..k</span> 都成立   <span class="c">// 因为 a_j 是双射</span></code></pre><p>这里的 <code>inv(a_j)</code> 就是逆排列：<code>inv[v]</code> 记录值 <code>v</code> 落在第几位，即 <code>inv[a_j[t]] = t</code>。上面这步用的是「<code>a_j[x] = t</code> ⇔ <code>x = inv(a_j)[t]</code>」——<code>a_j</code> 是双射，所以这条等价完全没问题。</p><p>于是结论非常干净：<b><code>beauty(a_i · a_j) ≥ k</code> ⇔ <code>a_i</code> 的前 <code>k</code> 项和 <code>inv(a_j)</code> 的前 <code>k</code> 项一模一样</b>。原来那个又乘又查的乘积不见了，只剩下「两个序列的最长公共前缀」。</p><p>接下来的事就是数据结构了。对每个 <code>j</code> 求出 <code>inv(a_j)</code>，把它们全部插入一棵 Trie；然后对每个 <code>i</code>，拿 <code>a_i</code> 的元素当路标在 Trie 里往下走，能走多远，答案就是多远。因为 Trie 里每条从根出发的路径就是一个 <code>inv(a_j)</code> 的前缀，走不动了说明没有任何 <code>j</code> 能和 <code>a_i</code> 共享更长的前缀。</p><figure class="dia dia-mtree"><figcaption>样例 1 的三条逆排列建的 Trie：a₂=[1,2,4,3] 能一路走到底，a₁=[2,4,1,3] 走到 2 就断了</figcaption><svg class="btree" viewBox="0 0 294 510" width="294" height="510" role="img"><defs><marker id="bt-arrow-3" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M147.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="108.0" y="73.0" text-anchor="middle">3</text><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="60.0" y="165.0" text-anchor="middle">1</text><path class="bt-edge" d="M51.0 232.0 L51.0 276.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="60.0" y="257.0" text-anchor="middle">4</text><path class="bt-edge" d="M51.0 324.0 L51.0 368.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="60.0" y="349.0" text-anchor="middle">2</text><path class="bt-edge" d="M147.0 48.0 L147.0 92.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="156.0" y="73.0" text-anchor="middle">1</text><path class="bt-edge" d="M147.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="156.0" y="165.0" text-anchor="middle">2</text><path class="bt-edge" d="M147.0 232.0 L147.0 276.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="156.0" y="257.0" text-anchor="middle">4</text><path class="bt-edge" d="M147.0 324.0 L147.0 368.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="156.0" y="349.0" text-anchor="middle">3</text><path class="bt-edge" d="M147.0 48.0 L243.0 92.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="204.0" y="73.0" text-anchor="middle">2</text><path class="bt-edge" d="M243.0 140.0 L243.0 184.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="252.0" y="165.0" text-anchor="middle">1</text><path class="bt-edge" d="M243.0 232.0 L243.0 276.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="252.0" y="257.0" text-anchor="middle">3</text><path class="bt-edge" d="M243.0 324.0 L243.0 368.0" marker-end="url(#bt-arrow-3)"/><text class="bt-elab" x="252.0" y="349.0" text-anchor="middle">4</text><rect class="bt-box" x="114.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="38.0" text-anchor="middle">根</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">3</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">1</text><rect class="bt-box" x="18.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="314.0" text-anchor="middle">4</text><rect class="bt-box" x="18.0" y="388.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="406.0" text-anchor="middle">2</text><rect class="bt-box" x="114.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="130.0" text-anchor="middle">1</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">2</text><rect class="bt-box" x="114.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="314.0" text-anchor="middle">4</text><rect class="bt-box" x="114.0" y="388.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="406.0" text-anchor="middle">3</text><rect class="bt-box" x="210.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="130.0" text-anchor="middle">2</text><rect class="bt-box" x="210.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="222.0" text-anchor="middle">1</text><rect class="bt-box" x="210.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="314.0" text-anchor="middle">3</text><rect class="bt-box" x="210.0" y="388.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="406.0" text-anchor="middle">4</text></svg><div class="dnote">三条路径分别是 inv(a₁)=[3,1,4,2]、inv(a₂)=[1,2,4,3]、inv(a₃)=[2,1,3,4]。a₁=[2,4,1,3]：走 2 到头，下一步要 4 但节点 2 下面只有 1，深度 1；a₂=[1,2,4,3]：1→2→4→3 全通，深度 4；a₃=[2,1,3,4]：2→1→3→4 全通，深度 4。所以第一组答案是 1 4 4。</div></figure><p>复杂度：建 Trie <code>O(nm)</code>，每个 <code>a_i</code> 走一次 <code>O(m)</code>，总 <code>O(nm)</code>。<code>n=5×10⁴</code>、<code>m=10</code> 时是 5×10⁵ 步——对比一下暴力枚举所有 <code>(i,j)</code> 的 <code>n²m = 2.5×10¹⁰</code>，差距就是这题的考点。</p><p>最后提一个容易踩的坑：样例里 <code>a₂ = [1,2,4,3]</code> 恰好是<b>自逆</b>的（<code>inv(a₂) = a₂</code>），所以 <code>j = i</code> 时 beauty 直接是 <code>m</code>。如果实现里把「<code>a_i</code> 的前缀 = <code>inv(a_j)</code> 的前缀」写成了「<code>a_i</code> 的前缀 = <code>a_j</code> 的前缀」，那么 <code>a₁</code> 会算出 4（它和自己完全匹配），只有自逆的 <code>a₂</code> 碰巧还对——这组样例其实抓得住这个错，但如果你只盯 <code>a₂</code> 那一项核对，就会被骗过去。</p><p>顺便说一个替代做法，方便以后遇到更大的 <code>m</code>：要判断的其实只是「某个 <code>inv(a_j)</code> 是否以给定前缀开头」。这件事用前缀哈希、或者把所有逆排列排好序再二分也能做，量级都是 <code>O(nm)</code>。本题 <code>m ≤ 10</code>，Trie 常数最小、写起来最短，所以选它；真要 <code>m</code> 到 <code>10⁵</code>，Trie 的节点数会是 <code>n·m</code>，那时才该换哈希。</p></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b123"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+输出：
+No</div><div class="cap" id="b56">样例 3</div><div class="csample">输入：
+3 3 8
+1 2
+1 3
+2 1
+2 2
+2 3
+3 1
+3 2
+3 3
+
+输出：
+Yes</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b57">要覆盖全部空格，路线在螺旋的每一圈都必须先沿当前方向走到不能再走，再右转；提前右转会把前面的格子永远甩在身后。</p><p id="b58">所以满足条件的走法（若存在）本质上是唯一确定的贪心螺旋：一直走到撞障碍、撞墙或撞上已经走过的边界，再右转。</p><p id="b59">用四个边界变量维护还没被扫过的行/列范围，并把障碍按行、按列分别排好序；每段用二分找出正前方最近的障碍，就能 O(log) 求出这一段能走多远。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b60"><p>关键观察：在这条“只右转”的路线里，走过的路径本身构成一圈圈收缩的螺旋。一旦在某个格子提前右转，它正前方那一排尚未访问的格子就被已走过的路径和它自己围住，再也不可能被访问。因此覆盖数最大的走法就是每步都沿当前方向走到极限（被障碍、边界或已访问区域挡住）再右转；若存在覆盖全部空格的走法，它必然是这条贪心路线。</p><p>于是直接模拟这条螺旋。把障碍按行存进若干有序表、按列存进若干有序表；维护 u,d,l,r 四个边界：u 是当前还没有被横向扫过的顶行，d 是底行，l/r 是还没被纵向扫过的左右列。向右走时，本行能到的最远列是 min(r, 本行 y 右侧第一个障碍的列−1)；向下、向左、向上同理。</p><p>每一段走完后把对应边界内缩：向右扫完第 x 行后 u=x+1，向下扫完第 y 列后 r=y−1，向左扫完第 x 行后 d=x−1，向上扫完第 y 列后 l=y+1。这样后续扫描天然避开已访问的格子和障碍围出的死区，不会重复计数。</p><p>计数：起点算 1 格，每段把移动的格数累加。如果某一方向一步也走不了（限制后的终点就是当前格），说明刚右转的新方向也被堵住，而同一格不能转第二次，路线就此结束。最后比较访问数与空格总数 n*m−k 即可；中途一旦相等就可以直接回答 Yes。</p><p>复杂度 O((n+m+k) + k log k + 段数·log)，段数不超过 O(n+m)；注意 n*m 可达 10^10，计数和比较必须用 64 位整数。还有一个容易漏的边界：起点正前方若被挡（m=1 或 (1,2) 是障碍），玩偶可以先用掉起点这唯一的一次右转，改为向下走。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>关键观察：在这条“只右转”的路线里，走过的路径本身构成一圈圈收缩的螺旋。一旦在某个格子提前右转，它正前方那一排尚</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>于是直接模拟这条螺旋。把障碍按行存进若干有序表、按列存进若干有序表；维护 u,d,l,r 四个边界：u 是当前还</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>每一段走完后把对应边界内缩：向右扫完第 x 行后 u=x+1，向下扫完第 y 列后 r=y−1，向左扫完第 x </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>计数：起点算 1 格，每段把移动的格数累加。如果某一方向一步也走不了（限制后的终点就是当前格），说明刚右转的新方</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b61"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, k;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d %d %d"</span>, &amp;n, &amp;m, &amp;k) != <span class="n">3</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">rowObs</span>(n + <span class="n">2</span>), <span class="f">colObs</span>(m + <span class="n">2</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) {
+        <span class="k">int</span> x, y;
+        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;x, &amp;y);
+        rowObs[x].<span class="k">push_back</span>(y);
+        colObs[y].<span class="k">push_back</span>(x);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">sort</span>(rowObs[i].<span class="k">begin</span>(), rowObs[i].<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) <span class="k">sort</span>(colObs[j].<span class="k">begin</span>(), colObs[j].<span class="k">end</span>());
 
-    <span class="k">int</span> T;
-    <span class="k">cin</span> &gt;&gt; T;
-    <span class="k">while</span> (T--) {
-        <span class="k">int</span> n, m;
-        <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">long</span> <span class="k">long</span> target = (<span class="k">long</span> <span class="k">long</span>)n * m - k;
+    <span class="k">long</span> <span class="k">long</span> cnt = <span class="n">1</span>;
+    <span class="k">int</span> x = <span class="n">1</span>, y = <span class="n">1</span>;
+    <span class="k">int</span> u = <span class="n">1</span>, d = n, l = <span class="n">1</span>, r = m;   <span class="c">// 仍可能未访问的行/列边界</span>
+    <span class="k">int</span> dir = <span class="n">0</span>;                      <span class="c">// 0 右, 1 下, 2 左, 3 上</span>
 
-        <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(m + <span class="n">1</span>));
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
-            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) <span class="k">cin</span> &gt;&gt; a[i][j];
+    <span class="c">// 起点 (1,1)：若正前方走不了，可以先用掉这个格子唯一的一次右转</span>
+    <span class="k">if</span> (cnt &lt; target) {
+        <span class="k">bool</span> blocked;
+        <span class="k">if</span> (m == <span class="n">1</span>) blocked = <span class="k">true</span>;
+        <span class="k">else</span> blocked = (!rowObs[<span class="n">1</span>].<span class="k">empty</span>() &amp;&amp; rowObs[<span class="n">1</span>][<span class="n">0</span>] == <span class="n">2</span>);
+        <span class="k">if</span> (blocked) dir = <span class="n">1</span>;
+    }
 
-        <span class="c">// Trie：每个节点最多 m 个孩子（值域 1..m，m &lt;= 10）</span>
-        <span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">11</span>&gt;&gt; <span class="f">ch</span>(<span class="n">1</span>);
-        ch[<span class="n">0</span>].<span class="k">fill</span>(<span class="n">0</span>);
-
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
-            <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">inv</span>(m + <span class="n">1</span>);
-            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) inv[a[i][j]] = j;   <span class="c">// inv[v] = 值 v 在第几位</span>
-
-            <span class="k">int</span> u = <span class="n">0</span>;
-            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) {
-                <span class="k">int</span> c = inv[j];
-                <span class="k">if</span> (ch[u][c] == <span class="n">0</span>) {
-                    ch[u][c] = (<span class="k">int</span>)ch.<span class="k">size</span>();
-                    ch.<span class="k">push_back</span>(array&lt;<span class="k">int</span>, <span class="n">11</span>&gt;());
-                    ch.<span class="f">back</span>().<span class="k">fill</span>(<span class="n">0</span>);
-                }
-                u = ch[u][c];
-            }
+    <span class="k">while</span> (cnt &lt; target) {
+        <span class="k">if</span> (dir == <span class="n">0</span>) {                       <span class="c">// 沿第 x 行向右</span>
+            <span class="k">int</span> lim = r;
+            <span class="k">auto</span> &amp;v = rowObs[x];
+            <span class="k">auto</span> it = <span class="k">upper_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), y);
+            <span class="k">if</span> (it != v.<span class="k">end</span>()) lim = <span class="k">min</span>(lim, *it - <span class="n">1</span>);
+            <span class="k">if</span> (lim &lt;= y) <span class="k">break</span>;
+            cnt += lim - y;
+            y = lim;
+            u = x + <span class="n">1</span>;
+        } <span class="k">else</span> <span class="k">if</span> (dir == <span class="n">1</span>) {                <span class="c">// 沿第 y 列向下</span>
+            <span class="k">int</span> lim = d;
+            <span class="k">auto</span> &amp;v = colObs[y];
+            <span class="k">auto</span> it = <span class="k">upper_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), x);
+            <span class="k">if</span> (it != v.<span class="k">end</span>()) lim = <span class="k">min</span>(lim, *it - <span class="n">1</span>);
+            <span class="k">if</span> (lim &lt;= x) <span class="k">break</span>;
+            cnt += lim - x;
+            x = lim;
+            r = y - <span class="n">1</span>;
+        } <span class="k">else</span> <span class="k">if</span> (dir == <span class="n">2</span>) {                <span class="c">// 沿第 x 行向左</span>
+            <span class="k">int</span> lim = l;
+            <span class="k">auto</span> &amp;v = rowObs[x];
+            <span class="k">auto</span> it = <span class="k">lower_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), y);
+            <span class="k">if</span> (it != v.<span class="k">begin</span>()) lim = <span class="k">max</span>(lim, *(it - <span class="n">1</span>) + <span class="n">1</span>);
+            <span class="k">if</span> (lim &gt;= y) <span class="k">break</span>;
+            cnt += y - lim;
+            y = lim;
+            d = x - <span class="n">1</span>;
+        } <span class="k">else</span> {                              <span class="c">// 沿第 y 列向上</span>
+            <span class="k">int</span> lim = u;
+            <span class="k">auto</span> &amp;v = colObs[y];
+            <span class="k">auto</span> it = <span class="k">lower_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), x);
+            <span class="k">if</span> (it != v.<span class="k">begin</span>()) lim = <span class="k">max</span>(lim, *(it - <span class="n">1</span>) + <span class="n">1</span>);
+            <span class="k">if</span> (lim &gt;= x) <span class="k">break</span>;
+            cnt += x - lim;
+            x = lim;
+            l = y + <span class="n">1</span>;
         }
+        dir = (dir + <span class="n">1</span>) &amp; <span class="n">3</span>;
+    }
+    <span class="k">printf</span>(cnt == target ? <span class="s">"Yes\n"</span> : <span class="s">"No\n"</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (lim &lt;= y) break;</code></td><td>本段长度为 0，说明右转后的新方向也走不了；同一格不能转第二次，路线终止，退出后用计数判断是否已经覆盖全部空格。</td></tr><tr><td><code>u = x + 1; / r = y - 1; / d = x - 1; / l = y + 1;</code></td><td>每扫完一行或一列就把对应边界内缩，后续的行/列扫描自动跳过已访问的格子和被障碍封死的区域。</td></tr><tr><td><code>long long cnt, target = (long long)n * m - k;</code></td><td>格子总数最大 1e5×1e5=1e10，用 int 会溢出；target 必须和 cnt 同为 64 位。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>起点 (1,1) 的正前方若被挡（m=1 或 (1,2) 是障碍），可以先右转一次向下走；直接判 No 会错。</li><li>障碍表必须按行、按列各自排序后再二分；输入中同一行的障碍并不是有序的。</li><li>计数和目标值都用 long long：n*m−k 最大 1e10；此外段数可能接近 n+m，循环里不要做 O(n) 的额外扫描。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b62">例题 2 · 括号串重排</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1598/F</span><span class="badge diff">2400</span><a href="https://codeforces.com/problemset/problem/1598/F" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b63">题意：给定 n 个只含 '(' 和 ')' 的非空括号串。你可以任意重排这些串的先后顺序（串内部的字符不能动），然后把它们按顺序拼接成一个长串。在所有重排方案中，让拼接结果里“非空前缀是正则括号序列（RBS）”的个数尽可能多，求这个最大个数。</p><p id="b64">RBS 的定义：整个串的平衡（左括号数减右括号数）为 0，且它的每个前缀的平衡都不小于 0。例如 ()() 与 (()) 是 RBS，)( 与 ( 不是。</p><p id="b65">注意统计的是拼接后长串的所有非空前缀：某个前缀是 RBS，当且仅当它总平衡为 0 且从开头到它的每个前缀平衡都非负。</p><p id="b66">输入：第一行一个整数 n（1≤n≤20）。接下来 n 行，每行一个括号串 s_i，所有串非空，总长度不超过 4·10^5。</p><p id="b67">输出：一个整数，表示通过重排能得到的最大 RBS 非空前缀个数。</p></div><div class="cap" id="b68">样例 1</div><div class="csample">输入：
+2
+(
+)
 
+输出：
+1</div><div class="cap" id="b69">样例 2</div><div class="csample">输入：
+4
+()()())
+(
+(
+)
+
+输出：
+4</div><div class="cap" id="b70">样例 3</div><div class="csample">输入：
+1
+(())
+
+输出：
+1</div><div class="cap" id="b71">样例 4</div><div class="csample">输入：
+1
+)(()
+
+输出：
+0</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b72">n≤20 提示状压 DP：用 mask 表示已经拼了哪些串。这些串的总平衡是确定的，不必额外记当前平衡。</p><p id="b73">再想一个 0/1 状态：拼接过程中是否已经出现过负平衡前缀。一旦出现，后面任何前缀都不可能再是 RBS。</p><p id="b74">追加一个串 s_i 时，先看当前平衡 b 加上 s_i 的最小前缀和是否仍非负：若是，s_i 中所有平衡为 −b 的前缀都成为新的 RBS 前缀；否则只有 s_i 中第一次出现平衡 −b−1 之前的那些平衡 −b 前缀才算数，之后状态转为“已出现负平衡”。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b75"><p>记平衡 = 左括号数 − 右括号数。一个前缀是 RBS 当且仅当它的总平衡为 0、且它自己的所有前缀平衡非负。题目要求最大化这种前缀的个数。</p><p>设 mask 为已经用掉的串集合。拼接后的总平衡等于 mask 内各串总平衡之和，与顺序无关，可以先预处理 bal[mask]（用 lowbit 递推）。于是 DP 状态只需 (mask, f)，其中 f∈{0,1} 表示拼到目前为止是否出现过负平衡前缀。dp[mask][f] 表示该状态下的最大 RBS 前缀数，转移时枚举下一个串 i。</p><p>转移分三类。若 f=1，之后不可能再产生 RBS 前缀，dp1 原值直接传给新 mask。若 f=0 且 b+mn_i≥0（b=bal[mask]，mn_i 为 s_i 的最小前缀和），追加后整段都保持非负，新增贡献是 s_i 中平衡恰为 −b 的前缀个数（它们让整体平衡回到 0），状态仍为 f=0。若 f=0 但 b+mn_i<0，设 q 是 s_i 中第一次出现平衡 −b−1 的位置：q 之前的整体前缀都还非负，其中平衡为 −b 的那些位置仍然贡献答案；q 之后整体平衡已经变负，不再贡献，且状态转为 f=1。</p><p>预处理每个串的两张表（下标为“平衡值”，范围是 [−len,len]）：cnt[v] 是 s_i 中前缀平衡等于 v 的个数；pre[v] 是其中位置在“第一次出现平衡 v−1”之前的个数。两张表都可以扫一遍求出：pre[v] 只需在第二遍扫描时判断当前位置是否早于 firstPos[v−1]（v−1 从未出现则全部计入）。</p><p>复杂度：状态数 2^n，每个状态枚举 n 个串，总计 O(2^n·n)；预处理 O(总长度)。n=20 时约 2×10^7 次转移、常数极小；答案最大为总长 4·10^5，用 int 足够。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>记平衡 = 左括号数 − 右括号数。一个前缀是 RBS 当且仅当它的总平衡为 0、且它自己的所有前缀平衡非负。题</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>设 mask 为已经用掉的串集合。拼接后的总平衡等于 mask 内各串总平衡之和，与顺序无关，可以先预处理 ba</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>转移分三类。若 f=1，之后不可能再产生 RBS 前缀，dp1 原值直接传给新 mask。若 f=0 且 b+m</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>预处理每个串的两张表（下标为“平衡值”，范围是 [−len,len]）：cnt[v] 是 s_i 中前缀平衡等于</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b76"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">tot</span>(n), <span class="f">mn</span>(n), <span class="f">off</span>(n);
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">allCnt</span>(n), <span class="f">preCnt</span>(n);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">buf</span>(<span class="n">400005</span>);
+    <span class="k">const</span> <span class="k">int</span> INF = <span class="n">1</span> &lt;&lt; <span class="n">30</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">scanf</span>(<span class="s">"%s"</span>, buf.<span class="f">data</span>());
+        <span class="k">int</span> len = (<span class="k">int</span>)<span class="f">strlen</span>(buf.<span class="f">data</span>());
+        <span class="k">int</span> o = len + <span class="n">1</span>;
+        off[i] = o;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">firstPos</span>(<span class="n">2</span> * len + <span class="n">3</span>, INF);
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">c</span>(<span class="n">2</span> * len + <span class="n">3</span>, <span class="n">0</span>);
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">r</span>(<span class="n">2</span> * len + <span class="n">3</span>, <span class="n">0</span>);
+        <span class="k">int</span> b = <span class="n">0</span>;
+        mn[i] = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> p = <span class="n">1</span>; p &lt;= len; ++p) {
+            b += (buf[p - <span class="n">1</span>] == <span class="s">'('</span>) ? <span class="n">1</span> : -<span class="n">1</span>;
+            <span class="k">if</span> (b &lt; mn[i]) mn[i] = b;
+            ++c[b + o];
+            <span class="k">if</span> (firstPos[b + o] == INF) firstPos[b + o] = p;
+        }
+        tot[i] = b;
+        <span class="c">// r[v] = 第 v 个平衡值的前缀个数，但只数在首次出现 v-1 之前的那些</span>
+        b = <span class="n">0</span>;
+        <span class="k">int</span> low = -len;
+        <span class="k">for</span> (<span class="k">int</span> p = <span class="n">1</span>; p &lt;= len; ++p) {
+            b += (buf[p - <span class="n">1</span>] == <span class="s">'('</span>) ? <span class="n">1</span> : -<span class="n">1</span>;
+            <span class="k">int</span> t = b - <span class="n">1</span>;
+            <span class="k">int</span> fp = INF;
+            <span class="k">if</span> (t &gt;= low &amp;&amp; t &lt;= len) fp = firstPos[t + o];
+            <span class="k">if</span> (fp == INF || p &lt; fp) ++r[b + o];
+        }
+        allCnt[i] = <span class="f">move</span>(c);
+        preCnt[i] = <span class="f">move</span>(r);
+    }
+
+    <span class="k">int</span> full = <span class="n">1</span> &lt;&lt; n;
+    <span class="k">const</span> <span class="k">int</span> NEG = -<span class="n">1000000000</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">bal</span>(full, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> mask = <span class="n">1</span>; mask &lt; full; ++mask) {
+        <span class="k">int</span> lb = mask &amp; -mask;
+        <span class="k">int</span> i = <span class="f">__builtin_ctz</span>((<span class="k">unsigned</span>)lb);
+        bal[mask] = bal[mask ^ lb] + tot[i];
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">dp0</span>(full, NEG), <span class="f">dp1</span>(full, NEG);
+    dp0[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> mask = <span class="n">0</span>; mask &lt; full; ++mask) {
+        <span class="k">int</span> v0 = dp0[mask], v1 = dp1[mask];
+        <span class="k">if</span> (v0 == NEG &amp;&amp; v1 == NEG) <span class="k">continue</span>;
+        <span class="k">int</span> bm = bal[mask];
         <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
-            <span class="k">int</span> u = <span class="n">0</span>, depth = <span class="n">0</span>;
-            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) {
-                <span class="k">int</span> c = a[i][j];
-                <span class="k">if</span> (ch[u][c] == <span class="n">0</span>) <span class="k">break</span>;        <span class="c">// 没有任何 inv(a_j) 共享更长的前缀</span>
-                u = ch[u][c];
-                ++depth;
+            <span class="k">if</span> (mask &gt;&gt; i &amp; <span class="n">1</span>) <span class="k">continue</span>;
+            <span class="k">int</span> nm = mask | (<span class="n">1</span> &lt;&lt; i);
+            <span class="k">if</span> (v0 != NEG) {
+                <span class="k">int</span> idx = -bm + off[i];
+                <span class="k">if</span> (bm + mn[i] &gt;= <span class="n">0</span>) {
+                    <span class="k">int</span> add = (idx &gt;= <span class="n">0</span> &amp;&amp; idx &lt; (<span class="k">int</span>)allCnt[i].<span class="k">size</span>()) ? allCnt[i][idx] : <span class="n">0</span>;
+                    <span class="k">if</span> (v0 + add &gt; dp0[nm]) dp0[nm] = v0 + add;
+                } <span class="k">else</span> {
+                    <span class="k">int</span> add = (idx &gt;= <span class="n">0</span> &amp;&amp; idx &lt; (<span class="k">int</span>)preCnt[i].<span class="k">size</span>()) ? preCnt[i][idx] : <span class="n">0</span>;
+                    <span class="k">if</span> (v0 + add &gt; dp1[nm]) dp1[nm] = v0 + add;
+                }
             }
-            <span class="k">cout</span> &lt;&lt; depth &lt;&lt; (i + <span class="n">1</span> == n ? <span class="s">'\n'</span> : <span class="s">' '</span>);
+            <span class="k">if</span> (v1 != NEG &amp;&amp; v1 &gt; dp1[nm]) dp1[nm] = v1;
         }
     }
+    <span class="k">printf</span>(<span class="s">"%d\n"</span>, <span class="k">max</span>(dp0[full - <span class="n">1</span>], dp1[full - <span class="n">1</span>]));
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>for (int j = 1; j &lt;= m; ++j) inv[a[i][j]] = j;</code></td><td>逆排列的定义：值 <code>a[i][j]</code> 出现在位置 <code>j</code>。这就是「查表」用的那张表。</td></tr><tr><td><code>ch.push_back(array&lt;int, 11&gt;()); ch.back().fill(0);</code></td><td>新节点，m+1 个孩子全部清零。<code>m ≤ 10</code> 所以开 11；用定长数组比 map 快一个量级。</td></tr><tr><td><code>for (int j = 1; j &lt;= m; ++j) { int c = inv[j]; ... }</code></td><td>插的是 <code>inv</code> 这把「值 → 位置」的序列，不是 <code>a_i</code> 本身。插错的话只有自逆的那些排列碰巧还对（样例 1 的 <code>a₂</code> 就是）。</td></tr><tr><td><code>if (ch[u][c] == 0) break;</code></td><td>走不动说明没有任何 <code>inv(a_j)</code> 和 <code>a_i</code> 共享到这一层的前缀，再往下走也没意义。</td></tr><tr><td><code>cout &lt;&lt; depth &lt;&lt; (i + 1 == n ? '\n' : ' ');</code></td><td>输出格式用空格分隔；行末多一个或少一个空格判题都不管。</td></tr><tr><td><code>vector&lt;array&lt;int, 11&gt;&gt; ch(1);</code></td><td>建在 <code>while (T--)</code> 里面：多测之间自动销毁，不存在忘记清空 Trie 的问题。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>把条件写成「<code>a_i</code> 的前缀 = <code>a_j</code> 的前缀」：改错之后，样例第一组里 <code>a₁</code> 会从 1 变成 4（它和自己能完全匹配），只有自逆的 <code>a₂</code> 碰巧还对。</li><li>老老实实对每对 <code>(i,j)</code> 算乘积再求 beauty：<code>O(n²m)</code>，<code>n=5×10⁴</code> 时 2.5×10¹⁰ 次，必然 TLE。</li><li>Trie 开成全局、多测只清一部分：上一组的残留路径会让这一组的答案偏大。</li><li>默认答案从 1 开始：<code>m=1</code> 或 <code>a_i[1] ≠</code> 任何前缀时，答案应该是 0 或 1，从 1 起手会整体偏大。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b124">挑战 4 · Koxia and Number Theory</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1770C</span><span class="badge diff">1700</span><a href="https://codeforces.com/problemset/problem/1770/C" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b125">给 <code>n</code> 个正整数 <code>a_1..a_n</code>。问：是否存在正整数 <code>x &gt; 0</code>，使得对<b>所有</b> <code>1 ≤ i &lt; j ≤ n</code> 都有 <code>gcd(a_i+x, a_j+x) = 1</code>。</p><p id="b126"><b>输入</b>：第一行 <code>t</code>（<code>1≤t≤100</code>）。每组第一行 <code>n</code>（<code>2≤n≤100</code>），第二行 <code>n</code> 个整数 <code>a_i</code>（<code>1≤a_i≤10¹⁸</code>）。所有数据的 <code>n</code> 之和 ≤ 1000。</p><p id="b127"><b>输出</b>：<code>YES</code> 或 <code>NO</code>。</p></div><div class="cap" id="b128">样例</div><div class="csample">输入：
-2
-3
-5 7 10
-3
-3 3 4
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>bal[mask] = bal[mask ^ lb] + tot[i];</code></td><td>拼好的串集合一旦确定，总平衡就固定（等于各串平衡之和），所以 DP 可以省掉“当前平衡”这一维。</td></tr><tr><td><code>if (bm + mn[i] &gt;= 0) ... allCnt[i][idx]</code></td><td>整段追加都不会让平衡变负：s_i 中每个平衡为 −bm 的前缀都让整体平衡回到 0，且其间所有前缀非负，全部可以计入答案。</td></tr><tr><td><code>else ... preCnt[i][idx]</code></td><td>第一次跌到 −bm−1 之前，串内平衡为 −bm 的前缀仍是合法 RBS 前缀（样例 2 正是这样多出 3 个），之后 flag 置 1、不再产生新贡献。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>不能一遇到负平衡就把这个串的贡献清零：跌下去之前、串内平衡为 −b 的前缀仍然算数（样例 2 的 ()()()) 在失败前贡献了 3 个前缀）。</li><li>pre[v] 只能统计到“第一次出现 v−1 之前”；之后又回到平衡 v 的前缀整体已经含有负前缀，不能再算。</li><li>dp 的不可达初值要足够小（如 −1e9），n=1 且串以 ')' 开头时答案在 dp1 里为 0，不能输出负数。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b77">例题 3 · 树上路径异或</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 1902/F</span><span class="badge diff">2400</span><a href="https://codeforces.com/problemset/problem/1902/F" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b78">题意：给一棵 n 个点的树，第 i 个点上写有整数 a_i。有 q 次询问，第 i 次给出 x_i,y_i,k_i，问能否在 x_i 到 y_i 的简单路径上选出若干个点（可以一个都不选，端点也算在路径上），使这些点的权值异或和恰好等于 k_i。</p><p id="b79">换一种说法：所有“路径上点权子集的异或和”构成一个线性空间，询问就是判断 k_i 是否属于这个空间。</p><p id="b80">输入：第一行 n（2≤n≤2·10^5）。第二行 n 个整数 a_1..a_n（0≤a_i≤2^20−1）。接下来 n−1 行每行 u,v 表示一条边。然后一行 q（1≤q≤2·10^5），接下来 q 行每行 x_i,y_i,k_i（1≤x_i,y_i≤n，0≤k_i≤2^20−1）。</p><p id="b81">输出：对每个询问输出一行 YES 或 NO（大小写不限）。</p></div><div class="cap" id="b82">样例</div><div class="csample">输入：
+4
+0 1 2 10
+2 1
+3 2
+4 2
+8
+3 3 0
+3 4 1
+3 4 7
+1 3 1
+1 3 2
+1 3 10
+1 4 10
+1 4 11
 
 输出：
 YES
+YES
 NO
-
-样例说明：第一组取 x=4，三对分别是 gcd(9,11)=1、gcd(9,14)=1、gcd(11,14)=1；第二组有重复的 3，gcd(3+x,3+x)=3+x 永远大于 1。</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b129"><code>gcd &gt; 1</code> 等价于「存在某个素数 p 同时整除这两个数」。于是问题变成：对每个素数 p，能不能让 p 一个都抓不到？</p><p id="b130">固定 p，统计 <code>a_i mod p</code> 每一类里有几个数。<code>x</code> 只有 p 种余数可选，什么情况下无论怎么选都会有一对被 p 抓住？</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b131"><p>先处理一个立刻能判的情况：如果数组里有重复元素 <code>a_i = a_j</code>，那么 <code>gcd(a_i+x, a_j+x) = a_i+x ≥ 2</code>（<code>a_i ≥ 1</code>、<code>x ≥ 1</code>），永远不互质 → 直接 NO。</p><p>接下来没有重复。核心观察是：<code>gcd &gt; 1</code> ⇔「存在素数 <code>p</code> 同时整除这两个数」。所以「所有对互质」⇔「对每个素数 <code>p</code>，不存在一对 <code>(i,j)</code> 让 <code>p</code> 同时整除 <code>a_i+x</code> 和 <code>a_j+x</code>」。把 gcd 换成了素数的存在性——这是这题第一个关键翻译。</p><p>第二个翻译：<code>p</code> 同时整除它们 ⇔ <code>a_i+x ≡ 0</code> 且 <code>a_j+x ≡ 0 (mod p)</code> ⇔ <code>a_i ≡ a_j ≡ −x (mod p)</code>。固定 <code>p</code> 之后，<code>x</code> 只剩「模 p 的余数」这一个自由度，而危险区就是 <code>−x</code> 落进去的那个余数类。</p><p>于是判据出来了：把 <code>a_i</code> 按 <code>mod p</code> 分类。如果<b>某一类里只有 0 个或 1 个数</b>，就把 <code>x</code> 取成让 <code>−x</code> 正好落进这一类，<code>p</code> 抓不到成对的数，这关过了。如果<b>每一类都至少 2 个数</b>，那么不管 <code>x mod p</code> 取什么，危险类里都有 ≥2 个数，必有一对被 <code>p</code> 抓住 → 无解。</p><figure class="dia dia-matrix"><figcaption>样例 1 的 a=[5,7,10]：p=2 和 p=3 时各余数类里有几个人</figcaption><div class="dmatrix" style="--cols:4"><div class="dmh"></div><div class="dmh">r=0</div><div class="dmh">r=1</div><div class="dmh">r=2</div><div class="dmh dmhc">p=2</div><div class="dmc">1</div><div class="dmc hl">2</div><div class="dmc empty"></div><div class="dmh dmhc">p=3</div><div class="dmc">0</div><div class="dmc hl">2</div><div class="dmc">1</div></div><div class="dnote">高亮的是「≥2 人」的类：p=2 的 r=1 挤着 5、7；p=3 的 r=1 挤着 7、10。但每一行都还有「≤1 人」的类，所以能让 −x 躲开它们：x=4 时 −x ≡ 0 (mod 2)、−x ≡ 2 (mod 3)，两关都过 → YES。</div></figure><p>两个上界/独立性要交代清楚。第一，<code>p</code> 筛到 <code>n</code> 就够：要让每类都 ≥2 人，至少需要 <code>2p</code> 个数，<code>2p &gt; n</code> 时自动过关。第二，不同的 <code>p</code> 之间不打架：我们要同时满足 <code>x ≡ −r_p (mod p)</code>，这些模两两互质，中国剩余定理保证有解，而且有无穷多个解。所以<b>根本不用构造 x</b>，逐素数检查通过就等于整体可行。</p><p>最后一个细节：答案只取决于 <code>a_i mod p</code>，跟 <code>a_i</code> 的绝对大小无关，所以 <code>a_i ≤ 10¹⁸</code> 只需要用 <code>long long</code> 读进来，取模之后就没事了。复杂度 <code>O(π(n)·n)</code>，<code>n ≤ 100</code> 时可以忽略不计。</p><p>肯定会有人想：<code>x</code> 试到某个范围就够了吧？方向对，但那个范围大到离谱——CRT 给出的解在 <code>x &lt; ∏_{p≤n} p</code> 之内，<code>n=100</code> 时这个乘积约 <code>10³⁶</code>，照样枚举不动。所以本题真正要的是<b>判定</b>而不是<b>构造</b>：每个素数那关都能过，存在性就已经成立，具体 <code>x</code> 是多少根本不重要。读题时先分清「判定」和「构造」，这一句话能省掉很多无用功。</p></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b132"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+YES
+YES
+NO
+YES
+YES</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b83">把路径上的点权建成 XOR 线性基，k 能被表示当且仅当能把它用基消到 0。因为权值只有 20 位，基最多 20 个向量。</p><p id="b84">路径可以拆成 x→lca 和 y→lca 两段。如果每个点都保存“根到它”的前缀基，怎么只取出 lca 以下那段的信息？</p><p id="b85">用带“位置”的线性基（和序列上的 CF1100F 一样）：基里每个向量记一个它能关联的最大深度，查询时只取深度大于 depth(lca) 的向量，它们张成的恰好是 lca 以下那一段的子集异或空间。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b86"><p>先回顾 XOR 线性基：按最高位把数插入 20 个槽位，冲突就异或掉当前最高位继续。判断 x 能否被表示，就从高位到低位用基把 x 的 1 消掉，最后 x=0 即可；插入与判断都是 O(20)。</p><p>根到任意点 v 的路径就是树上的“前缀”。对每个 v 维护根到 v 的带位置基：插入 a_v 时附带它的深度 d；如果某一位已有向量，就保留“位置（深度）更大”的那个（比较后交换），把较浅的继续往下消。这样每个基向量记录的是“能生成它、且尽量靠下”的深度。</p><p>引理（与序列前缀基相同）：在根到 v 的基里，位置大于 D 的那些向量张成的空间，恰好等于根到 v 路径上深度大于 D 的点的所有权值子集的异或空间。直观上，位置就是“这段前缀至少用到了多深的点”，过滤后基不会借用深度 ≤D 的点。</p><p>于是询问 (x,y)：令 l=lca(x,y)、D=depth(l)，把 x 基中位置 >D 的向量、y 基中位置 >D 的向量、再加上 a_l 一起插入一个临时基，它们张成的就是整条 x–y 路径的子集异或空间。把 k 用临时基消一遍即可回答。</p><p>实现：BFS 求 parent/depth/自顶向下顺序并顺带填二进制跳表；每个点 v 先把父亲的 20 个基向量与位置整体复制过来，再插入 (a_v, depth[v])，复杂度 O(20n)。每个询问 O(20·20 + log n)，总复杂度约 O(20n + 400q)，在 2·10^5 规模下很轻松。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>先回顾 XOR 线性基：按最高位把数插入 20 个槽位，冲突就异或掉当前最高位继续。判断 x 能否被表示，就从高</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>根到任意点 v 的路径就是树上的“前缀”。对每个 v 维护根到 v 的带位置基：插入 a_v 时附带它的深度 d</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>引理（与序列前缀基相同）：在根到 v 的基里，位置大于 D 的那些向量张成的空间，恰好等于根到 v 路径上深度大</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>于是询问 (x,y)：令 l=lca(x,y)、D=depth(l)，把 x 基中位置 &gt;D 的向量、y 基中位</span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b87"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
+<span class="k">static</span> <span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">static</span> <span class="k">const</span> <span class="k">int</span> LG = <span class="n">19</span>;
+<span class="k">static</span> <span class="k">int</span> a[MAXN];
+<span class="k">static</span> <span class="k">int</span> bas[MAXN][<span class="n">20</span>];
+<span class="k">static</span> <span class="k">int</span> bpos[MAXN][<span class="n">20</span>];
+<span class="k">static</span> <span class="k">int</span> dep[MAXN];
+<span class="k">static</span> <span class="k">int</span> par[MAXN];
+<span class="k">static</span> <span class="k">int</span> up[MAXN][LG];
+<span class="k">static</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt; adj[MAXN];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">insVal</span>(<span class="k">int</span> *b, <span class="k">int</span> *p, <span class="k">int</span> x, <span class="k">int</span> d) {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">19</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">if</span> ((x &gt;&gt; i) &amp; <span class="n">1</span>) {
+            <span class="k">if</span> (!b[i]) { b[i] = x; p[i] = d; <span class="k">return</span>; }
+            <span class="k">if</span> (p[i] &lt; d) { <span class="k">swap</span>(p[i], d); <span class="k">swap</span>(b[i], x); }
+            x ^= b[i];
+        }
+    }
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">insPlain</span>(<span class="k">int</span> *b, <span class="k">int</span> x) {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">19</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">if</span> ((x &gt;&gt; i) &amp; <span class="n">1</span>) {
+            <span class="k">if</span> (!b[i]) { b[i] = x; <span class="k">return</span>; }
+            x ^= b[i];
+        }
+    }
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (dep[x] &lt; dep[y]) <span class="k">swap</span>(x, y);
+    <span class="k">int</span> diff = dep[x] - dep[y];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; LG; ++j)
+        <span class="k">if</span> ((diff &gt;&gt; j) &amp; <span class="n">1</span>) x = up[x][j];
+    <span class="k">if</span> (x == y) <span class="k">return</span> x;
+    <span class="k">for</span> (<span class="k">int</span> j = LG - <span class="n">1</span>; j &gt;= <span class="n">0</span>; --j)
+        <span class="k">if</span> (up[x][j] != up[y][j]) { x = up[x][j]; y = up[y][j]; }
+    <span class="k">return</span> up[x][<span class="n">0</span>];
+}
+
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;a[i]);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;u, &amp;v);
+        adj[u].<span class="k">push_back</span>(v);
+        adj[v].<span class="k">push_back</span>(u);
+    }
 
-    <span class="k">int</span> T;
-    <span class="k">cin</span> &gt;&gt; T;
-    <span class="k">while</span> (T--) {
-        <span class="k">int</span> n;
-        <span class="k">cin</span> &gt;&gt; n;
-        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">a</span>(n);
-        <span class="k">for</span> (<span class="k">auto</span> &amp;v : a) <span class="k">cin</span> &gt;&gt; v;
+    <span class="c">// BFS 建树：dep, par, up[0], 以及自顶向下的顺序</span>
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; order;
+    order.<span class="f">reserve</span>(n);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">seen</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; st;
+    st.<span class="k">push_back</span>(<span class="n">1</span>);
+    seen[<span class="n">1</span>] = <span class="n">1</span>;
+    par[<span class="n">1</span>] = <span class="n">0</span>;
+    dep[<span class="n">1</span>] = <span class="n">1</span>;
+    up[<span class="n">1</span>][<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; LG; ++i) up[<span class="n">1</span>][i] = <span class="n">0</span>;
+    <span class="k">while</span> (!st.<span class="k">empty</span>()) {
+        <span class="k">int</span> v = st.<span class="f">back</span>();
+        st.<span class="k">pop_back</span>();
+        order.<span class="k">push_back</span>(v);
+        <span class="k">for</span> (<span class="k">int</span> to : adj[v]) {
+            <span class="k">if</span> (seen[to]) <span class="k">continue</span>;
+            seen[to] = <span class="n">1</span>;
+            par[to] = v;
+            dep[to] = dep[v] + <span class="n">1</span>;
+            up[to][<span class="n">0</span>] = v;
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; LG; ++j) up[to][j] = up[up[to][j - <span class="n">1</span>]][j - <span class="n">1</span>];
+            st.<span class="k">push_back</span>(to);
+        }
+    }
 
-        <span class="c">// 1) 有重复元素直接 NO：gcd(a_i+x, a_i+x) = a_i+x &gt;= 2</span>
-        <span class="k">sort</span>(a.<span class="k">begin</span>(), a.<span class="k">end</span>());
-        <span class="k">bool</span> ok = <span class="k">true</span>;
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i)
-            <span class="k">if</span> (a[i] == a[i - <span class="n">1</span>]) ok = <span class="k">false</span>;
+    <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">0</span>; idx &lt; n; ++idx) {
+        <span class="k">int</span> v = order[idx];
+        <span class="k">if</span> (v == <span class="n">1</span>) {
+            <span class="k">memset</span>(bas[v], <span class="n">0</span>, <span class="k">sizeof</span>(bas[v]));
+            <span class="k">memset</span>(bpos[v], <span class="n">0</span>, <span class="k">sizeof</span>(bpos[v]));
+        } <span class="k">else</span> {
+            <span class="k">memcpy</span>(bas[v], bas[par[v]], <span class="k">sizeof</span>(bas[v]));
+            <span class="k">memcpy</span>(bpos[v], bpos[par[v]], <span class="k">sizeof</span>(bpos[v]));
+        }
+        <span class="f">insVal</span>(bas[v], bpos[v], a[v], dep[v]);
+    }
 
-        <span class="c">// 2) 线性筛出 &lt;= n 的所有素数</span>
-        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">lp</span>(n + <span class="n">1</span>, <span class="n">0</span>), primes;
-        <span class="k">if</span> (ok) {
-            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
-                <span class="k">if</span> (lp[i] == <span class="n">0</span>) { lp[i] = i; primes.<span class="k">push_back</span>(i); }
-                <span class="k">for</span> (<span class="k">int</span> p : primes) {
-                    <span class="k">if</span> (p &gt; lp[i] || (<span class="k">long</span> <span class="k">long</span>)i * p &gt; n) <span class="k">break</span>;
-                    lp[i * p] = p;
-                }
+    <span class="k">int</span> q;
+    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;q);
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> x, y, k;
+        <span class="k">scanf</span>(<span class="s">"%d %d %d"</span>, &amp;x, &amp;y, &amp;k);
+        <span class="k">int</span> l = <span class="f">lca</span>(x, y);
+        <span class="k">int</span> d = dep[l];
+        <span class="k">int</span> t[<span class="n">20</span>] = {<span class="n">0</span>};
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">20</span>; ++i) {
+            <span class="k">if</span> (bas[x][i] &amp;&amp; bpos[x][i] &gt; d) <span class="f">insPlain</span>(t, bas[x][i]);
+            <span class="k">if</span> (bas[y][i] &amp;&amp; bpos[y][i] &gt; d) <span class="f">insPlain</span>(t, bas[y][i]);
+        }
+        <span class="f">insPlain</span>(t, a[l]);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">19</span>; i &gt;= <span class="n">0</span>; --i) {
+            <span class="k">if</span> ((k &gt;&gt; i) &amp; <span class="n">1</span>) {
+                <span class="k">if</span> (!t[i]) { k = -<span class="n">1</span>; <span class="k">break</span>; }
+                k ^= t[i];
             }
         }
-
-        <span class="c">// 3) 每个素数 p：如果每个余数类都 &gt;= 2 个数，无论 x 取什么都躲不开</span>
-        <span class="k">for</span> (<span class="k">int</span> p : primes) {
-            <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(p, <span class="n">0</span>);
-            <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> v : a) ++cnt[v % p];
-            <span class="k">int</span> mn = *<span class="f">min_element</span>(cnt.<span class="k">begin</span>(), cnt.<span class="k">end</span>());
-            <span class="k">if</span> (mn &gt;= <span class="n">2</span>) ok = <span class="k">false</span>;
-        }
-
-        <span class="k">cout</span> &lt;&lt; (ok ? <span class="s">"YES\n"</span> : <span class="s">"NO\n"</span>);
+        <span class="f">puts</span>(k == <span class="n">0</span> ? <span class="s">"YES"</span> : <span class="s">"NO"</span>);
     }
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (a[i] == a[i - 1]) ok = false;</code></td><td>重复元素必败：<code>gcd(a_i+x, a_i+x) = a_i+x ≥ 2</code>。排序后相邻比较就行，不用 map。</td></tr><tr><td><code>vector&lt;int&gt; cnt(p, 0); for (long long v : a) ++cnt[v % p];</code></td><td>把 <code>a_i</code> 按 <code>mod p</code> 分类。<code>v</code> 是 <code>long long</code>，<code>v % p</code> 才是安全的。</td></tr><tr><td><code>int mn = *min_element(cnt.begin(), cnt.end());</code></td><td>最少的那一类有多少人。有 0 或 1 人的类，就能把 <code>−x</code> 塞进这一类。</td></tr><tr><td><code>if (mn &gt;= 2) ok = false;</code></td><td>每一类都 ≥2 → 无论 <code>x mod p</code> 怎么取，危险类里都有成对的数 → 这个 p 一定抓到一对。</td></tr><tr><td><code>for (int p : primes)   // 只到 n</code></td><td><code>p &gt; n</code> 时 n 个数连「每类 2 人」都凑不齐，自动过关，不用查。</td></tr><tr><td><code>if (ok) { ...筛... }</code></td><td>已经判 NO 就不用白筛了；更重要的是别让筛子带着上一组的残值。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>漏掉重复元素的判断：<code>3 3 4</code> 这种样例在 <code>p=2</code> 那关可能是过的，光靠素数检查会输出 YES。</li><li>把判据写成「存在一个类 ≥2 就 NO」：样例 1 的 <code>p=2</code> 有 <code>{0:1,1:2}</code>，会被误判成 NO。正确的是「<b>每一类</b>都 ≥2 才 NO」。</li><li>素数筛到 <code>10⁹</code> 或者干脆从 <code>2</code> 试到 <code>10¹⁸</code>：<code>a_i</code> 大不代表 <code>p</code> 要大，<code>p</code> 只需要到 <code>n</code>。</li><li>用 <code>int</code> 读 <code>a_i</code>：<code>10¹⁸</code> 直接溢出成负数，取模结果全错。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b133">这一节最容易犯的 5 个错</div><p id="b134">1542C：<code>L</code> 一定要 <code>long long</code>（<code>lcm(1..23)≈5.4×10⁹</code> 就超 int 了）；终止条件必须<b>在更新之后</b>判，写在循环开头会漏掉「<code>L</code> 刚超过 <code>n</code>」那一段。</p><p id="b135">1753B：进位必须<b>从低位到高位</b>，否则高位的判断用的是还没收到低位的旧计数；<code>cnt</code> 要开到 <code>x+1</code>，<code>v=x−1</code> 时会写 <code>cnt[x]</code>。</p><p id="b136">1792D：Trie 里插的是<b>逆排列</b> <code>inv(a_j)</code>，不是 <code>a_j</code> 本身。改错之后自逆的 <code>a₂</code> 那一项碰巧还对，只有非自逆的 <code>a₁</code> 会露馅。</p><p id="b137">1770C：先判重复元素（重复必 NO）；判据是「<b>每个</b>余数类都 ≥2 才 NO」，不是「有一个类 ≥2 就 NO」，这两个一字之差会让样例 1 从 YES 变 NO。</p><p id="b138">取模的通用坑：<code>n/L − n/nL</code> 要用<b>原始</b>的 <code>n</code> 算完再对答案取模；先把两个商各自取模，大小关系丢失，差值可能是负数。</p></div><div class="mathcard"><div class="mt" id="b139">数学补给 · lcm 涨多快、取模在哪一步做</div><p id="b140">本节两处最容易翻车的地方都不是算法，而是数值：lcm 涨得太快、取模做得太早。先把量级表放在这里，做题时对一眼。</p><table><thead><tr><th id="b141">k</th><th id="b142">lcm(1..k)</th><th id="b143">量级</th><th id="b144">写在代码里会怎样</th></tr></thead><tbody><tr><td id="b145">10</td><td id="b146">2520</td><td id="b147">2.5×10³</td><td id="b148">int 也放得下</td></tr><tr><td id="b149">20</td><td id="b150">232792560</td><td id="b151">2.3×10⁸</td><td id="b152">int 还放得下</td></tr><tr><td id="b153">23</td><td id="b154">5354228880</td><td id="b155">5.4×10⁹</td><td id="b156">int 溢出</td></tr><tr><td id="b157">30</td><td id="b158">2329089562800</td><td id="b159">2.3×10¹²</td><td id="b160">long long 安全</td></tr><tr><td id="b161">40</td><td id="b162">5342931457063200</td><td id="b163">5.3×10¹⁵</td><td id="b164"><code>n=10¹⁶</code> 时还在 n 以内</td></tr><tr><td id="b165">41</td><td id="b166">219060189739591200</td><td id="b167">2.2×10¹⁷</td><td id="b168">超过 <code>n</code>，可以停了</td></tr></tbody></table><p id="b169">看这张表：<code>lcm(1..k)</code> 每遇到一个「素数的最高次幂」就乘一次，从 23 开始就离不开 <code>long long</code> 了，到 41 已经超过 <code>10¹⁶</code>。所以 1542C 的循环最多 40 轮——这个「只有 40 轮」是结论，不是巧合，也是溢出安全的来源。</p><table><thead><tr><th id="b170">类型</th><th id="b171">上限</th><th id="b172">本节哪里会碰到</th></tr></thead><tbody><tr><td id="b173">int</td><td id="b174">2.147×10⁹</td><td id="b175">1753B 的 <code>cnt</code>（安全）；1542C 的 <code>L</code>（会炸）</td></tr><tr><td id="b176">long long</td><td id="b177">9.22×10¹⁸</td><td id="b178">1542C 的 <code>n</code>、<code>L</code>；1770C 的 <code>a_i</code></td></tr><tr><td id="b179">unsigned long long</td><td id="b180">1.84×10¹⁹</td><td id="b181">本节用不到，只有在 9.2×10¹⁸ 之上才需要</td></tr></tbody></table><p id="b182">取模有三条纪律。第一条：<code>(a×b) mod M</code> 要先把 <code>a</code>、<code>b</code> 各自取模，再乘——本节 <code>k ≤ 41</code> 不会溢出，但换个题就会，习惯要一次养成。第二条：<b>计数本身不能用取模后的值去比较大小</b>，<code>n/L</code> 这种商必须用原始 <code>n</code> 算，只在最后乘进去的时候取模。第三条：减法前先想符号，<code>(n/L − n/nL)</code> 在取模之前一定非负，取模之后就说不准了。</p><p id="b183">最后记住一件更朴素的事：<b>阶乘不要真的算</b>。<code>5×10⁵!</code> 有二百多万位，而 1753B 只需要知道「每个 <code>v!</code> 有几个、能不能进位」——这正是「计数代替求值」的另一个例子。</p><table><thead><tr><th id="b184">题</th><th id="b185">真正要数的东西</th><th id="b186">复杂度</th><th id="b187">最贵的那个量</th></tr></thead><tbody><tr><td id="b188">1542C</td><td id="b189">不超过 41 段里各有多少个 <code>i</code></td><td id="b190">O(41)</td><td id="b191">lcm 能到 <code>10¹⁷</code></td></tr><tr><td id="b192">1753B</td><td id="b193">每个阶乘位上的系数</td><td id="b194">O(n + x)</td><td id="b195">系数要一级级进位</td></tr><tr><td id="b196">1792D</td><td id="b197">和所有逆排列的最长公共前缀</td><td id="b198">O(nm)</td><td id="b199"><code>n·m</code> 个 Trie 节点</td></tr><tr><td id="b200">1770C</td><td id="b201">每个素数下各余数类的人数</td><td id="b202">O(π(n)·n)</td><td id="b203"><code>a_i</code> 到 <code>10¹⁸</code>，只能取模</td></tr></tbody></table><p id="b204">看完这张表会发现一件反直觉的事：<b>四道题的复杂度都很低</b>，最高的也才 <code>O(nm)</code> 量级。所以它们难的地方根本不在实现，而在「想清楚要数什么」。数论计数题的失分，九成发生在翻译阶段，而不是敲代码阶段——这也是为什么这一节花了大半篇幅在讲「怎么翻译」，代码反而很短。</p></div><div class="reproduce"><div class="rt" id="b205">自己动手复现</div><p id="b206">把 1542C 的循环加上一行 <code>cerr &lt;&lt; k &lt;&lt; " " &lt;&lt; L &lt;&lt; "\n";</code>，用 <code>n=10</code> 跑一遍，对着上面的矩阵图核对每一段的 <code>⌊n/L⌋</code>；再换成 <code>10¹⁶</code> 看 <code>k</code> 停在哪一轮——应该是 41。</p><p id="b207">对 1753B 手造四组：<code>4 4 / 2 2 2 2</code>（<code>4·2!=8</code>，不是 24 的倍数 → No）、<code>3 5 / 5 5 5</code>（全是 <code>x!</code>，→ Yes）、<code>2 1 / 1 1</code>（<code>x!=1</code>，→ Yes）、<code>2 2 / 2 1</code>（<code>2!+1!=3</code>，2 不整除 3 → No），四组跑完再改代码。</p><p id="b208">对 1792D 把 <code>m</code> 改成 1 跑一次：答案应该全是 1（自己乘自己的第一项总是 1）。然后故意把 Trie 里插的 <code>inv[j]</code> 改成 <code>j</code> 再跑样例：<code>a₂</code> 那一项照样是 4（它自逆），但 <code>a₁</code> 会从 1 变成 4——这个坑只有拿非自逆的数据才看得见。</p><p id="b209">对 1770C 造 <code>n=4</code> 的 <code>1 2 3 4</code>：<code>p=2</code> 的两个类各 2 人，应该输出 NO；把它改成 <code>1 2 3 5</code> 再跑，应该变 YES（<code>x=2</code> 时四数是 3、4、5、7，两两互质）。</p></div><div class="think"><div class="tt" id="b210">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b211"><div class="tq">1542C 里「<code>k</code> 停在 41」是怎么来的？如果 <code>n</code> 的上界改成 <code>10⁹</code>，会停在几？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：停在第 <code>k</code>，其中 <code>k</code> 是第一个使 <code>lcm(1..k) &gt; n</code> 的数。<code>n=10¹⁶</code> 时是 41；<code>n=10⁹</code> 时 <code>lcm(1..22)=232792560 ≤ 10⁹</code>、<code>lcm(1..23)=5354228880 &gt; 10⁹</code>，所以是 23。<b>理由</b>：循环的终止条件就是 <code>n/L == 0</code>，而 <code>L</code> 单调不减，第一个超过 <code>n</code> 的 <code>L</code> 之后全是 0。<b>常见错路</b>：死记「41 轮」，换一道 <code>n ≤ 10¹⁸</code> 的题就不知道怎么估复杂度了——记住的是「lcm 增长极快」，不是那个具体的数。</div></details></li><li id="b212"><div class="tq">1753B 里如果 <code>a_i</code> 可以大于 <code>x</code>，结论还成立吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：成立，而且更简单：<code>a_i &gt; x</code> 时 <code>x! | a_i!</code>，这一项同样是 <code>x!</code> 的整数倍，一起扔掉就行。<b>理由</b>：<code>k! | (k+1)!</code> 对任意 <code>k</code> 成立（<code>(k+1)! = (k+1)·k!</code>），所以只要 <code>a_i ≥ x</code>，这一项对取模 <code>x!</code> 就是 0。<b>常见错路</b>：以为 <code>a_i &gt; x</code> 要单独讨论、或者以为会「溢出到高位」；本题把范围限制成 <code>a_i ≤ x</code>，只是为了让「扔掉」的对象恰好是 <code>a_i = x</code> 一类，减少干扰。</div></details></li><li id="b213"><div class="tq">1792D 里，为什么只比「前缀」就够了，不用管 <code>a_i</code> 和 <code>a_j</code> 后面几位是否对上？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：因为 beauty 只数<b>从第 1 位开始连续对上的长度</b>，一旦某一位不匹配，后面再对也白搭。<b>理由</b>：定义是「最大的 <code>k</code> 使前 <code>k</code> 项等于 <code>1..k</code>」，这是在第一个不匹配处就停止的计数，不是「有多少位对上」。<b>常见错路</b>：以为要整个排列相等（那答案只有 0 和 m 两种）；或者去比较两个排列的「集合是否相同」——排列的集合永远都是 <code>{1..m}</code>，比了等于没比。</div></details></li><li id="b214"><div class="tq">1770C 里 <code>a_i</code> 能到 <code>10¹⁸</code>，却只筛到 <code>n ≤ 100</code> 的素数，会不会漏掉大素数造成的冲突？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：不会。要让 <code>p</code> 这一关失败，需要 <code>p</code> 个余数类每类至少 2 个数，也就是至少 <code>2p</code> 个元素；<code>p &gt; n/2</code> 时 <code>2p &gt; n</code>，凑不齐，自动过关。<b>理由</b>：判据只看「余数类里的人数」，人数总和是 <code>n</code>，这是唯一的资源约束。<b>常见错路</b>：被 <code>10¹⁸</code> 吓到，转头去枚举 <code>a_i</code> 的素因子或做质因数分解——那才是真的会超时，而且完全没必要。</div></details></li></ol></div><div class="box ok"><div class="t" id="b215">自测：能全部回答再进下一节</div><ul><li id="b216">不看笔记，能否说出 <b>Strange Function</b>（1542C）的：识别信号 → 关键转化 → 复杂度？</li><li id="b217">不看笔记，能否说出 <b>Factorial Divisibility</b>（1753B）的：识别信号 → 关键转化 → 复杂度？</li><li id="b218">不看笔记，能否说出 <b>Fixed Prefix Permutations</b>（1792D）的：识别信号 → 关键转化 → 复杂度？</li><li id="b219">不看笔记，能否说出 <b>Koxia and Number Theory</b>（1770C）的：识别信号 → 关键转化 → 复杂度？</li><li id="b220">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b221">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b222">延伸阅读 / 参考</div><ul><li id="b223">Codeforces 题单：<a href="https://codeforces.com/problemset?tags=number+theory" target="_blank" rel="noopener">number theory</a> · <a href="https://codeforces.com/problemset?tags=combinatorics" target="_blank" rel="noopener">combinatorics</a>。</li><li id="b224">四道题的官方题解都在各自比赛页面的 Editorial 里，1542C 的 lcm 上界和 1770C 的「只看 p ≤ n」都有完整证明，值得顺着读一遍。</li></ul></div>
-<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">数论题的第一反应不该是 exgcd，而是「这个整除/同余条件，能翻译成数什么」。这一节用四道 1600–1700 的真题，把 lcm 分段计数、阶乘进位、排列前缀、余数分类练成条件反射。</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b8" data-t="b8">整除 → 按 lcm 分段计数</a><a class="rt-i lv1" href="#b34" data-t="b34">同余 → 余数分类</a><a class="rt-i lv1" href="#b61" data-t="b61">线性筛：一次 O(n) 拿到素数表和最小质因子</a><a class="rt-i lv2" href="#b88" data-t="b88">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b90" data-t="b90">例题 1 · Strange Function</a><a class="rt-i lv1" href="#b99" data-t="b99">例题 2 · Factorial Divisibility</a><a class="rt-i lv1" href="#b112" data-t="b112">例题 3 · Fixed Prefix Permutations</a><a class="rt-i lv1" href="#b124" data-t="b124">挑战 4 · Koxia and Number Theory</a><a class="rt-i lv2" href="#b133" data-t="b133">这一节最容易犯的 5 个错</a><a class="rt-i lv1" href="#b139" data-t="b139">数学补给 · lcm 涨多快、取模在哪一步做</a><a class="rt-i lv2" href="#b205" data-t="b205">自己动手复现</a><a class="rt-i lv1" href="#b210" data-t="b210">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b215" data-t="b215">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b222" data-t="b222">延伸阅读 / 参考</a></nav></aside>
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>if (p[i] &lt; d) { swap(p[i], d); swap(b[i], x); }</code></td><td>带位置基的核心：把深度更大的表示留在基里；查询时按深度过滤，才不会用到 lca 以上的点。</td></tr><tr><td><code>if (bas[x][i] &amp;&amp; bpos[x][i] &gt; d) insPlain(t, bas[x][i]);</code></td><td>只取深度严格大于 lca 的基向量：它们张成的正好是 lca→x（不含 lca）那段的异或空间，y 侧同理。</td></tr><tr><td><code>insPlain(t, a[l]); 然后 for (i=19..0) if (k&gt;&gt;i&amp;1) k ^= t[i];</code></td><td>两侧各自过滤会漏掉 lca 本身，所以要单独加入 a_l；k 能被消成 0 当且仅当它属于这个临时基张成的空间。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>lca 本身必须单独加入：两侧都按“深度 > depth(lca)”过滤，会漏掉 lca 的点权。</li><li>x=y 时路径只有一个点，答案只可能是 0（空集）或 a_x，判断 k 时别漏掉空集的情况；a_i 可以为 0。</li><li>二进制跳表层数要盖住 2·10^5（取 18 层以上），且 BFS 时先算 up 再入栈，避免用到未初始化的祖先。</li></ul></div></div></details></div><div class="challenge"><div class="ct" id="b88">挑战 4 · 路径公约数计数</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">CF 990/G</span><span class="badge diff">2400</span><a href="https://codeforces.com/problemset/problem/990/G" target="_blank" rel="noopener">去 CF 做这题 ↗</a></div><div class="st"><p id="b89">题意：给一棵 n 个点的树，第 i 个点上的数是 a_i。对每一对 1≤x≤y≤n，记 g(x,y) 为 x 到 y 的简单路径上所有点（含两端）的数的最大公约数。要求对每个 i∈[1,2·10^5]，统计满足 g(x,y)=i 的点对 (x,y) 个数。</p><p id="b90">输入：第一行 n（1≤n≤2·10^5）。第二行 n 个整数 a_1..a_n（1≤a_i≤2·10^5）。接下来 n−1 行每行两个整数 x,y，表示树的一条边，保证这些边构成一棵树。</p><p id="b91">输出：对 i 从 1 到 2·10^5 升序处理，如果存在 g(x,y)=i 的点对，就输出一行两个整数 i 和这样的点对数；否则这个 i 什么也不输出。</p><p id="b92">关键约束：值域只有 2·10^5，而一个数最多只有约 160 个约数，这提示我们按约数（整除关系）而不是按路径去统计。</p></div><div class="cap" id="b93">样例 1</div><div class="csample">输入：
+3
+1 2 3
+1 2
+2 3
+
+输出：
+1 4
+2 1
+3 1</div><div class="cap" id="b94">样例 2</div><div class="csample">输入：
+6
+1 2 4 8 16 32
+1 6
+6 3
+3 4
+4 2
+6 5
+
+输出：
+1 6
+2 5
+4 6
+8 1
+16 2
+32 1</div><div class="cap" id="b95">样例 3</div><div class="csample">输入：
+4
+9 16 144 6
+1 3
+2 3
+4 3
+
+输出：
+1 1
+2 1
+3 1
+6 2
+9 2
+16 2
+144 1</div><div class="hintbox"><div class="ht">先只看提示（不剧透做法）</div><p id="b96">先别直接数 gcd=i，改数 h(d)：路径上所有点权都能被 d 整除的路径条数。这样只需考虑“权值是 d 的倍数”的那些点。</p><p id="b97">固定 d 时，这些点把树分成若干连通块；一个大小为 k 的连通块内部任意两点（含相同点）的路径都在块里，共贡献 k(k+1)/2 条路径。</p><p id="b98">h(d) 与答案的关系是 h(d)=Σ_{d|g} ans(g)，用莫比乌斯反演还原：ans(g)=Σ_{m: g|m} μ(m/g)·h(m)。剩下的问题是对所有 d 高效地求出 h(d)。</p></div><details><summary>想好了？点开完整思路</summary><div class="dc" id="b99"><p>设 h(d) 为满足“路径上每个点的权值都被 d 整除”的点对 (x,y)（x≤y，含 x=y）的个数。gcd 的定义保证：g(x,y)=g 的路径在所有 d|g 时被计入 h(d)，即 h(d)=Σ_{g: d|g} ans(g)。这是整除偏序上的 zeta 变换，莫比乌斯反演给出 ans(g)=Σ_{m: g|m} μ(m/g)·h(m)。</p><p>计算单个 h(d)：只保留权值是 d 的倍数的点，取这些点诱导出的森林。任意两点的路径全落在某个连通块内，当且仅当它们在同一个块；若块大小是 k，它能提供 k(k+1)/2 条合法点对（x=y 也算）。把各块贡献相加就是 h(d)。</p><p>对所有 d 一起做的办法：把点按权值分桶（按 a_v 的值）。对每个 d 枚举它的倍数 m=d,2d,…，把权值恰为 m 的桶里的点全部取出，得到 V_d。为了只连“两端都被 d 整除”的边，再把原树的边按 gcd(a_u,a_v) 分桶，对 d 的所有倍数 m 取出对应边：这些边的两端必然都在 V_d 里，正是诱导子图的边。</p><p>每组 d 用并查集合并：先把 V_d 中的点各自初始化为独立集合（只重置这些点，不要全数组 memset），再 union 上述边，最后对 V_d 中每个根累加 size·(size+1)/2。处理完这个 d，这些 size 就没有意义了，下一轮重新初始化。</p><p>复杂度：顶点枚举总量是 Σ_v τ(a_v)（τ 为约数个数，≤160），边枚举总量是 Σ_edges τ(gcd) ≤ 160(n−1)，再加上枚举倍数本身的 O(MAXA·H_MAXA)≈2.4·10^6，最后莫比乌斯反演一次 O(MAXA log MAXA)。答案最大 n(n+1)/2≈2·10^10，所有计数用 long long。</p><figure class="dia dia-steps"><figcaption>这题的思路骨架</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>设 h(d) 为满足“路径上每个点的权值都被 d 整除”的点对 (x,y)（x≤y，含 x=y）的个数。gcd </span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>计算单个 h(d)：只保留权值是 d 的倍数的点，取这些点诱导出的森林。任意两点的路径全落在某个连通块内，当且仅</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>对所有 d 一起做的办法：把点按权值分桶（按 a_v 的值）。对每个 d 枚举它的倍数 m=d,2d,…，把权值</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>每组 d 用并查集合并：先把 V_d 中的点各自初始化为独立集合（只重置这些点，不要全数组 memset），再 </span></div></div></figure></div></details><details><summary>还是不会？点开代码与拆解</summary><div class="dc" id="b100"><div class="cap">参考代码（C++17）</div><pre><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">const</span> <span class="k">int</span> MAXA = <span class="n">200000</span>;
+<span class="k">static</span> <span class="k">int</span> a[<span class="n">200005</span>];
+<span class="k">static</span> <span class="k">int</span> parDSU[<span class="n">200005</span>], szDSU[<span class="n">200005</span>];
+<span class="k">static</span> <span class="k">int</span> head[<span class="n">200005</span>], nxtEdge[<span class="n">400005</span>], toEdge[<span class="n">400005</span>], ecnt;
+<span class="k">static</span> <span class="k">long</span> <span class="k">long</span> hcnt[MAXA + <span class="n">1</span>], ans[MAXA + <span class="n">1</span>];
+<span class="k">static</span> <span class="k">int</span> mu[MAXA + <span class="n">1</span>];
+<span class="k">static</span> <span class="k">bool</span> isComp[MAXA + <span class="n">1</span>];
+<span class="k">static</span> <span class="k">int</span> primes[<span class="n">20005</span>], pcnt;
+
+<span class="k">int</span> <span class="f">findSet</span>(<span class="k">int</span> x) {
+    <span class="k">while</span> (parDSU[x] != x) {
+        parDSU[x] = parDSU[parDSU[x]];
+        x = parDSU[x];
+    }
+    <span class="k">return</span> x;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n;
+    <span class="k">if</span> (<span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n) != <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;a[i]);
+    <span class="k">memset</span>(head, -<span class="n">1</span>, <span class="k">sizeof</span>(head));
+    ecnt = <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">eu</span>(n), <span class="f">ev</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;u, &amp;v);
+        eu[i] = u;
+        ev[i] = v;
+        toEdge[ecnt] = v; nxtEdge[ecnt] = head[u]; head[u] = ecnt++;
+        toEdge[ecnt] = u; nxtEdge[ecnt] = head[v]; head[v] = ecnt++;
+    }
+
+    <span class="c">// 按权值分桶</span>
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">byVal</span>(MAXA + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) byVal[a[i]].<span class="k">push_back</span>(i);
+
+    <span class="c">// 按边 gcd 分桶</span>
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">byG</span>(MAXA + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> g = <span class="f">__gcd</span>(a[eu[i]], a[ev[i]]);
+        byG[g].<span class="k">push_back</span>(i);
+    }
+
+    <span class="c">// 线性筛求 mobius</span>
+    mu[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= MAXA; ++i) {
+        <span class="k">if</span> (!isComp[i]) { primes[pcnt++] = i; mu[i] = -<span class="n">1</span>; }
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; pcnt &amp;&amp; (<span class="k">long</span> <span class="k">long</span>)i * primes[j] &lt;= MAXA; ++j) {
+            <span class="k">int</span> p = primes[j];
+            isComp[i * p] = <span class="k">true</span>;
+            <span class="k">if</span> (i % p == <span class="n">0</span>) { mu[i * p] = <span class="n">0</span>; <span class="k">break</span>; }
+            mu[i * p] = -mu[i];
+        }
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; verts;
+    <span class="k">for</span> (<span class="k">int</span> d = <span class="n">1</span>; d &lt;= MAXA; ++d) {
+        <span class="k">bool</span> any = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> m = d; m &lt;= MAXA; m += d) {
+            <span class="k">if</span> (!byVal[m].<span class="k">empty</span>() || !byG[m].<span class="k">empty</span>()) { any = <span class="k">true</span>; <span class="k">break</span>; }
+        }
+        <span class="k">if</span> (!any) <span class="k">continue</span>;
+        verts.<span class="f">clear</span>();
+        <span class="k">for</span> (<span class="k">int</span> m = d; m &lt;= MAXA; m += d)
+            <span class="k">for</span> (<span class="k">int</span> v : byVal[m]) verts.<span class="k">push_back</span>(v);
+        <span class="k">if</span> (verts.<span class="k">empty</span>()) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">int</span> v : verts) { parDSU[v] = v; szDSU[v] = <span class="n">1</span>; }
+        <span class="k">for</span> (<span class="k">int</span> m = d; m &lt;= MAXA; m += d)
+            <span class="k">for</span> (<span class="k">int</span> ei : byG[m]) {
+                <span class="k">int</span> ru = <span class="f">findSet</span>(eu[ei]), rv = <span class="f">findSet</span>(ev[ei]);
+                <span class="k">if</span> (ru != rv) {
+                    <span class="k">if</span> (szDSU[ru] &lt; szDSU[rv]) <span class="k">swap</span>(ru, rv);
+                    parDSU[rv] = ru;
+                    szDSU[ru] += szDSU[rv];
+                }
+            }
+        <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> v : verts)
+            <span class="k">if</span> (<span class="f">findSet</span>(v) == v) sum += (<span class="k">long</span> <span class="k">long</span>)szDSU[v] * (szDSU[v] + <span class="n">1</span>) / <span class="n">2</span>;
+        hcnt[d] = sum;
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> g = <span class="n">1</span>; g &lt;= MAXA; ++g) {
+        <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> m = g; m &lt;= MAXA; m += g)
+            <span class="k">if</span> (mu[m / g] != <span class="n">0</span> &amp;&amp; hcnt[m]) s += (<span class="k">long</span> <span class="k">long</span>)mu[m / g] * hcnt[m];
+        ans[g] = s;
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= MAXA; ++i)
+        <span class="k">if</span> (ans[i] &gt; <span class="n">0</span>) <span class="k">printf</span>(<span class="s">"%d %lld\n"</span>, i, ans[i]);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap">关键片段拆解</div><table class="lines"><thead><tr><th>片段</th><th>作用 / 为什么</th></tr></thead><tbody><tr><td><code>for (int m = d; m &lt;= MAXA; m += d) for (int v : byVal[m]) verts.push_back(v);</code></td><td>V_d 就是所有“点权是 d 的倍数”的点；按权值分桶再枚举倍数，保证总枚举量等于各点约数个数之和。</td></tr><tr><td><code>for (int m = d; m &lt;= MAXA; m += d) for (int ei : byG[m]) union(eu[ei], ev[ei]);</code></td><td>边按 gcd 分桶：只有 d | gcd(a_u,a_v) 时这条边两端都在 V_d 内，才是诱导子图的边；总代价是 Σ τ(gcd)。</td></tr><tr><td><code>for (int g = 1; ...) for (int m = g; m &lt;= MAXA; m += g) if (mu[m/g]) s += mu[m/g]*hcnt[m];</code></td><td>h(d)=Σ_{d|g} ans(g) 的莫比乌斯反演，把“公约数被 d 整除”的计数还原成“gcd 恰为 g”的计数。</td></tr></tbody></table><div class="box warn"><div class="t">这题最容易错的地方</div><ul><li>h(d) 中包含 x=y 的单点路径：一个大小为 k 的块贡献 k(k+1)/2 而不是 k(k−1)/2，样例中 i=a_x 的单点路径也算数。</li><li>并查集只能重置 V_d 里的点；每个 d 都 memset 整个 parent 会退化成 O(n·MAXA) 而超时。</li><li>答案是 long long：n=2·10^5 时 n(n+1)/2≈2·10^10；另外输出只打印出现过的 i（即 ans[i]>0），不要输出 0。</li></ul></div></div></details></div><div class="box warn"><div class="t" id="b101">这一节最容易犯的 4 个错</div><p id="b102">下标从 0 开始：Fenwick 必须从 1 开始。</p><p id="b103">区间和用 sum(r)-sum(l-1)，忘记减 1。</p><p id="b104">long long：多次累加会溢出 int。</p><p id="b105">这组题都在 CF2300–2499 档：先保证暴力/边界正确，再谈优化。</p></div><div class="mathcard"><div class="mt" id="b106">数学补给 · lowbit 与区间划分</div><p id="b107">lowbit(i)=i&-i。Fenwick 把前缀 [1..i] 拆成 O(log n) 个不相交区间，每个区间对应一个节点。</p></div><div class="reproduce"><div class="rt" id="b108">自己动手复现</div><p id="b109">合上题解，先写出每题的暴力，并说明复杂度。</p><p id="b110">给每题造一组 n=1 和一组全相同的小数据。</p><p id="b111">对拍的 1000 组随机数据里，至少覆盖 2 种边界。</p></div><div class="think"><div class="tt" id="b112">举一反三 · 想清楚这些再往下走</div><div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div><ol><li id="b113"><div class="tq">区间加、单点查怎么用差分 + Fenwick 做？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF2300–2499 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b114"><div class="tq">区间加、区间和需要维护几个 BIT？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF2300–2499 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li><li id="b115"><div class="tq">带删除的连通性，为什么普通 DSU 不够？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc"><b>结论</b>：先自己写一遍判断依据，再对照本节四题的题解。<b>理由</b>：这一类题在 CF2300–2499 段通常会把两个工具拼起来；<b>常见错路</b>：只背模板，不问题面里的对象和操作。</div></details></li></ol></div><div class="box ok"><div class="t" id="b116">自测：能全部回答再进下一节</div><ul><li id="b117">不看笔记，能否说出 <b>玩偶走迷宫</b>（1236/D）的：识别信号 → 关键转化 → 复杂度？</li><li id="b118">不看笔记，能否说出 <b>括号串重排</b>（1598/F）的：识别信号 → 关键转化 → 复杂度？</li><li id="b119">不看笔记，能否说出 <b>树上路径异或</b>（1902/F）的：识别信号 → 关键转化 → 复杂度？</li><li id="b120">不看笔记，能否说出 <b>路径公约数计数</b>（990/G）的：识别信号 → 关键转化 → 复杂度？</li><li id="b121">如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li><li id="b122">本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li></ul></div><div class="box info"><div class="t" id="b123">延伸阅读 / 参考</div><ul><li id="b124">Codeforces 原题链接（每题卡上可点）</li><li id="b125">难度分章：CF1500 起，每 200 分一章。</li></ul></div>
+<aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">CF2300–2499 · 数据结构。4 道同档 CF 真题：1236/D、1598/F、1902/F、990/G</div><nav class="rt-body"><a class="rt-i lv2" href="#b0" data-t="b0">本节训练目标：在赛场上认出这个信号</a><a class="rt-i lv1" href="#b4" data-t="b4">识别信号：数据结构</a><a class="rt-i lv1" href="#b17" data-t="b17">常见转化：把题面变成可算的东西</a><a class="rt-i lv1" href="#b30" data-t="b30">树状数组：单点加、前缀和</a><a class="rt-i lv2" href="#b46" data-t="b46">例题 · 先自己做，再看解析</a><a class="rt-i lv1" href="#b48" data-t="b48">例题 1 · 玩偶走迷宫</a><a class="rt-i lv1" href="#b62" data-t="b62">例题 2 · 括号串重排</a><a class="rt-i lv1" href="#b77" data-t="b77">例题 3 · 树上路径异或</a><a class="rt-i lv1" href="#b88" data-t="b88">挑战 4 · 路径公约数计数</a><a class="rt-i lv2" href="#b101" data-t="b101">这一节最容易犯的 4 个错</a><a class="rt-i lv1" href="#b106" data-t="b106">数学补给 · lowbit 与区间划分</a><a class="rt-i lv2" href="#b108" data-t="b108">自己动手复现</a><a class="rt-i lv1" href="#b112" data-t="b112">举一反三 · 想清楚这些再往下走</a><a class="rt-i lv2" href="#b116" data-t="b116">自测：能全部回答再进下一节</a><a class="rt-i lv2" href="#b123" data-t="b123">延伸阅读 / 参考</a></nav></aside>
 <div class="nav"><a href="69.html">← 69 上一节</a><a href="71.html">71 下一节 →</a></div>
 <footer>深入学习 · 算法竞赛专题 · 由 tools/gen.py 生成<br>
 题目版权归 Codeforces 及各命题方所有；本页为学习用途的中文译述与原创题解。</footer>

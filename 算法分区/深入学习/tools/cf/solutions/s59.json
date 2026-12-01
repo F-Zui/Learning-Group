@@ -1,0 +1,169 @@
+{
+ "section": 59,
+ "problems": [
+  {
+   "id": "847/D",
+   "name_zh": "狗狗吃播",
+   "zh": [
+    "题意：一条数轴上小狗从 x = 0 出发，每 1 秒向右走 1 个单位；碗放在 x = 1..n，第 i 碗的食物要到第 t_i 秒才凉。小狗到达第 i 碗的时刻记作 m：若 m ≥ t_i，它立刻吃掉继续跑；若 m < t_i，它可以等到 t_i 吃完再走，也可以直接跳过。演出共 T 秒，只有在严格早于 T 的时刻能吃到才算数（恰好在 T 到达的碗不能吃）。问最多能吃几碗。",
+    "输入格式：第一行两个整数 n 和 T（1 ≤ n ≤ 2·10^5，1 ≤ T ≤ 2·10^9）；第二行 n 个整数 t_1, t_2, ..., t_n（1 ≤ t_i ≤ 10^9），表示每碗食物的放凉时刻。",
+    "输出格式：输出一个整数，表示 T 秒内最多能吃到多少碗。",
+    "关键约束：n 到 2·10^5、T 到 2·10^9，不能按时间或按位置逐秒模拟；需要把“在某个碗前干等”重新理解成“在起点先等一段时间”，从而把问题压成一维区间覆盖。"
+   ],
+   "hint": [
+    "提示 1：先考虑一个简单的策略族——小狗只在起点等 x 秒，之后一刻不停地向右跑。它恰好吃到第 i 碗当且仅当 t_i ≤ i + x 且 i + x < T。问题：这种“只在起点等”的策略会不会比“在某个碗前等”更差？",
+    "提示 2：不会更差。把策略中在第 i 碗之前的累计等待记作 W_i，则到达时刻是 i + W_i；取最后一个吃到的碗的累计等待 x = W_k 挪到起点，到达第 i 碗变成 i + x ≥ i + W_i ≥ t_i，而 i + x ≤ k + x < T，原来吃到的碗一个不落。",
+    "提示 3：于是每个碗对应一个 x 的可行区间 [max(0, t_i − i), T − i)，要求被最多区间同时覆盖的点的覆盖数。拆成 (左端点, +1) 与 (右端点, −1) 事件扫描即可，注意同一位置先处理右端点。"
+   ],
+   "idea": [
+    "关键观察：任何策略都可以无损失地改写成“在起点先等 x 秒，然后匀速向右、路上遇到已放凉的碗就吃”。证明：设第 i 碗之前的累计等待为 W_i，则到达时刻为 i + W_i，吃到就要求 i + W_i ≥ t_i 且 i + W_i < T；取最后一个吃到的碗 k，令 x = W_k，只把 x 秒等待挪到起点，则到达第 i 碗的时刻 i + x ≥ i + W_i ≥ t_i（等待量只增不减），且 i + x ≤ k + x < T，所以原先吃到的碗全部还能吃到。",
+    "这样“第 i 碗被吃”等价于 max(0, t_i − i) ≤ x < T − i：下界来自“到达时已经放凉”，上界来自“必须严格早于 T 到达”。所有端点是整数，因此只需考虑整数 x，问题变成：数轴上有 n 个左闭右开区间，求被最多区间覆盖的点的覆盖数。",
+    "扫描线求解：对每个非空区间生成两个事件 (l, +1)、(r, −1)，按位置排序；同一位置必须让 −1 先于 +1 处理——区间 [l, r) 在 x = r 处已经失效，若先加后减会把“恰好等于上界”的错误覆盖算进答案。",
+    "从左到右累加事件值，过程中出现的最大覆盖数就是答案；复杂度 O(n log n)（排序）与 O(n) 空间。实现要点：T、t_i 都可能到 2·10^9/10^9，t_i − i 与 T − i 用 long long；r ≤ 0 的区间直接丢弃。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    long long T;\n    if (scanf(\"%d %lld\", &n, &T) != 2) return 0;\n    vector<pair<long long, int>> ev;\n    ev.reserve(2 * (size_t)n);\n    for (int i = 1; i <= n; ++i) {\n        long long t;\n        scanf(\"%lld\", &t);\n        long long l = max(0LL, t - i);  // 需要等待的秒数下界\n        long long r = T - i;            // 到达第 i 碗必须严格早于 T\n        if (l < r) {\n            ev.push_back({l, 1});\n            ev.push_back({r, -1});\n        }\n    }\n    sort(ev.begin(), ev.end(), [](const pair<long long, int>& x, const pair<long long, int>& y) {\n        if (x.first != y.first) return x.first < y.first;\n        return x.second < y.second; // 同一位置先处理右端点（闭），再处理左端点（开）\n    });\n    int cur = 0, ans = 0;\n    for (size_t i = 0; i < ev.size(); ++i) {\n        cur += ev[i].second;\n        if (cur > ans) ans = cur;\n    }\n    printf(\"%d\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "long long l = max(0LL, t - i);",
+     "l 是起点等待量的下界：到达第 i 碗的时刻 i + x 必须不早于 t_i，即 x ≥ t_i − i；上界由下一行的 r = T − i 给出（必须严格早于 T 到达，故 x < T − i）。"
+    ],
+    [
+     "sort(...) 里同一位置先返回 x.second < y.second;",
+     "同一位置必须让右端点事件先处理：区间 [l, r) 在 x = r 处已经不覆盖这个点，先加后减会把“恰好等于上界”的错误覆盖计入答案。"
+    ],
+    [
+     "cur += ev[i].second; if (cur > ans) ans = cur;",
+     "扫描线从左到右维护当前被多少个区间覆盖，所有位置上覆盖数的最大值就是能同时吃到的碗数。"
+    ]
+   ],
+   "pitfalls": [
+    "区间是左闭右开：到达时刻必须严格早于 T，所以右端点是 T − i（x < T − i），判断区间非空要用 l < r；写成 ≤ 或少减 1 会多算一碗。",
+    "同一位置的排序必须是“−1 在前、+1 在后”。先加后减会把 x 恰好等于某个 r 的瞬间算成覆盖，构造数据如 n=5, T=7, t={3,6,2,7,5} 就会得到 3 而正确答案是 2。",
+    "T ≤ 2·10^9 且 t_i ≤ 10^9，t_i − i、T − i 要开 long long；n=1、所有区间为空（答案 0）等边界也要正常输出。"
+   ]
+  },
+  {
+   "id": "703/D",
+   "name_zh": "偶数次异或和",
+   "zh": [
+    "题意：给定长度为 n 的非负整数数组 a。对每个询问 [l, r]，考察区间 a_l..a_r 中每个出现偶数次的整数（出现 2 次、4 次……的数只写一次），把写下的数全部异或起来，求这个异或和。",
+    "输入格式：第一行 n（1 ≤ n ≤ 10^6）；第二行 n 个整数 a_1..a_n（1 ≤ a_i ≤ 10^9）；第三行 m（1 ≤ m ≤ 10^6）；接下来 m 行，每行两个整数 l r（1 ≤ l ≤ r ≤ n），表示一次询问。",
+    "输出格式：输出 m 行，第 i 行是第 i 个询问的答案（按输入顺序）。",
+    "关键约束：n 与 m 都到 10^6，总数据量大，必须做到 O((n + m) log n) 并且使用快速读入；不能对每个询问暴力枚举区间。"
+   ],
+   "hint": [
+    "提示 1：直接维护“出现偶数次的值的异或”不好做。试试把“区间内所有数的异或和”与“区间内不同值的异或和”异或起来：出现奇数次的值在两处各留一次、正好抵消，剩下的就是出现偶数次的值。",
+    "提示 2：全部数的异或和用前缀异或 O(1) 得到；不同值的异或和要离线：把询问按右端点排序，扫描时只让“每个值最后一次出现的位置”带这个值。",
+    "提示 3：用树状数组维护这种“带权最后一次出现”的异或前缀和：右端点右移一格只做两次单点修改（旧位置清零、新位置写值），区间异或 = 两个前缀异或的异或。"
+   ],
+   "idea": [
+    "关键恒等式：设 S 为区间内所有元素的异或和（出现奇数次的值各留一次），D 为区间内所有不同值的异或和（每个值只留一次）。对某个出现 c 次的值 v：c 为奇数时它在 S 和 D 中各出现一次，异或后抵消；c 为偶数时它在 S 中完全抵消、却在 D 中出现一次。所以答案 = S ^ D，恰好就是出现偶数次的值。",
+    "S 用前缀异或 pref[r] ^ pref[l−1] 得到，O(1)。D 用离线扫描：把所有询问按右端点 r 排序，让 r 从 1 到 n 依次把 a[r] 加入一个位置结构，结构只在“每个值当前最后一次出现的位置”存该值，其余位置为 0。这样任意时刻对 [l, r0] 求异或，位置 ≥ l 的“最后一次出现”正好是 [l, r0] 中的所有不同值（最后一次出现小于 l 的值在区间里没出现过）。",
+    "把 a[r] 加入时：若它上次出现在位置 p，先在 p 处异或掉 a[r]（等效置 0），再在 r 处写入 a[r]。前缀异或用树状数组维护——把加法换成异或即可，异或满足结合律且可逆，单点修改与前缀查询仍是 O(log n)。",
+    "总复杂度 O((n + m) log n)、空间 O(n + m)。实现要点：n、m 到 10^6，必须手写 fread 快读；询问按 r 排序（或按 r 做计数排序）后统一回答；答案用 int 即可（a_i < 2^30，异或不会溢出）。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nnamespace io {\nconst int BUF = 1 << 20;\nchar in[BUF];\nint ip = 0, il = 0;\ninline int gc() {\n    if (ip == il) {\n        il = (int)fread(in, 1, BUF, stdin);\n        ip = 0;\n        if (il <= 0) return -1;\n    }\n    return in[ip++];\n}\ninline bool ri(int& x) {\n    int c = gc();\n    while (c != -1 && (c < '0' || c > '9') && c != '-') c = gc();\n    if (c == -1) return false;\n    bool neg = false;\n    if (c == '-') { neg = true; c = gc(); }\n    int v = 0;\n    while (c >= '0' && c <= '9') { v = v * 10 + (c - '0'); c = gc(); }\n    x = neg ? -v : v;\n    return true;\n}\n} // namespace io\n\nint main() {\n    int n;\n    if (!io::ri(n)) return 0;\n    vector<int> a(n + 1), pref(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        io::ri(a[i]);\n        pref[i] = pref[i - 1] ^ a[i];\n    }\n    vector<int> comp(a.begin() + 1, a.end());\n    sort(comp.begin(), comp.end());\n    comp.erase(unique(comp.begin(), comp.end()), comp.end());\n    int k = (int)comp.size();\n    vector<int> last(k, 0);\n\n    vector<int> bit(n + 1, 0);\n    auto upd = [&](int i, int v) {\n        for (; i <= n; i += i & -i) bit[i] ^= v;\n    };\n    auto qry = [&](int i) {\n        int s = 0;\n        for (; i > 0; i -= i & -i) s ^= bit[i];\n        return s;\n    };\n\n    int m;\n    if (!io::ri(m)) return 0;\n    vector<int> ql(m), qr(m), ord(m), ans(m, 0);\n    for (int j = 0; j < m; ++j) {\n        io::ri(ql[j]);\n        io::ri(qr[j]);\n        ord[j] = j;\n    }\n    sort(ord.begin(), ord.end(), [&](int x, int y) { return qr[x] < qr[y]; });\n\n    int ptr = 0;\n    for (int r = 1; r <= n; ++r) {\n        int id = (int)(lower_bound(comp.begin(), comp.end(), a[r]) - comp.begin());\n        if (last[id]) upd(last[id], a[r]); // 旧位置的值异或掉\n        upd(r, a[r]);\n        last[id] = r;\n        while (ptr < m && qr[ord[ptr]] == r) {\n            int j = ord[ptr++];\n            int l = ql[j];\n            ans[j] = pref[r] ^ pref[l - 1] ^ qry(r) ^ qry(l - 1);\n        }\n    }\n\n    string out;\n    out.reserve((size_t)m * 11);\n    char tmp[16];\n    for (int j = 0; j < m; ++j) {\n        int len = snprintf(tmp, sizeof(tmp), \"%d\\n\", ans[j]);\n        out.append(tmp, len);\n    }\n    fwrite(out.data(), 1, out.size(), stdout);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "ans[j] = pref[r] ^ pref[l - 1] ^ qry(r) ^ qry(l - 1);",
+     "前两项是区间全部元素的异或，后两项是区间内不同值的异或；两者异或后，奇数次的值互相抵消，只剩出现偶数次的值。"
+    ],
+    [
+     "if (last[id]) upd(last[id], a[r]); upd(r, a[r]); last[id] = r;",
+     "每读入 a[r]，把该值上一次出现的位置异或清零，只在最新的位置保留它；于是结构里任意时刻每个不同值最多贡献一次。"
+    ],
+    [
+     "auto upd = [&](int i, int v) { for (; i <= n; i += i & -i) bit[i] ^= v; };",
+     "树状数组把加法换成异或：异或可逆、满足结合律，单点修改与前缀查询都是 O(log n)，总 O((n+m) log n)。"
+    ]
+   ],
+   "pitfalls": [
+    "n 和 m 都到 10^6，输入有约 3·10^6 个整数，cin 不解绑或 scanf 都可能超时：必须手写 fread 快读，输出也应拼进一个字符串一次性写出，而不是逐个 printf。",
+    "询问必须离线按右端点 r 挂好再扫描；若扫完整个数组才按输入顺序回答，结构里混入了 r 之后的元素，答案会错。",
+    "last 初值为 0，调用更新前必须先判断非 0：树状数组在 i = 0 时 i += i & -i 永远为 0，会死循环。另外 l = 1 时 qry(0) 要直接返回 0。"
+   ]
+  },
+  {
+   "id": "1207/F",
+   "name_zh": "取模求和",
+   "zh": [
+    "题意：有一个长度为 500000 的数组 a（下标 1..500000），初始全为 0。需要处理两种操作：1 x y 表示 a_x += y；2 x y 表示求所有满足 i mod x = y（1 ≤ i ≤ 500000）的 a_i 之和。回答每个查询操作。",
+    "输入格式：第一行 q（1 ≤ q ≤ 5·10^5）；接下来 q 行，每行三个整数 t x y。t = 1 时 1 ≤ x ≤ 5·10^5、−1000 ≤ y ≤ 1000；t = 2 时 1 ≤ x ≤ 5·10^5、0 ≤ y < x。保证至少有一次 t = 2 的操作。",
+    "输出格式：对每个 t = 2 的操作输出一行，表示对应的和。",
+    "关键约束：数组长度固定 N = 5·10^5、操作数 q 到 5·10^5；一次查询若直接枚举余数类代价是 N/x，x 很小时会退化，需要根号分治。"
+   ],
+   "hint": [
+    "提示 1：观察单次查询 2 x y 的暴力代价：枚举 i = y, y + x, ... ≤ N，共 N/x 个，x 越大越快。慢的只有 x 很小的情况。",
+    "提示 2：对小的 x 预维护答案：x ≤ K 时只有 K² 种 (x, y) 组合，每次修改 a_x += y 只影响每个模数 k 下的一个余数类，可以 O(K) 更新所有小模数的表。",
+    "提示 3：大 x 直接暴力枚举，代价 ≤ N/K。取 K ≈ √N ≈ 700，单次操作 O(√N)，总复杂度 O(q√N)。"
+   ],
+   "idea": [
+    "根号分治的出发点：查询 2 x y 的暴力复杂度是 O(N/x)，所以大 x 很便宜、小 x 很贵；而修改 1 x y 对任何模数的影响都只有“一个余数类”，可以让每个修改付出 O(K) 来换取所有小模数答案的即时正确。",
+    "维护 s[k][r]（1 ≤ k ≤ K，0 ≤ r < k）表示当前所有满足 i mod k = r 的 a_i 之和。修改 a_x += y 时，对每个 k ≤ K 做 s[k][x mod k] += y，代价 O(K)；查询若 x ≤ K，直接查 s[x][y]，O(1)。",
+    "若 x > K，就暴力枚举 i：第一个满足 i ≡ y (mod x) 且 i ≥ 1 的数是 y（当 y > 0）或 x（当 y = 0，因为下标从 1 开始），之后每次加 x 直到 N，代价不超过 N/K。",
+    "取 K = 700（≈ √500000），单次操作最坏约 700 + 714，总复杂度 O(q√N)、空间 O(K² + N)。实现要点：a、s 与答案都用 long long（单点可累加到 5·10^8，总和到 2.5·10^14）。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int N = 500000;\nconst int K = 700;\n\nstatic long long smallSum[K + 1][K + 1];\n\nint main() {\n    int q;\n    if (scanf(\"%d\", &q) != 1) return 0;\n    vector<long long> a(N + 1, 0);\n    for (int qi = 0; qi < q; ++qi) {\n        int t, x;\n        long long y;\n        scanf(\"%d %d %lld\", &t, &x, &y);\n        if (t == 1) {\n            a[x] += y;\n            for (int k = 1; k <= K; ++k) smallSum[k][x % k] += y;\n        } else {\n            long long res = 0;\n            if (x <= K) {\n                res = smallSum[x][y];\n            } else {\n                int start = (y == 0) ? x : (int)y;\n                for (int i = start; i <= N; i += x) res += a[i];\n            }\n            printf(\"%lld\\n\", res);\n        }\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (int k = 1; k <= K; ++k) smallSum[k][x % k] += y;",
+     "修改 a_x 对每个模数 k 只影响余数类 x mod k，用 O(K) 把所有小模数的答案同步维护好。"
+    ],
+    [
+     "if (x <= K) res = smallSum[x][y];",
+     "小模数的查询直接查预维护表，O(1) 回答，避免 O(N/x) 的枚举。"
+    ],
+    [
+     "int start = (y == 0) ? x : (int)y; for (int i = start; i <= N; i += x) res += a[i];",
+     "大模数暴力枚举余数类，代价不超过 N/K；y = 0 时第一个数是 x 而不是 0（下标从 1 开始）。"
+    ]
+   ],
+   "pitfalls": [
+    "y = 0 时余数类从 x 开始而不是 0；若从 0 开始枚举会访问不存在的 a[0]，或让 i = 0 参与求和导致下标越界。",
+    "a_x 可能被加很多次（每次 ±1000），单点可到 5·10^8、总和到 2.5·10^14，a、smallSum 和查询答案必须用 long long；y 为负时答案也可能为负。",
+    "阈值 K 要取在 √N ≈ 700 附近：太小会让 x > K 的暴力退化（K=100 时单次 5000 步），太大则每次修改要更新 5000 个模数；此外 smallSum 要开 [K+1][K+1]，k 最大到 700、余数最大到 699。"
+   ]
+  },
+  {
+   "id": "689/D",
+   "name_zh": "区间最值相遇",
+   "zh": [
+    "题意：给定两个长度为 n 的整数数组 a 和 b。对每一对 1 ≤ l ≤ r ≤ n，分别求 max_{l ≤ i ≤ r} a_i 与 min_{l ≤ i ≤ r} b_i；统计有多少对 (l, r) 使这两个值相等。",
+    "输入格式：第一行 n（1 ≤ n ≤ 2·10^5）；第二行 n 个整数 a_1..a_n；第三行 n 个整数 b_1..b_n（−10^9 ≤ a_i, b_i ≤ 10^9）。",
+    "输出格式：输出一个整数，即满足条件的区间个数；最多约 n(n+1)/2 ≈ 2·10^10，需要用 64 位整数。",
+    "关键约束：n 到 2·10^5，枚举所有区间是 O(n²) 不可行；需要利用“固定左端点后差值单调”这一性质，配合 O(1) 区间最值查询做到 O(n log n)。"
+   ],
+   "hint": [
+    "提示 1：固定左端点 l，把 f(r) = max a[l..r] − min b[l..r] 看成 r 的函数。r 变大时 max 只可能变大、min 只可能变小，所以 f(r) 单调不减。",
+    "提示 2：f 单调不减，所以 f(r) = 0 的 r 一定是一段连续区间：二分出第一个 f(r) ≥ 0 的位置 first、最后一个 f(r) ≤ 0 的位置 last，这段长度就是固定 l 的贡献。",
+    "提示 3：判断 f(mid) 需要 O(1) 的区间最大值 / 区间最小值，用 ST 表（稀疏表）预处理，每次合并两块长度 2^k 的区间即可。总复杂度 O(n log n)。"
+   ],
+   "idea": [
+    "关键观察：固定 l，当 r 增大时 max a[l..r] 只可能变大，min b[l..r] 只可能变小，于是 f(r) = max a[l..r] − min b[l..r] 单调不减。这个单调性是整道题的支点。",
+    "既然 f 单调不减，f(r) = 0 的解集就是一段连续的 r：first 取第一个 f(r) ≥ 0 的下标，last 取最后一个 f(r) ≤ 0 的下标；若 first ≤ last，则 [first, last] 上既有 f ≥ 0 又有 f ≤ 0，只能是 f = 0，贡献为 last − first + 1；若 first > last（f 从负数直接跳到正数）或某个端点不存在，贡献为 0。",
+    "求 f(mid) 要 O(1) 的区间最值：用 ST 表。mx[k][i] 表示从 i 开始、长度 2^k 的最大值（mn 同理），建表时 mx[k][i] = max(mx[k−1][i], mx[k−1][i + 2^(k−1)])；查询 [l, r] 时令 k = floor(log2(r−l+1))，取 mx[k][l] 与 mx[k][r−2^k+1] 的最大值（两段允许重叠）。",
+    "对每个 l 做两次二分，单次 O(log n)，总复杂度 O(n log n)、空间 O(n log n)。实现要点：f 可能到 2·10^9，用 long long 计算；答案最坏约 2·10^10，也要 long long；二分的 r 范围是 [l, n]。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXN = 200005;\nconst int LOGN = 18;\n\nstatic int mx[LOGN][MAXN];\nstatic int mn[LOGN][MAXN];\nstatic int lg[MAXN];\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<int> a(n + 1), b(n + 1);\n    for (int i = 1; i <= n; ++i) scanf(\"%d\", &a[i]);\n    for (int i = 1; i <= n; ++i) scanf(\"%d\", &b[i]);\n\n    lg[1] = 0;\n    for (int i = 2; i <= n; ++i) lg[i] = lg[i / 2] + 1;\n    for (int i = 1; i <= n; ++i) { mx[0][i] = a[i]; mn[0][i] = b[i]; }\n    for (int k = 1; k < LOGN; ++k) {\n        int half = 1 << (k - 1), len = 1 << k;\n        for (int i = 1; i + len - 1 <= n; ++i) {\n            mx[k][i] = max(mx[k - 1][i], mx[k - 1][i + half]);\n            mn[k][i] = min(mn[k - 1][i], mn[k - 1][i + half]);\n        }\n    }\n    auto qmax = [&](int l, int r) {\n        int k = lg[r - l + 1];\n        return max(mx[k][l], mx[k][r - (1 << k) + 1]);\n    };\n    auto qmin = [&](int l, int r) {\n        int k = lg[r - l + 1];\n        return min(mn[k][l], mn[k][r - (1 << k) + 1]);\n    };\n    auto diff = [&](int l, int r) -> long long {\n        return (long long)qmax(l, r) - (long long)qmin(l, r);\n    };\n\n    long long ans = 0;\n    for (int l = 1; l <= n; ++l) {\n        int lo = l, hi = n, first = -1;\n        while (lo <= hi) { // 第一个 diff >= 0 的位置\n            int mid = (lo + hi) >> 1;\n            if (diff(l, mid) >= 0) { first = mid; hi = mid - 1; }\n            else lo = mid + 1;\n        }\n        if (first == -1) continue;\n        lo = l; hi = n;\n        int last = -1;\n        while (lo <= hi) { // 最后一个 diff <= 0 的位置\n            int mid = (lo + hi) >> 1;\n            if (diff(l, mid) <= 0) { last = mid; lo = mid + 1; }\n            else hi = mid - 1;\n        }\n        if (last >= first) ans += (long long)(last - first + 1);\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "int k = lg[r - l + 1]; return max(mx[k][l], mx[k][r - (1 << k) + 1]);",
+     "ST 表 O(1) 区间最大值：用两块长度 2^k 的区间覆盖 [l, r]，允许重叠；min 同理，于是 f(mid) 可以 O(1) 求出。"
+    ],
+    [
+     "if (diff(l, mid) >= 0) { first = mid; hi = mid - 1; } else lo = mid + 1;",
+     "f(r) 单调不减，所以“f(r) ≥ 0”是单调谓词，二分出第一个满足它的位置 first；对称地二分出最后一个 f(r) ≤ 0 的位置 last。"
+    ],
+    [
+     "if (last >= first) ans += (long long)(last - first + 1);",
+     "单调性保证 [first, last] 上的每个 r 都同时满足 f ≥ 0 与 f ≤ 0，也就是 f = 0；个数为 last − first + 1，用 long long 累加。"
+    ]
+   ],
+   "pitfalls": [
+    "答案最大约 n(n+1)/2 ≈ 2·10^10，必须用 long long；同时 max a − min b 也要转 long long 再比较，a、b 可到 ±10^9。",
+    "二分区间是 [l, n]（区间非空），且 first、last 可能不存在：例如 f(l) > 0 时 first 有值但 last 无值，此时应贡献 0，不能直接加 last − first + 1。",
+    "ST 表 k 维要开到 18（2^17 = 131072 < 2·10^5 ≤ 2^18 = 262144），lg 数组要预处理；当 n = 1 时 lg[1] = 0，数组第二维至少 n+1。"
+   ]
+  }
+ ]
+}

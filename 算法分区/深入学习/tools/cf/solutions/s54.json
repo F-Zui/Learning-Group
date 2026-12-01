@@ -1,0 +1,173 @@
+{
+ "section": 54,
+ "problems": [
+  {
+   "id": "671/B",
+   "name_zh": "罗宾汉分钱",
+   "zh": [
+    "题意：Kekoland 有 n 个市民，第 i 个人手里有 c_i 枚金币。每天罗宾汉会从当前最富的人那里拿走恰好 1 枚金币，交给拿走之后最穷的那个人（如果最富或最穷的人不唯一，他随便挑一个，题目保证挑谁都不影响最终答案）。他还有 k 天就要退休了，问这 k 天过完之后，最富与最穷的人的金币数之差是多少。",
+    "输入格式：第一行两个整数 n 和 k（1 ≤ n ≤ 5·10^5，0 ≤ k ≤ 10^9）。第二行 n 个整数 c_i（1 ≤ c_i ≤ 10^9），依次表示每个市民的初始金币数。",
+    "输出格式：输出一行一个整数，即 k 天之后最大值与最小值之差。",
+    "关键约束：n 最大 5·10^5、k 最大 10^9，一天一天模拟必然超时；金币总数最大可达 5·10^14，凡是和、乘积相关的地方都要用 64 位整数。"
+   ],
+   "hint": [
+    "把每天的一次转移拆成两个方向分别看：一直“给当前最穷的人 +1”能把最小值抬到多高？一直“从当前最富的人 -1”能把最大值压到多低？",
+    "对“把所有小于 x 的数补到 x 一共要花多少枚金币”做二分，就能用 O(log C) 找到两个方向各自能走到的极限值。",
+    "别忘了金币总数守恒：最小值不可能超过 ⌊S/n⌋，最大值不可能低于 ⌈S/n⌉，这两个硬性界要和二分结果取 min / max。"
+   ],
+   "idea": [
+    "关键观察：每次操作同时做了两件事——让“最小值那一侧”长高一点，也让“最大值那一侧”削低一点，而答案只由最终的最小值和最大值决定。由于接收方一定是（拿走之后的）最穷的人，最小值的增长过程与“反复给当前最小值 +1”完全一致；最大值同理，等价于“反复给当前最大值 -1”。两个方向可以分开计算。",
+    "先看抬升侧：把所有数排序，令 cost(x) = Σ_{a_i < x} (x - a_i) 表示“把小于 x 的数都补到 x”需要多少枚金币。cost 关于 x 单调不减，于是可以二分出最大的 x 使 cost(x) ≤ k，这就是 k 次加操作下最小值能被抬到的上界。排序后用前缀和配合 lower_bound，单次 cost 的计算是 O(log n)。",
+    "压低侧完全对称：令 cost2(y) = Σ_{a_i > y} (a_i - y)，二分出最小的 y 使 cost2(y) ≤ k，就是最大值能被压到的下界。",
+    "但两个方向共享同一个 k，直接相减会得到小于真实答案甚至负数的结果，所以还要补上总量守恒的约束：最小值永远 ≤ ⌊S/n⌋（否则总和会超过 S），最大值永远 ≥ ⌈S/n⌉。把二分结果分别与这两个平均值界取 min / max，才得到真正能达到的最终极值，二者之差就是答案。",
+    "复杂度：排序 O(n log n)，两次二分各 O(log 10^9) 轮、每轮一次二分查找，总 O(n log n)。全程使用 long long。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n;\n    long long k;\n    if (scanf(\"%d %lld\", &n, &k) != 2) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; i++) scanf(\"%lld\", &a[i]);\n    sort(a.begin(), a.end());\n    vector<long long> pre(n + 1, 0);\n    for (int i = 0; i < n; i++) pre[i + 1] = pre[i] + a[i];\n    long long S = pre[n];\n\n    long long lo = 0, hi = 2000000000LL;\n    while (lo < hi) {\n        long long mid = lo + (hi - lo + 1) / 2;\n        int p = (int)(lower_bound(a.begin(), a.end(), mid) - a.begin());\n        long long cost = mid * (long long)p - pre[p];\n        if (cost <= k) lo = mid; else hi = mid - 1;\n    }\n    long long mn = lo;\n\n    lo = 0; hi = 2000000000LL;\n    while (lo < hi) {\n        long long mid = lo + (hi - lo) / 2;\n        int p = (int)(upper_bound(a.begin(), a.end(), mid) - a.begin());\n        long long cost = (S - pre[p]) - mid * (long long)(n - p);\n        if (cost <= k) hi = mid; else lo = mid + 1;\n    }\n    long long mx = lo;\n\n    long long avgLo = S / n;\n    long long avgHi = (S + n - 1) / n;\n    if (mn > avgLo) mn = avgLo;\n    if (mx < avgHi) mx = avgHi;\n    printf(\"%lld\\n\", mx - mn);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "sort(a.begin(), a.end()) 与前缀和 pre[]",
+     "排序后“小于 x 的数的个数”和“它们的和”都能通过 lower_bound / upper_bound 一次定位，cost 的计算被压到对数级。"
+    ],
+    [
+     "if (cost <= k) lo = mid; else hi = mid - 1;  （mid = lo + (hi - lo + 1) / 2）",
+     "这是“最大的可行值”型二分，mid 取上中位数才能保证 lo/hi 相邻时不死循环，也才能收敛到满足条件的最大值。"
+    ],
+    [
+     "if (mn > avgLo) mn = avgLo; if (mx < avgHi) mx = avgHi;",
+     "总量守恒给出的硬性上下界：最小值不能超过 ⌊S/n⌋、最大值不能低于 ⌈S/n⌉，把两个方向各自独立的二分结果修正到同一个可行解上。"
+    ]
+   ],
+   "pitfalls": [
+    "k 与 a_i 都能到 10^9，二分上界要开到 2·10^9 以上（本实现取 2e9，更大的值反正会被平均值界截断），且 mid * p 这类乘积必须用 long long，否则溢出。",
+    "求“最大的 x 使 cost(x) ≤ k”时 mid 必须取上中位数 (lo + hi + 1) / 2；取下中位数在 lo、hi 相邻时会死循环。",
+    "不能把两个方向独立二分的值直接相减：k 只有一份，必须再与 ⌊S/n⌋、⌈S/n⌉ 取 min / max，否则答案可能变成负数（例如 1 2 且 k = 1 时两侧独立结果分别是 2 和 1）。"
+   ]
+  },
+  {
+   "id": "1223/D",
+   "name_zh": "序列整理",
+   "zh": [
+    "题意：给定一个长度为 n 的整数序列 a。一次操作是：选定某个整数 x，把序列中所有等于 x 的元素整体搬到序列最前面，或者整体搬到序列最后面（一次操作只能选一个方向）。要求用最少的操作次数把序列变成非降序，并对每个询问输出这个最少次数。q 个询问互相独立。",
+    "输入格式：第一行一个整数 q（1 ≤ q ≤ 3·10^5），表示询问个数。接下来每个询问占两行：第一行 n（1 ≤ n ≤ 3·10^5），第二行 n 个整数 a_i（1 ≤ a_i ≤ n）。保证所有询问的 n 之和不超过 3·10^5。",
+    "输出格式：每个询问输出一行一个整数，表示把该序列排成非降序所需的最少操作次数。",
+    "关键约束：q 与 Σn 都是 3·10^5，单个询问只能做到 O(n) 或 O(n log n)，不能对每个询问做任何平方级别的枚举或搜索。"
+   ],
+   "hint": [
+    "正着很难想，反过来想：哪些数“不需要动”？显然是在最终（有序）序列里仍然保持原有先后、彼此不交错的那些数。",
+    "设 first(v)、last(v) 分别是值 v 最左、最右出现的位置。若两个相邻的值 v < w 都不动，就必须有 last(v) < first(w)——它们在原序列里必须一前一后、完全不交错。",
+    "所以“不动的数”必须是出现过的值里数值连续的一段，且逐对满足 last < first；答案 = 出现过的不同值个数 − 最长的那一段长度。"
+   ],
+   "idea": [
+    "关键观察：被移动的数的集合与不动的数的集合互补。不动的那些值在排序后的最终序列里必须保持原序列中的相对顺序，因此若 d 中相邻的两个值 v < w 都不动，就必须有 last(v) < first(w)：否则它们的出现位置交错，无论怎么搬别的数，v 和 w 都不可能同时保持原位。",
+    "另外，不动的值在数值上也必须相邻（中间不能夹着出现过的其它值），那些中间值既然都被搬走了，v 与 w 之间就出现了缺口，排序无法完成。反过来，只要 d 是出现过的值里数值连续的一段、并且相邻值都满足 last < first，就一定可行：比 d 最小值小的值依次搬到前面，比 d 最大值大的值依次搬到后面即可。",
+    "于是问题变成：把所有出现过的不同值从小到大排好，求最长的一段连续值，使相邻的 v < w 满足 last(v) < first(w)。这是一维 DP：按值从小到大扫，若上一个值的最右位置 prevLast < first(v) 就把当前值接到段尾（cur + 1），否则以 v 为新的段起点（cur = 1）。",
+    "答案 = 出现过的不同值个数 − 最长段长度。复杂度：每个询问 O(n) 统计 first/last，再 O(n) 扫一遍值域，总 O(Σn)。",
+    "注意“连续”是在出现过的值里连续：a_i ≤ n，但很多值可能根本不出现，它们不产生任何约束。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic char ibuf[1 << 22];\nstatic int ipos = 0, ilen = 0;\n\nstatic inline int gc() {\n    if (ipos >= ilen) {\n        ilen = (int)fread(ibuf, 1, sizeof(ibuf), stdin);\n        ipos = 0;\n        if (ilen <= 0) return -1;\n    }\n    return (unsigned char)ibuf[ipos++];\n}\n\nstatic inline int readInt() {\n    int c = gc();\n    while (c != -1 && (c < '0' || c > '9')) c = gc();\n    int x = 0;\n    while (c >= '0' && c <= '9') { x = x * 10 + (c - '0'); c = gc(); }\n    return x;\n}\n\nint main() {\n    int q = readInt();\n    vector<int> first, last;\n    while (q-- > 0) {\n        int n = readInt();\n        if (n <= 0) break;\n        first.assign(n + 2, -1);\n        last.assign(n + 2, -1);\n        for (int i = 1; i <= n; i++) {\n            int x = readInt();\n            if (first[x] == -1) first[x] = i;\n            last[x] = i;\n        }\n        int distinct = 0, cur = 0, best = 0, prevLast = -1;\n        for (int v = 1; v <= n; v++) {\n            if (first[v] == -1) continue;\n            distinct++;\n            if (prevLast < first[v]) cur++; else cur = 1;\n            prevLast = last[v];\n            if (cur > best) best = cur;\n        }\n        printf(\"%d\\n\", distinct - best);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (first[x] == -1) first[x] = i; last[x] = i;",
+     "一遍扫描同时记下每个值的最左、最右出现位置，后面所有“两个值能否都不动”的判断都只依赖这两个量。"
+    ],
+    [
+     "if (prevLast < first[v]) cur++; else cur = 1;",
+     "值 v 能跟前一个出现过的值拼成同一段不动的数，当且仅当 prevLast < first(v)（两者出现区间不交错）；否则只能以 v 重新开段。"
+    ],
+    [
+     "printf(\"%d\\n\", distinct - best);",
+     "出现过的不同值共有 distinct 个，其中最多 best 个可以不动，其余每一个都必须花一次操作搬走。"
+    ]
+   ],
+   "pitfalls": [
+    "best 记的是“不动的值个数”（段长），答案必须用 distinct − best；distinct 要按出现过的值统计，不能直接用 n（例如 1 1 1 只有 1 个不同值，答案是 0）。",
+    "prevLast 必须初始化为 −1（或 0，配合 1 下标）：若初始化成 0 而值 1 恰好出现在位置 1，会误判成“接不上”而多算一次操作。",
+    "每个询问都要清空 first/last 数组，用 assign(n + 2, -1) 按当前 n 清空，而不是每次清空固定大小的大数组，否则 3·10^5 个询问会超时。"
+   ]
+  },
+  {
+   "id": "1862/G",
+   "name_zh": "伟大均衡器",
+   "zh": [
+    "题意：设备对输入的数组 a 反复执行四步：① 把当前数组非降序排序并去重，每种值只留一个；② 若当前长度为 1，停止并输出这一个数；③ 设当前长度为 n，给第 i 个元素（下标从 0 开始）加上 n − i，也就是依次加 n, n−1, …, 1；④ 回到步骤 ①。现在有 q 次操作，每次把 a_i 赋值为 x，每次修改后都要输出此时把数组交给设备得到的输出值（设备运行过程中数组本身不变）。",
+    "输入格式：第一行 t（1 ≤ t ≤ 10^4），表示测试组数。每组：第一行 n（1 ≤ n ≤ 2·10^5）；第二行 n 个整数 a_i（1 ≤ a_i ≤ 10^9）；第三行 q（1 ≤ q ≤ 2·10^5）；接下来 q 行每行两个整数 i 和 x（1 ≤ i ≤ n，1 ≤ x ≤ 10^9）。保证所有测试的 Σn 与 Σq 都不超过 2·10^5。",
+    "输出格式：每组测试输出 q 个整数（用空格分隔），依次是每次修改后设备的输出值。",
+    "关键约束：Σn、Σq ≤ 2·10^5，每次修改后必须 O(log n) 时间给出答案，不能重新模拟设备的每一轮。"
+   ],
+   "hint": [
+    "先在纸上模拟几个小数组，观察每一轮里“最大值”和“相邻元素的最大差”这两个量各自怎么变化。",
+    "猜一个结论：输出值只由两个量决定——当前数组的最大值，以及排序去重后相邻元素差的最大值。",
+    "于是修改就变成“维护一个有序集合和它的相邻差集合”：删掉旧值、插入新值时各只会影响两三个差。"
+   ],
+   "idea": [
+    "观察：把当前数组排序去重得到 b_1 < b_2 < … < b_k。按第 ③ 步，第 i 个元素（0 开始）加上 k − i，于是相邻两项的差变成 (b_{i+1} + (k−i−1)) − (b_i + (k−i)) = (b_{i+1} − b_i) − 1：每一轮所有相邻差同时减 1；同时最大值 b_k 加上 1。",
+    "核心结论：设备的最终输出 = 当前数组的最大值 + 排序去重后相邻差的最大值（只有一种值时相邻差为 0）。理由：每轮“最大相邻差”减 1、“最大值”加 1，直到最大差降为 0 时数组只剩一个数；把“最大值”与“最大相邻差”看成一对此消彼长的量，累加的增量恰好补回最大差，最终值就是最大值加上初始最大相邻差。",
+    "于是每个测试只要维护两个 multiset：一个存所有数（答案里的最大值就是它的最大元素），一个存“排序后相邻元素之差”（答案里的最大差就是它的最大元素）。有重复值时相邻差会出现 0，0 不影响最大值，所以不必真的去重。",
+    "修改 a_i 时：先按旧值把它从值集合里删掉（同时删掉它与左右邻居的两个差、补上左右邻居之间的新差），再按新值插进去（删掉落点处左右邻居之间的差、补上两个新差），最后回答 max + maxdiff。",
+    "复杂度：每个测试 O((n + q) log n)，总 O((Σn + Σq) log n)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic void eraseVal(multiset<long long> &s, multiset<long long> &d, long long v) {\n    multiset<long long>::iterator it = s.find(v);\n    multiset<long long>::iterator nx = next(it);\n    bool hasN = (nx != s.end());\n    multiset<long long>::iterator pv = (it == s.begin()) ? s.end() : prev(it);\n    bool hasP = (pv != s.end());\n    if (hasN) d.erase(d.find(*nx - v));\n    if (hasP) d.erase(d.find(v - *pv));\n    if (hasP && hasN) d.insert(*nx - *pv);\n    s.erase(it);\n}\n\nstatic void insertVal(multiset<long long> &s, multiset<long long> &d, long long v) {\n    multiset<long long>::iterator it = s.lower_bound(v);\n    bool hasN = (it != s.end());\n    bool hasP = (it != s.begin());\n    if (hasP && hasN) d.erase(d.find(*it - *prev(it)));\n    if (hasP) d.insert(v - *prev(it));\n    if (hasN) d.insert(*it - v);\n    s.insert(v);\n}\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    while (t-- > 0) {\n        int n;\n        scanf(\"%d\", &n);\n        multiset<long long> s, d;\n        vector<long long> a(n + 1);\n        for (int i = 1; i <= n; i++) { scanf(\"%lld\", &a[i]); s.insert(a[i]); }\n        for (multiset<long long>::iterator it = next(s.begin()); it != s.end(); ++it)\n            d.insert(*it - *prev(it));\n        int q;\n        scanf(\"%d\", &q);\n        for (int qi = 0; qi < q; qi++) {\n            int i;\n            long long x;\n            scanf(\"%d %lld\", &i, &x);\n            eraseVal(s, d, a[i]);\n            insertVal(s, d, x);\n            a[i] = x;\n            long long ans = *s.rbegin() + (d.empty() ? 0LL : *d.rbegin());\n            printf(\"%lld%c\", ans, qi + 1 == q ? '\\n' : ' ');\n        }\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "eraseVal(s, d, a[i]); insertVal(s, d, x); a[i] = x;",
+     "先按旧值删除、再按新值插入，两个 multiset 的相邻差集合始终与值集合保持一致，顺序不能反。"
+    ],
+    [
+     "if (hasN) d.erase(d.find(*nx - v)); if (hasP) d.erase(d.find(v - *pv)); if (hasP && hasN) d.insert(*nx - *pv);",
+     "删掉一个元素时，它与两侧的两个差消失，而左右邻居之间出现一个新差——这正是“维护相邻差集合”的全部工作。"
+    ],
+    [
+     "long long ans = *s.rbegin() + (d.empty() ? 0LL : *d.rbegin());",
+     "最大值加上最大相邻差就是设备输出；只剩一个元素时差集合为空，输出该元素本身。"
+    ]
+   ],
+   "pitfalls": [
+    "必须用 multiset 而不是 set：数组里允许重复值，而且不同的相邻对可能产生相同的差（如 1 3 5 的两个差都是 2），erase(值) 会把同名的全部删掉。",
+    "删除时要先用迭代器取出左右邻居（nx = next(it)，pv = it == begin() ? end() : prev(it)），再 s.erase(it)，否则会在失效迭代器上操作；erase 差集时也要用 erase(find(值)) 只删一个。",
+    "答案要用 long long：a_i 最大 10^9、最大相邻差也可能接近 10^9，相加会超出 int 范围。"
+   ]
+  },
+  {
+   "id": "1650/E",
+   "name_zh": "重排考试",
+   "zh": [
+    "题意：Dmitry 有 n 场考试，第 i 场安排在第 a_i 天（1 ≤ a_i ≤ d，严格递增且互不相同），整个复习期共 d 天。第 i 场考试前的休息天数定义为 a_i − a_{i-1} − 1（把 a_0 看作第 0 天），这 n 个休息天数的最小值记作 μ。他最多可以改一场考试的日期（改成 1..d 中某个没被占用的日子，也可以不改），使 μ 尽可能大，求这个最大的 μ。",
+    "输入格式：第一行 t（1 ≤ t ≤ 10^4），表示测试组数；每组测试之前有一行空行。每组第一行 n 和 d（2 ≤ n ≤ 2·10^5，1 ≤ d ≤ 10^9），第二行 n 个严格递增的 a_i（1 ≤ a_i ≤ d）。保证所有测试的 Σn ≤ 2·10^5。",
+    "输出格式：每组测试输出一行一个整数，即改动至多一场考试的日期之后能得到的最大 μ。",
+    "关键约束：d 可达 10^9，不能按天枚举；但 Σn ≤ 2·10^5，因此“只挑少数几场考试分别 O(n) 重算”是完全可以接受的。"
+   ],
+   "hint": [
+    "想提高 μ，只能去动“构成当前最小休息段”的那两场考试之一：动别的考试，那段最短的休息原封不动留在那里，μ 不可能变大。",
+    "把一场考试拿掉之后，它左右两段休息会连同它自己那一天合并成一段更大的空白；如果拿掉的是最后一场，这段空白会并入末尾。",
+    "把这个搬走的考试重新放下，只有两种值得考虑的最优放法：塞进剩余空白中最长的那一段的正中间，或者放到最后一天 d。两种都算一遍取较大值。"
+   ],
+   "idea": [
+    "先解决“考试放到哪里最划算”。拿走一场考试后，剩下的休息段是若干个数，另外末尾还剩 H = d − 最后一场 天空闲。重新放一场考试只有两种值得考虑的位置：① 塞进最长的那段空白 G——把它劈成两段，最优是尽量均分，得到的最小段是 ⌊(G−1)/2⌋；② 放到最后一天 d（前提是 d 空闲），此时它前面的休息是 H − 1，而且不会破坏任何已有的段。其它位置都不会更好：放进较短的段或末尾区间的其它天都不如这两种。",
+    "再解决“该动哪一场”。动第 i 场考试只会改变它前后两段休息。若当前最小休息段出现了至少 3 次，一次操作最多只能改掉 2 段，必有最小段存活，μ 不可能变大，答案就是原来的 μ。若最小段只有 1~2 段，那么只有“作为这些最小段端点的考试”值得尝试，候选最多 4 个。",
+    "对每个候选考试 j，O(n) 地重建“拿掉 j 之后”的所有休息段：minAll 是它们的最小值，maxGap 是最大值，minOther 是“去掉一个 maxGap 之后”的最小值（因为如果把最长段劈开，这一段就不存在了）。两种放法分别得到 min(minOther, ⌊(maxGap−1)/2⌋) 与 min(minAll, H−1)，取较大者就是“动第 j 场”的最优 μ。",
+    "最终答案是“一场都不动”的 μ 与所有候选中的最大值取 max。复杂度 O(Σn)（候选至多 4 个，常数很小）。",
+    "实现细节：统计 maxGap 时还要记录它出现了几次——若出现两次及以上，劈掉其中一个之后 minOther 仍等于 minAll；另外当 maxGap = 0 时“劈最长段”这条放法不可行，必须判成 -∞ 而不是算出 -1 或 0。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\ntypedef long long ll;\nconst ll NEG = -(1LL << 60);\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    while (t-- > 0) {\n        int n;\n        ll d;\n        scanf(\"%d %lld\", &n, &d);\n        vector<ll> a(n);\n        for (int i = 0; i < n; i++) scanf(\"%lld\", &a[i]);\n\n        vector<ll> g(n);\n        for (int i = 0; i < n; i++) g[i] = a[i] - (i ? a[i - 1] : 0) - 1;\n        ll base = *min_element(g.begin(), g.end());\n        ll ans = base;\n\n        int numMin = 0;\n        for (int i = 0; i < n; i++) if (g[i] == base) numMin++;\n\n        if (numMin <= 2) {\n            vector<int> cand;\n            for (int i = 0; i < n; i++) {\n                if (g[i] != base) continue;\n                if (i - 1 >= 0) cand.push_back(i - 1);\n                cand.push_back(i);\n            }\n            sort(cand.begin(), cand.end());\n            cand.erase(unique(cand.begin(), cand.end()), cand.end());\n\n            vector<ll> vals;\n            for (size_t ci = 0; ci < cand.size(); ci++) {\n                int j = cand[ci];\n                vals.clear();\n                ll last = 0, mnAll = LLONG_MAX, mxAll = LLONG_MIN;\n                int cntMax = 0;\n                for (int i = 0; i < n; i++) {\n                    if (i == j) continue;\n                    ll gap = a[i] - last - 1;\n                    last = a[i];\n                    vals.push_back(gap);\n                    if (gap < mnAll) mnAll = gap;\n                    if (gap > mxAll) { mxAll = gap; cntMax = 1; }\n                    else if (gap == mxAll) cntMax++;\n                }\n                ll H = d - last;\n\n                ll mnOther;\n                if (vals.size() <= 1) mnOther = (1LL << 60);\n                else if (mnAll == mxAll) mnOther = mxAll;\n                else if (cntMax >= 2) mnOther = mnAll;\n                else {\n                    mnOther = LLONG_MAX;\n                    for (size_t k = 0; k < vals.size(); k++)\n                        if (vals[k] != mxAll && vals[k] < mnOther) mnOther = vals[k];\n                }\n\n                ll valA = NEG;\n                if (mxAll >= 1) {\n                    ll half = (mxAll - 1) / 2;\n                    valA = (mnOther < half ? mnOther : half);\n                }\n                ll valB = NEG;\n                if (H >= 1) valB = (mnAll < H - 1 ? mnAll : H - 1);\n\n                if (valA > ans) ans = valA;\n                if (valB > ans) ans = valB;\n            }\n        }\n        printf(\"%lld\\n\", ans);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "g[i] = a[i] - (i ? a[i - 1] : 0) - 1;",
+     "把第 0 天当作虚拟端点，g[i] 就是第 i 场考试之前的休息天数，g 的最小值正是初始的 μ。"
+    ],
+    [
+     "if (numMin <= 2) { if (i - 1 >= 0) cand.push_back(i - 1); cand.push_back(i); }",
+     "只有能覆盖全部最小段的端点考试才可能提高 μ；最小段出现 3 次及以上时直接沿用原 μ，这样候选永远不会超过 4 个，保证线性复杂度。"
+    ],
+    [
+     "valA = min(mnOther, (mxAll - 1) / 2); valB = min(mnAll, H - 1);",
+     "两种最优放法各自的 μ：塞进最长段正中间、或放到最后一天；取较大者与全局答案比较。"
+    ]
+   ],
+   "pitfalls": [
+    "每个测试之前有一行空行，scanf(\"%d\") 会自动跳过空白，所以不需要特殊处理；但千万不要改成按行读入，否则空行会把格式搞乱。",
+    "把考试放到第 d 天只有在 d 空闲（H = d − 最后一场 ≥ 1）时才合法，本实现里 H ≥ 1 才计算 valB，否则这条路必须跳过。",
+    "(maxGap − 1) / 2 只在 maxGap ≥ 1 时有意义：maxGap = 0 说明没有任何空白可以塞，此时这条放法不可行，必须置为 -∞，否则会算出一个 -1 或 0 污染答案。"
+   ]
+  }
+ ]
+}

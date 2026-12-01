@@ -16,10 +16,8 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 
 
 def load_section(i):
-    if i <= 65:
-        from content import basic
-        return basic.get_section(i)
-    return importlib.import_module("content.s%02d" % i).SECTION
+    from content import cf
+    return cf.get_section(i)
 
 
 def page_stats(path):
@@ -49,21 +47,9 @@ def main():
         tables += st["tables"]
         cn += st["cn"]
 
-    vp_prob = vp_sol = 0
-    for i in (1, 2, 3):
-        vp = importlib.import_module("vp.vp%d" % i).VP
-        vp_prob += len(vp["problems"])
-        vp_sol += len(vp["solutions"])
-        st = page_stats(os.path.join(ROOT, "vp%d.html" % i))
-        code += st["code"]
-        dia += st["dia"]
-        tables += st["tables"]
-        cn += st["cn"]
-
     print("节数           80")
     print("例题            %d 道（去重 %d）" % (total_problems, len(set(pids))))
-    print("VP             3 场 / %d 题面 / %d 题解" % (vp_prob, vp_sol))
-    print("代码块          %d 段（含 walk 与 VP 题解）" % code)
+    print("代码块          %d 段（含 walk）" % code)
     print("结构图          %d 张" % dia)
     print("表格            %d 张" % tables)
     print("正文汉字        %d（渲染后、不含代码）" % cn)

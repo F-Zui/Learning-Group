@@ -1,0 +1,173 @@
+{
+  "section": 37,
+  "problems": [
+    {
+      "id": "1915/G",
+      "name_zh": "买车赶路",
+      "zh": [
+        "题意：有 n 个城市和 m 条双向道路，第 i 条道路连接 u_i、v_i，长度为 w_i。城市 j 里出售一辆慢速系数为 s_j 的自行车。Slavic 从城市 1 出发去城市 n 参加聚会，他一开始没有车；每到达一个城市都可以买下该城的自行车（买车的动作不消耗时间，也不限制买多少辆）。骑车走一条长度为 w 的道路需要 w·s 的时间，其中 s 是他已拥有的任意一辆车的慢速系数——也就是说他总可以挑手里系数最小的那辆来骑。求从 1 到 n 的最短时间。",
+        "输入格式：第一行一个整数 t（1≤t≤100）表示测试组数。每组第一行两个整数 n,m（2≤n≤1000，n-1≤m≤1000）；接下来 m 行，每行三个整数 u_i,v_i,w_i（1≤u_i,v_i≤n，u_i≠v_i，1≤w_i≤10^5），表示一条道路，允许两点之间有多条道路（重边）；最后一行 n 个整数 s_1…s_n（1≤s_i≤1000）。所有测试组的 n 之和、m 之和都不超过 1000，且保证从城市 1 能到达任意城市。",
+        "输出格式：对每组数据输出一行一个整数，表示 Slavic 从城市 1 到城市 n 所需的最短时间。",
+        "约束要点：路径上“当前能骑的最快车”只会随着买新车而单调变好；最坏情况下总耗时约为 1000 条边 × 10^5 长度 × 1000 系数 = 10^11 量级，必须使用 64 位整数。"
+      ],
+      "hint": [
+        "如果只把“城市”当作状态，最短路就不成立了：同一个城市，骑慢车到达和骑快车到达，后面的代价完全不同，后面的决定不能只看“到这里的距离”。",
+        "把状态扩成 (城市 v, 当前最好那辆车来自城市 j)。从 v 走到 u 花 w·s_j，到达 u 之后最优车变成 s_j 与 s_u 中较小的那一辆。",
+        "在 n×n 的状态图上跑 Dijkstra，答案是所有 (n, j) 里 dist 的最小值。注意允许绕路先去买更快的车，所以不能限定路径是简单路径。"
+      ],
+      "idea": [
+        "关键观察：买车的时机并不重要，真正影响后续代价的只有“已买到的车中最小的慢速系数”。而这个最小值沿路径行走时只会变小，并且一定等于路径上某个城市的 s 值——所以状态里只需要记“当前最优车来自哪个城市”。",
+        "于是定义状态 (v, j)：现在在城市 v，手里系数最小的车来自城市 j。从 (v, j) 走一条边 v→u（长度 w）花 w·s_j 的时间；到达 u 后，新的最优车是 min(s_j, s_u)，也就是要么保持 j，要么换成 u。转移只依赖当前状态，与来路无关。",
+        "所有边权都非负，直接在 n×n 个状态上跑 Dijkstra 即可。这也自动允许“绕路买快车”：例如样例第一组里，先绕到城市 3 买下 s=1 的车再折回来，比一直在城市 1、2 之间骑慢车更快，状态图上的最短路自然会找到这种走法。",
+        "复杂度：状态数为 n^2，每个状态枚举它所在城市的所有出边；把所有状态展开后，枚举边的总量是（不同 s 值个数）× 2m，即最坏 O(n·m)；加上堆的 log 因子，n,m≤1000 时最慢的测试也只要几十毫秒。",
+        "答案为 min_j dist[n][j]：到达城市 n 时骑的是哪辆车并不确定，需要对所有可能的车取最小。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\ntypedef long long ll;\nconst ll INF = (ll)4e18;\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    while (t--) {\n        int n, m;\n        scanf(\"%d %d\", &n, &m);\n        vector<int> eu(m), ev(m), ew(m);\n        vector<int> head(n + 1, -1), nxt(2 * m);\n        for (int i = 0; i < m; i++) {\n            scanf(\"%d %d %d\", &eu[i], &ev[i], &ew[i]);\n            nxt[2 * i] = head[eu[i]];\n            head[eu[i]] = 2 * i;\n            nxt[2 * i + 1] = head[ev[i]];\n            head[ev[i]] = 2 * i + 1;\n        }\n        vector<int> s(n + 1);\n        for (int i = 1; i <= n; i++) scanf(\"%d\", &s[i]);\n\n        // state = (city v, bike of city j that he currently rides) -> (v, j)\n        int W = n + 1;\n        vector<ll> dist((size_t)W * W, INF);\n        priority_queue<pair<ll, int>, vector<pair<ll, int>>, greater<pair<ll, int>>> pq;\n        dist[(size_t)1 * W + 1] = 0;\n        pq.push(make_pair(0LL, 1 * W + 1));\n        while (!pq.empty()) {\n            pair<ll, int> top = pq.top();\n            pq.pop();\n            ll d = top.first;\n            int v = top.second / W, j = top.second % W;\n            if (d > dist[(size_t)v * W + j]) continue;\n            if (v == n) continue;\n            for (int e = head[v]; e != -1; e = nxt[e]) {\n                int u = (e & 1) ? eu[e >> 1] : ev[e >> 1];\n                int w = ew[e >> 1];\n                int nj = (s[u] < s[j]) ? u : j;\n                ll nd = d + (ll)w * s[j];\n                size_t idx = (size_t)u * W + nj;\n                if (nd < dist[idx]) {\n                    dist[idx] = nd;\n                    pq.push(make_pair(nd, u * W + nj));\n                }\n            }\n        }\n        ll ans = INF;\n        for (int j = 1; j <= n; j++) ans = min(ans, dist[(size_t)n * W + j]);\n        printf(\"%lld\\n\", ans);\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "dist[(size_t)1 * W + 1] = 0;",
+          "起点状态是“在城市 1、骑的是城市 1 的车”，因为一开始只能在城市 1 买到第一辆车，初始时间为 0。"
+        ],
+        [
+          "int nj = (s[u] < s[j]) ? u : j;",
+          "到达 u 后，能选到的最快车是 s[j] 与 s[u] 里较小的那辆，所以新状态要么仍然记 j，要么换成 u；这正对应“沿途取最小系数”。"
+        ],
+        [
+          "ll nd = d + (ll)w * s[j];",
+          "这条边使用当前最优的车走，代价是 w·s_j；乘积和累加都要用 long long，最坏可达 10^11 量级，用 int 会溢出。"
+        ]
+      ],
+      "pitfalls": [
+        "答案不是 dist[n] 的单点值，而是所有 dist[n][j] 的最小值——到达终点时骑哪辆车是未知的，漏掉这一步会在“到 n 之后还能换车”的数据上算错。",
+        "最大代价约 1000×10^5×1000 = 10^11，距离数组和乘法都必须用 long long；用 int 会在长链大数据上直接溢出。",
+        "重边必须全部保留（用邻接表而不是去重的邻接矩阵），否则可能丢掉更短的边；每组数据都要重新建图和新开距离数组，不能沿用上一组的残留状态。"
+      ]
+    },
+    {
+      "id": "1690/F",
+      "name_zh": "置换循环移位",
+      "zh": [
+        "题意：给定长度为 n 的字符串 s 和 1..n 的排列 p。一次操作把 s 变成 new，其中对每个 i 都有 new_i = s_{p_i}（也就是按下标 p 把字符重新取一遍）。问最少做多少次操作，字符串会第一次变回初始状态。可以证明答案一定存在，但可能非常大。",
+        "输入格式：第一行一个整数 t（1≤t≤5000）表示测试组数。每组第一行一个整数 n（1≤n≤200），表示串长；第二行是长度为 n 的、只含小写字母的字符串 s；第三行是 n 个整数 p_1…p_n（1≤p_i≤n，所有 p_i 互不相同，即一个排列）。",
+        "输出格式：对每组数据输出一行一个整数，表示字符串第一次变回原样的最小操作次数。答案需要用 64 位整数类型。",
+        "约束要点：t 最多 5000、n 最多 200，但答案的规模可以到 10^12 量级，必须用 long long；每个测试组要独立处理。"
+      ],
+      "hint": [
+        "排列 p 把下标划分成若干个互不相交的循环，不同循环里的字符永远不会互相串门，所以可以一个循环一个循环地算，最后合并。",
+        "对一个循环，把上面的字符按循环顺序排成一段串 a，每做一次操作 a 就整体循环左移一格。它复原的最少步数不是循环长度 L，而是这段串 a 的最小正周期 d。",
+        "每个循环各自要 d_i 的倍数的操作次数才复原，所以总答案是所有 d_i 的最小公倍数（lcm），用 long long 并先除后乘。"
+      ],
+      "idea": [
+        "一次操作后 new[pos] = s[p[pos]]，所以沿着 p 走出来的循环 c_0 → c_1 = p[c_0] → c_2 = p[c_1] → … → c_0（长度 L）上，取 a[j] = s[c_j]，就有 a 的新值 a'_j = a[j+1]：这段字符每操作一次整体左移一格。",
+        "做 k 次操作后 a_k[j] = a[(j+k) mod L]。要让整个串复原，只需要 a[(j+k) mod L] = a[j] 对所有 j 成立，也就是 k 是这段循环串 a 的一个周期。显然 k = L 总是成立，所以最小可行 k 一定整除 L。",
+        "因此每个循环的最小复原步数 d 就是“最小的、能整除 L 且让 a 平移 d 后等于自身的数”。由于这些可行步数恰好是 d 的全部倍数，第 i 个循环在操作次数是 d_i 的倍数时复原。",
+        "要让所有循环同时复原，操作次数必须同时是所有 d_i 的倍数，所以答案是 lcm(d_1, d_2, …)；lcm 用 long long 计算，先除以 gcd 再乘，避免中间结果溢出。",
+        "实现细节：n≤200，对每个循环只需枚举 L 的因子 d 并做一次 O(L) 的检查，找到最小的就退出；总的检查量很小，t=5000 也很快。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\ntypedef long long ll;\n\nint main() {\n    int t;\n    if (scanf(\"%d\", &t) != 1) return 0;\n    static char buf[1005];\n    while (t--) {\n        int n;\n        scanf(\"%d\", &n);\n        scanf(\"%s\", buf);\n        vector<int> p(n), vis(n, 0);\n        for (int i = 0; i < n; i++) {\n            scanf(\"%d\", &p[i]);\n            p[i]--;\n        }\n        ll ans = 1;\n        for (int i = 0; i < n; i++) {\n            if (vis[i]) continue;\n            vector<int> cyc;\n            int cur = i;\n            while (!vis[cur]) {\n                vis[cur] = 1;\n                cyc.push_back(cur);\n                cur = p[cur];\n            }\n            int L = (int)cyc.size();\n            string a(L, ' ');\n            for (int k = 0; k < L; k++) a[k] = buf[cyc[k]];\n            int best = L;\n            for (int d = 1; d < L; d++) {\n                if (L % d) continue;\n                bool ok = true;\n                for (int k = 0; k < L; k++) {\n                    if (a[k] != a[(k + d) % L]) { ok = false; break; }\n                }\n                if (ok) { best = d; break; }\n            }\n            ans = ans / __gcd(ans, (ll)best) * best;\n        }\n        printf(\"%lld\\n\", ans);\n    }\n    return 0;\n}\n",
+      "explain": [
+        [
+          "while (!vis[cur]) {",
+          "不断执行 cur = p[cur]，把同一个循环上的下标按 (c_0, c_1, …) 的顺序收进 cyc；这个顺序恰好就是字符被循环平移的顺序，所以 a[k] = s[cyc[k]]。"
+        ],
+        [
+          "if (L % d) continue;",
+          "只在 L 的因子中尝试平移量 d：只有 d 整除 L 时整段串才可能复原；第一个通过 a[k] == a[(k+d)%L] 检查的 d 就是该循环的最小复原步数，随即 break。"
+        ],
+        [
+          "ans = ans / __gcd(ans, (ll)best) * best;",
+          "把当前循环的复原步数与已求答案取 lcm；先整除后相乘，避免 64 位中间乘积溢出。"
+        ]
+      ],
+      "pitfalls": [
+        "答案不是各循环长度的 lcm：循环串自身可能更早就复原（例如循环串是 aaa，长度 3 但 1 步就复原），必须求它的最小正周期 d，而不是直接用 L。",
+        "单个循环也不能偷懒直接用长度 L：长度为 1 的循环、或者整段字符完全相同的循环，d 都是 1。样例第一组的两个循环长度是 3 和 2，若直接用 L 会得到 lcm(3,2)=6，而正确答案是 1。",
+        "lcm 必须用 long long 且先除后乘；另外每个测试组都要重新清空 vis 和循环数组，不能复用上一组的数据。"
+      ]
+    },
+    {
+      "id": "1594/D",
+      "name_zh": "最多内鬼数",
+      "zh": [
+        "题意：n 个玩家（编号 1..n），每个人都有且只有一个身份：内鬼（imposter，永远说假话）或船员（crewmate，永远说真话）。玩家之间发了 m 条评论，每条形如 i j c，表示玩家 i 声称玩家 j 的身份是 c（c 是 imposter 或 crewmate）。要求在这些评论不互相矛盾的前提下，内鬼最多能有多少个；如果评论本身自相矛盾，输出 -1。",
+        "输入格式：第一行一个整数 t（1≤t≤10^4）表示测试组数。每组第一行两个整数 n,m（1≤n≤2·10^5，0≤m≤5·10^5）；接下来 m 行，每行两个整数 i,j 和一个字符串 c（1≤i,j≤n，i≠j，c 为 imposter 或 crewmate），表示玩家 i 说玩家 j 是 c。同一个有序对 (i,j) 可以出现多条评论。所有测试组的 n 之和不超过 2·10^5，m 之和不超过 5·10^5。",
+        "输出格式：对每组数据输出一行一个整数：内鬼可能的最大数量；若评论矛盾则输出 -1。",
+        "约束要点：m 的总和达到 5·10^5，需要 O(n+m) 的线性做法并配快读；每组数据都要重新初始化所有数组。"
+      ],
+      "hint": [
+        "先把每条评论翻译成“两个人的身份相同还是不同”：i 说 j 是 crewmate，则 i 和 j 身份相同；i 说 j 是 imposter，则 i 和 j 身份不同。这一步与 i 自己是什么身份无关。",
+        "于是得到一张带 0/1 约束的图：相邻两点要么同色、要么异色。用带权并查集（维护每个点与根的异或）或 0/1 染色来维护这些关系，出现冲突就输出 -1。",
+        "每个连通块内部只有一种“相对”关系，把整块颜色翻转仍然合法，所以该块最多内鬼数 = max(与根同色的点数, 与根异色的点数)，各块相加就是答案。"
+      ],
+      "idea": [
+        "把四种情况列一遍就能得到关键等价：i 说 j 是 crewmate 推出 i、j 身份相同；i 说 j 是 imposter 推出 i、j 身份不同。因为内鬼说谎、船员说真话，这两种说法在两种前提下都指向同一个结论。",
+        "所以每条评论就是一条异或约束 x_i xor x_j = w（w=1 表示身份不同，w=0 表示相同）。这个问题有解当且仅当任意环上的异或和都没有冲突；一旦两条约束给出矛盾的结果，就说明评论自相矛盾，输出 -1。",
+        "用带权并查集维护：xr[x] 表示 x 与父节点的异或，find 时把路径压缩并把异或累加到根，得到每个点相对根的权值。合并时若两个端点已经同根，就检查 pu xor pv 是否等于 w；不同根则把其中一个根挂到另一个下面，并令新根的权值为 pu xor pv xor w。",
+        "约束全部合并完之后，每个连通块里有 1 个自由变量（根的身份），其余点的身份都随它确定；并且把整块颜色整体翻转仍是合法解。因此该块能取到的内鬼数就是两类点的数量的较大值。",
+        "各连通块互不影响，答案就是各块最大值之和，时间复杂度 O((n+m)·α(n))，配上快读即可在 5·10^5 条评论下从容通过。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const int BUFSZ = 1 << 16;\nstatic char ibuf[BUFSZ];\nstatic int ilen = 0, ipos = 0;\n\nstatic inline char gc() {\n    if (ipos == ilen) {\n        ilen = (int)fread(ibuf, 1, BUFSZ, stdin);\n        ipos = 0;\n        if (ilen <= 0) return 0;\n    }\n    return ibuf[ipos++];\n}\n\nstatic inline int readInt() {\n    char c = gc();\n    while (c && (c < '0' || c > '9')) c = gc();\n    int x = 0;\n    while (c >= '0' && c <= '9') { x = x * 10 + (c - '0'); c = gc(); }\n    return x;\n}\n\n/* reads one lowercase word and returns its first letter ('i' or 'c') */\nstatic inline char readWordFirst() {\n    char c = gc();\n    while (c && (c < 'a' || c > 'z')) c = gc();\n    char first = c;\n    while (c >= 'a' && c <= 'z') c = gc();\n    return first;\n}\n\nstatic const int MAXN = 200005;\nstatic int par[MAXN];\nstatic int rnk[MAXN];\nstatic int xr[MAXN];      /* xr[x] = role(x) xor role(par[x]) */\nstatic int cnt[2][MAXN];\n\nstatic int findRoot(int x, int &parity) {\n    if (par[x] == x) { parity = 0; return x; }\n    int pp;\n    int r = findRoot(par[x], pp);\n    xr[x] ^= pp;\n    par[x] = r;\n    parity = xr[x];\n    return r;\n}\n\nint main() {\n    int t = readInt();\n    static long long ansBuf[10005];\n    int ansCnt = 0;\n    while (t--) {\n        int n = readInt(), m = readInt();\n        for (int i = 1; i <= n; i++) { par[i] = i; rnk[i] = 0; xr[i] = 0; }\n        bool bad = false;\n        for (int i = 0; i < m; i++) {\n            int u = readInt(), v = readInt();\n            char first = readWordFirst();\n            int w = (first == 'i') ? 1 : 0;\n            if (bad) continue;\n            int pu, pv;\n            int ru = findRoot(u, pu);\n            int rv = findRoot(v, pv);\n            if (ru == rv) {\n                if ((pu ^ pv) != w) bad = true;\n            } else {\n                int need = pu ^ pv ^ w;\n                if (rnk[ru] < rnk[rv]) {\n                    par[ru] = rv;\n                    xr[ru] = need;\n                } else {\n                    par[rv] = ru;\n                    xr[rv] = need;\n                    if (rnk[ru] == rnk[rv]) rnk[ru]++;\n                }\n            }\n        }\n        if (bad) { ansBuf[ansCnt++] = -1; continue; }\n        for (int i = 1; i <= n; i++) { cnt[0][i] = 0; cnt[1][i] = 0; }\n        for (int i = 1; i <= n; i++) {\n            int p;\n            int r = findRoot(i, p);\n            cnt[p][r]++;\n        }\n        long long total = 0;\n        for (int i = 1; i <= n; i++) {\n            if (par[i] == i) total += max(cnt[0][i], cnt[1][i]);\n        }\n        ansBuf[ansCnt++] = total;\n    }\n    for (int i = 0; i < ansCnt; i++) printf(\"%lld\\n\", ansBuf[i]);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "int w = (first == 'i') ? 1 : 0;",
+          "只读评论单词的首字母就能区分 imposter / crewmate：说 imposter 表示两人身份不同（w=1），说 crewmate 表示相同（w=0），这比连虚拟点更省。"
+        ],
+        [
+          "if ((pu ^ pv) != w) bad = true;",
+          "两个端点已经同根时，它们相对根的异或已经确定；若与这条评论要求的 w 不符，就说明出现了矛盾，本组答案为 -1。"
+        ],
+        [
+          "total += max(cnt[0][i], cnt[1][i]);",
+          "每个连通块把根染成 0 或 1 都合法（整块翻转），所以块内最多内鬼数是两类点数的较大值；各块相互独立，直接相加。"
+        ]
+      ],
+      "pitfalls": [
+        "判出矛盾后不能直接跳到下一组：该组剩下没读的评论还在输入流里，必须继续把 m 条读完再输出 -1，否则后面的测试组全部读串。",
+        "n=1 或 m=0 时没有任何约束，每个点都可以是内鬼，答案应为 n（例如样例最后一组输出 5），不要写成 0。",
+        "统计时要先对每个点做一次 find 拿到它相对根的权值，再按根累加 cnt[0]/cnt[1]；并且每组都要重置 par/xr/rnk 与计数数组。m 总和 5·10^5，必须用快读（cin 关闭同步或手写读入），否则容易超时。"
+      ]
+    },
+    {
+      "id": "1319/D",
+      "name_zh": "导航重建次数",
+      "zh": [
+        "题意：Bertown 有 n 个路口和 m 条单向道路，保证从任意路口都能到达任意其他路口。Polycarp 每天从 s 开车到 t，今天他走的是事先给定的一条路径 p_1,p_2,…,p_k（p_1=s，p_k=t，所有 p_i 互不相同）。车里的导航系统在每到一个路口 v 时，会选一条从 v 到 t 的最短路并提示下一步该去的路口。如果 Polycarp 按提示走，导航保持不变；如果他走了别的路，那么到达新路口后导航会重新规划（记为一次重建）。求这次行程中重建次数的最小值与最大值。",
+        "输入格式：第一行两个整数 n,m（2≤n≤m≤2·10^5），表示路口数与单向道路数。接下来 m 行，每行两个整数 u,v（1≤u,v≤n，u≠v），表示一条从 u 到 v 的道路；所有有序对 (u,v) 互不相同。然后一行一个整数 k（2≤k≤n），表示路径长度；最后一行 k 个互不相同的整数 p_1…p_k，保证对每个 i 都存在道路 p_i→p_{i+1}。",
+        "输出格式：输出一行两个整数，分别表示重建次数的最小值与最大值，用空格隔开。",
+        "约束要点：m 与 n 都到 2·10^5，只能用 O(n+m) 的做法；道路是有向的，反向边不一定存在，求“到 t 的距离”时要在反图上搜索。"
+      ],
+      "hint": [
+        "重建与否只取决于当前路口到 t 的最短距离：先求出每个路口 v 到 t 的最短路长度 d_v，在反图上从 t 跑一遍 BFS 即可（边权都是 1）。",
+        "沿路径看相邻两点 (p_i, p_{i+1})：若 d_{p_{i+1}} ≠ d_{p_i} - 1，那么这一步偏离了所有最短路，导航必然重建，最小值和最大值都要加一。",
+        "若 d_{p_{i+1}} = d_{p_i} - 1，则只有当 p_i 还存在另一个后继 w（w≠p_{i+1}）满足 d_w = d_{p_i}-1 时，导航才“有可能”选了 w 而导致多一次重建——这只影响最大值。"
+      ],
+      "idea": [
+        "一次重建发生的条件很纯粹：Polycarp 没有走导航当前推荐的那条最短路的下一步。而“下一步可以是哪些点”完全由当前路口到 t 的距离决定，所以要先把所有 d_v 求出来。",
+        "对一条有向边 v→u，由最短路的三角不等式必有 d_v ≤ 1 + d_u，即 d_u ≥ d_v - 1。若 d_u 严格大于 d_v-1，说明走这条边一定不在任何最短路上，导航必然重建——此时最小值与最大值都加一。",
+        "若 d_u = d_v - 1，则 u 可以出现在 v 的某条最短路上，导航“可以”选择 u，最小值不必增加；但如果 v 还存在另一个满足 d_w = d_v-1 的后继 w，导航也可能选 w，此时就会多一次重建，最大值加一。",
+        "所以最小值 = 满足 d_u > d_v-1 的相邻对数；最大值 = 最小值 + 满足 d_u = d_v-1 且存在另一个同层后继的相邻对数。二者分别统计，不能合并成一个计数器。",
+        "实现：反图上 BFS 求 d（边 u→v 存成 v 的反向出边指向 u），然后沿路径扫描，对每个 p_i 枚举它的出边判断是否还有别的同层后继。因为路径上的点两两不同，每条出边最多被检查一次，总复杂度 O(n+m)。"
+      ],
+      "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const int BUFSZ = 1 << 16;\nstatic char ibuf[BUFSZ];\nstatic int ilen = 0, ipos = 0;\n\nstatic inline char gc() {\n    if (ipos == ilen) {\n        ilen = (int)fread(ibuf, 1, BUFSZ, stdin);\n        ipos = 0;\n        if (ilen <= 0) return 0;\n    }\n    return ibuf[ipos++];\n}\n\nstatic inline int readInt() {\n    char c = gc();\n    while (c && (c < '0' || c > '9')) c = gc();\n    int x = 0;\n    while (c >= '0' && c <= '9') { x = x * 10 + (c - '0'); c = gc(); }\n    return x;\n}\n\nint main() {\n    int n = readInt(), m = readInt();\n    vector<int> eu(m), ev(m);\n    vector<int> head(n + 1, -1), rhead(n + 1, -1), nxt(m), rnxt(m);\n    for (int i = 0; i < m; i++) {\n        eu[i] = readInt();\n        ev[i] = readInt();\n        nxt[i] = head[eu[i]];\n        head[eu[i]] = i;\n        rnxt[i] = rhead[ev[i]];\n        rhead[ev[i]] = i;\n    }\n    int k = readInt();\n    vector<int> p(k);\n    for (int i = 0; i < k; i++) p[i] = readInt();\n\n    const int INF = 1e9;\n    vector<int> d(n + 1, INF);\n    vector<int> q;\n    q.reserve(n + 1);\n    d[p[k - 1]] = 0;\n    q.push_back(p[k - 1]);\n    for (size_t qh = 0; qh < q.size(); qh++) {\n        int v = q[qh];\n        for (int e = rhead[v]; e != -1; e = rnxt[e]) {\n            int u = eu[e]; /* original road u -> v */\n            if (d[u] > d[v] + 1) {\n                d[u] = d[v] + 1;\n                q.push_back(u);\n            }\n        }\n    }\n\n    long long mn = 0, mx = 0;\n    for (int i = 0; i + 1 < k; i++) {\n        int v = p[i], u = p[i + 1];\n        if (d[u] + 1 != d[v]) {\n            mn++;\n            mx++;\n        } else {\n            bool other = false;\n            for (int e = head[v]; e != -1; e = nxt[e]) {\n                int w = ev[e];\n                if (w != u && d[w] == d[v] - 1) { other = true; break; }\n            }\n            if (other) mx++;\n        }\n    }\n    printf(\"%lld %lld\\n\", mn, mx);\n    return 0;\n}\n",
+      "explain": [
+        [
+          "for (int e = rhead[v]; e != -1; e = rnxt[e]) {",
+          "在反图上（边 u→v 存进 v 的反向出边表）从终点 t 做 BFS，得到每个路口到 t 的最短步数 d[]，边权都是 1 所以 BFS 就够。"
+        ],
+        [
+          "if (d[u] + 1 != d[v]) {",
+          "相邻两点间 d 不满足“降一层”的关系，说明这一步不在任何最短路上，导航一定重建，最小值 mn 与最大值 mx 同时加一。"
+        ],
+        [
+          "if (w != u && d[w] == d[v] - 1) { other = true; break; }",
+          "若 v 还有另一个同样离 t 更近一层的后继，导航可能选它，于是重建次数在最大值上再 +1；最小值不受影响。"
+        ]
+      ],
+      "pitfalls": [
+        "BFS 必须在反图上跑：边 u→v 要挂到 v 的反向出边表里，否则求出来的是“从起点 s 出发”的距离，判断全错。",
+        "因为 p_{i+1} 一定是 p_i 的后继，恒有 d[p_{i+1}] ≥ d[p_i]-1，所以只需判断是否取等；同时最小值只在“必然重建”时加一，最大值在“必然”或“可能”时都加一，两个计数器不能混用。",
+        "k=2（路径只有一条边）或 n 很小时要能正确输出 0 0 / 1 1；输入规模到 2·10^5 条边，必须用快读，不要用未关闭同步的 cin 逐项读。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+{
+ "section": 58,
+ "problems": [
+  {
+   "id": "981/E",
+   "name_zh": "区间加与可达最大值",
+   "zh": [
+    "题意：有一个长度为 n 的数组，初始全为 0，下标 1..n。给定 q 个操作，第 i 个操作把区间 [l_i, r_i] 上的每个数都加上 x_i。现在你从这 q 个操作里任选一个子集（可以为空），按任意顺序全部施加到数组上，问施加完之后数组的最大值可能等于 1..n 中的哪些整数 y。",
+    "输入格式：第一行两个整数 n 和 q（1 ≤ n, q ≤ 10^4）。接下来 q 行，每行三个整数 l_i, r_i, x_i（1 ≤ l_i ≤ r_i ≤ n，1 ≤ x_i ≤ n），描述一个操作。",
+    "输出格式：第一行输出可能的 y 的个数 k；第二行按递增顺序输出这 k 个整数 y（1 ≤ y ≤ n），用空格分隔。",
+    "关键约束：n 与 q 都是 10^4，枚举 2^q 个子集不可能；但答案只关心 1..n 以内的值，所以任何超过 n 的部分和都可以直接丢掉，这提示我们用一个长度为 n+1 的 bitset 做背包。"
+   ],
+   "hint": [
+    "先固定“最终最大值出现在位置 p”来想：位置 p 上的值只由那些区间包含 p 的操作决定，和别的操作无关。",
+    "于是“y 能不能出现”等价于：存在某个位置 p，使得在包含 p 的操作里能挑出一部分，x 之和恰好为 y。",
+    "位置 p 从左往右移动时，包含 p 的操作集合只会“进入”和“离开”；把操作挂到线段树上做分治，进入结点时把操作塞进背包，回溯时用拷贝自然撤销。"
+   ],
+   "idea": [
+    "关键观察一（把答案压到某个点上）：假设某个操作子集 T 施加后最大值是 y，取一个达到 y 的位置 p。T 中所有不包含 p 的操作对位置 p 没有任何贡献，把它们从 T 里删掉，p 上的值还是 y，而其它每个位置只会变小，所以最大值仍然是 y。因此所有可能的答案，都等于“某个位置 p + 包含 p 的某个操作子集之和”。",
+    "关键观察二（反过来也成立）：对任意位置 p 和任意“包含 p 的操作”构成的子集 F，只施加 F，位置 p 上的值就是 sum(F)；其它任意位置 q 上的值只会是 F 中一部分操作之和，因为所有 x_i 都是正数，它严格不超过 sum(F)。所以施加 F 后最大值恰好等于 sum(F)。两边合起来：答案集合 = 所有位置 p 上“包含 p 的操作”的所有子集和（截到 1..n）。",
+    "于是问题变成对每个位置 p 求一次 0/1 背包。直接对每个 p 重做背包是 O(n·q·n/64)，仍然太慢。换个角度：每个操作 [l,r] 只在一段连续的下标上有效，这是典型的“线段树分治”结构。按位置 1..n 建线段树，把操作 [l,r] 拆到 O(log n) 个结点上（这些结点的区间拼起来正好是 [l,r]），再自顶向下 DFS。",
+    "DFS 进入一个结点时，把挂在该结点上的操作一次性加入背包；退出时不用手写撤销——把 bitset 按值传给子调用，每一层拿到的都是父层的副本，天然实现了可回滚。走到叶子时，根到叶路径上的操作恰好就是“包含该位置 p 的所有操作”（[l,r] 的拆分只在命中该叶的那一个结点上出现一次，既覆盖又不重复），此时背包里的所有可达和就是位置 p 能得到的最大值，直接并进全局答案。",
+    "背包用位运算实现：加入一个数 x 就是 cur |= (cur << x)，一次操作 O(n/64)。总复杂度 O((q log n + n)·n/64)：每个操作被拆成 O(log n) 份、每份一次位运算，另外每个线段树结点复制一次 bitset。n = q = 10^4 时只有几千万次字操作，实际跑起来不到 0.1 秒。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const int MAXN = 10005;\nstatic bitset<MAXN> reachAll;\nstatic vector<vector<int>> seg;\nstatic int N;\n\nvoid addSeg(int v, int l, int r, int ql, int qr, int x) {\n    if (ql <= l && r <= qr) { seg[v].push_back(x); return; }\n    int mid = (l + r) >> 1;\n    if (ql <= mid) addSeg(v << 1, l, mid, ql, qr, x);\n    if (qr > mid) addSeg(v << 1 | 1, mid + 1, r, ql, qr, x);\n}\n\nvoid dfs(int v, int l, int r, const bitset<MAXN>& up) {\n    bitset<MAXN> cur = up;\n    for (int x : seg[v]) cur |= (cur << x);\n    if (l == r) { reachAll |= cur; return; }\n    int mid = (l + r) >> 1;\n    dfs(v << 1, l, mid, cur);\n    dfs(v << 1 | 1, mid + 1, r, cur);\n}\n\nint main() {\n    int n, q;\n    if (scanf(\"%d %d\", &n, &q) != 2) return 0;\n    N = n;\n    seg.assign(4 * n + 4, vector<int>());\n    for (int i = 0; i < q; i++) {\n        int l, r, x;\n        if (scanf(\"%d %d %d\", &l, &r, &x) != 3) return 0;\n        addSeg(1, 1, n, l, r, x);\n    }\n    bitset<MAXN> base;\n    base.reset();\n    base[0] = 1;\n    reachAll.reset();\n    dfs(1, 1, n, base);\n\n    vector<int> res;\n    for (int y = 1; y <= n; y++)\n        if (reachAll[y]) res.push_back(y);\n    printf(\"%d\\n\", (int)res.size());\n    for (size_t i = 0; i < res.size(); i++)\n        printf(\"%d%c\", res[i], i + 1 == res.size() ? '\\n' : ' ');\n    if (res.empty()) printf(\"\\n\");\n    return 0;\n}\n",
+   "explain": [
+    [
+     "cur |= (cur << x)",
+     "0/1 背包的位运算写法：把所有已知可达和整体左移 x 位表示“选这个数”，再与不选的旧集合并起来，一次完成两种决策。"
+    ],
+    [
+     "if (ql <= l && r <= qr) { seg[v].push_back(x); return; }",
+     "把操作区间拆成 O(log n) 个线段树结点：任何一个位置只会在这条拆分里的某一个结点上看到这个操作，所以从根到叶累加时既覆盖全部包含它的操作，又不会重复计算。"
+    ],
+    [
+     "if (l == r) { reachAll |= cur; return; } dfs(child, cur);",
+     "走到叶子代表一个具体位置，此时 cur 里是所有包含它的操作的子集和，直接并入答案；子调用按值接收 cur，父层修改不会影响兄弟子树，等于自动回滚。"
+    ]
+   ],
+   "pitfalls": [
+    "bitset 长度至少要 n+1（n 可达 10^4），并且答案只能取 1..n：0 是空集的和，不能输出；超过 n 的部分和被 bitset 自然截断是安全的，因为 x_i 全为正，和只会越加越大。",
+    "线段树数组要开到 4n+4，n=1 时 l=r=1 的操作会直接挂在根上，DFS 立刻到达叶子；不要漏掉这种退化情况。",
+    "输出格式：先输出个数 k 并换行，再输出这 k 个数；行末不要多打空格，且 k 必须和数据个数一致（直接按位从 reachAll 里取，不要另算一遍）。"
+   ]
+  },
+  {
+   "id": "1788/E",
+   "name_zh": "非负区间最大长度",
+   "zh": [
+    "题意：给定长度为 n 的整数数组 a。考虑所有满足以下条件的区间集合 S：每个元素都是 [x, y] 形式的区间（1 ≤ x ≤ y ≤ n）；S 中任意两个区间都不相交（没有公共下标）；每个 [x, y] 满足 a_x + a_{x+1} + … + a_y ≥ 0。定义 f(S) 为 S 中所有区间长度之和，求 f(S) 的最大值（S 可以为空）。",
+    "输入格式：第一行一个整数 n（1 ≤ n ≤ 2·10^5）。第二行 n 个整数 a_i（-10^9 ≤ a_i ≤ 10^9）。",
+    "输出格式：输出一行一个整数，即最大的 f(S)。",
+    "关键约束：n ≤ 2·10^5，前缀和最大可到 2·10^14，所有与和有关的量都要用 64 位整数；O(n^2) 的 DP 会超时，需要 O(n log n)。"
+   ],
+   "hint": [
+    "先把区间和条件翻译成前缀和：区间 [k+1, i] 的和 ≥ 0 ⇔ p_k ≤ p_i。",
+    "设 dp_i 表示只考虑前 i 个位置时的最大总长度，则 dp_i = max(dp_{i-1}, max_{p_k ≤ p_i}(dp_k + i - k))。",
+    "把 dp_k - k 按 p_k 的值存放，按 i 从小到大做“单点取 max 更新 + 前缀最大值查询”，用树状数组或线段树就能把转移压到 O(log n)。"
+   ],
+   "idea": [
+    "关键观察：所有约束只通过区间和出现，而区间和只依赖前缀和的相对大小。令 p_0 = 0、p_i = a_1 + … + a_i，则区间 [k+1, i] 的和是 p_i - p_k，条件“和 ≥ 0”就是 p_k ≤ p_i。也就是说，能接在哪一段后面，只由前缀和的大小关系决定，可以先做离散化。",
+    "状态与转移：dp_i 表示只考虑下标 ≤ i 的部分、选出一族互不相交且每段和 ≥ 0 的区间时，长度和的最大值。如果不选以 i 结尾的区间，dp_i = dp_{i-1}；如果选了某个 [k+1, i]（0 ≤ k < i 且 p_k ≤ p_i），它前面还能再接上最优的 dp_k，得到 dp_k + (i-k)。合并两种情形：dp_i = max(dp_{i-1}, i + max_{k<i, p_k ≤ p_i}(dp_k - k))。",
+    "数据结构：把 dp_k - k 存放在 p_k 对应的离散化下标上，同一前缀和值出现多次时取 max。转移里的 max_{p_k ≤ p_i}(dp_k - k) 正好是对离散化后 [0, rank(p_i)] 做一次前缀最大值查询。",
+    "处理顺序：算 dp_i 之前，先把所有 k < i 的信息插好。初始化时插入 k=0 的 dp_0 - 0 = 0（空前缀，允许从数组开头开始选段）；算出 dp_i 之后再插入 dp_i - i，这样插入顺序就保证了查询里不会出现 k = i 的自指。",
+    "复杂度 O(n log n)，只需一次从左到右的扫描。dp 值最大 n，dp_k - k 最小约 -n，而前缀和可达 2·10^14，全部用 long long；答案允许为 0（空集）。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const long long NEG = -(long long)4e18;\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) != 1) return 0;\n    vector<long long> p(n + 1, 0);\n    for (int i = 1; i <= n; i++) {\n        long long a;\n        if (scanf(\"%lld\", &a) != 1) return 0;\n        p[i] = p[i - 1] + a;\n    }\n\n    vector<long long> xs(p.begin(), p.end());\n    sort(xs.begin(), xs.end());\n    xs.erase(unique(xs.begin(), xs.end()), xs.end());\n    int m = (int)xs.size();\n\n    int sz = 1;\n    while (sz < m) sz <<= 1;\n    vector<long long> t(2 * sz, NEG);\n\n    auto upd = [&](int idx, long long val) {\n        int v = idx + sz;\n        if (val <= t[v]) return;\n        t[v] = val;\n        for (v >>= 1; v; v >>= 1) t[v] = max(t[v << 1], t[v << 1 | 1]);\n    };\n    // 查询区间 [0, r] 的最大值\n    auto qry = [&](int r) {\n        long long res = NEG;\n        int L = sz, R = r + sz;\n        while (L <= R) {\n            if (L & 1) res = max(res, t[L++]);\n            if (!(R & 1)) res = max(res, t[R--]);\n            L >>= 1;\n            R >>= 1;\n        }\n        return res;\n    };\n\n    auto rankOf = [&](long long v) {\n        return (int)(lower_bound(xs.begin(), xs.end(), v) - xs.begin());\n    };\n\n    vector<long long> dp(n + 1, 0);\n    upd(rankOf(p[0]), 0);  // k = 0: dp[0] - 0\n    for (int i = 1; i <= n; i++) {\n        long long best = qry(rankOf(p[i]));\n        dp[i] = dp[i - 1];\n        if (best > NEG / 2) dp[i] = max(dp[i], i + best);\n        upd(rankOf(p[i]), dp[i] - i);\n    }\n    printf(\"%lld\\n\", dp[n]);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "dp[i] = dp[i - 1];",
+     "先继承“不以 i 结尾”的最优值，保证 dp 单调不降，后面所有转移都建立在它之上。"
+    ],
+    [
+     "long long best = qry(rankOf(p[i]));",
+     "一次前缀最大值查询拿到所有满足 p_k ≤ p_i 的 k 中 dp_k - k 的最大值，对应“用某一段结尾于 i 的区间接在前面”。"
+    ],
+    [
+     "upd(rankOf(p[i]), dp[i] - i);",
+     "把当前状态作为将来区间的左端点候选插入；必须放在 dp_i 算完之后，否则会查到 k = i 自己，把 i 也算成一段的长度。"
+    ]
+   ],
+   "pitfalls": [
+    "k 必须从 0 开始枚举：初始要把 dp_0 - 0 = 0 插到 rank(p_0 = 0) 上，否则形如 [1, i] 的区间永远接不上去。",
+    "前缀和能到 2·10^14、dp_k - k 可以是负数，所以前缀和数组、dp、线段树都要 long long，段树初值要用 -inf 而不是 0（用 0 会把非法状态当成可行答案）。",
+    "同一个前缀和值可能出现很多次，单点更新必须取 max 而不是覆盖，否则会把更优的 dp_k - k 冲掉，答案偏小。"
+   ]
+  },
+  {
+   "id": "1627/E",
+   "name_zh": "着火的楼里逃出去",
+   "zh": [
+    "题意：一栋 n 层楼，每层 m 个房间，(i, j) 表示第 i 层第 j 个房间。楼里有 k 架单向梯子，第 i 架从 (a_i, b_i) 通向 (c_i, d_i)，保证 a_i < c_i，途中能回复 h_i 点生命。在同一层内可以从 (i, j) 走到 (i, k)，代价是 |j - k| · x_i 点生命。Ram 从 (1, 1) 出发，要到 (n, m) 坐直升机，求最少损失多少生命（答案可能为负，表示净回复）；无论如何到不了就输出 NO ESCAPE。",
+    "输入格式：第一行 t（1 ≤ t ≤ 5·10^4）。每个测试用例：第一行 n, m, k（2 ≤ n, m ≤ 10^5，1 ≤ k ≤ 10^5）；第二行 n 个整数 x_1..x_n；接下来 k 行，每行 a_i, b_i, c_i, d_i, h_i（1 ≤ a_i < c_i ≤ n，1 ≤ b_i, d_i ≤ m，1 ≤ h_i ≤ 10^6）。保证所有测试用例的 Σn、Σm、Σk 都不超过 10^5。",
+    "输出格式：对每个测试用例输出一行，即最小损失的生命值；不可达则输出 NO ESCAPE（全大写，不带引号）。",
+    "关键约束：n·m 最大可达 10^10，不可能给每个房间建点；但真正重要的房间只有梯子的上下端点以及起点 (1,1)、终点 (n,m)，一共 O(k) 个。"
+   ],
+   "hint": [
+    "先压缩状态：只有梯子端点、起点和终点需要记录 dp 值，其它房间只是被路过，不会成为决策点。",
+    "梯子一定从低层通向高层（a_i < c_i），这是一个天然拓扑序：按楼层从小到大处理即可。",
+    "每层内部把重要房间按列排序，从左到右扫一遍、再从右到左扫一遍，就能求出同层互相走的最优代价；最后把本层出发的梯子往上松弛。"
+   ],
+   "idea": [
+    "关键观察（压缩）：一条路径由“在某一层里横着走若干段”和“乘梯子往上”组成。在同一层里从一个房间走到另一个房间，代价只和两列之差以及 x_f 有关，中间经过的普通房间不会带来任何收益或额外代价，所以只需要保留梯子端点、起点、终点这 O(k) 个重要房间；同层移动就变成这些有序点之间的线性松弛。",
+    "拓扑序：每架梯子都满足 a_i < c_i，所以从第 f 层出发的梯子只会更新更高楼层的 dp 值。于是可以按 f = 1, 2, …, n 依次处理：处理第 f 层时，它的 dp 值已经被所有更低楼层的梯子更新完了，之后不会再变。",
+    "同层松弛：把第 f 层的重要房间按列升序排好，做两次线性扫描。正向：dp[j] = min(dp[j], dp[j-1] + (col_j - col_{j-1})·x_f)；反向：dp[j] = min(dp[j], dp[j+1] + (col_{j+1} - col_j)·x_f)。两次扫描正好等于对每个房间取 min_k(dp_k + |col_k - col_j|·x_f)——因为同层移动代价可加，且中间点绝不会比直接走更便宜。",
+    "上楼松弛：对每架从第 f 层出发的梯子，dp[c][d] = min(dp[c][d], dp[f][b] - h)。梯子回复生命，所以是减 h；又因为 c > f，这条更新只会影响后面处理的楼层，符合拓扑序。",
+    "答案就是终点 (n, m) 的 dp 值；若仍为 INF 说明从未到达，输出 NO ESCAPE。每个测试用例的复杂度是 O(k log k)（按层排序）加 O(Σk)，总和 O(Σk log k)。实现上要注意用一个非常大的 INF，并且只在 dp < INF/2 时才做加法和减法，避免 INF 参与运算后溢出。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const long long INF = (long long)4e18;\n\nint main() {\n    int T;\n    if (scanf(\"%d\", &T) != 1) return 0;\n    while (T--) {\n        int n, m, k;\n        if (scanf(\"%d %d %d\", &n, &m, &k) != 3) return 0;\n        vector<long long> x(n + 1);\n        for (int i = 1; i <= n; i++) scanf(\"%lld\", &x[i]);\n\n        unordered_map<long long, int> idmap;\n        idmap.reserve((size_t)k * 2 + 16);\n        vector<int> fv, cv;\n        auto getId = [&](int f, int c) -> int {\n            long long key = (long long)f * 1000000LL + c;\n            auto it = idmap.find(key);\n            if (it != idmap.end()) return it->second;\n            int id = (int)fv.size();\n            idmap.emplace(key, id);\n            fv.push_back(f);\n            cv.push_back(c);\n            return id;\n        };\n\n        vector<int> srcFloor(k), dstFloor(k), srcId(k), dstId(k);\n        vector<long long> h(k);\n        for (int i = 0; i < k; i++) {\n            int a, b, c, d;\n            long long hi;\n            scanf(\"%d %d %d %d %lld\", &a, &b, &c, &d, &hi);\n            srcId[i] = getId(a, b);\n            dstId[i] = getId(c, d);\n            srcFloor[i] = a;\n            dstFloor[i] = c;\n            h[i] = hi;\n        }\n        int startId = getId(1, 1);\n        int targetId = getId(n, m);\n        int total = (int)fv.size();\n\n        vector<vector<int>> byFloor(n + 1), outLadder(n + 1);\n        for (int id = 0; id < total; id++) byFloor[fv[id]].push_back(id);\n        for (int i = 0; i < k; i++) outLadder[srcFloor[i]].push_back(i);\n\n        vector<long long> dp(total, INF);\n        dp[startId] = 0;\n        for (int f = 1; f <= n; f++) {\n            vector<int>& vec = byFloor[f];\n            if (vec.empty()) continue;\n            sort(vec.begin(), vec.end(), [&](int u, int v) { return cv[u] < cv[v]; });\n            int s = (int)vec.size();\n            for (int j = 1; j < s; j++) {\n                long long prev = dp[vec[j - 1]];\n                if (prev < INF / 2) {\n                    long long cand = prev + (long long)(cv[vec[j]] - cv[vec[j - 1]]) * x[f];\n                    if (cand < dp[vec[j]]) dp[vec[j]] = cand;\n                }\n            }\n            for (int j = s - 2; j >= 0; j--) {\n                long long nxt = dp[vec[j + 1]];\n                if (nxt < INF / 2) {\n                    long long cand = nxt + (long long)(cv[vec[j + 1]] - cv[vec[j]]) * x[f];\n                    if (cand < dp[vec[j]]) dp[vec[j]] = cand;\n                }\n            }\n            for (int idx : outLadder[f]) {\n                long long sv = dp[srcId[idx]];\n                if (sv < INF / 2) {\n                    long long cand = sv - h[idx];\n                    if (cand < dp[dstId[idx]]) dp[dstId[idx]] = cand;\n                }\n            }\n        }\n        if (dp[targetId] >= INF / 2) printf(\"NO ESCAPE\\n\");\n        else printf(\"%lld\\n\", dp[targetId]);\n    }\n    return 0;\n}\n",
+   "explain": [
+    [
+     "sort(vec.begin(), vec.end(), ...cv...);",
+     "同层左右移动只可能发生在相邻的重要房间之间，按列排好序再线性扫描，才能保证“从近到远”地松弛，不会跳过更优的中间点。"
+    ],
+    [
+     "for (int j = s - 2; j >= 0; j--) { ... dp[vec[j]] = min(...dp[j+1]...) }",
+     "反向扫描补上“从右侧房间走过来更便宜”的情况；两个方向都扫完，每个房间才拿到同层的真正最小值。"
+    ],
+    [
+     "for (int idx : outLadder[f]) { if (sv < INF / 2) ... dp[dst] = min(dp[dst], sv - h); }",
+     "抬升用减 h（回复生命）；先判断可达再运算，既避免 INF - h 溢出，也避免把不可达状态当成一个巨大的负数传播下去。"
+    ]
+   ],
+   "pitfalls": [
+    "INF 要足够大（本实现取 4e18 量级），并且参与加减前先判 < INF/2；否则 INF + 距离会溢出成负数，把不可达当成可达。",
+    "起点 (1,1) 与终点 (n,m) 本身可能不是任何梯子的端点，必须主动把它们加进重要房间表；否则终点根本不在表里，答案永远是 NO ESCAPE（样例 2 就是这种情况）。",
+    "同一层两个方向都要扫，只从左到右会漏掉“从右侧某个房间走过来更便宜”的情况；此外同一个 (楼层, 列) 可能被多架梯子共用，按 (楼层, 列) 去重，同一对房间之间不会有多架梯子但同层同列必须合并成一个点。"
+   ]
+  },
+  {
+   "id": "1511/E",
+   "name_zh": "红蓝染色与多米诺",
+   "zh": [
+    "题意：有一个 n 行 m 列的棋盘，每个格子是白色 'o' 或黑色 '*'。把每个白格染成红色或蓝色，共有 2^w 种染法（w 是白格个数）。在一种染法下，你要在棋盘上放尽量多的多米诺骨牌：每块骨牌覆盖两个相邻格子，每个格子至多被一块骨牌覆盖；横放的骨牌只能覆盖红色格子，竖放的骨牌只能覆盖蓝色格子。记这种染法下能放的最多骨牌数为 value，求所有 2^w 种染法下 value 之和，对 998244353 取模。",
+    "输入格式：第一行两个整数 n, m（1 ≤ n, m ≤ 3·10^5，且 n·m ≤ 3·10^5）。接下来 n 行，每行一个长度为 m 的字符串，第 i 行第 j 个字符为 '*' 表示黑格，否则为 'o'（白格）。",
+    "输出格式：输出一行一个整数，即所有染法下 value 之和 mod 998244353。",
+    "关键约束：白格数最多 3·10^5，2^w 完全无法枚举；n 和 m 可以一个特别大另一个特别小（例如 1×3·10^5），所以行列两个方向都要 O(nm) 地扫一遍。"
+   ],
+   "hint": [
+    "红格只能放横牌、蓝格只能放竖牌，两类位置互不重叠，所以 value 就等于所有红色横向连续段各自 ⌊len/2⌋ 之和，加上所有蓝色竖向连续段各自 ⌊len/2⌋ 之和。",
+    "不要枚举染法，改按“可能放牌的位置”算期望：由期望的线性性，答案 = 2^w × Σ_位置 P(该位置被配对)，横竖两类完全对称。",
+    "一段长度为 L 的连续白格里，偏移为 i 的那对相邻格“被真正配对”的染法数是 A_i · 2^{w-i-2}，其中 A_i 只依赖 i，可以递推出来。"
+   ],
+   "idea": [
+    "关键观察一：横牌只盖红格、竖牌只盖蓝格，两种骨牌的可选位置所涉及的格子颜色不同，绝不会争抢同一个格子（红格不可能出现在竖牌里）。所以对一种染法，最优值 = 红色在行方向能放的最大数 + 蓝色在列方向能放的最大数。而在一段长度为 ℓ 的同色连续格子里，最多能放 ⌊ℓ/2⌋ 块，从左往右两两配对即可取到，所以 value = Σ_红色横向连续段 ⌊len/2⌋ + Σ_蓝色竖向连续段 ⌊len/2⌋。",
+    "关键观察二（换成按位置数）：固定一种“贪心配对方案”（每段从左往右依次配对），value 就是所有可能位置上“是否真的被配对”的 0/1 指示之和。由期望的线性性，答案 = 2^w × Σ_位置 P(该位置被配对)，于是可以逐一计算每个相邻白格对答案的贡献，两类位置（同一行相邻、同一列相邻）完全对称，都是 1/2 的概率。",
+    "求单段内的贡献：设某行有一段长度为 L 的连续白格，只看其中第 i 与第 i+1 格之间的横牌（i 从 0 起）。它被用到 ⇔ 这两格都染红，且它们所在红色连续段的起点与 i 同奇偶。记 A_i 为这段前 i 个格子的染法中“末尾连续红格段长度为偶数”的方案数，则合格的染法有 A_i 种，第 i、i+1 格固定为红，剩下 L-i-2 格任意：A_i · 2^{L-i-2} 种；再乘上其它白格的 2^{w-L}，贡献恰好是 A_i · 2^{w-i-2}。注意 L 被消掉了——同一偏移 i 的贡献在全棋盘通用。",
+    "A_i 的递推：设 R_i 是前 i 格末尾连续红段长度为奇数的方案数，则 A_i + R_i = 2^i。往右扩一格：若第 i 格染红，末尾长度 ℓ 变成 ℓ+1；若染蓝，长度归零（偶数）。于是 A_{i+1} = R_i + 2^i、R_{i+1} = A_i，初值 A_0 = 1（空前缀长度 0 为偶数）、R_0 = 0。",
+    "最后预处理 pw[k] = 2^k 与前缀和 pre[k] = Σ_{i<k} A_i · 2^{w-i-2}，然后扫每一行的极大白格段（长度 L，加 pre[L-1]），再扫每一列做同样的事，两方向相加即为答案。复杂度 O(nm + n + m)，全部模 998244353。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const long long MOD = 998244353;\nstatic char buf[300005];\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    vector<string> g(n);\n    long long w = 0;\n    for (int i = 0; i < n; i++) {\n        scanf(\"%s\", buf);\n        g[i] = buf;\n        for (char ch : g[i])\n            if (ch == 'o') w++;\n    }\n    int maxLen = max(n, m);\n    int P = (int)max<long long>(w, maxLen) + 2;\n    vector<long long> pw(P + 1);\n    pw[0] = 1;\n    for (int i = 1; i <= P; i++) pw[i] = pw[i - 1] * 2 % MOD;\n\n    // A[i]: 长度为 i 的前缀里，末尾同色连续段长度为偶数的着色数\n    vector<long long> A(maxLen + 1, 0);\n    A[0] = 1;\n    long long a = 1, r = 0;  // A[0], R[0]\n    for (int i = 0; i < maxLen; i++) {\n        long long na = (r + pw[i]) % MOD;\n        long long nr = a;\n        A[i + 1] = na;\n        a = na;\n        r = nr;\n    }\n\n    // pre[k] = sum_{i=0}^{k-1} A[i] * 2^(w-i-2)\n    vector<long long> pre(maxLen + 2, 0);\n    for (int k = 1; k <= maxLen; k++) {\n        int i = k - 1;\n        long long term = 0;\n        if (w - i - 2 >= 0) term = A[i] * pw[w - i - 2] % MOD;\n        pre[k] = (pre[k - 1] + term) % MOD;\n    }\n\n    long long ans = 0;\n    for (int i = 0; i < n; i++) {\n        int run = 0;\n        for (int j = 0; j < m; j++) {\n            if (g[i][j] == 'o') {\n                run++;\n            } else {\n                if (run >= 2) ans = (ans + pre[run - 1]) % MOD;\n                run = 0;\n            }\n        }\n        if (run >= 2) ans = (ans + pre[run - 1]) % MOD;\n    }\n    for (int j = 0; j < m; j++) {\n        int run = 0;\n        for (int i = 0; i < n; i++) {\n            if (g[i][j] == 'o') {\n                run++;\n            } else {\n                if (run >= 2) ans = (ans + pre[run - 1]) % MOD;\n                run = 0;\n            }\n        }\n        if (run >= 2) ans = (ans + pre[run - 1]) % MOD;\n    }\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "long long na = (r + pw[i]) % MOD; long long nr = a;",
+     "这就是滚动递推 A_{i+1} = R_i + 2^i、R_{i+1} = A_i：染蓝时后缀长度归零（偶数），染红时奇偶互换。"
+    ],
+    [
+     "if (w - i - 2 >= 0) term = A[i] * pw[w - i - 2] % MOD;",
+     "一对相邻格的贡献 = 前缀合格方案数 × 其余白格任意的 2^{w-i-2}；偏移 i 过大时该位置根本不存在，贡献记 0。"
+    ],
+    [
+     "if (run >= 2) ans = (ans + pre[run - 1]) % MOD;",
+     "一段长度 L 的连续白格提供 L-1 个可能位置，偏移 0..L-2 的贡献之和正好是 pre[L-1]；行扫完后再按列扫一遍就是竖直方向。"
+    ]
+   ],
+   "pitfalls": [
+    "白格总数 w 可能是 0 或 1，此时 2^{w-i-2} 的指数会变成负数：必须先判断 w-i-2 ≥ 0 再取幂，否则会数组越界（本实现把不可用位置的贡献记 0）。",
+    "连续段必须取“极大”的：遇到黑格要断开并累加，若把黑格两侧的白格连成一段，就会凭空多算 L-1 个不可能放牌的位置。",
+    "行和列两个方向都要扫、且都用同一套 A_i 与 pre：红/蓝完全对称，但只扫行会漏掉所有竖牌（例如 3×1 全白时答案是 3，只扫行会得到 0）。"
+   ]
+  }
+ ]
+}

@@ -1,45 +1,17 @@
 # -*- coding: utf-8 -*-
-"""内容源审计：直接检查 80 个 SECTION 的结构。
+"""CF 难度分章课程内容审计（80 节 × 4 题）。
 
     python tools/audit_content.py
     python tools/audit_content.py 1 2 3
 """
-import importlib
 import json
 import os
-import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-ROOT = os.path.abspath(os.path.join(HERE, ".."))
-
-# 66–80 对应原 15 节进阶专题的题目顺序（按新编号）
-ADV_PLAN = {
-    66: ["1398C", "1748C", "1779C", "1660E"],
-    67: ["1792C", "1774B", "1730B", "1798C"],
-    68: ["1833E", "1873H", "1365D", "1805D"],
-    69: ["1741E", "1695C", "1783C", "1862F"],
-    70: ["1542C", "1753B", "1792D", "1770C"],
-    71: ["1760F", "1856C", "1843E", "1923D"],
-    72: ["1850H", "1833G", "1843F1", "1971G"],
-    73: ["1946C", "1774E", "1914F", "1856E1"],
-    74: ["1798D", "1801B", "1845D", "1801C"],
-    75: ["1849D", "1779D", "1744F", "1795E"],
-    76: ["1899G", "1986F", "1862G", "1797E"],
-    77: ["2014E", "1842D", "1801D", "1810E"],
-    78: ["2008F", "1931G", "1788D", "1778D"],
-    79: ["1975D", "1987D", "1733D2", "1927G"],
-    80: ["1918D", "1763C", "1948E", "1762D"],
-}
-CORPUS = json.load(open(os.path.join(HERE, "data", "problems.json"), encoding="utf-8"))
-
-
-def load_section(i):
-    if i <= 65:
-        from content import basic
-        return basic.get_section(i)
-    return importlib.import_module("content.s%02d" % i).SECTION
+PLAN = json.load(open(os.path.join(HERE, "cf", "plan.json"), encoding="utf-8"))
+PLAN_BY_ID = {x["id"]: x for x in PLAN}
 
 
 def walk_code(walk):
@@ -53,60 +25,46 @@ def walk_code(walk):
 
 
 def check(i):
+    from content import cf
     errs = []
-    s = load_section(i)
+    s = cf.get_section(i)
     if s["id"] != i:
-        errs.append("id=%s 与编号不一致" % s["id"])
-    n = len(s["problems"])
-    if i <= 65:
-        if not 1 <= n <= 5:
-            errs.append("例题数 %d（基础复盘应 1~5）" % n)
-    else:
-        if n != 4:
-            errs.append("例题数 %d（进阶专题应 4）" % n)
-        pids = [p["pid"] for p in s["problems"]]
-        if pids != ADV_PLAN[i]:
-            errs.append("题目列表 %s != 计划 %s" % (pids, ADV_PLAN[i]))
-    if len(s["derives"]) < 1:
-        errs.append("缺推导卡")
+        errs.append("id=%s" % s["id"])
+    if len(s["problems"]) != 4:
+        errs.append("例题数 %d（应 4）" % len(s["problems"]))
+    pids = [p["pid"] for p in s["problems"]]
+    if pids != PLAN_BY_ID[i]["problems"]:
+        errs.append("题目列表 %s != 计划 %s" % (pids, PLAN_BY_ID[i]["problems"]))
+    if len(s["derives"]) != 2:
+        errs.append("推导卡 %d（应 2）" % len(s["derives"]))
     if len(s["walk"].get("steps", [])) not in (3, 4, 5):
-        errs.append("walk 步数 %d（应 3~5）" % len(s["walk"].get("steps", [])))
+        errs.append("walk 步数 %d" % len(s["walk"].get("steps", [])))
     if not walk_code(s["walk"]):
-        errs.append("walk 没有完整程序")
-    if not (2 <= len(s["walk"].get("tags", [])) <= 4):
-        errs.append("walk tags 数 %d（应 2~4）" % len(s["walk"].get("tags", [])))
+        errs.append("walk 缺完整程序")
     if len(s["think"]) < 3:
-        errs.append("独立追问 %d（应 ≥3）" % len(s["think"]))
+        errs.append("think %d" % len(s["think"]))
     if len(s["warn"]) < 3:
-        errs.append("warn %d（应 ≥3）" % len(s["warn"]))
+        errs.append("warn %d" % len(s["warn"]))
     if len(s["reproduce"]) < 3:
-        errs.append("reproduce %d（应 ≥3）" % len(s["reproduce"]))
+        errs.append("reproduce %d" % len(s["reproduce"]))
     for j, p in enumerate(s["problems"], 1):
         tag = "第 %d 题 %s" % (j, p["pid"])
-        if not p.get("link") or not str(p["link"]).startswith("http"):
+        if not p.get("link", "").startswith("http"):
             errs.append("%s 缺外链" % tag)
-        for key in ("statement", "hint", "idea"):
-            if not p.get(key):
-                errs.append("%s 缺 %s" % (tag, key))
+        if len(p.get("statement", [])) < 3:
+            errs.append("%s 题意段数 %d（应 ≥3）" % (tag, len(p.get("statement", []))))
+        if len(p.get("hint", [])) < 2:
+            errs.append("%s hint %d" % (tag, len(p.get("hint", []))))
+        if len(p.get("idea", [])) < 3:
+            errs.append("%s idea %d" % (tag, len(p.get("idea", []))))
         if "#include" not in p.get("code", "") or "return" not in p.get("code", ""):
             errs.append("%s 代码不完整" % tag)
         if len(p.get("explain", [])) < 3:
-            errs.append("%s explain %d（应 ≥3）" % (tag, len(p.get("explain", []))))
-        has_diag = bool(p.get("diagram")) or any(
-            isinstance(b, dict) and b.get("kind") == "diagram" for b in p.get("idea", []))
-        if not has_diag:
+            errs.append("%s explain %d" % (tag, len(p.get("explain", []))))
+        if not p.get("diagram"):
             errs.append("%s 缺 diagram" % tag)
         if len(p.get("pitfalls", [])) < 3:
-            errs.append("%s pitfalls %d（应 ≥3）" % (tag, len(p.get("pitfalls", []))))
-        if not p.get("sample_in", "").strip() and p["pid"] not in ("1762D",):
-            errs.append("%s 缺样例输入" % tag)
-        if i >= 66 and p["pid"] in CORPUS:
-            d = CORPUS[p["pid"]]
-            if d.get("samples") and p.get("sample_in", "").strip():
-                if p["sample_in"].strip() != d["samples"][0]["input"].strip():
-                    errs.append("%s sample_in 与语料不一致" % tag)
-                if p["sample_out"].strip() != d["samples"][0]["output"].strip():
-                    errs.append("%s sample_out 与语料不一致" % tag)
+            errs.append("%s pitfalls %d" % (tag, len(p.get("pitfalls", []))))
     return errs
 
 
@@ -126,10 +84,8 @@ def main():
             for x in e:
                 print("   x", x)
         else:
-            s = load_section(i)
-            print("[%02d] OK  %d 题 / %d 推导 / walk %d 步 / 追问 %d"
-                  % (i, len(s["problems"]), len(s["derives"]),
-                     len(s["walk"]["steps"]), len(s["think"])))
+            s = __import__("content.cf", fromlist=["get_section"]).get_section(i)
+            print("[%02d] OK  %s  %d 题  %d 推导" % (i, s["level"], len(s["problems"]), len(s["derives"])))
     print("\n%d/%d 通过" % (len(ids) - bad, len(ids)))
     sys.exit(1 if bad else 0)
 

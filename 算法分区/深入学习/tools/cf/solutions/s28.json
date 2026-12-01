@@ -1,0 +1,173 @@
+{
+ "section": 28,
+ "problems": [
+  {
+   "id": "1681/D",
+   "name_zh": "所需长度",
+   "zh": [
+    "给定两个整数 n 和 x。你可以对 x 反复执行一种操作：任意选择一个在 x 的十进制表示中出现过的数字 y，把 x 替换成 x·y。",
+    "目标是让 x 的十进制表示（不含前导零）的长度恰好等于 n，求最少需要多少次操作。",
+    "输入只有一行两个整数 n 和 x，满足 2 ≤ n ≤ 19，1 ≤ x < 10^(n-1)，也就是说一开始 x 的位数一定严格小于 n。",
+    "输出一个整数表示最少操作次数；如果无论如何都做不到，输出 -1。"
+   ],
+   "hint": [
+    "先别急着贪心。n = 5, x = 403 就是反例：乘最大的 4 得到 1612，之后无论乘什么都不会再增加位数；而乘 3 得到 1209，再乘 9 就成功了。",
+    "既然局部最优不等于全局最优，就把所有“可能到达的数”都当作状态，每一次操作代价都是 1，于是问题变成无权图上的最短路，直接 BFS。",
+    "要相信状态数是可以枚举的：可达的数一定形如 x·2^a·3^b·5^c·7^d，并且都小于 10^19，这样的数只有百万量级。"
+   ],
+   "idea": [
+    "每一步能乘的数字只能来自 x 当时的数位集合。其中乘 0 会让 x 直接变成 0（永远凑不出 n 位），乘 1 不改变 x（只会白白浪费一步），所以真正有用的乘数只有数位中出现的 2..9。",
+    "每次操作代价都是 1，于是“从 x 出发，经过若干次乘法能到达哪些数”构成一张隐式无权图，答案就是从 x 到任意一个 n 位数的 BFS 最短距离。",
+    "状态数的上界：任何可达数都能写成 x·2^a·3^b·5^c·7^d，且小于 10^19，所以 a ≤ 63、b ≤ 39、c ≤ 27、d ≤ 22，四元组总数约 1.5×10^6；实际可达的更少，用哈希表去重足矣。",
+    "位数判断不需要大整数：只要预处理阈值 target = 10^(n-1)，乘完一旦 ≥ target 就说明第一次进入了 n 位数。因为 x 原本不足 n 位，而 x·y < 9·10^(n-1)·1 < 10^n，位数只会从 n-1 跳到 n，不会跳过，所以第一次到达就是最优解。",
+    "所有入队状态的位数都 ≤ n-1，即严格小于 10^18 ≤ 9.2×10^18，long long 完全放得下；target 也只用到 10^18，不会溢出。总复杂度 O(状态数 × 8)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    long long n, x;\n    if (scanf(\"%lld %lld\", &n, &x) != 2) return 0;\n    long long target = 1;                    // target = 10^(n-1) <= 10^18\n    for (long long i = 0; i < n - 1; i++) target *= 10;\n    if (x >= target) { printf(\"0\\n\"); return 0; }\n\n    unordered_map<long long, int> dist;\n    dist.max_load_factor(0.7);\n    dist.reserve(1 << 21);\n    queue<long long> q;\n    dist[x] = 0;\n    q.push(x);\n\n    while (!q.empty()) {\n        long long cur = q.front();\n        q.pop();\n        int d = dist[cur];\n        bool seen[10] = {false};\n        for (long long t = cur; t > 0; t /= 10) seen[t % 10] = true;\n        for (int y = 2; y <= 9; y++) {\n            if (!seen[y]) continue;\n            long long nx = cur * y;          // cur < 10^18, y <= 9 -> no overflow\n            if (nx >= target) { printf(\"%d\\n\", d + 1); return 0; }\n            if (dist.find(nx) == dist.end()) {\n                dist[nx] = d + 1;\n                q.push(nx);\n            }\n        }\n    }\n    printf(\"-1\\n\");\n    return 0;\n}\n",
+   "explain": [
+    [
+     "for (long long t = cur; t > 0; t /= 10) seen[t % 10] = true;",
+     "取出当前数出现的所有数位，作为这一步允许的乘数集合；用 bool 数组天然去重，数字里重复出现多次也只算一次。"
+    ],
+    [
+     "for (int y = 2; y <= 9; y++) if (seen[y]) ...",
+     "乘 1 是自环（不改变 x，只会增加步数），乘 0 会让 x 变成 0 再也长不大，所以只枚举 2..9 中确实出现过的数字。"
+    ],
+    [
+     "if (nx >= target) { printf(\"%d\\n\", d + 1); return 0; }",
+     "target = 10^(n-1)，nx ≥ target 说明这一步首次进入 n 位数；BFS 按步数分层出队，最先命中时 d 已是最小，d + 1 即答案，剩下的状态不必再搜。"
+    ]
+   ],
+   "pitfalls": [
+    "不能只乘当前最大数字：n = 5, x = 403 是反例（乘 4 得 1612 后无解，乘 3 得 1209 再乘 9 可行），必须 BFS 搜索全局最优。",
+    "不要用 10^n 当阈值：n 最大 19，10^19 超过 long long 上界（约 9.2×10^18）会溢出；判“达到 n 位”只应用 10^(n-1)。",
+    "乘 0 和乘 1 要处理掉：0 会让 x 永远为 0，1 是无效自环；另外若 x 的数位只有 0/1（例如全是 1），可用的乘数集合为空，答案应为 -1，不能输出 0。"
+   ]
+  },
+  {
+   "id": "1051/D",
+   "name_zh": "双色染色",
+   "zh": [
+    "有一个 2 行 n 列的网格，每个格子染成黑色或白色。若两个共边的格子颜色相同，就称它们相邻；连通块定义为由相邻关系连起来的一整个同色格子集合。",
+    "如果某种染色方案恰好有 k 个连通块，就称它是漂亮的。求漂亮染色方案的数量。",
+    "输入一行两个整数 n 和 k（1 ≤ n ≤ 1000，1 ≤ k ≤ 2n）。",
+    "输出漂亮染色方案数对 998244353 取模的结果。"
+   ],
+   "hint": [
+    "按列从左往右推进。转移只和上一列“上、下两个格子分别是什么颜色”有关，一共只有 4 种列状态。",
+    "令 dp[i][j][mask] 表示前 i 列恰好形成 j 个连通块、第 i 列颜色为 mask 的方案数，然后算清楚列与列之间连通块数量怎么变。",
+    "把新列两格当作两个新结点：先 +2，每一条真正把两个不同连通块合并的边 −1；但要注意有些边是“冗余”的，不能重复减。"
+   ],
+   "idea": [
+    "列的形态只有 4 种：记 mask 的 bit1 是上格颜色、bit0 是下格颜色，即 00、01、10、11。用 dp[i][j][mask] 表示前 i 列（诱导子图）恰好有 j 个连通块的方案数，i = n 时它就是要的答案，不需要额外的收尾列。",
+    "转移只依赖上一列的 mask。把新列两个格子看作两个新结点，连通块数先 +2；新列内部若有竖边则 −1；新格与上一列同色格之间若有横边则各 −1。",
+    "还要处理冗余边。同一连通块必然同色，所以上一列两格若异色，它们一定不属于同一个连通块；若同色则必然同块。唯一会出现冗余的情形是：新列上下同色（有一条竖边把两个新格子连在一起），并且上、下两条横边都存在——此时上一列两格必然同色（否则新列上下不可能同时与它们同色），两条横边连向的是同一个连通块，第三条边只合并一次，所以要 +1 补回来。",
+    "于是 16 种 (mask → nmask) 的增量 delta 只有 0、1、2 三种取值，可以预先打表。总复杂度 O(n·k·16)，k ≤ 2n ≤ 2000，绰绰有余。",
+    "初值放在第 1 列：上下同色的 mask（00、11）贡献 1 个连通块，上下异色的 mask（01、10）贡献 2 个。答案是对 4 个 mask 求和 dp[n][k][mask] 再取模。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MOD = 998244353;\nstatic long long dp[2][2005][4];\n\nint main() {\n    int n, k;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n\n    // D[a][b] = number of components added when column b follows column a.\n    // bit1 = upper cell, bit0 = lower cell.\n    int D[4][4];\n    for (int a = 0; a < 4; a++) {\n        for (int b = 0; b < 4; b++) {\n            int at = (a >> 1) & 1, ab = a & 1;\n            int bt = (b >> 1) & 1, bb = b & 1;\n            int d = 2;                       // two new cells\n            int vB = (bt == bb);             // vertical edge inside column b\n            int hT = (bt == at);             // horizontal edge to column a, upper row\n            int hB = (bb == ab);             // horizontal edge to column a, lower row\n            if (vB) d--;\n            if (hT) d--;\n            if (hB) d--;\n            if (vB && hT && hB) d++;         // third edge is redundant: both cells\n                                             // of column a are already connected\n            D[a][b] = d;\n        }\n    }\n\n    int cur = 0;\n    for (int m = 0; m < 4; m++) {\n        int comps = (((m >> 1) & 1) == (m & 1)) ? 1 : 2;\n        dp[cur][comps][m] = 1;\n    }\n\n    for (int i = 2; i <= n; i++) {\n        int nxt = cur ^ 1;\n        memset(dp[nxt], 0, sizeof(dp[nxt]));\n        int lim = 2 * (i - 1);\n        for (int j = 1; j <= lim; j++) {\n            for (int a = 0; a < 4; a++) {\n                long long v = dp[cur][j][a];\n                if (!v) continue;\n                for (int b = 0; b < 4; b++) {\n                    int nj = j + D[a][b];\n                    dp[nxt][nj][b] = (dp[nxt][nj][b] + v) % MOD;\n                }\n            }\n        }\n        cur = nxt;\n    }\n\n    long long ans = 0;\n    for (int m = 0; m < 4; m++) ans = (ans + dp[cur][k][m]) % MOD;\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "if (vB) d--; if (hT) d--; if (hB) d--;",
+     "两个新格子先按孤立结点 +2；新列内部竖边（vB）和与上一列的上/下横边（hT、hB）每一条都真的把两个此前不同的连通块连起来，各 −1。"
+    ],
+    [
+     "if (vB && hT && hB) d++;",
+     "上一列两格在 vB ∧ hT ∧ hB 下必然同色（新列上下同色且都与它们同色）、从而同属一个连通块，第三条边是冗余的，只合并一次，所以要把多减的 1 加回来。"
+    ],
+    [
+     "ans = Σ_{mask} dp[cur][k][mask] % 998244353",
+     "前缀 i = n 时诱导子图就是整个网格，dp[n][k][mask] 已经统计了全部连通块，直接对 4 种末列形态求和即可。"
+    ]
+   ],
+   "pitfalls": [
+    "冗余边必须补：新列上下同色且两条横边都在时，上一列两格必同块，若不 +1 会少算 1 个连通块，样例 n=3,k=4 就会错。",
+    "滚动数组换层前要清空：dp[2][2005][4] 只保留相邻两层，memset 漏了会让上一轮的值混进新一轮，计数偏大。",
+    "k 可以大于实际可能的连通块数（k ≤ 2n），这时答案应为 0；数组第二维要开到 2n+1（这里固定 2005），别只开到 n 而越界或漏解。"
+   ]
+  },
+  {
+   "id": "711/C",
+   "name_zh": "给树染色",
+   "zh": [
+    "公园里有 n 棵树从左到右排成一行，第 i 棵树的初始颜色是 c_i（0 ≤ c_i ≤ m）；c_i = 0 表示这棵树还没上色，否则它已经染成颜色 c_i，不能再改动。",
+    "只能给 c_i = 0 的树上色，每棵树可以选 1..m 中任意一种颜色；把第 i 棵树染成颜色 j 需要 p_{i,j} 升颜料（已经染好的树不需要颜料，即使题目也给了它的 p 值）。",
+    "一种染色方案的“美丽值”定义为：把这 n 棵树切成若干个连续段、每段内颜色全相同，最少需要的段数，也就是相邻两棵树颜色不同的位置数 + 1。",
+    "输入：第一行 n, m, k（1 ≤ k ≤ n ≤ 100，1 ≤ m ≤ 100）；第二行 n 个整数 c_1..c_n；接下来 n 行每行 m 个整数 p_{i,1}..p_{i,m}（1 ≤ p_{i,j} ≤ 10^9）。输出美丽值恰好为 k 的最小总颜料量，无解输出 -1。"
+   ],
+   "hint": [
+    "美丽值只取决于相邻两棵树的颜色是否相同，所以可以从左往右一棵棵决定颜色，并把“目前已经形成多少段”记进状态。",
+    "设 dp[i][j][col] 表示前 i 棵树、美丽值为 j、第 i 棵树颜色为 col 时的最小花费。",
+    "转移有两类：col 与第 i−1 棵树相同（段数不变），或不同（段数 +1）。注意已经染好色的树只能取它本来的颜色、且不花钱。"
+   ],
+   "idea": [
+    "美丽值 = 1 + 「相邻两棵树颜色不同的位置个数」，因此它可以在从左到右扫描时增量维护：新颜色与前一棵相同则段数不变，不同则段数 +1。",
+    "于是状态取 dp[i][j][col]：前 i 棵树、当前美丽值为 j、第 i 棵树颜色为 col 的最小花费，规模 n×k×m ≤ 10^6。",
+    "转移：若第 i 棵树未染色，则对每个 col 有 dp[i][j][col] = p[i][col] + min( dp[i−1][j][col], min_{pc≠col} dp[i−1][j−1][pc] )；若第 i 棵树已经染色为 c_i，则只保留 col = c_i 这一支且额外花费为 0。",
+    "j = 1 时不存在“上一段”的说法，所以第二项只在 j ≥ 2 时参与；j 也只需要枚举到 min(k, i)，因为前 i 棵树最多 i 段。",
+    "直接再枚举一层 pc 的复杂度是 O(n·k·m²) = 10^8 次取最小，m ≤ 100 时在 -O2 下完全够用；想更稳可以预处理每层的最小/次小值降到 O(n·k·m)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long INF = (long long)4e18;\nstatic long long dp[105][105][105];   // dp[i][j][col]\n\nint main() {\n    int n, m, k;\n    if (scanf(\"%d %d %d\", &n, &m, &k) != 3) return 0;\n    vector<int> c(n + 1);\n    for (int i = 1; i <= n; i++) scanf(\"%d\", &c[i]);\n    vector<vector<long long>> p(n + 1, vector<long long>(m + 1, 0));\n    for (int i = 1; i <= n; i++)\n        for (int j = 1; j <= m; j++) scanf(\"%lld\", &p[i][j]);\n\n    for (int i = 0; i <= n; i++)\n        for (int j = 0; j <= k; j++)\n            for (int col = 0; col <= m; col++) dp[i][j][col] = INF;\n\n    for (int col = 1; col <= m; col++) {\n        if (c[1] != 0 && c[1] != col) continue;\n        dp[1][1][col] = (c[1] == 0) ? p[1][col] : 0;\n    }\n\n    for (int i = 2; i <= n; i++) {\n        for (int j = 1; j <= k && j <= i; j++) {\n            for (int col = 1; col <= m; col++) {\n                if (c[i] != 0 && c[i] != col) continue;   // fixed tree keeps its color\n                long long best = dp[i - 1][j][col];       // same color: no new segment\n                if (j >= 2) {                             // different color: one more segment\n                    for (int pc = 1; pc <= m; pc++) {\n                        if (pc == col) continue;\n                        if (dp[i - 1][j - 1][pc] < best) best = dp[i - 1][j - 1][pc];\n                    }\n                }\n                if (best >= INF) continue;\n                long long add = (c[i] == 0) ? p[i][col] : 0;\n                dp[i][j][col] = best + add;\n            }\n        }\n    }\n\n    long long ans = INF;\n    for (int col = 1; col <= m; col++) ans = min(ans, dp[n][k][col]);\n    if (ans >= INF) printf(\"-1\\n\");\n    else printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "const long long INF = (long long)4e18;",
+     "合法花费最大是 100 × 10^9 = 10^11，用 4e18 当无穷既能远离合法值，又不会在 best + add 时溢出。"
+    ],
+    [
+     "long long best = dp[i-1][j][col]; if (j >= 2) { for (pc != col) best = min(...); }",
+     "同色说明第 i 棵树接在第 i−1 棵所在的段上，段数不变；异色说明开了一个新段，段数 +1，且必须换一种颜色。j = 1 时没有“上一段”，不能从 j−1 转移。"
+    ],
+    [
+     "long long add = (c[i] == 0) ? p[i][col] : 0;",
+     "只有未染色的树才付颜料费；已染色的树颜色固定为 c_i、花费为 0，非法颜色在第一层就被 continue 掉了。"
+    ]
+   ],
+   "pitfalls": [
+    "已染色的树不能改色也不能付钱：若 c_i ≠ 0 只允许 col = c_i 且 add = 0；如果对所有颜色都转移，会把非法方案当成可行、答案偏小。",
+    "j = 1 时不能从 j−1 = 0 转移，否则会把两段错误地并成一段；j 的上界也只到 min(k, i)，多算的部分本来全是 INF 但能省时间。",
+    "ans 与 dp 都要用 long long，判 -1 时用 ans >= INF 而不是用 int 的 INF（合法答案可达 10^11，超出 int 且小 INF 参与加法会溢出误判）。"
+   ]
+  },
+  {
+   "id": "1133/E",
+   "name_zh": "K 支平衡队",
+   "zh": [
+    "有 n 个学生，第 i 个学生的编程水平是 a_i。你要组建不超过 k 支（至少一支）非空队伍，队伍之间互相独立，也允许有学生不参加任何队伍。",
+    "每支队伍内部必须“平衡”：队伍中任意两名学生的水平之差不超过 5。",
+    "求最多能让多少个学生进入队伍（即所有队伍人数之和的最大值）。",
+    "输入：第一行 n, k（1 ≤ k ≤ n ≤ 5000）；第二行 n 个整数 a_1..a_n（1 ≤ a_i ≤ 10^9）。输出最大入选人数。"
+   ],
+   "hint": [
+    "先排序。排序之后，一支平衡队伍里的学生一定落在某个“极差不超过 5”的连续区间里。",
+    "队伍之间互不影响，所以按位置从左往右划分段即可：dp[i][j] 表示前 i 个学生、最多 j 支队伍时的最大入选人数。",
+    "关键观察：若某支队伍的最右端学生是第 i 个，那么把区间内所有与 a_i 相差不超过 5 的学生全拉进来一定不亏。"
+   ],
+   "idea": [
+    "排序后，任何一支平衡队伍都可以写成 a[l..r] 这样一段连续区间，并且 a[r] − a[l] ≤ 5；多支队伍就是从左到右若干互不重叠的区间，没被选中的学生直接跳过。",
+    "固定某支队伍的右端点为 r 时，把它取成 [L(r), r]（L(r) 是最小的满足 a[r] − a[L] ≤ 5 的下标）不会比取任何子集差：队伍里任何学生的水平都必须落在 [a[r] − 5, a[r]] 内，所以不可能有成员在这个区间之外；而这个区间内的学生两两之差也不超过 5，全部拉进来仍然平衡。把左端往右挪只会少人，因此取满整个区间最优。",
+    "设 f_j[i] 为前 i 个学生（下标 0..i−1）、最多 j 支队伍时的最大入选人数，则 f_j[i] = max( f_j[i−1], f_{j−1}[ L(i−1) ] + (i − L(i−1)) )：前者是第 i 个学生不入选，后者是让以 i−1 结尾的那支队伍取满它对应的区间。",
+    "j 只依赖 j−1，所以可以滚 k 轮，每轮只保留一个长度 n+1 的数组，空间 O(n)、时间 O(n·k) ≤ 2.5×10^7。",
+    "L(i) 用双指针在排序后的数组上扫一遍即可：随着右端点右移，左端点单调不减，总代价 O(n)。"
+   ],
+   "code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, k;\n    if (scanf(\"%d %d\", &n, &k) != 2) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; i++) scanf(\"%d\", &a[i]);\n    sort(a.begin(), a.end());\n\n    vector<int> l(n);\n    int left = 0;\n    for (int i = 0; i < n; i++) {\n        while (a[i] - a[left] > 5) left++;\n        l[i] = left;\n    }\n\n    vector<int> prev(n + 1, 0), cur(n + 1, 0);\n    for (int j = 1; j <= k; j++) {\n        cur[0] = 0;\n        for (int i = 1; i <= n; i++) {\n            int best = cur[i - 1];                       // skip student i\n            int lo = l[i - 1];                           // maximal team ending at i (0-indexed)\n            best = max(best, prev[lo] + (i - lo));\n            cur[i] = best;\n        }\n        prev = cur;\n    }\n    printf(\"%d\\n\", prev[n]);\n    return 0;\n}\n",
+   "explain": [
+    [
+     "sort(a.begin(), a.end());",
+     "排序后“平衡”就等价于极差 ≤ 5 的连续区间，才能用区间 DP 和双指针，乱序时无法保证最优解对应的是一段连续下标。"
+    ],
+    [
+     "while (a[i] - a[left] > 5) left++; l[i] = left;",
+     "双指针求出每个以 i 结尾的队伍最早能延伸到哪；左端点随 i 单调右移，所以整体是线性的，且 a[i] − a[l[i]] ≤ 5 保证这段可以组成一支合法队伍。"
+    ],
+    [
+     "cur[i] = max(cur[i-1], prev[l[i-1]] + (i - l[i-1]));",
+     "要么第 i 个学生不进队；要么他所在的队伍以他为最右端、把 [l[i-1], i) 整段拉进来（人数 i − l），剩余预算 j−1 支队伍由上一轮的 prev 在 l[i-1] 处提供。"
+    ]
+   ],
+   "pitfalls": [
+    "必须先排序：不排序的话“平衡队伍对应连续区间”不成立，双指针也会给出错误的区间长度。",
+    "转移要用 prev（j−1 支队伍）而不是 cur（j 支队伍）：写成 cur[lo] 会让同一段被当成更多队伍重复计入，答案偏大。",
+    "空间别开成 5001×5001 的二维表：long long 需要 200MB 会 MLE，开 int 也有 100MB；用两个长度 n+1 的一维数组滚动即可，k 轮后输出 prev[n]。"
+   ]
+  }
+ ]
+}

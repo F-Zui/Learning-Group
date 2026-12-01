@@ -31,15 +31,12 @@ CORPUS = json.load(open(_CORPUS_PATH, encoding="utf-8")) if os.path.exists(_CORP
 INTERACTIVE = {"1762D"}
 # 构造题 / 多解题：样例只是其中一种合法输出，不能逐字符比对。
 SPECIAL = {"1762D", "1798D", "1948E", "1842D", "1845D", "2031C", "2020C",
-           "P1238", "vp1C", "vp2C"}
+           "1776/G", "P1238", "vp1C", "vp2C"}
 
 
 def load_section(i):
-    if i <= 65:
-        from content import basic
-        return basic.get_section(i)
-    mod = importlib.import_module("content.s%02d" % i)
-    return mod.SECTION
+    from content import cf
+    return cf.get_section(i)
 
 
 def load_vp(i):
@@ -106,7 +103,7 @@ def run_one(exe, sample_in, sample_out):
 
 def check_problem(p):
     pid = p["pid"]
-    ok, err, exe = compile_one("p_" + pid, p["code"])
+    ok, err, exe = compile_one("p_" + pid.replace("/", "_"), p["code"])
     if not ok:
         return pid, False, err
     if pid in INTERACTIVE:
