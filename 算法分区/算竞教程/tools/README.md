@@ -1,6 +1,6 @@
 # tools · 课程构建与自检
 
-《算竞教程》的引擎与内容源码。**只改这里，页面由构建生成，不要手改 `../NN.html`。**
+《算竞教程》的引擎与内容源码。**只改这里，页面由构建生成，不要手改 `../sections/NN.html`。**
 
 ```
 tools/
@@ -9,7 +9,7 @@ tools/
 ├─ diagrams.py        图解渲染：flow / steps / array / matrix / tree / compare
 ├─ render.py          HTML 渲染器：代码高亮、组件、右侧本节目录、页面模板
 ├─ searchindex.py     构建期索引：正文块锚点 id + 全文文本 + 本节目录条目
-├─ build.py           构建入口 → 生成 ../index.html、../assets/{toc,search-index}.js
+├─ build.py           构建入口 → 生成 ../index.html、../sections/NN.html、../assets/{toc,search-index}.js
 ├─ assets_src/app.js  侧栏 / 勾选 / 检索 / 本节目录的前端逻辑（构建时写入 ../assets/app.js）
 ├─ lessons/l01.py…l60.py   每节内容
 ├─ solutions/         三份比赛题解
@@ -47,7 +47,7 @@ python tools/gap_report.py 31 32      # 只看缺项
 
 ## 约定
 
-- **生成物不手改**：`../index.html`、`../NN.html`、`../assets/*.js` 全部由 `build.py` 重建；
+- **生成物不手改**：`../index.html`、`../sections/NN.html`、`../assets/*.js` 全部由 `build.py` 重建；
 - **引擎与内容分离**：`render.py` / `diagrams.py` / `dsl.py` 是引擎，`lessons/` 是内容；
 - **先构建再提交**：锚点、检索索引、右侧本节目录都在构建期回填，跳过构建会让检索和定位失效；
 - `__pycache__/` 不入库。
