@@ -12,7 +12,7 @@
 ## 目录结构
 
 ```
-算竞教程/
+算法分区/算竞教程/
 ├─ index.html          总目录（全文检索、勾选完成情况、难度分组）
 ├─ sections/           全部章节页（与数学类模板一致）
 │  ├─ 01.html … 60.html    60 节课（每节带侧边栏）
@@ -145,7 +145,7 @@ figure.dia  代码逻辑图（与代码分支一一对应）
 
 图都带真实数据（`3 1 4 1 5 9` 这种），不是 `a[i]` 占位符；图注写清「看什么」。
 
-写新图的方法（源码在 `build_tools/site/lessons/lXX.py`）：
+写新图的方法（源码在 `tools/lessons/lXX.py`）：
 
 ```python
 SEC.append(DIAG("flow", cap="二分答案的骨架", items=[
@@ -255,7 +255,7 @@ GDUT 2026 那份 PDF 的字体缺少 ToUnicode 映射，直接复制题目会得
 工具与源码都在 `tools/`（与模板"`tools/` 放在课程目录内"保持一致），详见 `tools/README.md`。
 
 ```bash
-cd 算竞教程
+cd 算法分区/算竞教程
 python tools/build.py          # 重新生成全站（index.html / sections/NN.html / assets/*）
 python tools/check.py          # 自检：结构 + 九段闭环 + 图解 + 思考点
 python tools/check.py --full   # 再加上全部 C++ 程序编译验证（约 10 分钟）
@@ -273,7 +273,7 @@ python tools/gap_report.py 31        # 只看缺项
 `check_one.py` / `compile_check.py` 需要 g++，默认路径写在脚本里，可自行修改。
 
 > 数学课件的源码在仓库根目录的 `数学分区/` 下，不在本目录内；本课程只通过相对链接
-> `../数学分区/…` 引用它。
+> `../../数学分区/…` 引用它。
 
 ## 统计
 
