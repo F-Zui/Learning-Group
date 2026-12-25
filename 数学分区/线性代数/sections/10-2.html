@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10.2 二次优化、岭回归正则化与图形学变换 · 线性代数</title>
+<meta name="description" content="把全书的最小二乘、二次型正定性、条件数与矩阵变换融会贯通：推导 Tikhonov 岭回归正则化如何彻底修复病态最小二乘，并用齐次坐标将平移统一纳入三维图形学矩阵乘法。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="10.2">
+<main class="content">
+<header class="sec-head">
+  <h1>二次优化、岭回归正则化与图形学变换</h1>
+  <p class="lede" id="b0">这一节把整门课的几大支柱合龙：当最小二乘因列几乎相关而爆炸时，加一项 $\lambda\|\mathbf{x}\|^2$ 惩罚（<strong>岭回归</strong>）同时实现严格凸优化与条件数骤降；而给坐标末尾添个 $1$（<strong>齐次坐标</strong>），平移、旋转与透视就全部统一成了一串矩阵相乘！</p>
+  <div class="meta">
+    <span>第 10 章 · 线性代数的现代应用专题</span>
+    <span>难度 <b>●●○</b></span>
+    <span>前置：<a href="6-3.html">§6.3 最小二乘</a> · <a href="7-2.html">§7.2 二次型与正定性</a> · <a href="9-1.html">§9.1 条件数</a></span>
+    <span>关键词：<b>岭回归正则化</b> · <b>条件数改善</b> · <b>齐次坐标仿射变换</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>病态最小二乘的救星：Tikhonov 岭回归</h2>
+
+<p id="b1">在真实机器学习和统计建模中，特征之间常常高度共线（比如同时放进“房屋平米数”和“房屋平方英尺数”），导致设计矩阵 $A$ 的最小奇异值 $\sigma_n$ 几乎为 $0$！</p>
+
+<p id="b2">此时普通最小二乘 $\hat{\mathbf{x}} = (A^T A)^{-1}A^T\mathbf{b}$ 会剧烈<strong>过拟合（Overfitting）</strong>——算出诸如 $+10^6$ 和 $-10^6$ 这样相互抵消的荒谬巨幅权重，测试数据稍微有一点噪声，预测值就飞上天。</p>
+
+<p id="b3">解决办法美妙又克制——在目标函数里加上一项惩罚权重长度的“刹车项”（称为 <strong>L2 正则化 / Tikhonov 正则化 / 岭回归 Ridge Regression</strong>）：</p>
+
+$$\min_{\mathbf{x}\in\mathbb{R}^n} \ J(\mathbf{x}) := \|A\mathbf{x} - \mathbf{b}\|_2^2 + \lambda \|\mathbf{x}\|_2^2 \qquad (\lambda \gt 0)$$
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道“岭回归闭式解与条件数改善定理”之前</b><span class="dsub">需求 → 改写为增广最小二乘 → 检验正定与奇异值 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　如何不靠繁琐微积分直接解出岭回归全局唯一极小值 $\hat{\mathbf{x}}_\lambda$？并且从奇异值视角看，为什么加了这一项就能彻底治愈病态矩阵 $A^T A$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">绝妙改写：把惩罚项塞进一个“增广矩阵”里！</div>
+    <p id="b4">注意两个平方范数之和正好等于拼起来的竖长向量的平方范数：</p>
+    $$\|A\mathbf{x} - \mathbf{b}\|_2^2 + \lambda\|\mathbf{x}\|_2^2 = \left\|\begin{bmatrix} A \\ \sqrt{\lambda}\, I_n \end{bmatrix}\mathbf{x} - \begin{bmatrix} \mathbf{b} \\ \mathbf{0} \end{bmatrix}\right\|_2^2$$
+    <div class="dcheck"><b>直接白捡正规方程！</b>　令增广矩阵 $\tilde{A}=\begin{bmatrix} A \\ \sqrt{\lambda}\, I_n \end{bmatrix}$、$\tilde{\mathbf{b}}=\begin{bmatrix} \mathbf{b} \\ \mathbf{0} \end{bmatrix}$。直接套用 §6.3 正规方程 $\tilde{A}^T\tilde{A}\hat{\mathbf{x}}=\tilde{A}^T\tilde{\mathbf{b}}$，立即得出：$(A^T A + \lambda I_n)\hat{\mathbf{x}}_\lambda = A^T\mathbf{b}$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">检查唯一性与正定性：即便 $A$ 极度缺秩也无所畏惧！</div>
+    <p id="b5">因为 $\lambda\gt 0$，对任何非零向量 $\mathbf{x}\ne\mathbf{0}$ 均有 $\mathbf{x}^T(A^T A + \lambda I_n)\mathbf{x} = \|A\mathbf{x}\|_2^2 + \lambda\|\mathbf{x}\|_2^2 \ge \lambda\|\mathbf{x}\|_2^2 \gt 0$！所以 <strong>$(A^T A + \lambda I_n)$ 永远是对称严格正定矩阵，必定可逆</strong>！</p>
+    <div class="dcheck"><b>奇异值平移魔法</b>　用 SVD $A=U\Sigma V^T$ 看得更透彻：$A^T A + \lambda I_n = V\operatorname{diag}(\sigma_i^2 + \lambda)V^T$——相当于给原本可能接近 0 的每个分母 $\sigma_i^2$ <strong>统一抬高了一个安全垫 $\lambda$</strong>！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">算一算条件数暴降了多少！</div>
+    <p id="b6">岭回归系统矩阵的条件数是 $\kappa_2(A^T A + \lambda I_n) = \dfrac{\sigma_{\max}^2 + \lambda}{\sigma_{\min}^2 + \lambda}$！若原矩阵 $\sigma_{\max}=10,\ \sigma_{\min}=10^{-5}$，原 $\kappa(A^TA)=10^{14}$ 彻底报废；只要加上小小的 $\lambda=0.01$，新条件数瞬间暴跌到 $\frac{100.01}{0.01}\approx 10^4$（若 $\lambda=1$ 甚至降到 $\approx 100$）！</p>
+    <div class="dcheck"><b>偏差-方差权衡</b>　$\lambda$ 太大时惩罚太猛，解被过度压向 $\mathbf{0}$；$\lambda$ 适中时既保住拟合精度又压平噪声放大，这就是机器学习中著名的 <strong>Bias-Variance Tradeoff</strong>！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>岭回归通过“向对角线加一道正的‘山脊’ $\lambda I$”，同时保证解存在唯一、抑制权重爆炸并大幅改善数值条件数！</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理（Tikhonov 岭回归唯一解与滤波性质）</span>
+  <p id="b7">对任意实 $m\times n$ 矩阵 $A$（不要求列满秩）、任意 $\mathbf{b}\in\mathbb{R}^m$ 与正则化参数 $\lambda \gt 0$，凸二次目标函数 $J(\mathbf{x})=\|A\mathbf{x}-\mathbf{b}\|_2^2+\lambda\|\mathbf{x}\|_2^2$ 存在<strong>唯一全局极小值点</strong>：<span class="ref">Golub &amp; Van Loan §6.1 / Strang</span></p>
+  $$\hat{\mathbf{x}}_\lambda = (A^T A + \lambda I_n)^{-1} A^T\mathbf{b} = \sum_{i=1}^r \frac{\sigma_i}{\sigma_i^2 + \lambda} (\mathbf{u}_i^T\mathbf{b})\,\mathbf{v}_i$$
+  <p id="b8">其中 $A=U\Sigma V^T$ 为 $A$ 的 SVD；且 $\kappa_2(A^T A + \lambda I_n) = \dfrac{\sigma_{\max}^2+\lambda}{\sigma_{\min}^2+\lambda} \le \kappa_2(A^T A)$（当 $\sigma_{\min}\lt \sigma_{\max}$ 时严格更小）。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b9">目标函数可等价写为增广最小二乘 $\|\tilde{A}\mathbf{x}-\tilde{\mathbf{b}}\|_2^2$，其中 $\tilde{A}=\begin{bmatrix} A \\ \sqrt{\lambda} I_n \end{bmatrix},\ \tilde{\mathbf{b}}=\begin{bmatrix} \mathbf{b} \\ \mathbf{0} \end{bmatrix}$。因 $\sqrt{\lambda}\gt 0$，若 $\tilde{A}\mathbf{x}=\mathbf{0}$ 则下方块给出 $\sqrt{\lambda}\mathbf{x}=\mathbf{0}\implies\mathbf{x}=\mathbf{0}$，故 $\tilde{A}$ 恒列满秩。由 §6.3 最小二乘唯一性定理，$\tilde{A}^T\tilde{A} = A^T A + \lambda I_n$ 必对称正定可逆，唯一全局极小值满足 $(A^T A+\lambda I_n)\hat{\mathbf{x}}_\lambda = \tilde{A}^T\tilde{\mathbf{b}} = A^T\mathbf{b}$。</p>
+  <p id="b10">代入 SVD $A=U\Sigma V^T$，得 $A^T A+\lambda I_n = V(\Sigma^T\Sigma+\lambda I_n)V^T$ 及 $A^T\mathbf{b} = V\Sigma^T U^T\mathbf{b}$。从而 $\hat{\mathbf{x}}_\lambda = V(\Sigma^T\Sigma+\lambda I_n)^{-1}\Sigma^T U^T\mathbf{b} = \sum_{i=1}^r \dfrac{\sigma_i}{\sigma_i^2+\lambda}(\mathbf{u}_i^T\mathbf{b})\mathbf{v}_i$。特征值均平移为 $\sigma_i^2+\lambda$，故条件数由 $\frac{\sigma_{\max}^2}{\sigma_{\min}^2}$ 降为 $\frac{\sigma_{\max}^2+\lambda}{\sigma_{\min}^2+\lambda}$（函数 $f(t)=\frac{a+t}{b+t}$ 当 $a\gt b\gt 0$ 时关于 $t\gt 0$ 严格递减）。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 SVD 滤波视角手算病态系统的岭回归解</b><span class="cover">覆盖：定理（Tikhonov 岭回归）</span></div>
+  <div class="apply-q"><b>问题</b>　设两列几乎共线的矩阵 $A=\begin{bmatrix} 1 &amp; 1 \\ 1 &amp; 1.002 \end{bmatrix}$，右端含微弱噪声 $\mathbf{b}=\begin{bmatrix} 2 \\ 2.006 \end{bmatrix}$。比较普通解 $\hat{\mathbf{x}}_0$ 与岭回归解 $\hat{\mathbf{x}}_\lambda$（取 $\lambda=0.01$）。</div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>先看普通解如何被噪声打爆</div>
+    <p id="b11">精确解满足 $x_1+x_2=2,\ x_1+1.002x_2=2.006 \implies 0.002 x_2 = 0.006 \implies \mathbf{x}_2 = 3,\ \mathbf{x}_1 = -1$！仅仅 $0.002$ 的右端波动就把 $(1,1)^T$ 拉扯成了反方向的 $(-1, 3)^T$！</p>
+    <div class="as-why"><b>为什么</b>　真实信号大约是 $(1,1)^T$，但微小奇异值 $\sigma_2\approx 0.001$ 在求逆时把噪声放大了 $1000$ 倍。</div>
+  </div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>组装正则化正规方程 $(A^T A + 0.01 I_2)\hat{\mathbf{x}} = A^T\mathbf{b}$</div>
+    <p id="b12">算出 $A^T A = \begin{bmatrix} 2 &amp; 2.002 \\ 2.002 &amp; 2.004004 \end{bmatrix}$ 与 $A^T\mathbf{b} = \begin{bmatrix} 4.006 \\ 4.010012 \end{bmatrix}$。加上 $\lambda I_2 = 0.01 I_2$ 得：</p>
+    $$\begin{bmatrix} 2.01 &amp; 2.002 \\ 2.002 &amp; 2.014004 \end{bmatrix}\begin{bmatrix} x_1 \\ x_2 \end{bmatrix} = \begin{bmatrix} 4.006 \\ 4.010012 \end{bmatrix}$$
+    <div class="as-why"><b>为什么</b>　虽然只往对角线加了 $0.01$，但行列式瞬间从 $4\times 10^{-6}$ 暴涨了上万倍到约 $0.0402$！</div>
+  </div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>解出岭回归结果并直观检验</div>
+    <p id="b13">解出 $\hat{\mathbf{x}}_{0.01} \approx (0.998,\ 1.000)^T$！噪声放大分量瞬间被滤波系数 $\frac{\sigma_2}{\sigma_2^2+0.01}\approx 0.1$ 彻底压平，而主导分量 $\frac{\sigma_1}{\sigma_1^2+0.01}\approx \frac{2}{4.01}\approx 0.5$ 几乎丝毫无损，稳稳恢复出了物理直觉里的 $(1,1)^T$！</p>
+    <div class="as-why"><b>为什么</b>　这就是岭回归的 SVD 滤波本质：$\sigma_i^2 \gg \lambda$ 时保留原值 $\approx 1/\sigma_i$；$\sigma_i^2 \ll \lambda$ 时温柔压制到 $\approx 0$！</div>
+  </div>
+  <div class="apply-use"><b>用法</b>　以后在回归/拟合/反演问题中碰到权重爆炸或矩阵奇异，先加一个小 $\lambda I$（岭回归），再用交叉验证选出最佳 $\lambda$。
+    <div class="tags"><span>岭回归</span><span>SVD 滤波</span><span>条件数修复</span></div>
+  </div>
+</div>
+
+<figure class="fig">
+  <svg class="dgm" viewBox="0 0 540 180" role="img" aria-label="岭回归的等高线与原点圆盘约束几何图">
+    <rect x="16" y="16" width="244" height="148" rx="8" class="box-b"/>
+    <text x="138" y="38" class="ftext-b" text-anchor="middle">岭回归几何：椭圆与圆盘相切</text>
+    <line x1="36" y1="126" x2="240" y2="126" class="ax"/>
+    <line x1="100" y1="154" x2="100" y2="48" class="ax"/>
+    <!-- L2 constraint circle around origin (100,126) -->
+    <circle cx="100" cy="126" r="36" class="fill-g"/>
+    <circle cx="100" cy="126" r="36" class="green"/>
+    <!-- MSE ellipses centered at OLS solution (185, 75) -->
+    <g transform="translate(185,75) rotate(-28)">
+      <ellipse cx="0" cy="0" rx="68" ry="26" class="blue"/>
+      <ellipse cx="0" cy="0" rx="40" ry="15" class="dash"/>
+      <circle cx="0" cy="0" r="3.5" class="dot-r"/>
+    </g>
+    <circle cx="127" cy="103" r="4" class="dot-g"/>
+    <text x="193" y="72" class="sm" fill="var(--red)">x̂_OLS</text>
+    <text x="108" y="96" class="sm" fill="var(--green)">x̂_λ</text>
+    <text x="138" y="156" class="sm" text-anchor="middle">惩罚 λ‖x‖² 等价于限制在绿圆盘内找最小误差</text>
+
+    <rect x="280" y="16" width="244" height="148" rx="8" class="box-p"/>
+    <text x="402" y="38" class="ftext" text-anchor="middle" fill="var(--purple)">滤波因子 σᵢ / (σᵢ² + λ)</text>
+    <text x="402" y="74" class="sm" text-anchor="middle">大奇异值 (σᵢ² ≫ λ)：≈ 1/σᵢ（无损保留）</text>
+    <text x="402" y="102" class="sm" text-anchor="middle">小奇异值 (σᵢ² ≪ λ)：≈ σᵢ/λ → 0（压制噪声）</text>
+    <text x="402" y="136" class="sm" text-anchor="middle" fill="var(--purple)">彻底切断“1/σₙ 无限放大噪声”的引信</text>
+  </svg>
+  <figcaption id="b14">左图是 Lagrange 对偶视角：岭回归就是在以原点为圆心的绿色圆球里寻找与最小二乘误差椭圆最先相切的点 $\hat{\mathbf{x}}_\lambda$，把跑偏到远处的病态解温柔拉回原点附近。</figcaption>
+</figure>
+
+<h2 id="s2"><span class="num">二</span>计算机图形学的统一语言：齐次坐标与仿射变换</h2>
+
+<p id="b15">回想 §1.4 留下的那个小悬念：在 2D/3D 游戏引擎与机器人学中，旋转、缩放、错切都能写成矩阵乘法 $\mathbf{x}' = A\mathbf{x}$，唯独<strong>平移（Translation）</strong> $\mathbf{x}' = \mathbf{x} + \mathbf{t}$ 只能写成加法！如果一个物体要经历“先平移到原点 $\to$ 旋转 $30^\circ$ $\to$ 再平移回去”，难道要把加法和乘法来回嵌套吗？</p>
+
+<p id="b16">工程师们用了一个天才的升维魔术——<strong>齐次坐标（Homogeneous Coordinates）</strong>：<span class="ref">Lay §2.7</span> 把二维点 $(x, y)$ 升维成末尾添 $1$ 的三维向量 $(x, y, 1)^T$（三维点升维为 $(x, y, z, 1)^T$）。奇迹发生，平移立刻变成了分块矩阵乘法！</p>
+
+$$\begin{bmatrix} 1 &amp; 0 &amp; t_x \\ 0 &amp; 1 &amp; t_y \\ 0 &amp; 0 &amp; 1 \end{bmatrix} \begin{bmatrix} x \\ y \\ 1 \end{bmatrix} = \begin{bmatrix} x + t_x \\ y + t_y \\ 1 \end{bmatrix}, \qquad \begin{bmatrix} R &amp; \mathbf{t} \\ \mathbf{0}^T &amp; 1 \end{bmatrix} \begin{bmatrix} \mathbf{x} \\ 1 \end{bmatrix} = \begin{bmatrix} R\mathbf{x} + \mathbf{t} \\ 1 \end{bmatrix}$$
+
+<p id="b17">这样，无论一个动画角色经历了多少次旋转、缩放、镜像与平移，全部复合操作都可以提前右乘到左乘合并成<strong>唯一一个 $4\times 4$ 变换矩阵 $M = T_2 R T_1$</strong>，显卡 GPU 只需并行算一次矩阵-向量乘法就能瞬间渲染几百万个顶点！</p>
+
+<figure class="fig">
+  <svg class="dgm" viewBox="0 0 540 170" role="img" aria-label="齐次坐标将二维平移升维为三维切片错切变换">
+    <rect x="20" y="20" width="230" height="130" rx="8" class="box-b"/>
+    <text x="135" y="42" class="ftext-b" text-anchor="middle">2D 普通坐标 (x, y)</text>
+    <text x="135" y="74" class="sm" text-anchor="middle">旋转 / 缩放：矩阵乘法 Ax</text>
+    <text x="135" y="98" class="sm" text-anchor="middle" fill="var(--red)">平移：必须单独写加法 + t</text>
+    <text x="135" y="128" class="sm" text-anchor="middle">✗ 无法把复合步骤并成单一矩阵</text>
+
+    <line x1="256" y1="85" x2="284" y2="85" class="vec-g"/>
+    <polygon points="284,85 276,81 276,89" class="arr-g"/>
+
+    <rect x="290" y="20" width="230" height="130" rx="8" class="box-g"/>
+    <text x="405" y="42" class="ftext" text-anchor="middle" fill="var(--green)">2D 齐次坐标 (x, y, 1)ᵀ</text>
+    <text x="405" y="74" class="sm" text-anchor="middle">旋转、缩放、平移、错切、透视</text>
+    <text x="405" y="98" class="sm" text-anchor="middle" fill="var(--green)">全部统一为 3×3 矩阵乘法 M</text>
+    <text x="405" y="128" class="sm" text-anchor="middle">✓ M = T₂ R T₁（GPU 极速流水线）</text>
+  </svg>
+  <figcaption id="b18">齐次坐标的几何本质：二维平移其实就是三维空间里保持 $z=1$ 平面高度不变的一次<strong>线性错切（Shear）</strong>，因此完美融入线性代数的矩阵乘法大一统框架！</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>构造“绕平面任意定点 $C(2, 1)$ 逆时针旋转 $90^\circ$”的单一 $3\times 3$ 齐次矩阵</span></div>
+  <p id="b19">求把点 $(x,y)$ 绕中心点 $(2,1)$ 逆时针旋转 $90^\circ$ 的 $3\times 3$ 齐次变换矩阵 $M$，并验证点 $(4,1)$ 旋转后的去向。</p>
+  <p class="sol" id="b20"><b>解</b>　拆解为三步：“先把中心 $(2,1)$ 移到原点 ($T_{-C}$) $\to$ 绕原点旋转 $90^\circ$ ($R_{90}$) $\to$ 再移回 $(2,1)$ ($T_C$)”。注意顺序从右往左乘：</p>
+  $$M = T_C R_{90} T_{-C} = \begin{bmatrix} 1 &amp; 0 &amp; 2 \\ 0 &amp; 1 &amp; 1 \\ 0 &amp; 0 &amp; 1 \end{bmatrix}\begin{bmatrix} 0 &amp; -1 &amp; 0 \\ 1 &amp; 0 &amp; 0 \\ 0 &amp; 0 &amp; 1 \end{bmatrix}\begin{bmatrix} 1 &amp; 0 &amp; -2 \\ 0 &amp; 1 &amp; -1 \\ 0 &amp; 0 &amp; 1 \end{bmatrix} = \begin{bmatrix} 0 &amp; -1 &amp; 3 \\ 1 &amp; 0 &amp; -1 \\ 0 &amp; 0 &amp; 1 \end{bmatrix}$$
+  <p class="sol" id="b21">检验点 $(4,1)$：它就在中心 $(2,1)$ 正右方 $2$ 单位处，逆时针转 $90^\circ$ 应该落在正上方 $(2,3)$！乘进矩阵：$M(4,1,1)^T = (-1+3,\ 4-1,\ 1)^T = (2, 3, 1)^T$，精准命中！</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>方向向量 vs 位置点：齐次坐标末位 $w=0$ 与 $w=1$ 的妙用</span></div>
+  <p id="b22">在 3D 游戏引擎里，为什么“位置点”用 $(x,y,z,1)^T$ 表示，而“光线方向向量”用 $(v_x,v_y,v_z,0)^T$ 表示？</p>
+  <p class="sol" id="b23"><b>解</b>　把仿射变换阵 $\begin{bmatrix} R &amp; \mathbf{t} \\ \mathbf{0}^T &amp; 1 \end{bmatrix}$ 乘上去就一目了然：对位置点 $(w=1)$ 得到 $R\mathbf{x}+\mathbf{t}$（既旋转又平移）；对方向向量 $(w=0)$ 得到 $R\mathbf{v} + 0\cdot\mathbf{t} = R\mathbf{v}$（<strong>只跟着旋转，不受平移影响！</strong>），简直巧夺天工。</p>
+</div>
+
+<div class="think">
+  <div class="tq">回望整个十章的线性代数旅程：如果让你只用<strong>一句话</strong>把“高斯消元、四个子空间、特征值、正交投影、谱定理、SVD、条件数、若尔当标准形”全部串在一起，你会怎么说？</div>
+  <div class="ta"><b>引导</b>　答案或许是：<strong>线性代数的全部秘密，就是为每一个线性变换（或数据矩阵）寻找最简单、最正交、最稳定的“天选坐标系”</strong>——消元找主元基，对角化找特征基，谱定理找正交主轴，Jordan 找链基，SVD 找左右双正交基！当你站对坐标系的那一刻，一切复杂耦合都自动解体成了最朴素的数乘缩放。</div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>习题</h2>
+
+<ol class="exs">
+<li id="b24">
+  <div class="q">（Lay §2.7）构造一个 $3\times 3$ 齐次变换矩阵，实现对二维图形先关于 $x$ 轴反射、再沿 $(3, -2)$ 平移。求点 $(1, 5)$ 变换后的最终坐标。</div>
+  <div class="idea"><b>思路</b>　先做的反射放右边，后做的平移放左边：$M = T_{(3,-2)} S_x$。</div>
+  <div class="ans"><b>答案</b>　$M = \begin{bmatrix} 1 &amp; 0 &amp; 3 \\ 0 &amp; 1 &amp; -2 \\ 0 &amp; 0 &amp; 1 \end{bmatrix}\begin{bmatrix} 1 &amp; 0 &amp; 0 \\ 0 &amp; -1 &amp; 0 \\ 0 &amp; 0 &amp; 1 \end{bmatrix} = \begin{bmatrix} 1 &amp; 0 &amp; 3 \\ 0 &amp; -1 &amp; -2 \\ 0 &amp; 0 &amp; 1 \end{bmatrix}$。作用在 $(1,5,1)^T$ 得 $(4, -7, 1)^T$，即新点 $(4,-7)$。</div>
+</li>
+<li id="b25">
+  <div class="q">（MIT 18.06 扩展）已知矩阵 $A = \begin{bmatrix} 1 \\ 1 \end{bmatrix}$（显然 $A^T A = [2]$），右端 $\mathbf{b}=(4, 2)^T$。求普通最小二乘解 $\hat{x}_0$ 以及参数为 $\lambda=2$ 的岭回归解 $\hat{x}_2$，直观对比岭回归对解长度的影响。</div>
+  <div class="idea"><b>思路</b>　套用 $(A^T A + \lambda I)\hat{x}_\lambda = A^T\mathbf{b}$。</div>
+  <div class="ans"><b>答案</b>　$A^T\mathbf{b} = 6$。普通解 $\hat{x}_0 = 6/2 = 3$；岭回归解 $\hat{x}_2 = 6/(2+2) = 1.5$。可见岭回归把解稳健地向原点收缩了（Shrinkage 效应）。</div>
+</li>
+<li id="b26">
+  <div class="q">（Trefethen &amp; Bau 风格）证明：随着正则化参数 $\lambda \to 0^+$，只要 $A$ 的奇异值为正，岭回归解 $\hat{\mathbf{x}}_\lambda$ 严格收敛于最小范数最小二乘解（伪逆解）$A^+\mathbf{b}$！</div>
+  <div class="idea"><b>思路</b>　直接看 SVD 展开式 $\hat{\mathbf{x}}_\lambda = \sum_{i=1}^r \dfrac{\sigma_i}{\sigma_i^2+\lambda}(\mathbf{u}_i^T\mathbf{b})\mathbf{v}_i$ 中每一项的极限！</div>
+  <div class="ans"><b>答案</b>　因为非零奇异值满足 $\sigma_i \gt 0$，令 $\lambda\to 0^+$ 时每个滤波因子 $\dfrac{\sigma_i}{\sigma_i^2+\lambda} \to \dfrac{1}{\sigma_i}$。故 $\lim\limits_{\lambda\to 0^+} \hat{\mathbf{x}}_\lambda = \sum_{i=1}^r \dfrac{1}{\sigma_i}(\mathbf{u}_i^T\mathbf{b})\mathbf{v}_i = A^+\mathbf{b}$！</div>
+</li>
+<li id="b27">
+  <div class="q">（Schaum's Outline 扩展）若 $A$ 为 $n\times n$ 矩阵，验证齐次矩阵 $\begin{bmatrix} A &amp; \mathbf{t} \\ \mathbf{0}^T &amp; 1 \end{bmatrix}$ 的逆矩阵（当 $A$ 可逆时）等于 $\begin{bmatrix} A^{-1} &amp; -A^{-1}\mathbf{t} \\ \mathbf{0}^T &amp; 1 \end{bmatrix}$ 并解释其几何动作。</div>
+  <div class="idea"><b>思路</b>　分块矩阵直接相乘核对结果为 $I_{n+1}$；几何上先反向平移还是先逆旋转？</div>
+  <div class="ans"><b>答案</b>　$\begin{bmatrix} A &amp; \mathbf{t} \\ \mathbf{0}^T &amp; 1 \end{bmatrix}\begin{bmatrix} A^{-1} &amp; -A^{-1}\mathbf{t} \\ \mathbf{0}^T &amp; 1 \end{bmatrix} = \begin{bmatrix} I_n &amp; -\mathbf{t}+\mathbf{t} \\ \mathbf{0}^T &amp; 1 \end{bmatrix} = I_{n+1}$。几何上它等于先减掉平移 $\mathbf{t}$ 再乘 $A^{-1}$ 撤销线性变换（再次呼应第 2 章“穿脱袜子法则”！）。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b28"><strong>岭回归闭式解</strong>：$\hat{\mathbf{x}}_\lambda = (A^T A + \lambda I)^{-1}A^T\mathbf{b}$；哪怕 $A$ 严重缺秩也保证对称正定唯一解。</li>
+    <li id="b29"><strong>SVD 滤波本质</strong>：把 $1/\sigma_i$ 替换成 $\sigma_i/(\sigma_i^2+\lambda)$，保留大奇异值主干、温和压制小奇异值噪声并骤降条件数。</li>
+    <li id="b30"><strong>齐次坐标统一</strong>：在末尾添 $1$（位置点）或 $0$（方向向量），将平移、旋转、缩放统统并入单一 $(n+1)\times(n+1)$ 矩阵乘法。</li>
+    <li id="b31"><strong>全课程总纲</strong>：线性代数的一切工具，归根结底都是在寻找让矩阵行为最简单的天选坐标系。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>
