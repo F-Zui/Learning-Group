@@ -240,9 +240,68 @@ def _sample_html(p, pid):
     return "".join(out)
 
 
+def _fmt_inline(s):
+    """安全渲染前置知识模块中的极简行内标记（**加粗** 与 `代码`）。"""
+    import re as _re
+    t = esc(s)
+    t = _re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", t)
+    t = _re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
+    return t
+
+
+def render_algo_module(key, mod):
+    """渲染独立的前置算法知识模块（仅在该算法全课首次出现时调用一次）。"""
+    feats = "".join("<li>%s</li>" % _fmt_inline(x) for x in mod.get("features") or [])
+    steps = "".join("<li>%s</li>" % _fmt_inline(x) for x in mod.get("approach") or [])
+    tpl = ""
+    if mod.get("template"):
+        tpl = ('<div class="algo-sec"><div class="algo-st">核心骨架</div>%s</div>'
+               % code_block(mod["template"]))
+    pits = ""
+    if mod.get("pitfalls"):
+        pits = ('<div class="algo-sec algo-pit"><div class="algo-st">常见坑点</div><ul>%s</ul></div>'
+                % "".join("<li>%s</li>" % _fmt_inline(x) for x in mod["pitfalls"]))
+    return (
+        '<div class="algo-mod" id="algo-{key}">'
+        '<div class="algo-h">'
+        '<span class="ak">前置知识</span>'
+        '<b class="amt">{title}</b>'
+        '<span class="acat">{cat}</span>'
+        '<span class="anew">首次出现</span>'
+        '</div>'
+        '<div class="algo-body">'
+        '<div class="algo-sec"><div class="algo-st">题型特征（什么时候想到它）</div><ul>{feats}</ul></div>'
+        '<div class="algo-sec"><div class="algo-st">解题思路</div><ol>{steps}</ol></div>'
+        '{tpl}{pits}'
+        '</div></div>'
+    ).format(
+        key=esc_attr(key),
+        title=esc(mod["title"]),
+        cat=esc(mod["cat"]),
+        feats=feats,
+        steps=steps,
+        tpl=tpl,
+        pits=pits,
+    )
+
+
+def _algo_chips(refs):
+    if not refs:
+        return ""
+    chips = []
+    for r in refs:
+        if r["is_new"]:
+            chips.append('<a class="pchip new" href="%s" title="见本题上方的前置知识模块">%s · 本题前已讲</a>'
+                         % (esc_attr(r["href"]), esc(r["title"])))
+        else:
+            chips.append('<a class="pchip seen" href="%s" title="点击跳转到首次出现位置">%s（见 %02d 节）</a>'
+                         % (esc_attr(r["href"]), esc(r["title"]), r["first_sid"]))
+    return '<div class="prereq-row"><span class="plab">所需知识：</span>%s</div>' % "".join(chips)
+
+
 def render_problem(p, idx, label="例题"):
     h = []
-    h.append('<div class="challenge">')
+    h.append('<div class="challenge" id="prob-%d">' % idx)
     h.append('<div class="ct">%s %d · %s</div>' % (label, idx, esc(p["name"])))
     h.append('<div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">'
              '<span class="oi ochip">%s %s</span>'
@@ -250,6 +309,7 @@ def render_problem(p, idx, label="例题"):
              '<a href="%s" target="_blank" rel="noopener">去 %s 做这题 ↗</a></div>'
              % (esc(p.get("oj", "CF")), esc(p["pid"]), esc(str(p["rating"])),
                 esc_attr(p["link"]), esc(p.get("oj", "CF"))))
+    h.append(_algo_chips(p.get("algo_refs")))
     h.append('<div class="st">%s</div>' % render_blocks(p["statement"]))
     h.append(_sample_html(p, p["pid"]))
     if p.get("hint"):
@@ -323,37 +383,48 @@ def render_section(s):
     nav.append('<a href="%02d.html">%02d %s →</a>' % (next_l, next_l, "下一节")
                if next_l else '<a class="disabled">已经是最后一节 →</a>')
 
+    new_cnt = s.get("new_mod_count", 0)
+    mod_badge = ('<span>新增 %d 个前置知识</span>' % new_cnt) if new_cnt else '<span>复习巩固（无新前置模块）</span>'
+
     body = []
     body.append('<h1>%02d · %s</h1>' % (lid, esc(s["title"])))
-    body.append('<div class="sub">%s</div>' % s["summary"])
+    body.append('<div class="sub">%s</div>' % esc(s["summary"]))
     body.append('<div class="meta"><span class="badge diff">%s</span>'
-                '<span>预计 %d 分钟</span><span>%d 道真题</span>%s</div>'
+                '<span>预计 %d 分钟</span><span>%d 道真题</span>%s<span>%s</span></div>'
                 % (esc(s["level"]), s.get("minutes", 120), len(s["problems"]),
-                   "".join('<span>%s</span>' % esc(t) for t in s["tags"])))
+                   mod_badge, esc(s.get("topic", ""))))
 
-    body.append('<div class="box info"><div class="t">本节训练目标：在赛场上认出这个信号</div>%s</div>'
-                % render_blocks(s["intro"]))
-    for d in s["derives"]:
-        body.append(render_derive(d))
-    body.append(render_walk(s["walk"]))
-
-    body.append('<div class="box tip"><div class="t">例题 · 先自己做，再看解析</div>'
-                '<p>下面 %d 道题都来自 Codeforces。题面和样例先给你，<b>思路与代码默认折叠</b>：'
-                '先自己写，卡住 20 分钟再看提示；提示还不够，再点开完整思路。'
-                '每题都配了一张图，图在「完整思路」里。</p></div>' % len(s["problems"]))
+    # 紧凑的本节题目总览（仅列题号、难度与前置知识链接，不铺陈重复模板文字）
+    rows = []
     for i, p in enumerate(s["problems"], 1):
         label = "挑战" if (i == len(s["problems"]) and len(s["problems"]) >= 3) else "例题"
-        body.append(render_problem(p, i, label))
+        algo_links = "、".join(
+            '<a href="%s">%s%s</a>' % (
+                esc_attr(r["href"]),
+                esc(r["title"]),
+                " <em>（新）</em>" if r["is_new"] else "（%02d 节）" % r["first_sid"],
+            )
+            for r in (p.get("algo_refs") or [])
+        )
+        rows.append(
+            '<tr><td><a href="#prob-%d">%s %d · %s</a></td>'
+            '<td><span class="oi">%s</span> <span class="badge diff">%s</span></td>'
+            '<td>%s</td></tr>'
+            % (i, label, i, esc(p["name"]), esc(p["pid"]), esc(str(p["rating"])), algo_links)
+        )
+    body.append(
+        '<div class="sec-overview">'
+        '<div class="so-h">本节题目与前置知识一览</div>'
+        '<table><thead><tr><th>题目</th><th>题号 / 难度</th><th>所需算法（点击直达）</th></tr></thead>'
+        '<tbody>%s</tbody></table></div>' % "".join(rows)
+    )
 
-    body.append('<div class="box warn"><div class="t">这一节最容易犯的 %d 个错</div>%s</div>'
-                % (len(s["warn"]), "".join("<p>%s</p>" % x for x in s["warn"])))
-    mt = s["math"]["title"]
-    if not mt.startswith("数学补给"):
-        mt = "数学补给 · " + mt
-    body.append('<div class="mathcard"><div class="mt">%s</div>%s</div>'
-                % (esc(mt), render_blocks(s["math"]["body"])))
-    body.append('<div class="reproduce"><div class="rt">自己动手复现</div>%s</div>'
-                % "".join("<p>%s</p>" % x for x in s["reproduce"]))
+    # 逐题输出：若本题所需算法此前从未出现过，先在本题之前渲染独立的前置知识模块
+    for i, p in enumerate(s["problems"], 1):
+        for key, mod in (p.get("new_algos") or []):
+            body.append(render_algo_module(key, mod))
+        label = "挑战" if (i == len(s["problems"]) and len(s["problems"]) >= 3) else "例题"
+        body.append(render_problem(p, i, label))
 
     # VP 提示：三个学习阶段结束时各一场
     if lid in (20, 45, 80):
@@ -363,28 +434,6 @@ def render_section(s):
         body.append('<div class="box tip"><div class="t">阶段测验 · 该打一场 VP 了</div>'
                     '<p>这一章结束，去 <a href="%s"><b>%s</b></a> 打一场限时 VP：'
                     '题面已经译成中文，先别看题解。做完再回来对答案。</p></div>' % (vp[0], vp[1]))
-
-    items = []
-    for q, a in s["think"]:
-        items.append('<li><div class="tq">%s</div>'
-                     '<details class="ta"><summary>想好了？点开核对思路与解析</summary>'
-                     '<div class="dc">%s</div></details></li>' % (q, a))
-    body.append('<div class="think"><div class="tt">举一反三 · 想清楚这些再往下走</div>'
-                '<div class="thint">先自己写出答案，再点开核对——方向对不对，比答案本身更重要</div>'
-                '<ol>%s</ol></div>' % "".join(items))
-
-    # 自测：九段闭环的最后一段。用本节四题当检查表，不引入新知识。
-    checks = "".join(
-        '<li>不看笔记，能否说出 <b>%s</b>（%s）的：识别信号 → 关键转化 → 复杂度？</li>'
-        % (esc(p["name"]), esc(p["pid"])) for p in s["problems"])
-    body.append('<div class="box ok"><div class="t">自测：能全部回答再进下一节</div><ul>'
-                '%s<li>如果数据范围放大 10 倍，本节哪道题的做法会先失效？为什么？</li>'
-                '<li>本节四道题里，哪两道可以拼成一道新题？拼起来之后瓶颈在哪？</li>'
-                '</ul></div>' % checks)
-
-    if s.get("refs"):
-        body.append('<div class="box info"><div class="t">延伸阅读 / 参考</div><ul>%s</ul></div>'
-                    % "".join("<li>%s</li>" % r for r in s["refs"]))
 
     nav_html = '<div class="nav">%s</div>' % "".join(nav)
     return page_shell("%02d · %s · %s" % (lid, s["title"], SITE), s["summary"],

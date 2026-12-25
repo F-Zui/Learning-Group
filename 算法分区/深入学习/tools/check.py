@@ -119,102 +119,32 @@ def check(path):
     elif "badge diff" not in meta.group(1):
         warns.append(".meta 里建议放一个 <span class=\"badge diff\">难度</span>")
 
-    # ---- 教学闭环：推导卡 + 算法落地卡
-    if not re.search(r'<div class="derive"[^>]*>', h):
-        errs.append("缺推导卡 .derive")
-    for i, d in enumerate(div_spans(h, "derive"), 1):
-        inner = d[2]
-        if 'class="derive-h"' not in inner:
-            errs.append("推导卡 %d 缺 .derive-h 标题" % i)
-        elif 'class="dk"' not in inner:
-            errs.append("推导卡 %d 标题缺 .dk 标签" % i)
-        if 'class="derive-q"' not in inner:
-            errs.append("推导卡 %d 缺 .derive-q（先写「遇到什么困难」）" % i)
-        n = len(re.findall(r'<div class="dstep"', inner))
-        if not 2 <= n <= 4:
-            errs.append("推导卡 %d 的 .dstep 应为 2~4 步，实际 %d 步" % (i, n))
-        if 'class="derive-end"' not in inner:
-            errs.append("推导卡 %d 缺 .derive-end（落定理）" % i)
+    # ---- 去重结构：本节题目一览 + 题前算法知识模块（全课唯一）
+    if 'class="sec-overview"' not in h:
+        errs.append("缺本节题目与前置知识一览 .sec-overview")
+    if 'class="derive"' in h or 'class="walk"' in h:
+        errs.append("检测到旧版重复模板区块（.derive / .walk）")
+    for i, a in enumerate(div_spans(h, "algo-mod"), 1):
+        inner = a[2]
+        if 'class="algo-h"' not in inner or 'class="amt"' not in inner:
+            errs.append("前置知识模块 %d 缺标题 .algo-h / .amt" % i)
+        if '题型特征' not in inner or '解题思路' not in inner:
+            errs.append("前置知识模块 %d 缺「题型特征」或「解题思路」" % i)
 
-    if not re.search(r'<div class="walk"[^>]*>', h):
-        errs.append("缺算法落地卡 .walk")
-    for i, w in enumerate(div_spans(h, "walk"), 1):
-        inner = w[2]
-        if 'class="walk-h"' not in inner:
-            errs.append("落地卡 %d 缺 .walk-h 标题" % i)
-        if 'class="walk-req"' not in inner:
-            errs.append("落地卡 %d 缺 .walk-req（题目身份 + 题面 + 样例）" % i)
-        elif not re.search(r'<a href="https?://', inner):
-            errs.append("落地卡 %d 的 .walk-req 缺原题外链" % i)
-        n = len(re.findall(r'<div class="walk-step"', inner))
-        if not 3 <= n <= 5:
-            errs.append("落地卡 %d 的 .walk-step 应为 3~5 步，实际 %d 步" % (i, n))
-        if 'class="walk-oi"' not in inner:
-            errs.append("落地卡 %d 缺 .walk-oi（竞赛用法）" % i)
-        else:
-            m = re.search(r'<div class="tags">(.*?)</div>', inner, re.S)
-            ntag = len(re.findall(r"<span>", m.group(1))) if m else 0
-            if not 2 <= ntag <= 4:
-                errs.append("落地卡 %d 的 .tags 应放 2~4 个标签，实际 %d 个" % (i, ntag))
-        if not any("#include" in b and "return" in b
-                   for b in re.findall(r"<pre[^>]*>.*?</pre>", inner, re.S)):
-            errs.append("落地卡 %d 里没有保留完整程序（某个 <pre> 要从 #include 到 return）" % i)
-
-    if not re.search(r'<div class="step"[^>]*>|<div class="walk-step"[^>]*>', h):
-        errs.append("缺「逐行拆解」区块 .step / .walk-step")
-    if not re.search(r'<div class="box warn"[^>]*>', h):
-        errs.append("缺易错清单 .box.warn")
-    if not re.search(r'<div class="mathcard"[^>]*>', h):
-        errs.append("缺「数学补给」.mathcard")
-    if not re.search(r'<div class="reproduce"[^>]*>', h):
-        errs.append("缺「自己动手复现」.reproduce")
-    if 'class="cap"' not in h:
-        warns.append("代码块前建议加 <div class=\"cap\">完整代码</div> 之类的小标题")
-
-    # ---- 代码逻辑图（figure.dia 竖排流程 或 figure.fig 里的 SVG 流程图）
-    dias = [(m.start(), m.end(), m.group(1))
-            for m in re.finditer(r'<figure class="dia[^"]*"[^>]*>(.*?)</figure>', h, re.S)]
-    svg_flow = [f for f in re.findall(r"<figure\b.*?</figure>", h, re.S)
-                if "fnode" in f or "flow" in f]
-    if not dias and not svg_flow:
-        errs.append("缺代码逻辑图：<figure class=\"dia\"> 的 dflow/dsteps，或 figure.fig 里的 SVG 流程图")
-    for i, d in enumerate(dias, 1):
-        inner = d[2]
-        if "<figcaption>" not in inner:
-            errs.append("图解 %d 缺 figcaption（写清“这张图在解释哪段代码”）" % i)
-        if not re.search(r'class="dflow"|class="dsteps"|class="darr"|class="dmatrix"|'
-                         r'class="dcmp-wrap"|class="dtree"|class="btree"|class="mtree"|'
-                         r'class="stack"|class="rangebars"', inner):
-            errs.append("图解 %d 里没有可识别的主体（dflow / dsteps / darr / dmatrix / "
-                        "dcmp-wrap / dtree / btree / mtree / stack / rangebars）" % i)
-
-    # ---- 思考点：每个 .tq 后面必须紧跟 details.ta
-    think = div_spans(h, "think")
-    if not think:
-        errs.append("缺「举一反三」.think 区块")
-    else:
-        t = think[0][2]
-        if 'class="tt"' not in t:
-            errs.append("思考点缺 .tt 标题")
-        nq = len(re.findall(r'<div class="tq"', t))
-        na = len(re.findall(r'<details class="ta"', t))
-        if nq < MIN_THINK:
-            errs.append("思考题不足：需要 >=%d，实际 %d" % (MIN_THINK, nq))
-        if nq != na:
-            errs.append("思考题 %d 道，但折叠解析 %d 个，必须一一对应" % (nq, na))
-
-    # ---- 挑战题
+    # ---- 例题 / 挑战题
     ch = div_spans(h, "challenge")
     if not ch:
-        errs.append("缺节末挑战题 .challenge")
+        errs.append("缺例题卡 .challenge")
     for i, c in enumerate(ch, 1):
         inner = c[2]
         if 'class="ct"' not in inner:
-            errs.append("挑战题 %d 缺 .ct 标题" % i)
+            errs.append("例题 %d 缺 .ct 标题" % i)
+        if 'class="prereq-row"' not in inner:
+            errs.append("例题 %d 缺前置知识标签 .prereq-row" % i)
         if 'class="hintbox"' not in inner:
-            errs.append("挑战题 %d 缺 .hintbox（先只看提示）" % i)
-        if len(re.findall(r"<details\b", inner)) < 1:
-            errs.append("挑战题 %d 缺折叠的「思路 / 题解」<details>" % i)
+            errs.append("例题 %d 缺 .hintbox（先只看提示）" % i)
+        if len(re.findall(r"<details\b", inner)) < 2:
+            errs.append("例题 %d 缺折叠的「完整思路 / 代码与拆解」<details>" % i)
 
     # ---- details 必须有 summary
     for i, d in enumerate(re.findall(r"<details\b[^>]*>(.*?)</details>", h, re.S), 1):

@@ -31,9 +31,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 ANCHOR_TAGS = {"p", "li", "td", "th", "pre", "h2", "h3", "h4"}
 # 另外按 class 取锚点的块：div.t（标题）/ .fh 新函数卡头 / .sh 教学区块标题 / span.pn 例题名 …
 ANCHOR_CLASSES = {"t", "tt", "tq", "fh", "sh", "pn", "mt", "rt", "ct", "sig", "io", "cap",
-                  "dnote", "dc", "dt", "ds", "dn", "dmc", "dtl", "wtl"}
+                  "dnote", "dc", "dt", "ds", "dn", "dmc", "dtl", "wtl", "amt"}
 # 本节目录的层级：class 或标签 -> 层级
-TITLE_LEVEL = {"pn": 1, "ct": 1, "mt": 1, "tt": 1, "h2": 1, "dtl": 1, "wtl": 1,
+TITLE_LEVEL = {"pn": 1, "ct": 1, "mt": 1, "tt": 1, "h2": 1, "dtl": 1, "wtl": 1, "amt": 1,
                "t": 2, "fh": 2, "sh": 2, "rt": 2, "h3": 2}
 
 VOID = {"br", "img", "hr", "input", "meta", "link", "col", "area", "base", "embed",
@@ -284,6 +284,31 @@ def toc_item(it):
              title=esc(it["title"]), tag=tag, lv=esc(it["level"]), ch2=ch2)
 
 
+def _algo_index_html():
+    """生成目录页底部的精简「前置知识索引」（仅名称、分类与首次出现链接，零正文重复）。"""
+    try:
+        from content import cf
+        items = cf.knowledge_index()
+    except Exception:
+        return ""
+    by_cat = {}
+    for it in items:
+        by_cat.setdefault(it["cat"], []).append(it)
+    blocks = []
+    for cat, lst in by_cat.items():
+        links = "".join(
+            '<a class="ai-item" href="%s"><span>%s</span><em>%02d 节</em></a>'
+            % (it["href"], esc(it["title"]), it["sid"])
+            for it in lst
+        )
+        blocks.append('<div class="ai-cat"><div class="ai-ch">%s（%d）</div>'
+                      '<div class="ai-grid">%s</div></div>' % (esc(cat), len(lst), links))
+    return (
+        '<div class="toc-group" id="algo-index">前置知识模块索引（共 %d 个 · 全课仅首次出现时展开）</div>'
+        '<div class="algo-index">%s</div>' % (len(items), "".join(blocks))
+    )
+
+
 def index_html():
     total = sum(len(g["items"]) for g in C.GROUPS)
     parts = []
@@ -301,6 +326,7 @@ def index_html():
                 '<span class="badge diff">{lv}</span></div>'.format(
                     f=e["file"], t=esc(e["title"]), note=esc(e.get("note", "")), lv=esc(e.get("level", ""))))
         parts.append("</div>")
+    parts.append(_algo_index_html())
 
     hero_sub = (C.MODULE.get("heroSub") or "").replace("CH2_FROM", str(C.CH2_FROM))
     ch2_note = ("第 %d 节起额外多一个 🌟 勾选框（挑战 2）" % C.CH2_FROM
@@ -311,7 +337,9 @@ def index_html():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>目录 · {title}</title>
 <meta name="description" content="{sub}">
+<script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/deep.css">
 </head><body data-lesson="index">
 <div class="topbar"><div class="inner">
   <a href="index.html">← 目录</a>
@@ -319,12 +347,13 @@ def index_html():
   <span id="pageMark" class="page-mark"></span>
   <span>全部 {total} 节</span>
   <span class="spacer"></span>
+  <a href="#algo-index">知识索引</a>
   <a href="index.html">{title}</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>{hero}</h1><div class="sub">{heroSub}</div><div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span><div class="bar"><i id="idxBar" style="width:0%"></i></div><div style="font-size:13px;color:#5b6577;margin-top:6px">下面的列表可以自己勾：勾「已学」→ 该节打 ⭐；{ch2note}。刷新、关掉浏览器都不会丢。</div></div><div class="legend"><b>图例</b>　⭐ 已学　·　<span class="badge diff">难度</span> 参考原题标签　·　每节 4 道同档 CF 真题　·　每题都有本节目录</div><form id="srForm" class="sr-bar" autocomplete="off"><input id="q" class="toc-search" type="search" placeholder="输入关键词后按回车检索，如：前缀和 / 二分 / 二分答案"><button type="submit" class="sr-go">检索</button><button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button></form><div class="sr-tip">回车检索 · Esc 退出 · <b>标题命中排在前面</b>，正文命中会显示所在节与上下文，点击直接跳到关键字位置</div><div id="srWrap" class="sr-wrap" hidden></div><div id="tocWrap">{parts}</div>
-<div class="box tip" style="margin-top:18px"><div class="t">怎么打开 / 怎么用</div><p>直接双击 <code>index.html</code> 用浏览器打开即可，全部是纯静态页面，不需要联网、不需要服务器。题目链接会跳到对应 OJ 的题面页（需联网）。</p><p>顶部检索框支持全文搜索：输入关键词按回车，标题命中的节排在前面，正文命中会列出上下各一行，点击结果直接跳到该节并定位到关键字处（会自动展开折叠的题解）。</p><p>左下角「☰ 章节」会拉出侧边栏：可以在任意一页直接跳到别的节，也能在侧边栏里勾选「已学 / 挑战2」，和这一页的勾选是同一份数据（存在浏览器 localStorage）。</p></div>
-<div class="legend" style="margin-top:26px"><b>怎么用这套教程</b><br>① 每节先读「本节训练目标」和推导卡，弄清这个信号长什么样；② 本节例题<strong>先自己做</strong>，卡住 20 分钟再看提示，提示不够再点开思路；③ 看懂思路后<strong>关掉页面自己敲一遍</strong>，不要复制；④ 每章结束自己找一场同难度 VP，限时、不看题解；⑤ 打完再回来看题解，重点对照「哪一步没想到」。</div>
+<h1>{hero}</h1><div class="sub">{heroSub}</div><div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span><div class="bar"><i id="idxBar" style="width:0%"></i></div><div style="font-size:13px;color:#5b6577;margin-top:6px">下面的列表可以自己勾：勾「已学」→ 该节打 ⭐；{ch2note}。刷新、关掉浏览器都不会丢。</div></div><div class="legend"><b>图例</b>　⭐ 已学　·　<span class="badge diff">难度</span> 参考原题标签　·　每节 4 道同档 CF 真题　·　前置知识仅首次出现时放在对应题目前</div><form id="srForm" class="sr-bar" autocomplete="off"><input id="q" class="toc-search" type="search" placeholder="输入关键词后按回车检索，如：背包 / 树状数组 / 二分答案"><button type="submit" class="sr-go">检索</button><button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button></form><div class="sr-tip">回车检索 · Esc 退出 · <b>标题命中排在前面</b>，正文命中会显示所在节与上下文，点击直接跳到关键字位置</div><div id="srWrap" class="sr-wrap" hidden></div><div id="tocWrap">{parts}</div>
+<div class="box tip" style="margin-top:18px"><div class="t">怎么打开 / 怎么用</div><p>直接双击 <code>index.html</code> 用浏览器打开即可，全部是纯静态页面，不需要联网、不需要服务器。题目链接会跳到对应 OJ 的题面页（需联网）。</p><p>每道题所需的核心算法知识模块仅在其<strong>首次出现</strong>的那道题之前展开一次；后续题目若用到同一算法，只保留一行链接回指首次出现位置，不再重复堆砌解析。</p><p>顶部检索框支持全文搜索：输入关键词按回车可直接定位到算法模块或真题。左下角「☰ 章节」可切换章节并勾选学习进度（存在浏览器 localStorage）。</p></div>
 <div class="nav"><a class="disabled">已经在这一页了</a></div>
 <footer>{footer}<br>
 转载请注明出处；模板代码可直接用于比赛</footer>
