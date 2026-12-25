@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9.3 消元稳定性、选主元与大型系统迭代法 · 线性代数</title>
+<meta name="description" content="理解高斯消元中部分选主元如何控制乘数增长并保障数值稳定性，掌握 Jacobi 与 Gauss-Seidel 迭代法收敛的谱半径充要条件，并认识对称正定大稀疏系统的王牌——共轭梯度法（CG）。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="9.3">
+<main class="content">
+<header class="sec-head">
+  <h1>消元稳定性、选主元与大型系统迭代法</h1>
+  <p class="lede" id="b0">高斯消元一旦撞上极小主元就会瞬间算出垃圾；而当矩阵大到 $10^6\times 10^6$ 且满是零（大型稀疏 PDE 系统）时，连存下 $L,U$ 因子都会爆内存——此时必须请出<strong>选主元稳定性</strong>与<strong>迭代求解法</strong>！</p>
+  <div class="meta">
+    <span>第 9 章 · 数值线性代数：QR、条件数与迭代法</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="2-3.html">§2.3 初等矩阵与 LU 分解</a> · <a href="9-1.html">§9.1 条件数</a></span>
+    <span>关键词：<b>部分选主元</b> · <b>谱半径收敛定理</b> · <b>共轭梯度法 CG</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>为什么不选主元的高斯消元连良态矩阵都能算崩？</h2>
+
+<p id="b1">看一个极其良态的 $2\times 2$ 矩阵（条件数只有约 $2.6$！）：</p>
+
+$$\begin{bmatrix} 10^{-20} &amp; 1 \\ 1 &amp; 1 \end{bmatrix}\begin{bmatrix} x_1 \\ x_2 \end{bmatrix} = \begin{bmatrix} 1 \\ 2 \end{bmatrix}$$
+
+<p id="b2">精确解极其接近 $(1, 1)^T$。但是，如果在双精度（$\epsilon_{\mathrm{mach}}\approx 10^{-16}$）下<strong>不做行交换</strong>、强行拿左上角 $10^{-20}$ 当主元，乘数是恐怖的 $l_{21} = 10^{20}$！做 $R_2\leftarrow R_2 - 10^{20}R_1$ 时：</p>
+
+$$u_{22} = 1 - 10^{20} \stackrel{\text{浮点}}{=} -10^{20}, \qquad y_2 = 2 - 10^{20} \stackrel{\text{浮点}}{=} -10^{20}$$
+
+<p id="b3">回代得到 $x_2 = 1$，再代入第 1 行 $10^{-20}x_1 = 1 - x_2 = 0 \implies \mathbf{x_1 = 0}$（真实值是 $1$，<strong>100% 相对误差！</strong>）！<span class="ref">Trefethen &amp; Bau Lect. 21 / Golub &amp; Van Loan §3.4</span></p>
+
+<p id="b4"><strong>怎么治这个病？</strong>只需一行极其朴素的补丁——<strong>部分选主元（Partial Pivoting）</strong>：在消去第 $k$ 列下方之前，先扫一眼当前列从第 $k$ 行到第 $m$ 行的所有元素，把<strong>绝对值最大</strong>的那个元素所在的行换到第 $k$ 行！</p>
+
+<p id="b5">这样立刻保证所有消元乘数 $|l_{ik}| \le 1$！对上面的例子，把第 1、2 行互换后主元是 $1$，乘数只有 $10^{-20}$，算出来精确到 16 位有效数字的 $(1, 1)^T$！在实践中，带部分选主元的 $PA = LU$ 被公认为求解稠密线性方程组的绝对主力。</p>
+
+<figure class="fig">
+  <svg class="dgm" viewBox="0 0 540 175" role="img" aria-label="不选主元导致乘数爆炸与部分选主元保障乘数不超过 1">
+    <rect x="16" y="18" width="244" height="138" rx="8" class="box-r"/>
+    <text x="138" y="40" class="ftext" text-anchor="middle" fill="var(--red)">不选主元：主元 10⁻²⁰</text>
+    <text x="138" y="72" class="sm" text-anchor="middle">乘数 l₂₁ = 1 / 10⁻²⁰ = 10²⁰</text>
+    <text x="138" y="98" class="sm" text-anchor="middle">加减时“吞掉”小项 1 和 2</text>
+    <text x="138" y="128" class="sm" text-anchor="middle" fill="var(--red)">解出 x = (0, 1)ᵀ（100% 错误！）</text>
+
+    <rect x="280" y="18" width="244" height="138" rx="8" class="box-g"/>
+    <text x="402" y="40" class="ftext" text-anchor="middle" fill="var(--green)">部分选主元：换主元 1 到顶行</text>
+    <text x="402" y="72" class="sm" text-anchor="middle">乘数 l₂₁ = 10⁻²⁰ / 1 = 10⁻²⁰</text>
+    <text x="402" y="98" class="sm" text-anchor="middle">恒保障全部 |lᵢₖ| ≤ 1，误差不扩散</text>
+    <text x="402" y="128" class="sm" text-anchor="middle" fill="var(--green)">解出 x = (1, 1)ᵀ（16 位全准！）</text>
+  </svg>
+  <figcaption id="b6">部分选主元通过一次极廉价的行交换，把消元乘数牢牢压在 $[-1, 1]$ 区间内，挽救了原本无比良态的方程组。</figcaption>
+</figure>
+
+<h2 id="s2"><span class="num">二</span>大型稀疏系统迭代法与谱半径收敛定理</h2>
+
+<p id="b7">即使带选主元，直接法 $PA=LU$ 也有死穴：对于三维流体力学或有限元网格产生的 $n=10^6$ 阶稀疏矩阵（每行只有几个非零元），消元过程中会产生惨烈的<strong>“填充（Fill-in）”</strong>——把原本全零的大片空白填成非零数字，计算量 $O(n^3)$ 和内存 $O(n^2)$ 瞬间爆表！</p>
+
+<p id="b8">因此，处理超大稀疏系统的法宝是<strong>迭代法（Iterative Methods）</strong>：从任意初猜 $\mathbf{x}^{(0)}$ 出发，每步只做一次极其廉价的<strong>矩阵-向量乘法</strong>（只碰非零元！），逐步逼近真解。经典<strong>矩阵分裂迭代</strong>把 $A$ 拆成 $A = M - N$（其中 $M$ 极容易求逆，如对角阵或下三角阵），将 $A\mathbf{x}=\mathbf{b}$ 改写成不动点格式：</p>
+
+$$M\mathbf{x}^{(k+1)} = N\mathbf{x}^{(k)} + \mathbf{b} \iff \mathbf{x}^{(k+1)} = G\mathbf{x}^{(k)} + \mathbf{c}, \qquad G = M^{-1}N$$
+
+<ul>
+  <li id="b9"><strong>Jacobi 迭代</strong>：拆 $A = D + L + U$（对角、严格下三角、严格上三角），取 $M = D$，即每分量并行用上一轮的老值更新；</li>
+  <li id="b10"><strong>Gauss-Seidel 迭代</strong>：取 $M = D + L$，即一旦算出新的 $x_1^{(k+1)}$ 就<strong>立刻</strong>代入算 $x_2^{(k+1)}$，通常比 Jacobi 收敛快约一倍！</li>
+</ul>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道“迭代法谱半径收敛定理”之前</b><span class="dsub">需求 → 误差递推 → 幂次归零条件 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　对于线性不动点迭代 $\mathbf{x}^{(k+1)} = G\mathbf{x}^{(k)} + \mathbf{c}$，怎样精确判断：<strong>不论初值 $\mathbf{x}^{(0)}$ 怎么瞎猜</strong>，迭代误差 $\mathbf{e}^{(k)} = \mathbf{x}^{(k)} - \mathbf{x}^*$ 都一定收敛到 $\mathbf{0}$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">与真解方程相减，消掉常数向量 $\mathbf{c}$</div>
+    <p id="b11">精确解 $\mathbf{x}^*$ 满足不动点 $\mathbf{x}^* = G\mathbf{x}^* + \mathbf{c}$。用第 $k+1$ 步迭代式减去它，误差满足极简的离散动力系统：</p>
+    $$\mathbf{e}^{(k+1)} = G\mathbf{e}^{(k)} \implies \mathbf{e}^{(k)} = G^k \mathbf{e}^{(0)}$$
+    <div class="dcheck"><b>直接连上第 5 章 §5.3！</b>　这正是我们早就研究透了的离散演化系统 $\mathbf{e}_k = G^k\mathbf{e}_0$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">定义谱半径 $\rho(G) = \max_i |\lambda_i(G)|$</div>
+    <p id="b12">若 $G$ 可对角化，那么 $G^k = P D^k P^{-1}$ 趋于零矩阵 $\iff$ 每个特征值满足 $|\lambda_i| \lt 1$ $\iff$ <strong>最大模长特征值（谱半径） $\rho(G) \lt 1$</strong>！</p>
+    <div class="dcheck"><b>遇到不可对角化矩阵怎么办？</b>　用 §8.3 的若尔当标准形 $G=PJP^{-1}$！即使某个 Jordan 块出现超对角元 $1$，块幂次里的非对角项形如 $\binom{k}{j}\lambda^{k-j}$——当 $|\lambda|\lt 1$ 时，<strong>指数衰减 $|\lambda|^k$ 永远碾压任何多项式增长 $k^j$</strong>，依然严格趋于 $0$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">反向验证：只要有一个特征值 $|\lambda_m|\ge 1$ 就必发散</div>
+    <p id="b13">如果 $\rho(G) \ge 1$，取特征值满足 $|\lambda_m|\ge 1$ 的特征向量作为初始误差 $\mathbf{e}^{(0)}=\mathbf{v}_m\ne\mathbf{0}$，则 $\|\mathbf{e}^{(k)}\| = |\lambda_m|^k\|\mathbf{v}_m\| \ge \|\mathbf{v}_m\| \not\to 0$！</p>
+    <div class="dcheck"><b>验证实用判据</b>　实际中很难提前算 $\rho(G)$，但因为谱半径永远不超过任意算子范数 $\rho(G)\le \|G\|$，只要矩阵 $A$ <strong>严格对角占优</strong>（$|a_{ii}| \gt \sum_{j\ne i}|a_{ij}|$），就能一眼秒判 $\|G_{\mathrm{Jacobi}}\|_\infty \lt 1$，直接保证收敛！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>迭代矩阵 $G$ 的谱半径 $\rho(G) \lt 1$ 是不动点迭代对一切初值全局收敛的<strong>精确充要条件</strong>！</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理（线性定常迭代的谱半径收敛定理）</span>
+  <p id="b14">对任意初始向量 $\mathbf{x}^{(0)}\in\mathbb{R}^n$，迭代格式 $\mathbf{x}^{(k+1)} = G\mathbf{x}^{(k)} + \mathbf{c}$ 收敛于唯一解 $\mathbf{x}^*$ <strong>当且仅当</strong>迭代矩阵的谱半径满足：<span class="ref">Golub &amp; Van Loan §10.1 / Trefethen &amp; Bau</span></p>
+  $$\rho(G) := \max_{1\le i\le n} |\lambda_i(G)| \lt 1$$
+  <p id="b15">且充分条件是存在某个诱导矩阵范数使 $\|G\| \lt 1$（特别地，若 $A$ <strong>严格对角占优</strong>，则 Jacobi 与 Gauss-Seidel 迭代法均保证全局收敛）。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b16">（$\Rightarrow$）若 $\rho(G)\ge 1$，必存在特征值 $\lambda\in\mathbb{C}$ 满足 $|\lambda|\ge 1$ 及非零特征向量 $\mathbf{v}$。取初值满足 $\mathbf{e}^{(0)}=\mathbf{v}$（即实/虚部之一），则 $\|\mathbf{e}^{(k)}\| = \|G^k\mathbf{v}\| = |\lambda|^k\|\mathbf{v}\| \ge \|\mathbf{v}\| \not\to 0$，与全局收敛矛盾。</p>
+  <p id="b17">（$\Leftarrow$）若 $\rho(G)\lt 1$，由 §8.3 若尔当标准形知存在可逆复矩阵 $P$ 使 $G = PJP^{-1}$，其中 $J$ 为 Jordan 块对角拼成。对每个尺寸为 $s$、特征值为 $\lambda$ 的 Jordan 块 $J_s(\lambda) = \lambda I_s + N_s$（$N_s^s=O$），二项式展开给出 $J_s(\lambda)^k = \sum_{j=0}^{\min(k,s-1)} \binom{k}{j}\lambda^{k-j}N_s^j$。因 $|\lambda|\lt 1$，对每个固定 $j$ 均有 $\lim_{k\to\infty} \binom{k}{j}|\lambda|^{k-j} = 0$（指数衰减主导多项式因子）。故 $J^k \to O$，从而 $G^k = PJ^k P^{-1}\to O$，由 $\mathbf{e}^{(k)}=G^k\mathbf{e}^{(0)}$ 得 $\mathbf{e}^{(k)}\to\mathbf{0}$。最后，对任何矩阵范数，若 $G\mathbf{v}=\lambda\mathbf{v}\ (\mathbf{v}\ne\mathbf{0})$ 则 $|\lambda|\|\mathbf{v}\|=\|G\mathbf{v}\|\le\|G\|\|\mathbf{v}\|\implies \rho(G)\le\|G\|$，故 $\|G\|\lt 1$ 是收敛的充分条件。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>检验严格对角占优并手算 Jacobi 与 Gauss-Seidel 两步对比</b><span class="cover">覆盖：定理（谱半径收敛定理）</span></div>
+  <div class="apply-q"><b>问题</b>　对于方程组 $\begin{bmatrix} 4 &amp; 1 \\ 1 &amp; 3 \end{bmatrix}\begin{bmatrix} x_1 \\ x_2 \end{bmatrix} = \begin{bmatrix} 9 \\ 7 \end{bmatrix}$（真解 $(20/11,\ 19/11)^T \approx (1.818,\ 1.727)^T$），验证 Jacobi 迭代必然收敛，并从初值 $\mathbf{x}^{(0)}=(0,0)^T$ 算前 2 步比较 Jacobi 和 Gauss-Seidel 谁逼近得更快！</div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>写出 Jacobi 迭代矩阵 $G_J$ 并算 $\rho(G_J)$ 与 $\|G_J\|_\infty$</div>
+    <p id="b18">把方程改写成 $x_1 = \frac{1}{4}(9 - x_2)$，$x_2 = \frac{1}{3}(7 - x_1)$。因此 $G_J = \begin{bmatrix} 0 &amp; -1/4 \\ -1/3 &amp; 0 \end{bmatrix}$。直接看严格对角占优：$4\gt 1,\ 3\gt 1$，且 $\|G_J\|_\infty = \frac{1}{3} \lt 1$；更精确算特征方程 $\lambda^2 - \frac{1}{12} = 0 \implies \rho(G_J) = \frac{1}{\sqrt{12}} \approx 0.289 \lt 1$，保证极快收敛！</p>
+    <div class="as-why"><b>为什么</b>　谱半径约 $0.289$ 意味着每迭代 $2$ 步误差就缩成大约 $\frac{1}{12}$（每 2 步多赚 1 位十进制精度！）。</div>
+  </div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>算 Jacobi 前 2 步</div>
+    <p id="b19">第 1 步（全用旧值 $0,0$）：$x_1^{(1)} = 9/4 = 2.25,\ x_2^{(1)} = 7/3 \approx 2.333$。</p>
+    <p id="b20">第 2 步（全用第 1 步旧值）：$x_1^{(2)} = (9 - 2.333)/4 \approx 1.667,\ x_2^{(2)} = (7 - 2.25)/3 \approx 1.583$。</p>
+    <div class="as-why"><b>为什么</b>　Jacobi 同步更新两个分量，天生适合 GPU/并行计算，但每次没有立刻用上刚刚算出的最新值。</div>
+  </div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>算 Gauss-Seidel 前 2 步并与真解 $(20/11,\ 19/11)^T$ 对比</div>
+    <p id="b21">第 1 步：$x_1^{(1)} = 9/4 = 2.25$，<strong>立刻代入算 $x_2^{(1)}$</strong>：$x_2^{(1)} = (7 - 2.25)/3 \approx 1.583$！</p>
+    <p id="b22">第 2 步：$x_1^{(2)} = (9 - 1.583)/4 \approx 1.854$，$x_2^{(2)} = (7 - 1.854)/3 \approx 1.715$。对比真解 $(20/11,\ 19/11)^T \approx (1.818,\ 1.727)^T$：Gauss-Seidel 第 2 步误差仅约 $0.038$，而 Jacobi 第 2 步还在 $(1.667, 1.583)^T$（误差约 $0.21$）！</p>
+    <div class="as-why"><b>为什么</b>　Gauss-Seidel 的谱半径为 $\rho(G_{GS}) = \rho(G_J)^2 = \frac{1}{12} \approx 0.083$——在这类 2 阶系统上，Gauss-Seidel <strong>一步顶 Jacobi 两步</strong>！</div>
+  </div>
+  <div class="apply-use"><b>用法</b>　解大型稀疏系统先看是否严格对角占优（或对称正定）：若对称正定，则下面介绍的共轭梯度法（CG）甚至能在有限步内达到极致精度！
+    <div class="tags"><span>Jacobi / GS</span><span>谱半径 ρ(G)</span><span>严格对角占优</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>对称正定系统的王牌：共轭梯度法（CG）动机</h2>
+
+<p id="b23">当 $A$ 是大型稀疏<strong>对称正定（SPD）</strong>矩阵时，求解 $A\mathbf{x}=\mathbf{b}$ 等价于寻找开口朝上的高维碗状二次函数 $\phi(\mathbf{x}) = \frac{1}{2}\mathbf{x}^T A\mathbf{x} - \mathbf{b}^T\mathbf{x}$ 的唯一谷底（因为梯度 $\nabla\phi(\mathbf{x}) = A\mathbf{x} - \mathbf{b} = \mathbf{0}$）！<span class="ref">Trefethen &amp; Bau Lect. 38 / Golub &amp; Van Loan §10.2</span></p>
+
+<p id="b24">最速下降法（每次沿着当前负梯度方向走）遇到狭长椭球山谷时，会像乒乓球一样在两边陡壁之间来回“之字形”震荡，收敛极慢。<strong>共轭梯度法（Conjugate Gradient, CG）</strong>的天才之处在于：它选出一系列关于 $A$ 正交（<strong>$A$-共轭</strong>：$\mathbf{p}_i^T A\mathbf{p}_j = 0$）的搜索方向，保证<strong>每走一步都在前面所有方向张成的 Krylov 子空间里达到了全局最小能量</strong>——绝不走回头路！</p>
+
+<figure class="fig">
+  <svg class="dgm" viewBox="0 0 540 190" role="img" aria-label="狭长椭球等高线山谷中最速下降法之字形震荡与共轭梯度法直击谷底">
+    <rect x="16" y="16" width="244" height="158" rx="8" class="box-r"/>
+    <text x="138" y="38" class="ftext" text-anchor="middle" fill="var(--red)">最速下降法：狭长山谷来回震荡</text>
+    <ellipse cx="138" cy="106" rx="95" ry="26" class="thin"/>
+    <ellipse cx="138" cy="106" rx="64" ry="17" class="thin"/>
+    <ellipse cx="138" cy="106" rx="32" ry="9" class="fill-r"/>
+    <polyline points="56,92 86,120 104,96 122,113 130,102 138,106" class="red"/>
+    <circle cx="56" cy="92" r="3.5" class="dot"/>
+    <circle cx="138" cy="106" r="3.5" class="dot-g"/>
+    <text x="138" y="160" class="sm" text-anchor="middle">条件数大时，需 O(κ(A)) 步才逼近谷底</text>
+
+    <rect x="280" y="16" width="244" height="158" rx="8" class="box-g"/>
+    <text x="402" y="38" class="ftext" text-anchor="middle" fill="var(--green)">共轭梯度法 (CG)：A-正交直击谷底</text>
+    <ellipse cx="402" cy="106" rx="95" ry="26" class="thin"/>
+    <ellipse cx="402" cy="106" rx="64" ry="17" class="thin"/>
+    <ellipse cx="402" cy="106" rx="32" ry="9" class="fill-g"/>
+    <polyline points="320,92 380,124 402,106" class="green"/>
+    <circle cx="320" cy="92" r="3.5" class="dot"/>
+    <circle cx="402" cy="106" r="3.5" class="dot-g"/>
+    <text x="402" y="160" class="sm" text-anchor="middle" fill="var(--green)">理论上 ≤ n 步精确到达，误差按 O(√κ) 衰减</text>
+  </svg>
+  <figcaption id="b25">在狭长椭圆谷底里，最速下降法（红折线）被垂直接触壁面限制而反复摇摆；CG 法（绿折线）在 2 维平面里<strong>最多只需 2 步</strong>就精准踩到圆心谷底！</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>为什么 CG 法怕大条件数，而预处理（Preconditioning）能救命？</span></div>
+  <p id="b26">CG 法的收敛误差上界大致按 $\left(\dfrac{\sqrt{\kappa(A)}-1}{\sqrt{\kappa(A)}+1}\right)^k$ 衰减。如果 $\kappa(A) = 10^4$，换成 $\sqrt{\kappa(A)} = 100$，大约几十步误差就能压得很小；但如果 $\kappa(A) = 10^8$ 怎么办？</p>
+  <p class="sol" id="b27"><b>解</b>　先左乘一个极容易求逆、又近似等于 $A^{-1}$ 的<strong>预处理器 $M^{-1}$</strong>，把原问题变成条件数接近 $1$ 的新系统 $M^{-1}A\mathbf{x} = M^{-1}\mathbf{b}$（椭球瞬间被捏成接近正圆！），这就是现代科学计算的王牌算法——预处理共轭梯度法（PCG）。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>二维 SPD 系统手算一步共轭梯度法的直觉演示</span></div>
+  <p id="b28">对 $A=\begin{bmatrix} 2 &amp; 0 \\ 0 &amp; 4 \end{bmatrix},\ \mathbf{b}=\begin{bmatrix} 2 \\ 8 \end{bmatrix}$（真解 $(1, 2)^T$），从 $\mathbf{x}^{(0)}=(0,0)^T$ 出发，初始残差与搜索方向 $\mathbf{p}_0 = \mathbf{r}_0 = \mathbf{b} - A\mathbf{x}^{(0)} = (2, 8)^T$。求最优步长 $\alpha_0 = \dfrac{\mathbf{r}_0^T\mathbf{r}_0}{\mathbf{p}_0^T A\mathbf{p}_0}$ 与下一步 $\mathbf{x}^{(1)}$。</p>
+  <p class="sol" id="b29"><b>解</b>　$\mathbf{r}_0^T\mathbf{r}_0 = 4+64=68$，$A\mathbf{p}_0=(4,32)^T$，$\mathbf{p}_0^T A\mathbf{p}_0 = 8+256=264$，故 $\alpha_0 = \frac{68}{264} = \frac{17}{66}$。更新 $\mathbf{x}^{(1)} = \alpha_0\mathbf{p}_0 = \left(\frac{17}{33},\ \frac{68}{33}\right)^T \approx (0.515, 2.061)^T$，新残差 $\mathbf{r}_1 = \mathbf{b}-A\mathbf{x}^{(1)}$ 恰好与 $\mathbf{p}_0$ 正交！因为是 2 维空间，只需再沿 $A$-共轭方向 $\mathbf{p}_1 = \mathbf{r}_1 + \frac{\mathbf{r}_1^T\mathbf{r}_1}{\mathbf{r}_0^T\mathbf{r}_0}\mathbf{p}_0$ 走最后 1 步，就能<strong>零误差精确踩中 $(1, 2)^T$</strong>！</p>
+</div>
+
+<div class="think">
+  <div class="tq">把本章的“条件数 $\kappa(A)$”“选主元 $PA=LU$”“Householder QR”和“CG 迭代法”放在一起：假如给你一个全新的 $A\mathbf{x}=\mathbf{b}$，你会按什么顺序挑武器？</div>
+  <div class="ta"><b>引导</b>　① 小/中等规模稠密方阵（$n\le 10^4$）：首选带部分选主元的 $PA=LU$（SPD 阵用 Cholesky $LL^T$）；② 最小二乘或极病态超定系统：首选 Householder QR 或 SVD；③ 超大规模稀疏矩阵（$n\ge 10^5$）：首选迭代法（SPD 用预处理 CG，非对称用 GMRES 或 BiCGSTAB）！</div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>习题</h2>
+
+<ol class="exs">
+<li id="b30">
+  <div class="q">（Golub &amp; Van Loan）写出矩阵 $A=\begin{bmatrix} 5 &amp; 1 &amp; 2 \\ 1 &amp; 4 &amp; -1 \\ 2 &amp; -1 &amp; 6 \end{bmatrix}$ 的 Jacobi 迭代矩阵 $G_J$，并用行和范数 $\|G_J\|_\infty$ 证明它必定全局收敛。</div>
+  <div class="idea"><b>思路</b>　$G_J = -D^{-1}(L+U)$，即主对角线置零，第 $i$ 行非对角元除以 $-a_{ii}$。</div>
+  <div class="ans"><b>答案</b>　$G_J = \begin{bmatrix} 0 &amp; -1/5 &amp; -2/5 \\ -1/4 &amp; 0 &amp; 1/4 \\ -2/6 &amp; 1/6 &amp; 0 \end{bmatrix}$。三行绝对值之和分别是 $3/5=0.6,\ 2/4=0.5,\ 3/6=0.5$，故 $\|G_J\|_\infty = 0.6 \lt 1$，从而 $\rho(G_J)\le 0.6 \lt 1$，必全局收敛。</div>
+</li>
+<li id="b31">
+  <div class="q">（Trefethen &amp; Bau）证明：如果存在某个矩阵 $G$ 的谱半径 $\rho(G) \lt 1$，则矩阵 $(I - G)$ 一定可逆，且其逆等于诺依曼级数 $(I-G)^{-1} = I + G + G^2 + G^3 + \cdots$。</div>
+  <div class="idea"><b>思路</b>　若 $(I-G)\mathbf{x}=\mathbf{0}$ 则 $G\mathbf{x}=1\cdot\mathbf{x}$，意味着 $1$ 是 $G$ 的特征值，与 $\rho(G)\lt 1$ 矛盾！再算部分和 $(I-G)\sum_{k=0}^m G^k = I - G^{m+1}$。</div>
+  <div class="ans"><b>答案</b>　因 $\rho(G)\lt 1$，故 $1$ 不是 $G$ 的特征值，从而 $N(I-G)=\{\mathbf{0}\}$，$I-G$ 可逆。同时 $(I-G)(I+G+\cdots+G^m) = I - G^{m+1}\to I$（因 $G^{m+1}\to O$），两边左乘 $(I-G)^{-1}$ 即得级数收敛于 $(I-G)^{-1}$。</div>
+</li>
+<li id="b32">
+  <div class="q">（MIT 18.06 数值扩展）设系统 $A\mathbf{x}=\mathbf{b}$ 的系数矩阵 $A=\begin{bmatrix} 1 &amp; 2 \\ 2 &amp; 1 \end{bmatrix}$（注意<strong>不</strong>对角占优！）。判断 Jacobi 迭代法对该系统是否收敛？</div>
+  <div class="idea"><b>思路</b>　直接算出 $G_J$ 的特征值求谱半径 $\rho(G_J)$。</div>
+  <div class="ans"><b>答案</b>　$G_J = \begin{bmatrix} 0 &amp; -2 \\ -2 &amp; 0 \end{bmatrix}$，特征值为 $\pm 2$，故 $\rho(G_J) = 2 \gt 1$，Jacobi 迭代法<strong>发散</strong>！如果把两行交换一下使 $2$ 站上主对角线（严格对角占优），$\rho(G_J)$ 立刻变成 $1/2 \lt 1$ 而收敛！</div>
+</li>
+<li id="b33">
+  <div class="q">（Schaum's Outline 扩展）利用二次函数 $\phi(\mathbf{x}) = \frac{1}{2}\mathbf{x}^T A\mathbf{x} - \mathbf{b}^T\mathbf{x}$（$A$ 对称正定）解释：为什么 $\mathbf{x}^* = A^{-1}\mathbf{b}$ 恰好是 $\phi(\mathbf{x})$ 的唯一全局最小值点？</div>
+  <div class="idea"><b>思路</b>　把 $\mathbf{x} = \mathbf{x}^* + \mathbf{e}$ 代入 $\phi(\mathbf{x})$ 展开（配方）！</div>
+  <div class="ans"><b>答案</b>　利用 $A\mathbf{x}^*=\mathbf{b}$ 与对称性：$\phi(\mathbf{x}^*+\mathbf{e}) = \phi(\mathbf{x}^*) + \mathbf{e}^T(A\mathbf{x}^*-\mathbf{b}) + \frac{1}{2}\mathbf{e}^T A\mathbf{e} = \phi(\mathbf{x}^*) + \frac{1}{2}\mathbf{e}^T A\mathbf{e}$。因 $A$ 正定，对所有 $\mathbf{e}\ne\mathbf{0}$ 均有 $\frac{1}{2}\mathbf{e}^T A\mathbf{e} \gt 0$，故 $\mathbf{x}^*$ 是唯一全局谷底！</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b34"><strong>部分选主元</strong>：消元前把当前列下方绝对值最大元换到主元行，锁死乘数 $|l_{ik}|\le 1$，防止小主元吞噬有效数字。</li>
+    <li id="b35"><strong>迭代收敛充要条件</strong>：线性定常迭代 $\mathbf{x}^{(k+1)}=G\mathbf{x}^{(k)}+\mathbf{c}$ 全局收敛 $\iff \rho(G)\lt 1$；严格对角占优是实用的充分判据。</li>
+    <li id="b36"><strong>Jacobi vs GS</strong>：Jacobi 易于并行；Gauss-Seidel 即时利用最新值，常收敛更快。</li>
+    <li id="b37"><strong>共轭梯度法（CG）</strong>：针对大型稀疏 SPD 系统，沿 $A$-共轭方向直击二次能量谷底，远胜震荡的最速下降法。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

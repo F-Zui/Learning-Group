@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9.1 浮点误差、算子范数与条件数 · 线性代数</title>
+<meta name="description" content="沿 Trefethen &amp; Bau 与 Golub &amp; Van Loan 路线，从浮点舍入误差出发建立向量与矩阵诱导范数，推导条件数 κ(A)=‖A‖‖A⁻¹‖ 对线性方程组解误差的放大上界，并用奇异值解释病态系统的几何特征。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="9.1">
+<main class="content">
+<header class="sec-head">
+  <h1>浮点误差、算子范数与条件数</h1>
+  <p class="lede" id="b0">在纸上算线性方程组时，$\det A = 10^{-12}$ 依然算“可逆”；但在计算机里，微小的浮点舍入误差一旦撞上高度近乎平行的列向量，解可能会被放大一万亿倍而彻底面目全非！</p>
+  <div class="meta">
+    <span>第 9 章 · 数值线性代数：QR、条件数与迭代法</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="8-1.html">§8.1 奇异值分解（SVD）</a></span>
+    <span>关键词：<b>算子范数</b> · <b>条件数 κ(A)</b> · <b>病态系统</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>为什么理论“可逆”的方程组在计算机里会算崩？</h2>
+
+<p id="b1">看一个只有 $2\times 2$ 的无害线性方程组：</p>
+
+$$\begin{bmatrix} 1 &amp; 1 \\ 1 &amp; 1.0001 \end{bmatrix}\begin{bmatrix} x_1 \\ x_2 \end{bmatrix} = \begin{bmatrix} 2 \\ 2.0001 \end{bmatrix}$$
+
+<p id="b2">它的精确解显然是 $\mathbf{x} = (1, 1)^T$。现在假设右端数据 $\mathbf{b}$ 在测量或浮点存储时出现了肉眼根本看不见的微扰（仅仅万分之一！），变成了 $\mathbf{b}+\delta\mathbf{b} = (2,\ 2.0002)^T$。再解一次，新解竟然剧变到了：</p>
+
+$$\mathbf{x}+\delta\mathbf{x} = \begin{bmatrix} 0 \\ 2 \end{bmatrix}$$
+
+<p id="b3">输入相对变化只有 $\frac{0.0001}{2.828} \approx 3.5\times 10^{-5}$，输出相对变化却狂飙到了 $\frac{\sqrt{2}}{\sqrt{2}} = 100\%$——误差被整整放大了 <strong>近 $30000$ 倍</strong>！<span class="ref">Trefethen &amp; Bau Lect. 12 / Golub &amp; Van Loan §2.7</span></p>
+
+<p id="b4">两条几乎平行的直线交点极其敏感：把其中一条直线轻轻平移一根头发丝，交点就会沿着直线方向狂奔几十公里！为了精确度量一个矩阵本身有多“敏感/病态（Ill-Conditioned）”，我们需要先度量向量和矩阵的大小——<strong>范数（Norm）</strong>。</p>
+
+<figure class="fig">
+  <svg class="dgm" viewBox="0 0 540 195" role="img" aria-label="良态与病态线性系统的交点敏感度几何对比">
+    <rect x="16" y="18" width="244" height="158" rx="8" class="box-g"/>
+    <text x="138" y="38" class="ftext" text-anchor="middle" fill="var(--green)">良态系统：两直线接近垂直</text>
+    <line x1="50" y1="145" x2="225" y2="65" class="blue"/>
+    <line x1="70" y1="58" x2="210" y2="152" class="green"/>
+    <line x1="70" y1="70" x2="210" y2="164" class="dash"/>
+    <circle cx="136" cy="105" r="4" class="dot-g"/>
+    <circle cx="144" cy="110" r="3.5" class="dot-r"/>
+    <text x="138" y="168" class="sm" text-anchor="middle">平移一点点，交点几乎不动</text>
+
+    <rect x="280" y="18" width="244" height="158" rx="8" class="box-r"/>
+    <text x="402" y="38" class="ftext" text-anchor="middle" fill="var(--red)">病态系统：两直线几乎平行</text>
+    <line x1="305" y1="142" x2="498" y2="82" class="blue"/>
+    <line x1="305" y1="130" x2="498" y2="88" class="red"/>
+    <line x1="305" y1="120" x2="498" y2="78" class="dash"/>
+    <circle cx="445" cy="99" r="4" class="dot-g"/>
+    <circle cx="348" cy="114" r="4" class="dot-r"/>
+    <line x1="354" y1="112" x2="438" y2="100" class="amber"/>
+    <text x="402" y="168" class="sm" text-anchor="middle" fill="var(--red)">微扰一点点，交点狂奔十万八千里</text>
+  </svg>
+  <figcaption id="b5">病态性（Ill-conditioning）是<strong>问题本身</strong>的几何属性，与你用什么算法无关：两直线夹角越尖锐，微小右端扰动导致的交点偏移就越灾难性。</figcaption>
+</figure>
+
+<h2 id="s2"><span class="num">二</span>矩阵诱导范数与条件数误差界定理</h2>
+
+<div class="def">
+  <span class="tag">定义（向量范数、矩阵诱导范数与条件数）</span>
+  <p id="b6">1. 常用的三种向量范数：$\|\mathbf{x}\|_1 = \sum |x_i|$（曼哈顿）、$\|\mathbf{x}\|_2 = \sqrt{\sum x_i^2}$（欧氏）、$\|\mathbf{x}\|_\infty = \max_i |x_i|$（最大分量）。</p>
+  <p id="b7">2. 由向量范数<strong>诱导出的矩阵算子范数</strong>定义为矩阵能把单位向量“拉长”的最大倍数：</p>
+  $$\|A\| = \max_{\mathbf{x}\ne\mathbf{0}} \frac{\|A\mathbf{x}\|}{\|\mathbf{x}\|} = \max_{\|\mathbf{x}\|=1} \|A\mathbf{x}\|$$
+  <p id="b8">对三种常用范数有显式结果：$\|A\|_1 = \max_j \sum_i |a_{ij}|$（最大绝对列和）、$\|A\|_\infty = \max_i \sum_j |a_{ij}|$（最大绝对行和）、<strong>$\|A\|_2 = \sigma_1(A)$</strong>（最大奇异值）。</p>
+  <p id="b9">3. 可逆方阵 $A$ 的<strong>条件数（Condition Number）</strong>定义为 $\kappa(A) = \|A\|\,\|A^{-1}\|$；特别地在 2-范数下，<strong>$\kappa_2(A) = \dfrac{\sigma_{\max}(A)}{\sigma_{\min}(A)} \ge 1$</strong>。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道“条件数误差放大定理”之前</b><span class="dsub">需求 → 右端微扰 → 相对误差比对 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　求解精确方程 $A\mathbf{x}=\mathbf{b}\ (\mathbf{b}\ne\mathbf{0})$ 时，右端带入微扰 $\delta\mathbf{b}$ 得到扰动解 $\mathbf{x}+\delta\mathbf{x}$。解的<strong>相对误差</strong> $\dfrac{\|\delta\mathbf{x}\|}{\|\mathbf{x}\|}$ 最多能被放大到输入相对误差 $\dfrac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|}$ 的多少倍？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">相减消掉精确部分，直接用 $A^{-1}$ 写出 $\delta\mathbf{x}$</div>
+    <p id="b10">把扰动方程 $A(\mathbf{x}+\delta\mathbf{x}) = \mathbf{b}+\delta\mathbf{b}$ 减去原方程 $A\mathbf{x}=\mathbf{b}$，得 $A(\delta\mathbf{x}) = \delta\mathbf{b}$，于是 $\delta\mathbf{x} = A^{-1}\delta\mathbf{b}$。</p>
+    <div class="dcheck"><b>套用算子范数上界</b>　由诱导范数基本不等式 $\|M\mathbf{v}\| \le \|M\|\|\mathbf{v}\|$，立即得到绝对误差上界：$\|\delta\mathbf{x}\| \le \|A^{-1}\|\,\|\delta\mathbf{b}\|$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">再给精确解长度 $\|\mathbf{x}\|$ 找一个下界</div>
+    <p id="b11">我们要比的是<strong>相对误差</strong> $\frac{\|\delta\mathbf{x}\|}{\|\mathbf{x}\|}$，所以需要把分母 $\|\mathbf{x}\|$ 换成 $\|\mathbf{b}\|$ 的下界！由 $A\mathbf{x}=\mathbf{b}$ 套用同一条不等式：$\|\mathbf{b}\| = \|A\mathbf{x}\| \le \|A\|\,\|\mathbf{x}\|$，移项得：</p>
+    $$\frac{1}{\|\mathbf{x}\|} \le \frac{\|A\|}{\|\mathbf{b}\|}$$
+    <div class="dcheck"><b>几何画面</b>　最大拉伸是 $\|A\|$，最极端情况是 $\mathbf{x}$ 正好落在最小奇异方向（被压缩），而 $\delta\mathbf{b}$ 正好落在最大放大方向（被拉长）。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">两式相乘，条件数 $\kappa(A) = \|A\|\|A^{-1}\|$ 水落石出！</div>
+    <p id="b12">把步 1 和步 2 相乘：</p>
+    $$\frac{\|\delta\mathbf{x}\|}{\|\mathbf{x}\|} \le \bigl(\|A\|\,\|A^{-1}\|\bigr)\frac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|} = \kappa(A)\frac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|}$$
+    <div class="dcheck"><b>检验等号可达性</b>　取 $\mathbf{x}=\mathbf{v}_1$（最大奇异方向）使 $\|\mathbf{b}\|=\sigma_1\|\mathbf{x}\|$，同时取微扰 $\delta\mathbf{b}$ 沿 $\mathbf{u}_n$（最小奇异方向）使 $\|\delta\mathbf{x}\|=\sigma_n^{-1}\|\delta\mathbf{b}\|$，左边正好等于 $\frac{\sigma_1}{\sigma_n}\frac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|} = \kappa_2(A)\frac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|}$！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>条件数 $\kappa(A)=\|A\|\|A^{-1}\|$ 就是线性方程组相对误差的<strong>最坏放大倍数</strong>；在双精度浮点（约 $16$ 位有效数字）下，如果 $\kappa(A)\approx 10^k$，解最多可能丢失 $k$ 位有效数字！</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理（线性方程组的条件数误差界与正交不变性）</span>
+  <p id="b13">设 $A$ 为可逆 $n\times n$ 矩阵，$\mathbf{b}\ne\mathbf{0}$ 且 $A\mathbf{x}=\mathbf{b}$，$A(\mathbf{x}+\delta\mathbf{x})=\mathbf{b}+\delta\mathbf{b}$。则：<span class="ref">Trefethen &amp; Bau Thm. 12.2 / Golub &amp; Van Loan Thm. 2.7.2</span></p>
+  <ol>
+    <li id="b14"><strong>右端微扰相对误差界</strong>：$\dfrac{\|\delta\mathbf{x}\|}{\|\mathbf{x}\|} \le \kappa(A)\dfrac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|}$，且等号对合适的 $\mathbf{b},\delta\mathbf{b}$ 可以严格取到；</li>
+    <li id="b15"><strong>条件数下界与正交阵</strong>：恒有 $\kappa(A) \ge 1$；正交矩阵 $Q$ 满足 $\kappa_2(Q) = 1$（<strong>完美良态</strong>，绝不放大相对误差！）。</li>
+    <li id="b16"><strong>最小二乘平方警告</strong>：$\kappa_2(A^T A) = \bigl(\kappa_2(A)\bigr)^2$。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b17">（1）由 $A(\mathbf{x}+\delta\mathbf{x})=\mathbf{b}+\delta\mathbf{b}$ 减去 $A\mathbf{x}=\mathbf{b}$ 得 $A(\delta\mathbf{x})=\delta\mathbf{b}$，故 $\delta\mathbf{x}=A^{-1}\delta\mathbf{b}$。由诱导算子范数的定义知对任何矩阵 $M$ 和向量 $\mathbf{v}$ 均有 $\|M\mathbf{v}\|\le\|M\|\|\mathbf{v}\|$。因此 $\|\delta\mathbf{x}\|\le \|A^{-1}\|\|\delta\mathbf{b}\|$，且 $\|\mathbf{b}\|=\|A\mathbf{x}\|\le\|A\|\|\mathbf{x}\|$（由于 $\mathbf{b}\ne\mathbf{0}$ 知 $\mathbf{x}\ne\mathbf{0}$）。两式整理相乘即得 $\dfrac{\|\delta\mathbf{x}\|}{\|\mathbf{x}\|}\le \|A\|\|A^{-1}\|\dfrac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|}=\kappa(A)\dfrac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|}$。</p>
+  <p id="b18">（2）由于诱导范数次可乘，$1 = \|I_n\| = \|AA^{-1}\| \le \|A\|\|A^{-1}\| = \kappa(A)$。对正交阵 $Q$，其全部奇异值均为 $1$，故 $\kappa_2(Q)=\sigma_1/\sigma_n = 1$。</p>
+  <p id="b19">（3）由 SVD $A=U\Sigma V^T$ 得 $A^T A = V\Sigma^2 V^T$，其奇异值即 $A$ 的奇异值之平方（$\sigma_i^2$）。故 $\kappa_2(A^T A) = \sigma_{\max}^2 / \sigma_{\min}^2 = (\kappa_2(A))^2$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>计算矩阵条件数并对比正规方程 $A^T A$ 的灾难平方</b><span class="cover">覆盖：定理（条件数误差界）</span></div>
+  <div class="apply-q"><b>问题</b>　对于开头的病态矩阵 $A = \begin{bmatrix} 1 &amp; 1 \\ 1 &amp; 1.0001 \end{bmatrix}$，计算它的 $\infty$-范数条件数 $\kappa_\infty(A)$ 与 2-范数条件数近似值，并估算在双精度（机器精度 $\epsilon_{\mathrm{mach}}\approx 2.2\times 10^{-16}$）下直接解 $A\mathbf{x}=\mathbf{b}$ 与解 $A^T A\mathbf{x}=A^T\mathbf{b}$ 分别会损失多少位十进制有效数字？</div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>求 $\det A$、$A^{-1}$ 以及 $\|A\|_\infty,\ \|A^{-1}\|_\infty$</div>
+    <p id="b20">$\det A = 1.0001 - 1 = 10^{-4}$。直接套 $2\times 2$ 求逆公式：</p>
+    $$A^{-1} = 10^4\begin{bmatrix} 1.0001 &amp; -1 \\ -1 &amp; 1 \end{bmatrix}$$
+    <p id="b21">最大绝对行和：$\|A\|_\infty = 1 + 1.0001 = 2.0001$；$\|A^{-1}\|_\infty = 10^4(1.0001 + 1) = 2.0001\times 10^4$。</p>
+    <div class="as-why"><b>为什么</b>　$\infty$-范数无需算特征值，一眼看行和就得出条件数量级。</div>
+  </div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>算出 $\kappa_\infty(A)$ 并解释开头那个 30000 倍放大</div>
+    <p id="b22">$\kappa_\infty(A) = \|A\|_\infty \|A^{-1}\|_\infty = (2.0001)^2 \times 10^4 \approx 4.00\times 10^4$！开头那个例子的相对误差放大倍数 $\approx 2.8\times 10^4$，正好逼近理论最坏上界 $4.00\times 10^4$！</p>
+    <div class="as-why"><b>为什么</b>　$\det A = 10^{-4}$ 虽非零，但 $\kappa(A)\approx 4\times 10^4$ 精确刻画了问题的病态程度。</div>
+  </div>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>估算损失位数与 $A^T A$ 平方灾难</div>
+    <p id="b23">直接求解 $A\mathbf{x}=\mathbf{b}$：因为 $\log_{10}(\kappa(A))\approx 4.6$，双精度约 16 位数字会丢失 <strong>约 5 位</strong>，仅剩约 11 位可靠！但如果傻傻去构造正规方程 $A^T A$，条件数飙升到 $\kappa(A^T A) = \kappa(A)^2 \approx 1.6\times 10^9$，直接吞掉 <strong>超过 9 位有效数字</strong>！若原矩阵 $\kappa(A)=10^8$，构造 $A^T A$ 后 $\kappa=10^{16}$，16 位双精度当场全军覆没、一个有效数字都不剩！</p>
+    <div class="as-why"><b>为什么</b>　这正是 §6.3 强烈建议用 $QR$ 分解或 SVD 代替直接算 $A^T A$ 的根本数学原因！</div>
+  </div>
+  <div class="apply-use"><b>用法</b>　切记一条工程铁律：<strong>绝对不要用 $\det A$ 的大小来判断矩阵是不是快奇异了</strong>！真正的警戒雷达永远是条件数 $\kappa(A) = \sigma_{\max}/\sigma_{\min}$！
+    <div class="tags"><span>条件数 κ(A)</span><span>有效数字损失</span><span>正规方程平方陷阱</span></div>
+  </div>
+</div>
+
+<figure class="fig">
+  <svg class="dgm" viewBox="0 0 540 185" role="img" aria-label="SVD 椭球长短轴比值就是 2-范数条件数">
+    <rect x="16" y="16" width="225" height="152" rx="8" class="box-g"/>
+    <text x="128" y="38" class="ftext" text-anchor="middle" fill="var(--green)">良态矩阵 (κ₂ ≈ 1.4)：接近正圆</text>
+    <g transform="translate(128,104) rotate(-18)">
+      <ellipse cx="0" cy="0" rx="52" ry="37" class="fill-g"/>
+      <ellipse cx="0" cy="0" rx="52" ry="37" class="green"/>
+      <line x1="0" y1="0" x2="52" y2="0" class="vec-g"/>
+      <line x1="0" y1="0" x2="0" y2="-37" class="vec"/>
+    </g>
+    <text x="128" y="158" class="sm" text-anchor="middle">σ₁ 与 σₙ 差不多大，各方向均匀</text>
+
+    <rect x="266" y="16" width="258" height="152" rx="8" class="box-r"/>
+    <text x="395" y="38" class="ftext" text-anchor="middle" fill="var(--red)">病态矩阵 (κ₂ ≫ 1)：极扁雪茄/煎饼</text>
+    <g transform="translate(395,104) rotate(-12)">
+      <ellipse cx="0" cy="0" rx="98" ry="12" class="fill-r"/>
+      <ellipse cx="0" cy="0" rx="98" ry="12" class="red"/>
+      <line x1="0" y1="0" x2="98" y2="0" class="vec-r"/>
+      <line x1="0" y1="0" x2="0" y2="-12" class="vec"/>
+    </g>
+    <text x="395" y="158" class="sm" text-anchor="middle" fill="var(--red)">长轴 σ₁ 极大，短轴 σₙ 几乎压扁成 0</text>
+  </svg>
+  <figcaption id="b24">最直观的几何定义：$\kappa_2(A) = \sigma_1/\sigma_n$ 就是矩阵把单位球压出来的<strong>椭球扁率（最宽半轴除以最窄半轴）</strong>！球面越接近正圆越良态，越像极薄的针或煎饼越病态。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>为什么 $\det A$ 是极其糟糕的病态检测器？</span></div>
+  <p id="b25">构造一个 $n\times n$ 对角矩阵 $A = 0.1\, I_{100}$ 和一个 $2\times 2$ 矩阵 $B = \begin{bmatrix} 1 &amp; 0 \\ 0 &amp; 10^{-8} \end{bmatrix}$。比较它们的行列式与条件数！</p>
+  <p class="sol" id="b26"><b>解</b>　$A$ 的行列式小到令人窒息：$\det A = 10^{-100}$，但它其实只是把所有向量统一缩成 $1/10$，条件数 $\kappa_2(A) = \frac{0.1}{0.1} = 1$（<strong>宇宙最完美良态！</strong>）。反观 $B$，如果把 $B$ 放大 $10^4$ 倍成 $\operatorname{diag}(10^4, 10^{-4})$，它的 $\det = 1$ 看起来完美无比，但条件数高达 $\kappa_2 = 10^8$（极度病态）！</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>后向稳定性直觉：什么是“好算法”？</span></div>
+  <p id="b27">在数值线性代数里，为什么 Trefethen &amp; Bau 把<strong>后向稳定（Backward Stability）</strong>看得比直接误差小更重要？</p>
+  <p class="sol" id="b28"><b>解</b>　一个算法算出近似解 $\tilde{\mathbf{x}}$，如果它恰巧是某个微扰问题 $(A+\delta A)\tilde{\mathbf{x}}=\mathbf{b}$ 的<strong>精确解</strong>（其中相对扰动 $\|\delta A\|/\|A\| = O(\epsilon_{\mathrm{mach}})$），这个算法就叫<strong>后向稳定</strong>！结合条件数定理，任何后向稳定算法给出的前向解误差自动有保证：$\dfrac{\|\tilde{\mathbf{x}}-\mathbf{x}\|}{\|\mathbf{x}\|} = O(\kappa(A)\,\epsilon_{\mathrm{mach}})$——也就是说算法本身已经做到物理极限了，如果答案还不准，纯粹怪问题本身 $\kappa(A)$ 太差！</p>
+</div>
+
+<div class="think">
+  <div class="tq">把矩阵 $A$ 的每一行都乘以同一个常数 $1000$，方程组 $A\mathbf{x}=\mathbf{b}$ 的本质改变了吗？条件数 $\kappa(A)$ 会变吗？那如果只把<strong>第 1 行</strong>乘以 $1000$ 呢？</div>
+  <div class="ta"><b>引导</b>　全部行乘 $1000$ 时，$\|1000A\| = 1000\|A\|$ 而 $\|(1000A)^{-1}\| = \frac{1}{1000}\|A^{-1}\|$，相互抵消，<strong>$\kappa(1000A)=\kappa(A)$ 不变</strong>！但如果只把第 1 行乘 $1000$（相当于换了一个物理单位，如米变毫米），条件数可能瞬间恶化或改善 1000 倍！所以数值求解前常先做<strong>行/列缩放平衡（Equilibration）</strong>。</div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>习题</h2>
+
+<ol class="exs">
+<li id="b29">
+  <div class="q">（Trefethen &amp; Bau）设 $A=\begin{bmatrix} 3 &amp; 0 \\ 0 &amp; 0.01 \end{bmatrix}$，求 $\|A\|_1,\ \|A\|_2,\ \|A\|_\infty$ 以及相应的条件数 $\kappa_1(A),\ \kappa_2(A),\ \kappa_\infty(A)$。</div>
+  <div class="idea"><b>思路</b>　对角阵的 1、2、$\infty$ 范数全等于最大对角元绝对值，逆阵对角元取倒数。</div>
+  <div class="ans"><b>答案</b>　三个范数均为 $3$；$A^{-1}=\operatorname{diag}(1/3, 100)$ 三个范数均为 $100$。因此 $\kappa_1(A)=\kappa_2(A)=\kappa_\infty(A)=300$。</div>
+</li>
+<li id="b30">
+  <div class="q">（Golub &amp; Van Loan）著名的 <strong>Hilbert 矩阵</strong> $H_2 = \begin{bmatrix} 1 &amp; 1/2 \\ 1/2 &amp; 1/3 \end{bmatrix}$ 在多项式逼近中极度病态。计算它的精确逆矩阵与条件数 $\kappa_\infty(H_2)$。</div>
+  <div class="idea"><b>思路</b>　$\det H_2 = \frac{1}{3}-\frac{1}{4}=\frac{1}{12}$，求 $H_2^{-1}$ 再算最大绝对行和乘积。</div>
+  <div class="ans"><b>答案</b>　$H_2^{-1} = \begin{bmatrix} 4 &amp; -6 \\ -6 &amp; 12 \end{bmatrix}$。$\|H_2\|_\infty = 1.5$，$\|H_2^{-1}\|_\infty = 18$，故 $\kappa_\infty(H_2) = 1.5\times 18 = 27$。（注：$H_{12}$ 的条件数已经高达 $10^{16}$ 以上，双精度彻底失效！）</div>
+</li>
+<li id="b31">
+  <div class="q">（MIT 18.06）证明：对于任何向量 $\mathbf{x}\in\mathbb{R}^n$，均满足范数等价不等式 $\|\mathbf{x}\|_\infty \le \|\mathbf{x}\|_2 \le \sqrt{n}\|\mathbf{x}\|_\infty$。</div>
+  <div class="idea"><b>思路</b>　取绝对值最大分量 $M=\|\mathbf{x}\|_\infty$，夹逼 $\sum x_i^2$ 即可。</div>
+  <div class="ans"><b>答案</b>　因 $M^2 \le x_1^2 + \cdots + x_n^2 \le n M^2$，三边开平方立即得 $M \le \|\mathbf{x}\|_2 \le \sqrt{n} M$。</div>
+</li>
+<li id="b32">
+  <div class="q">（Lay Study Guide 扩展）证明：对任意正交矩阵 $Q$（$Q^TQ=I_n$）和任意矩阵 $A$，有 $\|QA\|_2 = \|A\|_2$ 且 $\kappa_2(QA)=\kappa_2(A)$（若 $A$ 可逆）。说明这为什么让正交变换成为数值算法的“黄金工具”？</div>
+  <div class="idea"><b>思路</b>　利用 $\|Q\mathbf{v}\|_2 = \|\mathbf{v}\|_2$ 直接代入诱导 2-范数的定义最大值。</div>
+  <div class="ans"><b>答案</b>　$\|QA\|_2 = \max_{\|\mathbf{x}\|_2=1} \|QA\mathbf{x}\|_2 = \max_{\|\mathbf{x}\|_2=1} \|A\mathbf{x}\|_2 = \|A\|_2$。同理 $\|(QA)^{-1}\|_2 = \|A^{-1}Q^T\|_2 = \|A^{-1}\|_2$，故 $\kappa_2(QA)=\kappa_2(A)$。正交变换<strong>既不放大舍入误差，也不恶化条件数</strong>！</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b33"><strong>条件数真身</strong>：$\kappa(A)=\|A\|\|A^{-1}\|$，2-范数下等于椭球扁率 $\sigma_{\max}/\sigma_{\min} \ge 1$；切勿用 $\det A$ 判断病态。</li>
+    <li id="b34"><strong>误差放大界</strong>：$\|\delta\mathbf{x}\|/\|\mathbf{x}\| \le \kappa(A)\,\|\delta\mathbf{b}\|/\|\mathbf{b}\|$；$\kappa\approx 10^k$ 意味着可能损失 $k$ 位十进制有效数字。</li>
+    <li id="b35"><strong>正规方程警示</strong>：$\kappa_2(A^T A) = (\kappa_2(A))^2$，直接拼 $A^T A$ 会把有效数字损失翻倍。</li>
+    <li id="b36"><strong>正交是黄金</strong>：$\kappa_2(Q)=1$ 且正交左乘/右乘绝不改变 2-范数与条件数。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>
