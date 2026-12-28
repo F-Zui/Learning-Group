@@ -117,7 +117,8 @@ if (ROOT / "assets" / "search-index.js").exists():
         errors.append(f"search-index.js 解析失败：{exc}")
 
 omitted = json.loads((DATA / "omitted.json").read_text(encoding="utf-8"))
-print(f"题目：{len(manifest)}（CF {sum(x['oj']=='CF' for x in manifest)}，洛谷 {sum(x['oj']=='LG' for x in manifest)}）；"
+print(f"题目：{len(manifest)}（CF {sum(x['oj']=='CF' for x in manifest)}，洛谷 {sum(x['oj']=='LG' for x in manifest)}，"
+      f"牛客 {sum(x['oj']=='NC' for x in manifest)}）；"
       f"略去入门题：{len(omitted)}；前置标签：{len(tags)}")
 print("章节题数：" + "，".join(f"{ch}={chapter_counts.get(ch,0)}" for ch in
                               ["basics", "greedy", "math", "dp", "ds", "graph", "string", "hard"]))

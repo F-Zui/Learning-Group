@@ -3,15 +3,15 @@
 
 MODULE = {
     "title": "2026 冬季补题清单",
-    "subtitle": "Codeforces × 洛谷 · 中文题解册",
+    "subtitle": "Codeforces × 洛谷 × 牛客 · 中文题解册",
     "storePrefix": "lg-cf-bands-revision-2026winter",
     "rtocKey": "lg-cf-bands-revision-2026winter.rtoc",
     "footer": "2026 冬季补题清单 · 按题型与难度分章 · 题目版权归各命题方所有",
     "sidebarTitle": "全部 8 章",
     "legend": "⭐ 已补完（章）",
     "heroTitle": "2026 冬季补题清单 · 只留题意与题解",
-    "heroSub": ("从 12 场 Codeforces 与 7 场洛谷比赛中按指定题号去重、略去入门题，"
-                "按主要题型和难度粗分为 8 章。每题只保留中文题意（洛谷中文原题只给链接）"
+    "heroSub": ("从 13 场 Codeforces、7 场洛谷与 1 场牛客比赛中按指定题号去重、略去入门题，"
+                "按主要题型和难度粗分为 8 章。每题只保留中文题意（洛谷/牛客中文原题只给链接）"
                 "与题解；题解默认折叠。每题另标一个来自《深入学习》65 个前置知识模块的索引标签。"),
 }
 

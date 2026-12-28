@@ -92,6 +92,8 @@ def diff_text(item, meta):
         if guess and str(guess).isdigit():
             return "CF ≈ %s" % guess, int(guess)
         return "CF 未定", 0
+    if item["oj"] == "NC":
+        return "牛客 · %s" % item.get("nc_level", "难度未定"), item.get("nc_sort", 0)
     raw = item.get("luogu_level_raw") or 0
     return "洛谷难度 %s" % raw, LUOGU_SORT.get(raw, 0)
 
@@ -230,14 +232,14 @@ def index_html(items_by_chapter, total, omitted_count, dup_count):
 <h1>{hero}</h1><div class="sub">{sub}</div>
 <div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span><div class="bar"><i id="idxBar" style="width:0%"></i></div>
 <div style="font-size:13px;color:#5b6577;margin-top:6px">每补完一章，在下面勾上 ⭐；进度保存在本机浏览器，刷新不丢。</div></div>
-<div class="legend"><b>本册范围</b>　共 <b>{total}</b> 题：Codeforces <b>{ncf}</b> 题 · 洛谷 <b>{nlg}</b> 题。<br>
+<div class="legend"><b>本册范围</b>　共 <b>{total}</b> 题：Codeforces <b>{ncf}</b> 题 · 洛谷 <b>{nlg}</b> 题 · 牛客 <b>{nnc}</b> 题。<br>
 同一道题出现在两场列出的比赛中时只保留一张卡，并写明同题号；按来源难度略去 <b>{omitted}</b> 道入门题。</div>
 <form id="srForm" class="sr-bar" autocomplete="off"><input id="q" class="toc-search" type="search" placeholder="输入关键词后按回车检索，如：动态规划 / 线段树 / 反悔贪心"><button type="submit" class="sr-go">检索</button><button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button></form>
 <div class="sr-tip">回车检索 · Esc 退出 · 标题命中排在前面；正文命中会显示所在章节与上下文，点击直接跳到关键字处并自动展开折叠区。</div>
 <div id="srWrap" class="sr-wrap" hidden></div>
 <div class="toc-group">按主要题型与难度划分 · 共 8 章</div><div class="toc-list">{parts}</div>
 <div class="box tip"><div class="t">怎么用这份补题清单</div>
-<p>① 先按章节顺序补，同章内由易到难；② 英文题先看「题目翻译」，洛谷中文原题直接点外链；③ 自己思考并实现后再展开题解，最后对照完整 C++17 代码；④ 每个卡片顶部的「前置」是从《深入学习》65 个前置知识模块索引里选出的最贴近标签，可回到对应课程复习。</p>
+<p>① 先按章节顺序补，同章内由易到难；② 英文题先看「题目翻译」，洛谷/牛客中文原题直接点外链；③ 自己思考并实现后再展开题解，最后对照完整 C++17 代码；④ 每个卡片顶部的「前置」是从《深入学习》65 个前置知识模块索引里选出的最贴近标签，可回到对应课程复习。</p>
 <p>题解默认折叠；顶部检索可用题目名、题号、算法或正文关键词定位。页面不依赖网络，题目外链与 MathJax 所需脚本都已放在本地。</p></div>
 <h2 id="all-problems">全部题目清单</h2>
 {chapter_blocks}
@@ -250,6 +252,7 @@ def index_html(items_by_chapter, total, omitted_count, dup_count):
 """.format(title=esc(C.MODULE["title"]), sub=esc(C.MODULE["heroSub"]), hero=esc(C.MODULE["heroTitle"]),
            total=total, ncf=sum(x[0]["oj"] == "CF" for arr in items_by_chapter.values() for x in arr),
            nlg=sum(x[0]["oj"] == "LG" for arr in items_by_chapter.values() for x in arr),
+           nnc=sum(x[0]["oj"] == "NC" for arr in items_by_chapter.values() for x in arr),
            omitted=omitted_count, parts="".join(parts), chapter_blocks="".join(chapter_blocks),
            footer=esc(C.MODULE["footer"]))
 
