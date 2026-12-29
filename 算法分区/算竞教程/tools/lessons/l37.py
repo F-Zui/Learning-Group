@@ -1,764 +1,472 @@
 # -*- coding: utf-8 -*-
-"""第 37 节 · 最大公约数、同余与快速幂"""
-import sys, os
+"""第 37 节 · 回文自动机（PAM / 回文树）"""
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dsl import *  # noqa
 
 SEC = []
 
-SEC.append(P("上一节把数拆成质数，这一节处理“两个数的公共结构”和“大指数”。"
-             "三件事：<b>两个数的最大公约数与最小公倍数</b>、<b>同余方程与逆元</b>、<b>a<sup>b</sup> mod m</b>。"
-             "第三件是第二件的工具，第二件是第一件的推广——三者用同一套代码互相支撑。"))
+# ================================================================ 0. 本节概述
+SEC.append(P("Manacher 只能在线性时间内求出每个中心的最长回文半径，遇到「本质不同回文子串个数」「每个回文串出现次数」「长度不超过一半的最长回文后缀」等问题就会捉襟见肘。本节系统讲解<b>回文自动机（PAM，又称回文树）</b>：先建立偶根 0 与奇根 1 组成的双树结构并完成增量构造，再进一步利用 Fail 树自底向上汇总频次以及 <code>trans</code> 指针处理双倍回文。"))
+SEC.append(Q("任意长度为 n 的字符串至多包含 n 个本质不同的非空回文子串；PAM 用 O(n) 个节点存下全部回文子串，同时用 fail 边把它们组织成一棵回文后缀树。"))
 
-SEC.append(Q("gcd(a, b) = gcd(b, a mod b)，递归到 b = 0 就得到答案；"
-             "a<sup>b</sup> mod m 只要把 b 拆成二进制，31 轮乘法就能算完。"))
+# ================================================================ 主题 1：双树结构与增量构造
+SEC.append(INTRO(
+    "回文自动机（PAM）：双根结构与失配指针",
+    what=[P("回文自动机（Palindrome Automaton，简称 PAM）是专门表示一个字符串全部<b>本质不同回文子串</b>的确定性自动机。每个非根节点代表一个本质不同的回文串：节点 <code>0</code> 是<b>偶根</b>（代表空串，<code>len[0] = 0</code>），节点 <code>1</code> 是<b>奇根</b>（代表虚构的长度为 <code>-1</code> 的串，<code>len[1] = -1</code>）。沿转移边 <code>ch[u][c] = v</code> 走一步，意味着在节点 <code>u</code> 所代表回文串的<b>左右两端同时拼上字符 c</b>，因此 <code>len[v] = len[u] + 2</code>。")],
+    can=[L(["在线逐字符插入，均摊 O(1) 维护当前前缀的最长回文后缀 <code>last</code>，整串构造时间 O(n)；",
+            "随时 O(1) 回答：当前前缀的本质不同回文子串总数（<code>tot - 1</code>）、以当前位置结尾的回文子串个数（<code>num[last]</code>）；",
+            "空间复杂度 O(n · |Σ|)（小写字母下 |Σ| = 26），当字符集过大时可改用邻接表或哈希表存转移边。"])],
+    frame=[C(r'''struct PAM {
+    int ch[MAXN][26], fail[MAXN], len[MAXN], num[MAXN];
+    int s[MAXN], tot, last;
 
-SEC.append(T(["要做的事", "数据规模", "用什么", "复杂度"], [
-    ["两个数的 gcd", "a, b ≤ 10^18", "辗转相除", "O(log min(a,b))，≤ 95 步"],
-    ["两个数的 lcm", "结果 ≤ 9.2×10^18", "a / gcd * b，先除后乘", "同上"],
-    ["a·x ≡ 1 (mod m) 的逆元", "m ≤ 10^9", "扩展欧几里得 / 费马小定理", "O(log m)"],
-    ["a^b mod m", "b ≤ 10^18", "快速幂", "O(log b)"],
-    ["两个 10^18 的数相乘再取模", "mod ≤ 10^18", "__int128", "O(1)"],
-]))
-
-# ---------------------------------------------------------------- 新工具
-SEC.append(DERIVE(
-    "两个数的最大公约数：辗转相除为什么停得下来",
-    [P("求 gcd(a, b)，a、b 可以到 10^18。最朴素的做法是从 min(a,b) 往下枚举，10^18 次——不可行。"
-       "而 C++17 已经给了 <code>std::gcd</code>，可直接用之前得先知道它靠什么成立、以及它挑不挑参数类型。")],
-    [
-        ("辗转相除：每一步都把规模压小",
-         [P("核心等式是 <code>gcd(a, b) = gcd(b, a mod b)</code>。它把一对数换成更小的一对，"
-            "直到 b = 0——此时 <code>gcd(a, 0) = |a|</code>，答案就是 a。"),
-          C(r'''long long x = a, y = b;
-while (y) { long long t = x % y; x = y; y = t; }
-// 结束时 x 就是 gcd''')],
-         [P("为什么停得下来：每轮 (a, b) → (b, a mod b)，而 <code>a mod b &lt; b</code>，所以第二个参数严格变小。"
-            "最坏情况（相邻斐波那契数）也只有 95 步——因为斐波那契数增长得最慢，95 步就超出 10^18 了。"),
-          P("手写版若 a、b 可能为负数，先各自取绝对值：C++ 的 % 对负数返回负余数，不处理会死循环。")]),
-        ("用标准库：一行，但参数类型必须一致",
-         [C(r'''#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    cout << gcd(12, 18) << "\n";        // 6
-    cout << gcd(0, 7)   << "\n";        // 7：gcd(0, x) = |x|
-    cout << gcd(-12, 18)<< "\n";        // 6：取绝对值
-
-    long long a = 1000000000000LL, b = 8;
-    cout << gcd(a, b) << "\n";          // 4：两个都是 long long
-
-    // 手写辗转相除（不依赖 C++17）
-    long long x = a, y = b;
-    while (y) { long long t = x % y; x = y; y = t; }
-    cout << x << "\n";                  // 4
-    return 0;
-}''')],
-         [P("<code>gcd(3, 4LL)</code> 这类“一个 int 一个 long long”的写法直接编译失败（no matching function）——"
-            "std::gcd 是模板，两个参数必须是<b>同一种</b>类型。竞赛里统一用 long long 最省事。"),
-          P("返回值非负：<code>gcd(−12, 18) = 6</code>，内部按绝对值算。而 <code>gcd(x, 0) = |x|</code> "
-            "正好是辗转相除的终止条件，所以 0 是合法参数，不用特判。")]),
-        ("参数逐个过一遍：六个要点",
-         [T(["组成部分", "含义 / 格式要求"], [
-              ["头文件", "&lt;numeric&gt;。&lt;bits/stdc++.h&gt; 已经包含，不用额外写。"],
-              ["两个参数类型必须相同", "gcd(3, 4LL) 编译不过（模板推导冲突）。竞赛里统一用 long long 最省事。"],
-              ["返回值", "非负。gcd(−12, 18) = 6，它内部按绝对值算。"],
-              ["gcd(x, 0) = |x|", "辗转相除的终止条件正好是 b = 0，所以 0 是合法参数，不用特判。"],
-              ["C++17 之前", "只能手写辗转相除，或用 GNU 扩展 <code>__gcd(a, b)</code>（非标准，MSVC 没有）。"],
-              ["手写版", "四行：while (b) { t = a % b; a = b; b = t; } return a; 逻辑与递归版完全一样。"],
-          ])],
-         [P("看到“最大公约数”“约分”“同余”就想到 gcd；它是数论里调用频率最高的一个函数。")]),
-    ],
-    [P("<b>g = gcd(a, b) 用辗转相除，O(log min(a,b))、最多 95 步</b>。"),
-     C("int g = std::gcd(a, b);\nlong long g = std::gcd(x, y);"),
-     L(["<code>gcd(3, 4LL)</code> 这类“一个 int 一个 long long”的写法直接编译失败（no matching function）。出错时先看参数的声明类型。",
-        "手写版若 a、b 可能为负数，先各自取绝对值：C++ 的 % 对负数返回负余数，不处理会死循环。"])],
-    cover="覆盖：std::gcd / 参数类型 / 负数 / gcd(x,0) / 手写辗转相除",
-    think=[
-        ('gcd(a, b) = gcd(b, a mod b) 为什么成立？请用“a、b 的公因子集合 = b、a mod b 的公因子集合”这个角度写出证明。', '两边公因子集合相等，所以最大元相等。① 若 d | a 且 d | b，由 a mod b = a − (a/b)·b 得 d | (a mod b)，故 d 也是 b 与 a mod b 的公因子；② 反过来若 d | b 且 d | (a mod b)，则 d | ((a/b)·b + (a mod b)) = a，故 d 也是 a、b 的公因子。两个方向合起来，两个集合相同，最大元自然相同。常见错路：只写方向 ①，那只能得到 gcd(a,b) ≤ gcd(b, a mod b)，推不出相等；还有忘了 b ≠ 0 这个前提（a mod b 要有定义）。'),
-    ]))
-
-SEC.append(DIAG("flow", cap="辗转相除的整趟：每轮把 (a, b) 换成 (b, a mod b)，b 归零那一刻就是答案", items=[
-    "读入 a、b（都声明成 long long）",
-    {"c": "t = a % b;  a = b;  b = t;", "t": "一步就把两个数换成 (b, a mod b)：规模一定变小，所以最多 95 步"},
-    {"q": "b == 0 吗？", "yes": "返回 a —— 此刻的 a 就是 gcd。出口必须是 b == 0，写成 b == 1 会除零",
-     "no": "回到上一行，再换一次"},
-    "gcd(48, 18) 的实际轨迹：(48,18) → (18,12) → (12,6) → (6,0)，答案 6",
-]))
-
-SEC.append(DERIVE(
-    "lcm：为什么必须先除后乘",
-    [P("最小公倍数有一行公式：<code>lcm(a, b) = a·b / gcd(a, b)</code>。看着天经地义，"
-       "可当 a = b = 4×10^9 时，<code>a·b = 1.6×10^19</code>——long long 的上限只有 9.22×10^18。"
-       "先溢出、再除，得到的数毫无意义。")],
-    [
-        ("先按公式直写：溢出",
-         [C(r'''long long lcm(long long a, long long b) {
-    return a * b / gcd(a, b);      // 错：中间值 a*b 先溢出
-}'''),
-          P("a = b = 4×10^9 时：<code>a·b = 1.6×10^19</code> 已经超出 long long，"
-            "有符号溢出是未定义行为，结果可能是负数或完全无关的数，再除也救不回来。")],
-         [P("症状特别隐蔽：小数据全对，大测试点突然输出负数。因为只有大数才会踩到那条线。")]),
-        ("换成先除后乘：中间值不超过答案",
-         [P("gcd 一定整除 a，所以先算 <code>a / gcd</code> 不丢精度；再乘 b，中间值最大就是最终答案本身。"),
-          C(r'''long long lcm(long long a, long long b) {
-    return a / gcd(a, b) * b;      // 先除后乘
-}
-
-// 反例：a = b = 4e9
-//   a * b / gcd = 1.6e19 / 4e9   → 1.6e19 已超出 long long，溢出成负数
-//   a / gcd * b = 1e9 * 4e9      → 4e18，正确''')],
-         [P("两种写法数学上恒等（a·b/g = (a/g)·b），差别只在中间值：一个是 10¹⁹，一个是 10⁹。"
-            "公因子被提前消掉了——这就是“顺序决定会不会溢出”的全部内容。"),
-          P("a ≥ b 时先算 a / gcd 得到的商更小，习惯上把大的放前面。")]),
-        ("参数逐个过一遍：六个要点",
-         [T(["组成部分", "含义 / 格式要求"], [
-              ["a * b / gcd", "<b>错</b>。a = b = 4×10^9 时 a·b = 1.6×10^19，超出 long long 上限 9.22×10^18，先溢出再除，结果毫无意义。"],
-              ["a / gcd * b", "<b>对</b>。gcd 一定整除 a，先除不丢精度；中间值最大就是最终答案，不会比 lcm 更大。"],
-              ["为什么顺序有效", "公因子被提前消掉了。两个数相乘只做一次，谁先谁后不影响结果，只影响中间值的大小。"],
-              ["std::lcm 也存在", "C++17 提供，同样先除后乘；但竞赛里更常手写——模意义下的 lcm 要乘逆元，标准库帮不上。"],
-              ["返回值", "lcm(a, b) = a / gcd(a, b) * b 对正整数恒成立；带负数时先取绝对值。"],
-              ["装不下的情况", "lcm 本身超过 9.2×10^18 时，任何 long long 写法都没救，要么题目保证范围，要么上 __int128。"],
-          ])],
-         [P("写乘法前先估一次中间值。这是数论题里最常见、也最难查的一类 WA。")]),
-    ],
-    [P("<b>lcm = a / gcd(a,b) * b，顺序决定会不会溢出</b>。"),
-     C("long long lcm(long long a, long long b) { return a / gcd(a, b) * b; }"),
-     L(["写乘法前先估一次中间值。这是数论题里最常见、也最难查的一类 WA：答案小的时候全对，大测试点突然变成负数。",
-        "a ≥ b 时先算 a / gcd 得到的商更小，习惯上把大的放前面。"])],
-    cover="覆盖：lcm / 先除后乘 / long long 上界 / 答案超界",
-    think=[
-        ('gcd(a, b) · lcm(a, b) = a · b 对两个数成立。三个数的时候还成立吗？lcm(a, b, c) 该怎么算才不会溢出？', '不成立。反例 a = 2、b = 4、c = 8：gcd = 2、lcm = 8，乘积 16，而 abc = 64。三数的正确关系是 lcm(a,b,c) = abc·gcd(a,b,c) / (gcd(a,b)·gcd(a,c)·gcd(b,c))，代进去得 64×2/(2×2×4) = 8 ✓——不是“gcd·lcm = 乘积”那种干净形式。算法上老老实实两步：lcm(lcm(a,b), c)，每一步都 a/gcd*b，乘之前先估一次中间值，必要时上 __int128。常见错路：以为 gcd·lcm = abc 可以推广，于是拿 a·b·c/gcd 去算，既错又早溢出。'),
-    ]))
-
-SEC.append(DIAG("compare", cap="同一组 a = b = 4×10⁹：只有先除后乘，中间值才不会冲出 long long",
-     left=("a * b / gcd（错）", [
-         "a = b = 4×10⁹，gcd = 4×10⁹",
-         "先算 a·b = 1.6×10¹⁹",
-         "long long 上限只有 9.22×10¹⁸ → 有符号溢出（未定义行为）",
-         "结果变成负数或完全无关的数，再除也没救了",
-         "症状：小数据全对，大数据点输出负数"]),
-     right=("a / gcd * b（对）", [
-         "先算 a / gcd = 1（gcd 一定整除 a，不丢精度）",
-         "再乘 b = 4×10⁹",
-         "中间值最大就是最终答案本身，永远不会超过 lcm",
-         "同一组数据，答案正确"]),
-     note="两种写法数学上恒等（a·b/g = (a/g)·b），差别只在中间值：一个是 10¹⁹，一个是 10⁹"))
-
-SEC.append(DERIVE(
-    "两个 10¹⁸ 相乘：把一次乘法抬到 128 位",
-    [P("数论题里常有一步是 <code>a * b % m</code>，而 a、b 都到 10^18。乘积是 10^36，"
-       "long long 最大只有约 9.22×10^18。换成 unsigned long long 也只是 1.8×10^19，差得远。"
-       "这一步不解决，后面所有取模都是垃圾。")],
-    [
-        ("先确认 long long 真的不够",
-         [C(r'''long long a = 1e18, b = 1e18;   // 编译器会警告字面量问题，此处只看量级
-long long c = a * b;               // 10^36 → 未定义行为
-unsigned long long d = a * b;      // 上界 1.8×10^19，照样装不下''')],
-         [P("有符号溢出是未定义行为，结果可能是负数；无符号会模 2⁶⁴ 回绕，也不是真实乘积。"
-            "两种都不能“先乘再取模”。")]),
-        ("改用 __int128：把这一步单独抬起来",
-         [C(r'''// ① 防溢出的乘法取模：a、b < m ≤ 10^18
-long long mulMod(long long a, long long b, long long m) {
-    return (long long)((__int128)a * b % m);   // 中间 10^36，long long 装不下
-}
-
-// ② 打印 __int128：cout 不认识它，只能自己按位输出
-void print128(__int128 x) {
-    if (x < 0) { putchar('-'); x = -x; }
-    if (x > 9) print128(x / 10);
-    putchar('0' + (int)(x % 10));
-}'''),
-          P("__int128 的范围约 ±1.7×10^38，10^36 装进去还剩两位数量级的余量。")],
-         [P("转换必须写在乘法<b>之前</b>：<code>(__int128)a * b</code> 正确，a 先被提升，b 自动跟着提升；"
-            "<code>(__int128)(a * b)</code> 错误，乘法已经在 long long 里溢出，再转也救不回来。"),
-          P("它不能直接读入输出：cin、cout、scanf、printf 全不认识它。读入先读进 long long 再赋值；输出要手写按位打印（就是上面第二段）。")]),
-        ("参数逐个过一遍：六个要点",
-         [T(["组成部分", "含义 / 格式要求"], [
-              ["范围", "约 ±1.7×10^38。两个 10^18 的数相乘得 10^36，装进去还剩两位数量级的余量。"],
-              ["不是标准类型", "GCC / Clang 支持（洛谷、Codeforces、NOI 系列评测机都是 GCC），MSVC 不支持。别名 __int128_t。"],
-              ["不能直接读入输出", "cin、cout、scanf、printf 全不认识它。读入先读进 long long 再赋值；输出要手写按位打印。"],
-              ["转换要写在乘法之前", "<code>(__int128)a * b</code> 正确：a 先被提升，b 自动跟着提升。<code>(__int128)(a * b)</code> 错误：乘法已经在 long long 里溢出，再转也救不回来。"],
-              ["速度", "加减与 long long 接近，乘除取模慢 3~10 倍。10^8 次循环里慎用。"],
-              ["典型用法", "把一次可能溢出的乘法“抬”到 128 位算完，取模后降回 long long。"],
-          ])],
-         [P("<code>(long long)(...)</code> 这一步不能省：表达式类型是 __int128，赋给 long long 变量时虽会自动截断，"
-            "但显式写出来更清楚，也避免 cout 直接输出它。")]),
-    ],
-    [P("<b>可能溢出的乘法先抬到 __int128，算完取模再降回 long long</b>。"),
-     C("__int128 x = (__int128)a * b % m;"),
-     L(["<code>(long long)(...)</code> 这一步不能省：表达式类型是 __int128，赋给 long long 变量时虽会自动截断，但显式写出来更清楚，也避免 cout 直接输出它。",
-        "本节题目 k ≤ 2^31，(2^31)² = 4.6×10^18 还在 long long 内，其实不用 128 位；但模板写成 __int128 版本可以无脑复用，不必每次重新估范围。"])],
-    cover="覆盖：__int128 / 乘法取模 / 打印 128 位 / 提升时机"))
-
-SEC.append(DERIVE(
-    "快速幂：为什么 31 轮就能算完 2³¹ 次方",
-    [P("要求 <code>b^p mod k</code>，p 可以到 2^31 ≈ 21 亿。循环 p 次做一次乘法，就算每纳秒一次也要 2 秒以上——必挂。"
-       "瓶颈不在单次乘法，而在<b>乘法次数</b>。能不能把 21 亿次压到几十次？")],
-    [
-        ("先看朴素做法慢在哪",
-         [C(r'''long long ans = 1;
-for (long long i = 1; i <= p; ++i) ans = ans * b % k;   // p ≤ 2^31：21 亿轮''')],
-         [P("p 每加一倍，时间就翻一倍。想快，只能不逐个乘——必须利用“指数”这个数本身的结构。")]),
-        ("把指数拆成二进制：p 是若干个 2 的幂之和",
-         [P("p 的二进制最多 31 位，所以 <code>b^p</code> 等于对应的那些 <code>b^(2^k)</code> 相乘。"
-            "只要手里有 <code>b^1、b^2、b^4、…、b^(2^30)</code> 这 31 个数，按 p 的二进制位挑出来乘即可。"),
-          P("这 31 个数不用分别算：后一个是前一个的平方。<code>(b^2)^2 = b^4</code>，一路平方下去，正好 31 次。"),
-          C(r'''long long qpow(long long a, long long b, long long mod) {
-    long long r = 1 % mod;              // 处理 mod = 1 的退化情况
-    a %= mod;
-    while (b) {
-        if (b & 1) r = r * a % mod;     // 这一位是 1：把 a^(2^k) 乘进来
-        a = a * a % mod;                // a 平方，准备下一位
-        b >>= 1;
+    void init() {
+        s[0] = -1;            // 哨兵，保证与任何字符不等
+        len[0] = 0;  fail[0] = 1;
+        len[1] = -1; fail[1] = 0;
+        tot = 1; last = 0;
     }
-    return r;
-}
-
-// qpow(2, 10, 9)   = 1024 % 9 = 7
-// qpow(2, 0, 1000) = 1
-// qpow(7, 5, 1)    = 0''')],
-         [P("每一步都要取模。因为 (x·y) mod m = ((x mod m)·(y mod m)) mod m，"
-            "每乘一次立刻取模，中间值就永远不超过 m²；写成最后统一取模，b ≥ 40 就溢出。"),
-          P("循环次数 = b 的二进制位数 ≤ 63，所以 O(log b)。")]),
-        ("参数逐个过一遍：七个要点",
-         [T(["组成部分", "含义 / 格式要求"], [
-              ["a", "底数。进门先 a %= mod，否则第一次乘法就可能用到大数。"],
-              ["b", "指数。必须用 long long：2^31 = 2147483648 已经超过 int 上限 2147483647。"],
-              ["mod", "模数。mod = 1 时任何数都同余于 0，结果必须是 0。"],
-              ["r = 1 % mod", "累乘器初值。直接写 1 在 mod = 1 且 b = 0 时会返回 1，答案应为 0；写 1 % mod 一劳永逸。"],
-              ["b &amp; 1", "取 b 的最低位。为 1 表示当前这份 <code>a^(2^k)</code> 要乘进答案。"],
-              ["a = a * a % mod", "a 依次变成 a<sup>2</sup>、a<sup>4</sup>、a<sup>8</sup>……每轮平方一次。"],
-              ["b &gt;&gt;= 1", "右移一位，处理下一个二进制位。循环次数 = b 的二进制位数 ≤ 63。"],
-          ])],
-         [P("七个格子里有三个是坑：b 的类型、r 的初值、每一步都取模。其余四个是骨架。"),
-          P("mod ≤ 2^31 时 r·a 不超过 4.7×10^18，long long 够用；mod 到 10^18 就必须把两次乘法换成 __int128。")]),
-    ],
-    [P("<b>把指数按二进制拆开，用“平方递推”准备每一份幂，O(log b) 求 a^b mod m</b>。"),
-     C("long long qpow(long long a, long long b, long long mod);"),
-     L(["每一步都要取模。写成 <code>r = r * a</code> 最后统一取模，b ≥ 40 就溢出，症状是中等数据突然错、大数据变成负数。",
-        "mod ≤ 2^31 时 r·a 不超过 4.7×10<sup>18</sup>，long long 够用；mod 到 10^18 就必须把两次乘法换成 __int128。"])],
-    cover="覆盖：qpow / 二进制拆指数 / r=1%mod / 每步取模 / 溢出",
-    think=[
-        ('如果要算 a<sup>b</sup> mod m，但 b 是一个 1000 位的十进制字符串（远超 long long），该怎么办？（提示：指数能不能也“取模”？取模的对象是什么？）', '别把 1000 位读成整数。按十进制位从左往右推：ans = ans<sup>10</sup> · a<sup>d<sub>i</sub></sup> mod m，每一步用快速幂算 ans<sup>10</sup>，总共 1000×log10 次乘法。想走“指数取模”这条路，要模的是 <b>φ(m)</b> 而不是 m：a 与 m 互质时 a<sup>b</sup> ≡ a<sup>b mod φ(m)</sup>；不互质时要用扩展欧拉定理 a<sup>b</sup> ≡ a<sup>b mod φ(m) + φ(m)</sup>（b ≥ φ(m) 时），而 b 的大小比较又得回到按位处理。常见错路：把指数对 m 取模——a<sup>b mod m</sup> 和 a<sup>b</sup> 毫无关系；或者用 long long 去读这串数字，直接读失败。'),
-        ('快速幂的模板能不能直接用来算矩阵的幂？需要满足什么条件（结合律？单位元？）才能照抄？', '能，逐字照抄。快速幂只依赖三件事：乘法有<b>结合律</b>、存在<b>单位元</b>、能反复平方，矩阵乘法三条全占。改法只有三处：把 1 换成单位矩阵 I（对角线 1、其余 0），把乘法换成矩阵乘法，每个元素在乘加时都取模。常见错路：把累乘器初始化成全 0 矩阵——那不是单位元，乘完永远是零矩阵；或者只在最后取模，矩阵乘是 n³ 次累加，中间值撑爆 long long；还有指数为 0 时要返回 I 而不是 0。'),
-        ('为什么 r 和 a 每一步都要取模，而 b 不需要？如果 b 也取模会发生什么？', 'r、a 都参与乘法，而同余对乘法封闭：每步乘完立刻降回 [0, m)，结果不变，中间值也不会溢出。b 是指数，它只决定“乘几次”，对 b 取模等于改变了乘的次数。反例：a = 2、m = 9、b = 10，2<sup>10</sup> mod 9 = 7；而 b mod 9 = 1，2<sup>1</sup> = 2，完全不是一回事。指数上唯一合法的“降”是欧拉定理那一类（对 φ(m) 取模），不是随便取模。常见错路：在循环前顺手写一句 b %= m；或者以为“取模不影响结果”对所有变量都成立。'),
-    ]))
-
-# ---------------------------------------------------------------- 落地卡
-SEC.append(WALK(
-    "【模板】快速幂 P1226：31 轮算完 2³¹ 次方",
-    [P('例题 · 【模板】快速幂 · <a href="https://www.luogu.com.cn/problem/P1226" target="_blank" rel="noopener">洛谷 P1226</a> <span class="badge diff">普及/提高-</span>'),
-     P("输入三个整数 b、p、k（1 ≤ b, p, k ≤ 2<sup>31</sup>），求 b<sup>p</sup> mod k 的值。"),
-     P("输出格式严格为 <code>b^p mod k=s</code>，其中 s 是结果，等号两边没有空格。"),
-     P("注意：p 最大 2<sup>31</sup>，用 int 读入会失败。"),
-     C("输入：\n2 10 9\n输出：\n2^10 mod 9=7", "样例")],
-    [
-        ("读入：三个变量都必须是 long long",
-         [C(r'''typedef long long ll;
-
-ll b, p, k;
-cin >> b >> p >> k;                     // p 可达 2^31，必须 long long''')],
-         [P("p 最大 2^31 = 2147483648，int 上限只有 2147483647——用 int 读会直接失败（读到负数或 0）。"
-            "b、p、k 三个都一样处理，省得记哪个是哪个。")]),
-        ("累乘器与底数：两个初值各防一个坑",
-         [C(r'''ll qpow(ll a, ll b, ll m) {
-    ll r = 1 % m;                          // m = 1 时答案恒为 0，1 % 1 = 0
-    a %= m;                                // 底数先进模，后面的乘法才安全''')],
-         [P("<code>r = 1 % m</code> 而不是 <code>r = 1</code>：m = 1 时任何数都同余于 0，"
-            "写 1 会让 <code>qpow(7, 5, 1)</code> 返回 1，正确答案是 0。"),
-          P("<code>a %= m</code>：底数先取模。否则 b 的最低位是 1 时，第一轮 <code>r * a</code> 直接用到大数，"
-            "乘完再取模已经溢出。")]),
-        ("循环三步：看位、平方、右移",
-         [C(r'''    while (b) {
-        if (b & 1) r = (__int128)r * a % m; // 这一位是 1，把当前的 a^(2^k) 乘进答案
-        a = (__int128)a * a % m;            // 平方，得到下一份的幂
-        b >>= 1;                            // 处理下一个二进制位
+    int get_fail(int u, int pos) {
+        while (s[pos - len[u] - 1] != s[pos]) u = fail[u];
+        return u;
     }
-    return r;
-}''')],
-         [P("<code>b &amp; 1</code> 取最低位：这一位是 1 表示 <code>a^(2^k)</code> 属于乘积，要乘进 r；是 0 就跳过。"
-            "<code>a = a * a</code> 让幂次翻倍（a, a², a⁴…），<code>b &gt;&gt;= 1</code> 移到下一位。"),
-          P("乘法外面套了 <code>(__int128)</code>：m 到 10^18 时 r·a 会溢出 long long，这样写一劳永逸。"
-            "循环次数等于 b 的二进制位数，p ≤ 2^31 时最多 31 轮。")]),
-        ("输出：用原始 b、p、k，格式一个字符都不能差",
-         [C(r'''    cout << b << "^" << p << " mod " << k << "=" << qpow(b, p, k) << "\n";
-    return 0;
-}''')],
-         [P("输出的是<b>原始</b> b、p、k，不是函数里取过模的副本——所以 qpow 里这份副本必须是按值传参。"),
-          P("格式里 <code>^</code> 和 <code>=</code> 两边都没有空格。模板题的格式错一个字符就是 WA，与算法无关。")]),
-        ("完整代码：提交版",
-         [C(r'''#include <bits/stdc++.h>
-using namespace std;
-typedef long long ll;
-
-// 计算 a^b mod m
-ll qpow(ll a, ll b, ll m) {
-    ll r = 1 % m;                          // m = 1 时答案恒为 0，1 % 1 = 0
-    a %= m;                                // 底数先进模，后面的乘法才安全
-    while (b) {
-        if (b & 1) r = (__int128)r * a % m; // 这一位是 1，把当前的 a^(2^k) 乘进答案
-        a = (__int128)a * a % m;            // 平方，得到下一份的幂
-        b >>= 1;                            // 处理下一个二进制位
-    }
-    return r;
-}
-
-int main() {
-    ll b, p, k;
-    cin >> b >> p >> k;                     // p 可达 2^31，必须 long long
-    cout << b << "^" << p << " mod " << k << "=" << qpow(b, p, k) << "\n";
-    return 0;
-}''', "完整代码")],
-         [P("这份代码同时是逆元、组合数、矩阵快速幂的底座：把乘法换成矩阵乘就是矩阵快速幂，"
-            "把模数换成质数就是费马小定理求逆元。")]),
-    ],
-    [P("<b>题型特征</b>：指数很大（10^9 以上）而模数固定；“求第 n 项 mod p”“求逆元”“矩阵幂”——"
-       "凡是“指数以对数级出现”的，都是快速幂。"),
-     P("<b>复杂度</b>：O(log b) 次乘法，p ≤ 2^31 时最多 31 轮，比朴素的 21 亿轮快 7 个数量级。"),
-     L(["p 用 int 读：2^31 超 int，读到负数或 0，循环一次都不跑。",
-        "r 写成 1 而不是 1 % m：m = 1 时返回 1，正确答案是 0。",
-        "只在最后取模：中间值指数爆炸，几十轮后溢出。",
-        "底数不先 a %= m：第一轮就用到大数。"]),
-     P("<b>可扩展</b>：底数换成矩阵、多项式就是矩阵快速幂；指数换成“大指数 + 欧拉定理降幂”，"
-       "就是 a^b mod m 在 b > φ(m) 时的标准处理。")],
-    cover="覆盖：洛谷 P1226 / 快速幂模板", tags=["模型：快速幂", "O(log b)",
-                                                 "坑：p 用 long long，r = 1 % mod"],
+};''', "PAM 最小核心骨架"),
+           T(["数组 / 字段", "含义与不变量"], [
+               ["<code>len[u]</code>", "节点 u 代表的回文串长度；偶根 <code>len[0]=0</code>，奇根 <code>len[1]=-1</code>"],
+               ["<code>ch[u][c]</code>", "在 u 两端各加字符 c 得到的回文节点，长度增加 2"],
+               ["<code>fail[u]</code>", "u 的<b>最长真回文后缀</b>（也是最长真回文前缀）对应的节点；<code>fail[0] = 1</code>"],
+               ["<code>num[u]</code>", "节点 u 在 Fail 树上的深度（不含根），即以该回文串结尾的回文后缀总数"],
+               ["<code>last</code>", "上一个插入位置结尾的最长回文后缀所在节点"],
+           ]),
+           DIAG("mtree", cap="串 \"ababa\" 建出的 PAM 双树结构（边为两端扩展字符，括号内为 len / fail）",
+                root={"t": "PAM 双根", "kids": [
+                    {"t": "偶根 0", "e": "len=0, fail→1", "cells": ["0", "len=0"], "kids": [
+                        {"t": "无偶回文", "e": "fail=1"},
+                    ]},
+                    {"t": "奇根 1", "e": "len=-1, fail→0", "cells": ["1", "len=-1"], "kids": [
+                        {"t": "2: \"a\"", "e": "a", "cells": ["len=1", "f=0"], "kids": [
+                            {"t": "4: \"bab\"", "e": "b", "cells": ["len=3", "f=3"]},
+                        ]},
+                        {"t": "3: \"b\"", "e": "b", "cells": ["len=1", "f=0"], "kids": [
+                            {"t": "5: \"aba\"", "e": "a", "cells": ["len=3", "f=2"], "kids": [
+                                {"t": "6: \"ababa\"", "e": "a", "cells": ["len=5", "f=5"]},
+                            ]},
+                        ]},
+                    ]},
+                ]},
+                note="奇根 1 经字符 c 扩展得到单字符回文（len = -1 + 2 = 1）；偶根 0 经字符 c 扩展得到双字符回文 cc（len = 0 + 2 = 2）")],
+    cover="覆盖：PAM 双根定义 / 数组含义 / 骨架结构",
     think=[
-        ('扩展欧几里得求出的一组解不唯一。如果要求 x 为最小正数，怎么在 O(1) 内调整（不能暴力试 k）？', '通解是 x = x<sub>0</sub> + k·(m/g)，g = gcd(a, m)，所以周期是 m/g 而不是 m。最小正数解一步算完：<code>t = (x0 % (m/g) + (m/g)) % (m/g); if (t == 0) t += m/g;</code>。为什么周期是 m/g：a·(x+T) ≡ a·x (mod m) ⟺ m | a·T ⟺ (m/g) | (a/g)·T，而 a/g 与 m/g 互质，故必须 (m/g) | T。常见错路：对 m 取模，得到的可能是 x<sub>0</sub> + 若干倍 m/g，不是最小；或者用 while (x &lt; 0) x += m 硬挪——能过小数据，等价于 O(m/g) 的暴力；还有忘了“最小正数”不能是 0。'),
-        ('若 gcd(a, m) = d &gt; 1，方程 a·x ≡ b (mod m) 有解的条件是什么？有解时不同的解有几个？怎么把它化归成互质的情形？', '有解 ⟺ d | b，其中 d = gcd(a, m)；有解时在 [0, m) 内恰好有 <b>d 个</b>解。化归办法是两边同除以 d：a′·x ≡ b′ (mod m′)，a′=a/d、b′=b/d、m′=m/d，此时 gcd(a′, m′)=1，逆元存在，解出模 m′ 的唯一解 x<sub>0</sub>，原方程的 d 个解就是 x<sub>0</sub> + k·m′（k = 0..d−1）。常见错路：不知道有 d 个解，只输出一个；或者直接拿 exgcd 的解当答案——它满足的是 a·x + m·y = d，右边不是 b。'),
-    ]))
-
-SEC.append(DIAG("flow", cap="快速幂跑 qpow(2, 10, 9)：指数每右移一位，底数就平方一次", items=[
-    "b = 2、p = 10（二进制 1010）、k = 9；初值 r = 1，a = 2",
-    {"q": "p 的最低位是 1 吗？（p & 1）", "yes": "r = r · a % k —— 这一位是 1，这份 a^(2^t) 要乘进答案",
-     "no": "跳过：这一位是 0，这份幂不参与乘积"},
-    {"c": "a = a * a % k;", "t": "底数平方成下一份幂：2 → 4 → 7 → 4（每步立刻取模，中间值不超过 k²）"},
-    {"c": "p >>= 1;", "t": "右移看下一位；p 变 0 就停，轮数等于 p 的二进制位数（p ≤ 2³¹ 时 32 轮封顶）"},
-    "四轮的账：位0 是 0 跳过 → 位1 是 1，r = 4 → 位2 是 0 跳过 → 位3 是 1，r = 4·4 % 9 = 7",
-    "输出 7（2¹⁰ = 1024，1024 mod 9 = 7）",
-]))
-
-
-
-# ---------------------------------------------------------------- 同余
-SEC.append(P("快速幂解决“指数很大怎么算”。数论的另一半问题是“<b>除法怎么取模</b>”。"
-             "加减乘都可以边算边取模，只有除法不行：(a / b) mod m 既不等于 (a mod m) / (b mod m)，"
-             "很多时候压根不是整数。要让“除以 b”变成“乘以 b 的逆元”，就得解同余方程 b·x ≡ 1 (mod m)。"))
-
-SEC.append(WALK(
-    "用法 · 扩展欧几里得：先递归到底，再一层层回代",
-    [P("求逆元要先会解 <b>a·x + b·y = gcd(a, b)</b>。裴蜀定理保证这个方程一定有整数解，"
-       "而把辗转相除的每一步“回代”就能把解构造出来——这就是扩展欧几里得。"),
-     P("需求：给定 a、b，求出一组整数解 x、y 和 g = gcd(a, b)。以 a = 3、b = 10 为例，能手算："
-       "3·(−3) + 10·1 = 1，所以 g = 1、x = −3、y = 1。"),
-     C("输入：3 10\n输出：gcd = 1  x = -3  y = 1\n检验：3 * (-3) + 10 * 1 = 1", "样例"),
-     P("对应题目：<a href=\"https://www.luogu.com.cn/problem/P1516\" target=\"_blank\" rel=\"noopener\">"
-       "洛谷 P1516 青蛙的约会</a><span class=\"badge diff\">提高+/省选-</span> —— "
-       "题目给两只青蛙的起点 x、y，每步跳 m、n，纬度线长 L（都 ≤ 2×10⁹），问最少跳几次相遇、还是永远不可能；"
-       "把相遇条件写成 (m−n)t ≡ y−x (mod L)，用本卡第 1 至 3 步的 exgcd 解出 t 并归一化，"
-       "O(log L) 就是它的正解。"),
+        ("为什么要把 <code>fail[0]</code> 设成 1（奇根），并把 <code>len[1]</code> 设成 -1？",
+         "结论：这让所有失配回退都能在奇根 1 必然终止，彻底消除边界特判。理由：当检查 <code>s[pos - len[u] - 1] == s[pos]</code> 时，若回退到奇根 <code>u = 1</code>，下标变为 <code>pos - (-1) - 1 = pos</code>，恒有 <code>s[pos] == s[pos]</code>，于是单字符本身一定合法匹配，且新节点长度为 <code>-1 + 2 = 1</code>。常见错路：把 <code>fail[0]</code> 留成 0，会导致找不到偶回文时在 0 节点死循环。"),
     ],
-    [
-        ("① 出口：b = 0 时取 x = 1、y = 0",
-         [C(r'''long long exgcd(long long a, long long b, long long &x, long long &y) {
-    if (b == 0) {                    // 出口：a*1 + 0*0 = a
-        x = 1; y = 0;
-        return a;
-    }''', "出口")],
-         [P("出口就是辗转相除的最后一步：此时 a 就是 gcd(a, b)，取 x = 1、y = 0 满足 a·1 + 0·0 = a。"),
-          P("<code>return a</code> 顺手给出 gcd，省得再调一次，也是判断“方程有没有解”的依据。"),
-          P("x、y 用<b>引用传递</b>，答案靠它们带出；a、b 都是 long long，因为上限贴着 int 的边缘。")]),
-        ("② 递归：把 (a, b) 换成 (b, a mod b)",
-         [C(r'''    long long x1, y1;
-    long long g = exgcd(b, a % b, x1, y1);   // 先让规模变小，再回代''', "往下递归")],
-         [P("规模从 (a, b) 变成 (b, a mod b)，和辗转相除走的是同一条路，所以递归深度也同阶："
-            "最坏是相邻斐波那契数，≤ 95 层，绝不爆栈。"),
-          P("这一步只负责“变小并带回 x1、y1”，真正的构造在下一句。")]),
-        ("③ 回代：把 a mod b 展开，对照系数配出新的 x、y",
-         [C(r'''    x = y1;                          // a 的系数
-    y = x1 - (a / b) * y1;           // b 的系数
-    return g;
-}''', "回代"),
-          DIAG("steps", cap="exgcd(3, 10) 的一整趟：先递归到底，再一层层回代，最后归一化", items=[
-              "往下递归：exgcd(3,10) → exgcd(10,3) → exgcd(3,1) → exgcd(1,0)，规模一路变小",
-              "出口 b = 0：取 x = 1、y = 0，返回 gcd = 1（此时 a·1 + 0·0 = a 成立）",
-              "回到 (3,1)：x = y1 = 0，y = x1 − (3/1)·y1 = 1 → 3·0 + 1·1 = 1 ✓",
-              "回到 (10,3)：x = 1，y = 0 − 3·1 = −3 → 10·1 + 3·(−3) = 1 ✓",
-              "回到 (3,10)：x = −3，y = 1 → 3·(−3) + 10·1 = 1 ✓",
-              "x = −3 是负数：归一化 (−3 % 10 + 10) % 10 = 7 —— 正好是 P1082 输入的 3 10 要输出的 7",
-          ])],
-         [P("递归返回时我们手里有这条等式：<code>b·x1 + (a mod b)·y1 = g</code>。"),
-          P("把 <code>a mod b = a − (a / b)·b</code> 代进去展开："
-            "<code>b·x1 + (a − (a/b)·b)·y1 = a·y1 + b·(x1 − (a/b)·y1)</code>。"),
-          P("对照展开后 a、b 的系数：a 的系数是 y1，所以新的 x = y1；b 的系数是 x1 − (a/b)·y1，"
-            "所以新的 y = x1 − (a/b)·y1。两行必须成套用，写反了样例立刻错。")]),
-        ("④ 完整程序：读 a、b，输出 g 与一组解",
-         [C(r'''#include <bits/stdc++.h>
-using namespace std;
-
-long long exgcd(long long a, long long b, long long &x, long long &y) {
-    if (b == 0) { x = 1; y = 0; return a; }
-    long long x1, y1;
-    long long g = exgcd(b, a % b, x1, y1);
-    x = y1;
-    y = x1 - (a / b) * y1;
-    return g;
-}
-
-int main() {
-    long long a, b, x, y;
-    cin >> a >> b;
-    long long g = exgcd(a, b, x, y);
-    cout << "gcd = " << g << "  x = " << x << "  y = " << y << "\n";
-    return 0;
-}''', "完整程序")],
-         [P("输入 3 10 输出 <code>gcd = 1  x = -3  y = 1</code>，与手推一致。换一组 12 8：g = 4，"
-            "exgcd 给出 x = 1、y = −1，12·1 + 8·(−1) = 4。"),
-          P("这组解不唯一：通解是 x + k·(b/g)、y − k·(a/g)。要求最小正数解就得归一化，"
-            "那一步在下一张卡里（求逆元）。")]),
-    ],
-    [P("<b>看到什么想到它</b>：题目要解 <code>a·x + b·y = c</code> 的整数解、求模逆元、"
-       "用裴蜀定理判定“有没有解”，都是 exgcd。"),
-     P("<b>复杂度</b>：O(log min(a,b))，与辗转相除同阶，递归 ≤ 95 层。"),
-     P("<b>常见的坑</b>：① 回代两行写反（x、y 对调）；② 出口写成 <code>b == 1</code>，除零 RE；"
-       "③ 参数忘了引用，解带不出来；④ 拿到解不归一化就直接输出，答案是负数。")],
-    cover="覆盖：exgcd / 裴蜀定理 / 递归回代 / 完整程序",
-    tags=["模型：扩展欧几里得", "O(log min(a,b))", "坑：回代公式不能写反"],
 ))
 
-SEC.append(P("拿到 exgcd 之后，逆元就是一行的事：a·x + m·y = 1 里的 x 就是 a 模 m 的逆元。"
-             "另一种求法是把本节的快速幂接上来——当 m 是质数时，费马小定理直接给答案。"))
+SEC.append(DERIVE(
+    "PAM 的两个核心定理：本质不同回文串上界与均摊 O(n) 构造",
+    [P("问题：逐字符插入时，每次都要在 <code>get_fail</code> 中沿 <code>fail</code> 链反复上跳，节点数会不会达到 O(n²)？总跳跃次数会不会退化成 O(n²)？")],
+    [("① 每插入一个字符，至多新增 1 个本质不同回文子串",
+      [P("假设在前缀 S[1..i-1] 末尾追加字符 S[i]，设以 i 结尾的最长回文子串为 P = S[l..i]。任意另一个以 i 结尾的较短回文子串 Q = S[k..i]（l &lt; k ≤ i）都完全落在 P 的右半部分，按 P 的对称轴翻折到左侧，必有完全相同的串 Q' = S[l..l+i-k] 早已在 i-1 之前出现过。")],
+      [P("验证：对 <code>\"ababa\"</code> 插入第 5 个字符 <code>'a'</code>，以 5 结尾的回文有 <code>\"ababa\"</code>、<code>\"aba\"</code>、<code>\"a\"</code>；后两个对称到左端已在位置 3 和位置 1 出现，因此新出现的只有最长的 <code>\"ababa\"</code> 这 1 个。")]),
+     ("② 势能分析：<code>get_fail</code> 总跳跃次数 ≤ 2n",
+      [P("定义势能 Φ 为节点 <code>last</code> 在 Fail 树上的深度（即 <code>num[last]</code>，初值为 0 且恒非负）。每次插入字符时，先在 <code>get_fail(last, i)</code> 中每跳一次 <code>fail</code>，当前深度就严格减 1；找到合法父节点 <code>p</code> 后，新 <code>last = ch[p][c]</code> 的深度至多为 <code>dep(p) + 1</code>（仅当新建节点且 <code>fail[cur]</code> 来自 <code>fail[p]</code> 链时，<code>fail[cur]</code> 的寻找过程每跳一次同样使候选深度减 1）。")],
+      [P("验证：每步深度最多增加 1，因此 n 次插入累计增加的深度不超过 n，从而两次 <code>get_fail</code> 的总跳跃次数均摊为 O(1)，整体构造时间严格为 O(n)。")]),
+     ("③ 新建节点时必须先算 <code>fail[cur]</code> 再连 <code>ch[p][c] = cur</code>",
+      [P("当 <code>p = 1</code>（奇根）时，<code>fail[1] = 0</code>；计算 <code>fail[cur]</code> 时调用 <code>get_fail(fail[1], i)</code> 可能会从 0 再次跳回 1。如果提前执行了 <code>ch[1][c] = cur</code>，那么 <code>fail[cur] = ch[1][c]</code> 就会指向 <code>cur</code> 自身，形成自环死循环！")],
+      [P("验证：按先算 <code>fail[cur] = ch[get_fail(fail[p], i)][c]</code>、再赋值 <code>ch[p][c] = cur</code> 的顺序，第一次插入 <code>'a'</code> 时 <code>ch[1]['a']</code> 仍为 0，故 <code>fail[2] = 0</code>，完全正确。")])],
+    [P("结论：长度为 n 的字符串至多有 n 个本质不同非空回文子串；PAM 总节点数 ≤ n + 2，在线增量构造总时间复杂度 O(n)。")],
+    cover="覆盖：回文串上界证明 / 势能分析 / 连边顺序",
+    think=[
+        ("如果把字符集扩大到 10⁹（整数序列），PAM 的时间和空间复杂度会变成多少？",
+         "结论：空间可压至 O(n)，时间变为 O(n log n) 或均摊 O(n)。理由：PAM 总节点数与总转移边数均不超过 n（每个非根节点恰好被一条树边指向），因此用 <code>map&lt;int,int&gt;</code> 存出边时总空间仍为 O(n)，每次查询转移 O(log |Σ|)；若改用哈希表则期望 O(n)。常见错路：仍开二维数组 <code>ch[N][SIGMA]</code> 导致 MLE，或误以为总边数是 O(n²)。"),
+    ],
+))
 
 SEC.append(WALK(
-    "用法 · 求逆元：exgcd 通用，费马小定理只在质数模下",
-    [P("加减乘都能边算边取模，只有除法不行：<code>(a / b) mod m</code> 既不等于 <code>(a mod m) / (b mod m)</code>，"
-       "很多时候压根不是整数。要让“除以 b”变成“乘以 b 的逆元”，就得解同余方程 b·x ≡ 1 (mod m)。"),
-     P("需求：求 a 模 m 的最小正数逆元。以 a = 3、m = 10 为例，能手算：3·7 = 21 ≡ 1 (mod 10)，答案是 7；"
-       "而 exgcd 直接给出的 x 是 −3，它和 7 是同一个同余类。"),
-     C("输入：3 10\n输出：7", "样例"),
-     P("对应题目：<a href=\"https://www.luogu.com.cn/problem/P1082\" target=\"_blank\" rel=\"noopener\">"
-       "洛谷 P1082 同余方程</a><span class=\"badge diff\">普及/提高-</span> —— "
-       "题目给 a、b（≤ 2×10⁹），求同余方程 a·x ≡ 1 (mod b) 的最小正整数解；"
-       "这正是本卡第 1 步的 a·x + b·y = 1，b 不保证是质数，只能用 exgcd，"
-       "第 2 步归一化到 [0, b) 后 O(log b) 出解。"),
-    ],
-    [
-        ("① 把逆元翻译成方程：a·x + m·y = 1",
-         [T(["运算", "能否直接取模", "正确写法"], [
-             ["(a + b) mod m", "能", "(a mod m + b mod m) mod m"],
-             ["(a − b) mod m", "能", "((a mod m − b mod m) + m) mod m，先加 m 防负"],
-             ["(a × b) mod m", "能", "快速幂每步取模的依据；中间乘积超范围就上 __int128"],
-             ["(a ÷ b) mod m", "<b>不能</b>", "乘以 b 的逆元 b<sup>−1</sup>，前提是 gcd(b, m) = 1"],
-         ]),
-          C(r'''// ① 扩展欧几里得：任意模数，只要 gcd(a, m) == 1 就有逆元
-long long invExgcd(long long a, long long m) {
-    long long x, y;
-    long long g = exgcd(a, m, x, y);     // a*x + m*y = gcd(a, m)
-    if (g != 1) return -1;               // 不互质，逆元不存在''', "先解方程再判互质")],
-         [P("裴蜀定理：a·x + m·y 能取到的最小正数恰是 gcd(a, m)，所以方程右边必须能被 gcd 整除。"
-            "要让右边等于 1，只有 gcd = 1 —— 这就是“<b>逆元存在 ⟺ 互质</b>”的来源。"),
-          P("<code>if (g != 1) return -1;</code> 这一句不能省：不互质时 exgcd 照样给出一组解，"
-            "但它满足的是 a·x + m·y = g，不是 1，直接拿来用就是错的。")]),
-        ("② 归一化：把解挪进 [0, m)",
-         [C(r'''    return (x % m + m) % m;              // 归一化到 [0, m)
-}''', "归一化"),
-          DIAG("array", cap="3 模 10 的逆元：不是“三分之一”，而是同余类里落进 [0, 10) 的那个数",
-               cells=["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], idx=True,
-               hl=[7], marks={7: "x = 7"},
-               note="3·7 = 21 ≡ 1 (mod 10)，所以 7 是答案。exgcd 直接给出的是 −3，它和 7 相差一个 10，是同一类；"
-                    "+10 再取模就是把它拉进 [0,10) 的那一步")],
-         [P("C++ 的 <code>%</code> 结果符号跟着被除数走，负数取模仍是负数。先 <code>%m</code> 把它拉进 (−m, m)，"
-            "加 m 变正，再 <code>%m</code> 收进 [0, m)。"),
-          P("通解是 x + k·m，所以对 m 取模后逆元唯一。写成 <code>x % m</code> 会在负数解上输出负数"
-            "（a = 2、m = 3 时输出 −1），样例 3 10 恰好是正数 7，看不出来。")]),
-        ("③ 质数模的另一条路：费马小定理 + 快速幂",
-         [C(r'''// ② 费马小定理：只在 m 是质数时可用（1e9+7、998244353 这类）
-long long invFermat(long long a, long long m) {
-    return qpow(a, m - 2, m);            // a^(m-2) ≡ a^(-1) (mod m)
-}''', "费马版")],
-         [P("m 为质数且 m ∤ a 时 a<sup>m−1</sup> ≡ 1，两边同除 a 得 a<sup>m−2</sup> ≡ a<sup>−1</sup>。"),
-          P("两种做法的取舍：费马版是 log m 次乘法，常数小、代码短；exgcd 版任意模数都能用。"
-            "m 是 10<sup>9</sup>+7 时竞赛里普遍用费马版。"),
-          P("注意指数是 <code>m - 2</code> 不是 <code>m - 1</code>；m 不是质数时这条推导不成立"
-            "（10 就不是质数，a<sup>8</sup> 推不出逆元），所以费马版只能用在质数模上。")]),
-        ("④ 完整程序：两种逆元并排验证",
-         [C(r'''#include <bits/stdc++.h>
+    "PAM 增量构造落地：强制在线统计以每个位置结尾的回文子串数",
+    [P('例题 · 【模板】回文自动机（PAM） · <a href="https://www.luogu.com.cn/problem/P5496" target="_blank" rel="noopener">洛谷 P5496</a> <span class="badge diff">省选-</span> —— 给定长为 n（n ≤ 5×10⁵）的小写字母串，强制在线解密（当前真实字符下标为 <code>(s[i] - \'a\' + lastans) % 26</code>），逐位输出以位置 i 结尾的回文子串个数。')],
+    [("① 增量插入核心 <code>extend(c, i)</code> 与 <code>num</code> 维护",
+      [C(r'''int get_fail(int u, int pos) {
+    while (s[pos - len[u] - 1] != s[pos]) u = fail[u];
+    return u;
+}
+
+void extend(int c, int pos) {
+    s[pos] = c;
+    int p = get_fail(last, pos);
+    if (!ch[p][c]) {
+        int cur = ++tot;
+        len[cur] = len[p] + 2;
+        fail[cur] = ch[get_fail(fail[p], pos)][c]; // 必须在连边之前
+        ch[p][c] = cur;
+        num[cur] = num[fail[cur]] + 1;             // Fail 树深度即回文后缀数
+    }
+    last = ch[p][c];
+}''', "核心增量插入与深度递推"),
+       DIAG("flow", cap="PAM 增量插入字符 c（位置 pos）执行流程", items=[
+           "写入 s[pos] = c，令 u = last",
+           {"q": "s[pos - len[u] - 1] == c ?", "yes": "找到父节点 p = u", "no": "u = fail[u] 继续回跳"},
+           {"q": "ch[p][c] 是否已存在？", "yes": "直接复用已有节点", "no": "新建 cur = ++tot，len[cur] = len[p] + 2"},
+           {"c": "fail[cur] = ch[get_fail(fail[p], pos)][c]; ch[p][c] = cur;", "t": "先挂 fail 再连 ch 边，并更新 num[cur] = num[fail[cur]] + 1"},
+           "更新 last = ch[p][c]，输出 num[last]",
+       ])],
+      [P("以位置 i 结尾的所有回文子串，恰好是 <code>last</code> 沿 <code>fail</code> 链一直跳到偶根 0 所经过的全部非根节点，因此个数就是 Fail 树深度 <code>num[last] = num[fail[last]] + 1</code>。")]),
+     ("② 完整程序（含强制在线解密）",
+      [C(r'''#include <bits/stdc++.h>
 using namespace std;
 
-long long exgcd(long long a, long long b, long long &x, long long &y) {
-    if (b == 0) { x = 1; y = 0; return a; }
-    long long x1, y1;
-    long long g = exgcd(b, a % b, x1, y1);
-    x = y1;
-    y = x1 - (a / b) * y1;
-    return g;
+const int MAXN = 500005;
+
+int ch[MAXN][26], fail[MAXN], len[MAXN], num[MAXN], s[MAXN];
+int tot, last;
+
+void init() {
+    s[0] = -1;
+    len[0] = 0;  fail[0] = 1;
+    len[1] = -1; fail[1] = 0;
+    tot = 1; last = 0;
 }
 
-long long qpow(long long a, long long b, long long mod) {
-    long long r = 1 % mod;
-    a %= mod;
-    while (b) {
-        if (b & 1) r = (__int128)r * a % mod;
-        a = (__int128)a * a % mod;
-        b >>= 1;
-    }
-    return r;
-}
-
-long long invExgcd(long long a, long long m) {
-    long long x, y;
-    long long g = exgcd(a, m, x, y);
-    if (g != 1) return -1;               // 不互质，逆元不存在
-    return (x % m + m) % m;
-}
-
-long long invFermat(long long a, long long m) {
-    return qpow(a, m - 2, m);
+int get_fail(int u, int pos) {
+    while (s[pos - len[u] - 1] != s[pos]) u = fail[u];
+    return u;
 }
 
 int main() {
-    long long a, m;
-    cin >> a >> m;
-    cout << invExgcd(a, m) << "\n";
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    string raw;
+    if (!(cin >> raw)) return 0;
+    init();
+    int n = (int)raw.size(), lastans = 0;
+    for (int i = 1; i <= n; ++i) {
+        int c = (raw[i - 1] - 'a' + lastans) % 26;
+        s[i] = c;
+        int p = get_fail(last, i);
+        if (!ch[p][c]) {
+            int cur = ++tot;
+            len[cur] = len[p] + 2;
+            fail[cur] = ch[get_fail(fail[p], i)][c];
+            ch[p][c] = cur;
+            num[cur] = num[fail[cur]] + 1;
+        }
+        last = ch[p][c];
+        lastans = num[last];
+        cout << lastans << (i == n ? '\n' : ' ');
+    }
     return 0;
-}''', "完整程序")],
-         [P("输入 3 10 输出 7，与手算一致。m 不是质数时只能用 exgcd 版；m 是质数时两版结果相同。"),
-          P("验一遍费马版：a = 3、m = 7，3<sup>5</sup> = 243 ≡ 5 (mod 7)，而 3·5 = 15 ≡ 1，正确。")]),
+}''', "完整可编译代码（C++17 · 洛谷 P5496）")],
+      [P("时间 O(n)，空间约 60 MB（<code>5×10⁵ × 26 × 4</code> 字节为主）。注意哨兵 <code>s[0] = -1</code> 与 0..25 的字符值互不相等，防止 <code>pos - len[u] - 1 == 0</code> 时误匹配。")]),
     ],
-    [P("<b>看到什么想到它</b>：模意义下的除法、“组合数取模要除以阶乘”、"
-       "<code>a·x ≡ b (mod m)</code>、CRT 的每一步——都在求逆元。"),
-     P("<b>复杂度</b>：exgcd 版 O(log m)；费马版一次快速幂 O(log m)。"),
-     P("<b>常见的坑</b>：① 忘了 <code>(x % m + m) % m</code>，输出负解；② 模数不是质数却用费马小定理；"
-       "③ 不判 <code>g != 1</code> 就给答案；④ 指数写成 m − 1 而不是 m − 2。")],
-    cover="覆盖：模逆元 / exgcd 版 / 费马小定理版 / 归一化",
-    tags=["模型：模逆元", "O(log m)", "坑：归一化与质数模"],
+    [P("竞赛用法：题目出现「强制在线」「以每个位置结尾的回文个数」「本质不同回文串数」时直接套 PAM 模板，时间 O(n)，最容易踩的坑是连边与算 <code>fail</code> 的先后顺序以及哨兵未设成非法字符。")],
+    cover="覆盖：洛谷 P5496 / PAM 在线构造",
+    tags=["模型：PAM 在线构造", "O(n)", "坑：先算 fail 再连 ch"],
+    think=[
+        ("如果在 P5496 中把哨兵 <code>s[0]</code> 设成 0（忘记赋值为 -1），输入字符串以 <code>'a'</code> 开头会发生什么？",
+         "结论：立刻输出错误答案（WA），甚至产生非法长度的回文节点。理由：字符 <code>'a'</code> 映射为数字 0，当 <code>i = 1</code> 时在偶根 <code>u = 0</code> 处检查 <code>s[1 - 0 - 1] == s[1]</code> 即 <code>s[0] == 0</code> 会误判匹配成功，于是在偶根下凭空造出长度为 2 的回文串，导致后续所有 <code>len</code> 和 <code>num</code> 错位。常见错路：只把 <code>s</code> 全局默认清零而不单独设 <code>s[0] = -1</code>。"),
+    ],
 ))
 
-SEC.append(WARN("这一节的 8 种典型错法（含症状）", [
-    "<b>WA，答案恒为 0</b>。—— 快速幂的累乘器写成 <code>long long r = 0;</code>。任何数乘 0 都是 0，样例就能看出来。",
-    "<b>WA，小数据全对、大数据错误或为负</b>。—— 每步忘了取模，中间值 40 次乘法后溢出。凡是“取模题答案忽正忽负”，先查这一步。",
-    "<b>TLE 或输出随机值</b>。—— 指数 p 用 int 读 2^31。<code>cin</code> 解析失败后 p 保持未初始化值，"
-    "循环次数完全随机，表现为 TLE 或答案离谱。指数、模数一律 long long。",
-    "<b>WA，输出负数</b>。—— 逆元直接写 <code>x % m</code>。样例 3 10 恰好得到正数 7 看不出来，"
-    "换 a = 2、b = 3 会输出 −1（正确答案 2）。必须 <code>(x % m + m) % m</code>。",
-    "<b>WA，答案比正确值小且是负数</b>。—— lcm 写成 <code>a * b / gcd(a, b)</code>，a、b 到 4×10^9 时乘积溢出。",
-    "<b>RE（除零）或无限递归</b>。—— 手写 gcd 的出口写成 <code>if (b == 1) return 1;</code>。"
-    "该停的时候 b 已经变成 0，下一轮还要算 <code>a % b</code>，除零 RE。必须是 <code>if (b == 0)</code>。",
-    "<b>CE（编译失败）</b>。—— <code>gcd(3, 4LL)</code> 类型不一致；或者用 <code>cin &gt;&gt; x</code> 读 __int128。"
-    "前者加一个 <code>LL</code> 后缀统一类型，后者只能先读 long long 再赋值。",
-    "<b>WA，本应输出“无解”却输出了一个数</b>。—— 同余方程 a·x ≡ b (mod m) 在 gcd(a, m) ∤ b 时无解，"
-    "但 exgcd 照样会返回 a·x + m·y = g 的一组解，直接拿来用就是错的。先判 <code>b % g != 0</code> 再谈求解。",
+# ================================================================ 主题 2：Fail 树汇总频次与 trans 指针
+SEC.append(INTRO(
+    "PAM 进阶：Fail 树频次汇总、trans 指针与 Manacher 选型对比",
+    what=[P("在构造 PAM 时，若每次插入都在当前节点执行 <code>cnt[last]++</code>，记录的只是「该回文串作为<b>某前缀最长回文后缀</b>出现的次数」，而非总出现次数。因为节点 u 每次出现时，它的所有真回文后缀（即 Fail 树上的全部祖先）也必然同步出现一次，所以真正的出现次数等于 <b>Fail 树子树和</b>。此外，若题面涉及「长度不超过一半的最长回文后缀」（如双倍回文），可同步维护第二条失配指针 <code>trans[u]</code>。")],
+    can=[L(["倒序遍历节点编号 <code>tot..2</code> 执行 <code>cnt[fail[i]] += cnt[i]</code>，O(n) 完成所有本质不同回文串的出现频次汇总，无需显式建图或 DFS；",
+            "维护 <code>trans[u]</code>（指向长度 ≤ len[u]/2 的最长回文后缀），均摊 O(1) 判断双倍回文、构造回文划分 DP；",
+            "明确与 Manacher 的分工：只求最长回文或回文半径选 Manacher（常数小、空间 O(n)）；涉及本质不同回文、出现次数或回文后缀链结构必选 PAM。"])],
+    frame=[C(r'''// 1) Fail 树自底向上汇总频次（节点编号天然满足 fail[i] < i）
+for (int i = tot; i >= 2; --i) {
+    cnt[fail[i]] += cnt[i];
+}
+
+// 2) 维护半长指针 trans[cur]（长度 <= len[cur] / 2 的最长回文后缀）
+if (len[cur] <= 2) trans[cur] = fail[cur];
+else {
+    int t = trans[p];
+    while (s[pos - len[t] - 1] != c || (len[t] + 2) * 2 > len[cur]) t = fail[t];
+    trans[cur] = ch[t][c];
+}''', "Fail 树汇总与 trans 指针骨架"),
+           DIAG("compare", cap="Manacher 与 回文自动机（PAM）能力对比",
+                left=("Manacher 算法", [
+                    "时间 O(n)，空间仅需 O(n) 几个一维数组",
+                    "求出以每个位置为中心的最大回文半径 d[i]",
+                    "无法直接去重，难以统计本质不同回文串与各自出现次数",
+                ]),
+                right=("回文自动机（PAM）", [
+                    "时间 O(n)，空间 O(n · |Σ|)",
+                    "天然去重，节点一一对应全部本质不同回文串",
+                    "沿 Fail 树可 O(n) 统计每个回文串的出现次数、维护 trans 指针",
+                ]))],
+    cover="覆盖：Fail 树拓扑序 / trans 指针 / 与 Manacher 对比",
+))
+
+SEC.append(DERIVE(
+    "为什么倒序循环等价于 Fail 树拓扑序，以及 trans 指针的均摊复杂度",
+    [P("问题：不建 Fail 树的邻接表，直接写 <code>for (int i = tot; i &gt;= 2; --i) cnt[fail[i]] += cnt[i];</code> 一定不会漏算吗？维护 <code>trans[cur]</code> 时不断跳 <code>fail</code> 会不会超时？")],
+    [("① 节点编号单调性保证天然拓扑序",
+      [P("每个非根节点 <code>cur</code> 的 <code>fail[cur]</code> 要么是根（0 或 1），要么是此前早已创建好的已有节点，因此严格满足 <code>fail[i] &lt; i</code>（对任意 <code>i ≥ 2</code>）。倒序从 <code>tot</code> 扫描到 <code>2</code> 时，任意节点的全部儿子必然排在它后面并已累加完毕。")],
+      [P("验证：对 <code>\"ababa\"</code>，节点 6（<code>\"ababa\"</code>）的 <code>fail</code> 为节点 5（<code>\"aba\"</code>），节点 5 的 <code>fail</code> 为节点 2（<code>\"a\"</code>）；倒序累加依次把 6 汇入 5、5 汇入 2，得到 <code>cnt[\"aba\"] = 2</code>、<code>cnt[\"a\"] = 3</code>，完全准确。")]),
+     ("② <code>trans[cur]</code> 从 <code>trans[p]</code> 继承而非从 <code>fail[cur]</code> 重头跳",
+      [P("因为 <code>cur = c + p + c</code>，所以 <code>cur</code> 的任意长度不超过一半的回文后缀（除单字符外）去掉两端字符 c 后，必为 <code>p</code> 的回文后缀，且长度不超过 <code>(len[p] + 2)/2 - 2 &lt; len[p]/2</code>，一定落在 <code>trans[p]</code> 的 Fail 链上。因此从 <code>t = trans[p]</code> 起跳既不会漏解，又使 <code>trans</code> 深度单次至多增 1，均摊 O(1)。")],
+      [P("验证：当 <code>len[cur] = 4</code> 且为 <code>\"aaaa\"</code> 时，<code>p = \"aa\"</code>，<code>trans[p] = \"a\"</code>（len=1），加两端后长度 3 的两倍为 6 &gt; 4，跳一次 <code>fail</code> 到偶根 0，加两端得 <code>\"aa\"</code>（len=2），恰好满足 <code>2 × 2 = 4</code>。")])],
+    [P("结论：倒序遍历 <code>tot..2</code> 是 Fail 树的合法逆拓扑序；<code>trans[cur]</code> 从 <code>trans[p]</code> 出发沿 <code>fail</code> 回退，总复杂度仍为 O(n)。")],
+    cover="覆盖：逆拓扑序证明 / trans 均摊 O(1)",
+))
+
+SEC.append(WALK(
+    "用法 · Fail 树频次汇总：最大化「回文串长度 × 出现次数」",
+    [P('对应题目：<a href="https://www.luogu.com.cn/problem/P3649" target="_blank" rel="noopener">洛谷 P3649 [APIO2014] 回文串</a> <span class="badge diff">省选-</span> —— 给定长为 n（n ≤ 3×10⁵）的小写字母串，求所有回文子串中「出现次数 × 长度」的最大值。')],
+    [("① 构造 PAM 时打点计数 + 倒序沿 Fail 树汇总",
+      [C(r'''// 插入每个位置后，只给当前最长回文后缀打 +1 标记
+last = ch[p][c];
+cnt[last]++;
+
+// 全部插入完毕后，沿 Fail 树自底向上汇总
+long long ans = 0;
+for (int i = tot; i >= 2; --i) {
+    cnt[fail[i]] += cnt[i];
+    ans = max(ans, 1LL * cnt[i] * len[i]);
+}''', "频次打点与 Fail 树汇总")],
+      [P("不在插入过程中沿 Fail 链暴力加 1（那样最坏 O(n²)），而是延迟到建树结束后按编号倒序一次性向上汇总，把总代价压回 O(n)。")]),
+     ("② 完整程序",
+      [C(r'''#include <bits/stdc++.h>
+using namespace std;
+
+const int MAXN = 300005;
+
+int ch[MAXN][26], fail[MAXN], len[MAXN], cnt[MAXN], s[MAXN];
+int tot, last;
+
+void init() {
+    s[0] = -1;
+    len[0] = 0;  fail[0] = 1;
+    len[1] = -1; fail[1] = 0;
+    tot = 1; last = 0;
+}
+
+int get_fail(int u, int pos) {
+    while (s[pos - len[u] - 1] != s[pos]) u = fail[u];
+    return u;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    string str;
+    if (!(cin >> str)) return 0;
+    init();
+    int n = (int)str.size();
+    for (int i = 1; i <= n; ++i) {
+        int c = str[i - 1] - 'a';
+        s[i] = c;
+        int p = get_fail(last, i);
+        if (!ch[p][c]) {
+            int cur = ++tot;
+            len[cur] = len[p] + 2;
+            fail[cur] = ch[get_fail(fail[p], i)][c];
+            ch[p][c] = cur;
+        }
+        last = ch[p][c];
+        cnt[last]++;
+    }
+    long long ans = 0;
+    for (int i = tot; i >= 2; --i) {
+        cnt[fail[i]] += cnt[i];
+        ans = max(ans, 1LL * cnt[i] * len[i]);
+    }
+    cout << ans << '\n';
+    return 0;
+}''', "完整可编译代码（C++17 · 洛谷 P3649）")],
+      [P("当串为全 <code>'a'</code> 时，<code>cnt[i] × len[i]</code> 最大可达 n²/4 ≈ 2.25×10¹⁰，超过 <code>int</code> 上限，因此相乘前必须转成 <code>long long</code>（<code>1LL * cnt[i] * len[i]</code>）。")])],
+    [P("竞赛用法：凡是要统计「每个本质不同回文串的出现次数」「按长度分组计数回文子串」，都采用「插入时 <code>cnt[last]++</code> + 结束后倒序汇总」的标准套路，总时间 O(n)。")],
+    cover="覆盖：Fail 树频次汇总 / 洛谷 P3649",
+    tags=["模型：PAM Fail树汇总", "O(n)", "坑：乘积开 long long"],
+    think=[
+        ("在 P3649 的倒序汇总中，如果把循环下界误写成 <code>i &gt;= 0</code> 或 <code>i &gt;= 1</code>，会影响最终答案吗？",
+         "结论：若仅在 <code>i &gt;= 2</code> 更新 <code>ans</code> 但对 0/1 做累加，可能导致 <code>len[1] = -1</code> 干扰或把偶根累加到奇根；更危险的是若在循环内同时更新 <code>ans</code>，虽然 <code>len[0] = 0</code>、<code>len[1] = -1</code> 不会比正数大，但一旦题目求最小值或取模乘积，就会把两个虚构根节点混进真实回文串里导致 WA。常见错路：遍历所有回文节点时从 0 或 1 开始，忘记真实回文节点编号从 2 起。"),
+    ],
+))
+
+# ================================================================ 收尾
+SEC.append(WARN("这一节最容易犯的 4 个错", [
+    "<b>错 1（自环死循环）：</b>新建节点时先写 <code>ch[p][c] = cur</code> 再求 <code>fail[cur]</code>，导致奇根 1 下的单字符节点 <code>fail[cur] == cur</code>，程序直接 TLE 死循环。",
+    "<b>错 2（哨兵冲突）：</b>未把 <code>s[0]</code> 设为非法值（如 <code>-1</code>），当字符按 <code>c - 'a'</code> 存为 0..25 时，<code>s[0] == 0</code> 会与字符 <code>'a'</code> 误匹配。",
+    "<b>错 3（数组大小与多组清空）：</b>节点数最多为 <code>n + 2</code>，数组至少开 <code>n + 5</code>；多测题不能用 <code>memset(ch, 0, sizeof ch)</code>，只能清 <code>0..tot</code> 的 <code>ch/fail/len/cnt</code>。",
+    "<b>错 4（真实节点编号范围）：</b>节点 0 和 1 分别是偶根与奇根，统计本质不同回文串个数是 <code>tot - 1</code>，枚举真实回文串必须从 <code>2</code> 到 <code>tot</code>。",
 ]))
 
-SEC.append(REPRO("关掉页面，从空文件把 P1226 敲一遍并提交到洛谷。",
-                 "改一改 ①：把 while 循环换成 <code>for (ll i = 0; i &lt; p; ++i) r = r * b % k;</code>，"
-                 "输入 <code>2 1000000000 998244353</code>，用 time 计时——亲眼看一次 10 亿次乘法要多久。",
-                 "改一改 ②：把 <code>if (b &amp; 1)</code> 改成 <code>if (b &amp; 2)</code>，输入 <code>2 10 1000</code>，"
-                 "看答案从 24 变成多少。想清楚为什么只“少乘了某些位”。",
-                 "改一改 ③：把 lcm 写成 <code>a * b / gcd(a, b)</code>，输入 a = b = 4000000000，"
-                 "打印中间值 a*b——观察它变成负数，再换回 <code>a / gcd * b</code> 对比。",
-                 "改一改 ④：用 exgcd 版求逆元，把 <code>(x % m + m) % m</code> 改成 <code>x % m</code>，"
-                 "输入 a = 2、m = 3，输出会变成 −1。这就是“最小正整数解”必须归一化的原因。"))
+SEC.append(REPRO(
+    "关掉页面，从 <code>init()</code>、<code>get_fail()</code>、<code>extend()</code> 三段独立默写 PAM，并手绘串 <code>\"abbaabba\"</code> 的节点 <code>len</code>、<code>fail</code>、<code>trans</code> 表逐一核对。",
+    "写一个 O(n³) 暴力统计回文子串的程序，随机生成长度 1~30、字符集 <code>{a, b}</code> 的串对拍 2000 组，验证 <code>tot - 1</code>、每个位置 <code>num[last]</code> 与每个串的 <code>cnt</code> 完全一致。",
+))
 
-M = MATH("同余、裴蜀与逆元", [
-    P("同余的定义只有一句：a ≡ b (mod m) 表示 m 整除 a − b。它把整数按“除以 m 的余数”分成 m 类，"
-      "而所有运算都在这 m 个类上进行——这就是“模 m 剩余系”。"),
-    P("<b>为什么加减乘可以随便取模</b>：若 a ≡ a′、b ≡ b′ (mod m)，则 a ± b ≡ a′ ± b′、a·b ≡ a′·b′。"
-      "所以每一步乘完立刻取模，结果不变。这也解释了快速幂为什么能边乘边模。"),
-    P("<b>除法为什么不行</b>：2 ≡ 8 (mod 6)，两边同除 2 得 1 与 4，而 1 ≢ 4 (mod 6)。"
-      "取模把“差 m 的倍数”这个信息扔掉了，而除法恰好要用到它。补救办法是乘逆元。"),
-    P("<b>裴蜀定理</b>：对任意整数 a、b（不全为 0），存在整数 x、y 使 a·x + b·y = gcd(a, b)，"
-      "而且 gcd(a, b) 是所有形如 a·x + b·y 的正数中最小的那个。"),
-    L(["推论 1：a·x ≡ 1 (mod m) 有解 ⟺ gcd(a, m) = 1。（右边 1 必须能被 gcd 整除）",
-       "推论 2：a·x ≡ b (mod m) 有解 ⟺ gcd(a, m) | b。有解时在 [0, m) 内恰好有 gcd(a, m) 个解。"]),
-    P("<b>通解结构</b>：若 (x<sub>0</sub>, y<sub>0</sub>) 是 a·x + b·y = g 的一组解，则全部解为 "
-      "x = x<sub>0</sub> + k·(b/g)、y = y<sub>0</sub> − k·(a/g)，k 取遍整数。"
-      "所以对 b 取模后逆元唯一——这就是 <code>(x % m + m) % m</code> 一定对的理由。"),
-    P("<b>费马小定理</b>：p 为质数且 p ∤ a，则 a<sup>p−1</sup> ≡ 1 (mod p)，于是 a<sup>−1</sup> ≡ a<sup>p−2</sup>。"
-      "模 10<sup>9</sup>+7 求逆元时 p − 2 = 1000000005，一次快速幂 30 轮乘法搞定。"
-      "（更一般的是欧拉定理 a<sup>φ(m)</sup> ≡ 1，条件只有 gcd(a, m) = 1。）"),
-    P("<b>量级感受</b>：gcd 的递归次数不超过 5·log<sub>10</sub>(min(a, b))（拉梅定理），"
-      "a、b ≤ 2×10<sup>9</sup> 时不超过 50 层，绝无爆栈风险；快速幂的轮数等于指数的二进制位数，"
-      "b ≤ 10<sup>18</sup> 时 60 轮。两个算法在 10<sup>18</sup> 的量级上都只要几十步——这就是“对数级”的含义。"),
+M = MATH("数学补给：本质不同回文串上界与空间估算", [
+    P("<b>本质不同回文串定理</b>：长度为 n 的字符串至多有 n 个本质不同的非空回文子串。证明的关键在于：固定右端点 i，设最长回文后缀为 S[l..i]，任意更短回文后缀 S[k..i]（l &lt; k）关于中心 (l+i)/2 的镜像串 S[l..l+i-k] 必已出现在前缀 S[1..i-1] 中，故每个右端点至多贡献 1 个全新回文串。全 <code>'a'</code> 串恰好取到等号（长度为 1..n 各 1 个）。"),
+    P("<b>内存精确估算</b>：当 n = 5×10⁵、|Σ| = 26 时，<code>ch[500005][26]</code> 占 <code>500005 × 26 × 4 ≈ 52.0 MB</code>，加上 <code>fail/len/cnt/num/trans/s</code> 约 12 MB，总计约 64 MB；若 n = 10⁶（如 P1659），总内存约 120 MB，应避免同时开多余的无用数组（如不用的 <code>num</code>/<code>trans</code>）。"),
 ])
 
 CHECK = [
-    "能默写辗转相除（递归与迭代两种），并说清出口为什么是 b == 0 而不是 b == 1。",
-    "知道 std::gcd 的两个参数类型必须一致，能说出 gcd(0, x)、gcd(−12, 18) 各等于什么。",
-    "能写出 lcm 的正确写法，并解释先除后乘省下的是哪一次溢出。",
-    "能默写快速幂，说清 r 的初值为什么是 1 % mod、b 为什么要用 long long。",
-    "能写出 exgcd 并解释回代公式 y = x1 − (a/b)·y1 是怎么从 a mod b 展开得到的。",
-    "知道逆元存在的充要条件，能用 exgcd 和费马小定理各写一遍求逆元，并处理负数归一化。",
-    "拿到一道乘法可能溢出的题，能判断该用 long long 还是 __int128，并说清 (__int128)a * b 与 (__int128)(a * b) 的区别。",
+    "能不看代码说出 PAM 偶根 0（len=0, fail=1）与奇根 1（len=-1, fail=0）的设计目的。",
+    "能独立证明本质不同回文子串 ≤ n，以及新建节点时必须「先算 fail 再连 ch」的原因。",
+    "能区分何时用 Manacher、何时用 PAM，并熟练写出 Fail 树倒序汇总与 <code>trans</code> 指针维护。",
 ]
 
-CH2 = CH(
-    "青蛙的约会", "P1516", "提高+/省选-", "https://www.luogu.com.cn/problem/P1516",
-    [
-        P("把一条长度 L 的纬度线看成一个环，坐标 0..L−1，首尾相接。青蛙 A 从坐标 x 出发，每次向前跳 m 米；青蛙 B 从坐标 y 出发，每次向前跳 n 米。两只青蛙每跳一次花的时间相同，并且同时开始跳。"),
-        P("求至少跳多少次它们会落在同一个点上；如果永远不可能，输出 Impossible。"),
-        P("输入格式：一行五个整数 x、y、m、n、L。"),
-        P("输出格式：一行，一个整数表示次数，或者字符串 Impossible。"),
-        P("数据范围：1 ≤ x, y, m, n ≤ 2×10⁹，x ≠ y，1 ≤ L ≤ 2.1×10⁹。"),
-    ],
-    hint=[
-        "跳 t 次后 A 在 (x + m·t) mod L，B 在 (y + n·t) mod L。相遇就是这两个数同余。",
-        "把式子移项整理成 (m−n)·t ≡ y−x (mod L)，这正是第 37 节那种 a·t + L·k = b 的方程。",
-        "扩展欧几里得只解出右边等于 gcd 的那一版；右边不是 gcd 的倍数就无解，是的话还要放大并把解归一到最小非负。",
-    ],
-    idea=[
-        "列方程：(m−n)·t ≡ (y−x) (mod L)。记 a = (m−n) mod L、b = (y−x) mod L，先都归一到 [0, L)。",
-        "它等价于求整数解 a·t + L·k = b。裴蜀定理：有解 ⟺ gcd(a, L) | b。",
-        "先 exgcd(a, L, u, v) 得到 a·u + L·v = g。若 b % g ≠ 0 → 输出 Impossible。",
-        "放大：a·(u·b/g) + L·(v·b/g) = b，所以一个特解是 t₀ = u·(b/g)。",
-        "通解 t = t₀ + k·(L/g)：t 每加 L/g 就回到同一个同余类。所以最小非负解就是把 t₀ 对 L/g 取模再归正。",
-        "为什么周期是 L/g 而不是 L：a·(t+T) ≡ a·t (mod L) ⟺ L | a·T ⟺ (L/g) | (a/g)·T，而 a/g 与 L/g 互质，故必须 (L/g) | T。",
-        "溢出检查：u &lt; L/g ≤ 2.1×10⁹，b/g &lt; L/g，乘积 &lt; 4.5×10¹⁸ &lt; 9.2×10¹⁸，long long 够用。",
-        "复杂度：一次 exgcd，O(log L) ≈ 31 层递归。",
-    ],
+CH1 = CH(
+    "[国家集训队] 拉拉队排练", "P1659", "省选-", "https://www.luogu.com.cn/problem/P1659",
+    [P("给定长为 n（n ≤ 10⁶）的小写字母串与正整数 K（K ≤ 10¹²）。将所有<b>长度为奇数</b>的回文子串按长度降序排列，求前 K 个的长度乘积对 <code>19930726</code> 取模；若总数不足 K 则输出 <code>-1</code>。")],
+    sample="输入：\n5 3\nababa\n\n输出：\n45",
+    hint=["PAM 汇总完每个节点的出现次数 <code>cnt[i]</code> 后，把所有奇数长度节点的 <code>cnt[i]</code> 累加到桶 <code>bucket[len[i]]</code> 中。",
+          "从大到小枚举奇数长度 L，每次取 <code>take = min(K, bucket[L])</code> 个，用快速幂乘入 <code>L^take mod 19930726</code>。"],
+    idea=["对原串建 PAM 并倒序沿 Fail 树累加得到每个本质不同回文串的出现次数 <code>cnt[i]</code>。",
+          "遍历 <code>i = 2..tot</code>，若 <code>len[i]</code> 为奇数，令 <code>bucket[len[i]] += cnt[i]</code>（注意 <code>bucket</code> 开 <code>long long</code>，全同字符时总次数可达 O(n²)）。",
+          "从最大不超过 n 的奇数开始步长 -2 向下贪心选取，结合快速幂计算乘积，总时间 O(n)，空间约 118 MB（精简掉不用的数组即可稳过 128 MB）。"],
     code=r'''#include <bits/stdc++.h>
 using namespace std;
 
-typedef long long ll;
+const int MAXN = 1000005;
+const long long MOD = 19930726;
 
-ll exgcd(ll a, ll b, ll &x, ll &y) {       // a·x + b·y = gcd(a, b)
-    if (b == 0) { x = 1; y = 0; return a; }
-    ll x1, y1;
-    ll g = exgcd(b, a % b, x1, y1);
-    x = y1;
-    y = x1 - (a / b) * y1;
-    return g;
-}
+int ch[MAXN][26], fail[MAXN], len[MAXN], cnt[MAXN];
+char s[MAXN];
+long long bucket[MAXN];
+int tot, last;
 
-int main() {
-    ll x, y, m, n, L;
-    scanf("%lld %lld %lld %lld %lld", &x, &y, &m, &n, &L);
-
-    // 相遇条件 (x + m·t) ≡ (y + n·t) (mod L)  →  (m-n)·t ≡ y-x (mod L)
-    ll a = ((m - n) % L + L) % L;          // 方程左边系数，先归一到 [0, L)
-    ll b = ((y - x) % L + L) % L;          // 方程右边常数，同样归一
-
-    ll u, v;
-    ll g = exgcd(a, L, u, v);              // a·u + L·v = g
-    if (b % g != 0) { puts("Impossible"); return 0; }   // 裴蜀定理：右边不是 g 的倍数就无解
-
-    ll mod = L / g;                        // 解在模 mod 意义下唯一
-    u = (u % mod + mod) % mod;             // 归一成最小非负解
-    u = u * (b / g) % mod;                 // 把 a·u = g 放大成 a·u = b
-    printf("%lld\n", u);
-    return 0;
-}
-''',
-    explain=[
-        ("ll a = ((m - n) % L + L) % L;", "系数先归一到 [0, L)：m &lt; n 时 (m−n) 为负，不归一解会带负号。"),
-        ("ll g = exgcd(a, L, u, v);", "解 a·u + L·v = g，u、v 靠引用带出，返回值是 gcd。"),
-        ("if (b % g != 0) { puts(\"Impossible\"); return 0; }", "裴蜀定理的判定：右边不是 gcd 的倍数就没有整数解。"),
-        ("ll mod = L / g;", "解的周期。a = 2、L = 6 时 g = 2，周期是 3，用 L = 6 会把同一个解数成两个。"),
-        ("u = (u % mod + mod) % mod;", "把特解归一到 [0, mod)，负解也能变成最小非负解。"),
-        ("u = u * (b / g) % mod;", "放大到右边等于 b。先除后乘，中间值不会超过 4.5×10¹⁸。"),
-    ],
-    pitfalls=[
-        "归一化只写 u % mod 不加 mod：exgcd 常给出负解，直接输出负数。",
-        "模数用 L 而不是 L/g：解集是 t₀ + k·(L/g)，用 L 归一化会得到偏大的 t，样例就过不了。",
-        "(m−n) 不归一到非负：系数为负时 b 也必须同步归一，否则正负混用，解错符号。",
-        "用 int 存 u·(b/g)：约 4×10¹⁸，long long 才装得下，int 直接溢出。",
-    ],
-    sample="输入：\n1 2 3 4 5\n输出：\n4",
-)
-
-CH = CH(
-    "同余方程", "P1082", "普及/提高-", "https://www.luogu.com.cn/problem/P1082",
-    [P("求关于 x 的同余方程 a·x ≡ 1 (mod b) 的最小正整数解。"),
-     P("输入：一行两个正整数 a、b（2 ≤ a, b ≤ 2×10<sup>9</sup>），用一个空格隔开。"),
-     P("输出：一行一个正整数 x<sub>0</sub>，即最小正整数解。输入数据保证一定有解。")],
-    hint=["把“a·x 除以 b 余 1”翻译成等式：a·x − 1 是 b 的倍数，也就是存在整数 y 使 a·x + b·y = 1。",
-          "求 a·x + b·y = gcd(a, b) 的一组解是扩展欧几里得的标准任务。先想清楚：本题里 gcd(a, b) 必须等于几，方程才有解？",
-          "解出来的 x 可能为负、也可能大于 b。怎么把它挪进 1 到 b−1 之间？注意 C++ 里负数取模的结果。"],
-    idea=["a·x ≡ 1 (mod b) 等价于 b | (a·x − 1)，即存在整数 y 使 a·x − 1 = b·y，也就是 a·x + b·(−y) = 1。"
-          "令 y′ = −y，问题变成解 a·x + b·y′ = 1。",
-          "由裴蜀定理，a·x + b·y 能取到的最小正数恰是 gcd(a, b)。题目保证有解，所以 gcd(a, b) 只能是 1。",
-          "调用 exgcd(a, b, x, y)，返回时 x 满足 a·x + b·y = gcd(a, b) = 1，它就是一组解。",
-          "通解是 x + k·b：因为 a·(x + k·b) = a·x + k·a·b ≡ a·x (mod b)。所以把所有解对 b 取模，"
-          "落进 [0, b) 的那个就是唯一答案。",
-          "C++ 的 % 对负数返回负余数，必须写成 (x % b + b) % b。又因为 b ≥ 2 且 a·x ≡ 1 ≠ 0，"
-          "所以结果不会等于 0，落在 1..b−1，正是最小正整数解。",
-          "复杂度：与辗转相除同阶，b ≤ 2×10<sup>9</sup> 时递归不超过 50 层，O(log b)。"],
-    code=r'''#include <bits/stdc++.h>
-using namespace std;
-typedef long long ll;
-
-// 求 a*x + b*y = gcd(a,b) 的一组整数解，返回 gcd(a,b)
-ll exgcd(ll a, ll b, ll &x, ll &y) {
-    if (b == 0) {                       // 出口：a*1 + 0*0 = a
-        x = 1; y = 0;
-        return a;
+long long qpow(long long a, long long b) {
+    long long res = 1;
+    a %= MOD;
+    while (b > 0) {
+        if (b & 1) res = res * a % MOD;
+        a = a * a % MOD;
+        b >>= 1;
     }
-    ll x1, y1;
-    ll g = exgcd(b, a % b, x1, y1);     // 规模先变小
-    x = y1;                             // 回代：a 的系数
-    y = x1 - (a / b) * y1;              // 回代：b 的系数
-    return g;
+    return res;
+}
+
+int get_fail(int u, int pos) {
+    while (s[pos - len[u] - 1] != s[pos]) u = fail[u];
+    return u;
 }
 
 int main() {
-    ll a, b, x, y;
-    cin >> a >> b;
-
-    exgcd(a, b, x, y);                  // 得到 a*x + b*y = gcd(a,b) = 1
-    x = (x % b + b) % b;                // 归一化到 [0, b)：先 % 再 +b 再 %
-    cout << x << "\n";
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    long long k;
+    if (!(cin >> n >> k)) return 0;
+    string str;
+    cin >> str;
+    s[0] = '#';
+    len[0] = 0;  fail[0] = 1;
+    len[1] = -1; fail[1] = 0;
+    tot = 1; last = 0;
+    for (int i = 1; i <= n; ++i) {
+        s[i] = str[i - 1];
+        int c = s[i] - 'a';
+        int p = get_fail(last, i);
+        if (!ch[p][c]) {
+            int cur = ++tot;
+            len[cur] = len[p] + 2;
+            fail[cur] = ch[get_fail(fail[p], i)][c];
+            ch[p][c] = cur;
+        }
+        last = ch[p][c];
+        cnt[last]++;
+    }
+    for (int i = tot; i >= 2; --i) {
+        cnt[fail[i]] += cnt[i];
+        if (len[i] & 1) bucket[len[i]] += cnt[i];
+    }
+    long long ans = 1;
+    for (int L = (n & 1 ? n : n - 1); L >= 1 && k > 0; L -= 2) {
+        if (!bucket[L]) continue;
+        long long take = min(k, bucket[L]);
+        ans = ans * qpow(L, take) % MOD;
+        k -= take;
+    }
+    cout << (k > 0 ? -1 : ans) << '\n';
     return 0;
 }''',
-    explain=[
-        ("ll exgcd(ll a, ll b, ll &x, ll &y)", "x、y 用引用传递，答案靠它们带出；返回值是 gcd。"
-                                              "a、b 都是 long long，因为上限 2×10^9 已经贴着 int 的边缘。"),
-        ("if (b == 0) { x = 1; y = 0; return a; }",
-         "递归出口，也就是辗转相除的最后一步：此时 gcd = a，取 x = 1、y = 0 使 a·1 + 0·0 = a 成立。"),
-        ("exgcd(b, a % b, x1, y1)", "把 (a, b) 换成 (b, a mod b)。这是整个算法唯一“变小”的地方，"
-                                    "也是它必然终止的原因。"),
-        ("x = y1; y = x1 - (a / b) * y1;", "回代。由 b·x1 + (a − (a/b)·b)·y1 = g 直接对照系数得到，不能写反。"),
-        ("x = (x % b + b) % b;", "★ 归一化。exgcd 给的解可能为负（例如 a = 2、b = 3 时 x = −1），"
-                                 "负余数仍是负数，必须加 b 再取模才能落进 [0, b)。"),
-        ("cout &lt;&lt; x", "b ≥ 2 且 a·x ≡ 1 (mod b)，所以 x 不会是 0；归一化后的值就是最小正整数解。"),
-    ],
-    pitfalls=["输出 x 而不归一化：样例 3 10 恰好是正数 7，看不出问题；换 a = 2、b = 3 会输出 −1（正确答案 2），WA。",
-              "把 <code>x % b</code> 当成“取最小正数”：C++ 的余数跟随被除数符号，负数取模还是负数。",
-              "回代公式写错：把 <code>x = y1; y = x1 - (a/b)*y1;</code> 里的 x1、y1 对调，"
-              "样例 3 10 立刻输出 1 而不是 7。这两行必须从 a mod b 的展开式自己推一遍。",
-              "把递归参数换成 <code>exgcd(b, a % b, y, x)</code>（另一种紧凑写法）却照抄上面两行回代公式——"
-              "两种写法必须成套使用，混用会得到错误的符号。",
-              "参数用 int：a、b 到 2×10<sup>9</sup>，中间 <code>a / b</code>、乘法都贴着 int 上限，统一 long long 更安全。"],
-    sample="输入：\n3 10\n输出：\n7",
+    explain=[("char s[MAXN]; s[0] = '#';", "用 char 存原串省下 3 MB 空间，哨兵 '#' 与小写字母互不相等"),
+             ("if (len[i] & 1) bucket[len[i]] += cnt[i];", "只统计奇数长度回文串，按长度分桶"),
+             ("qpow(L, take)", "一次乘入全部 take 个长度为 L 的回文串，避免对 K ≤ 10¹² 逐个循环")],
+    pitfalls=["K 高达 10¹² 且某长度的总出现次数可超 int 范围，<code>k</code> 与 <code>bucket</code> 必须开 <code>long long</code>。",
+              "当 n = 10⁶ 时 <code>ch[MAXN][26]</code> 已占 ~104 MB，切勿再额外开未使用的 <code>num</code>/<code>trans</code> 数组导致 MLE。"],
 )
 
-PORTAL = {
-    "course": "数论入门",
-    "mark": "\u2124",
-    "home": "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/index.html",
-    "intro": "裴蜀定理、模逆元、快速幂背后的 Fermat\u2013Euler 定理，在《数论入门》里都有完整证明。"
-             "本节只给结论和用法，证明过程去那里补。",
-    "links": [
-        ("1.2", "Euclid 算法与 B\u00e9zout 恒等式",
-         "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/1-2.html",
-         "gcd 为什么能取余，exgcd 怎么解 ax+by=gcd 与线性丢番图方程"),
-        ("2.1", "同余、逆元与中国剩余定理",
-         "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/2-1.html",
-         "同余类的运算、模逆存在的条件、CRT 怎么合并多个模条件"),
-        ("2.2", "快速幂、Fermat\u2013Euler 与 Wilson 定理",
-         "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/2-2.html",
-         "a^(p-1)\u22611 的证明，以及它为什么能用来求逆元"),
-    ],
+CH2 = CH(
+    "[SHOI2011] 双倍回文", "P4287", "省选-", "https://www.luogu.com.cn/problem/P4287",
+    [P("若字符串 x 能写成 <code>w w^R w w^R</code>（其中 <code>w^R</code> 为 w 的翻转，且 w 非空），则称 x 为双倍回文。给定长为 n（n ≤ 5×10⁵）的小写字母串，求最长的双倍回文子串长度。")],
+    sample="输入：\n16\ngggabaabaabagg\n\n输出：\n12",
+    hint=["双倍回文等价于：长度为 4 的倍数、本身是回文串，且存在一个长度恰好等于自身一半的回文后缀。",
+          "在 PAM 上维护 <code>trans[u]</code>（长度 ≤ len[u]/2 的最长回文后缀），最后扫一遍所有节点即可。"],
+    idea=["若 u 是双倍回文，则 <code>len[u] % 4 == 0</code>，且其左半段与右半段均是长度为 <code>len[u]/2</code> 的回文串，即存在长度为 <code>len[u]/2</code> 的回文后缀。",
+          "建 PAM 时同步维护 <code>trans[cur]</code>：当 <code>len[cur] ≤ 2</code> 时 <code>trans[cur] = fail[cur]</code>；否则从 <code>t = trans[p]</code> 沿 <code>fail</code> 上跳，直到 <code>s[i - len[t] - 1] == c</code> 且 <code>(len[t] + 2) * 2 ≤ len[cur]</code>，令 <code>trans[cur] = ch[t][c]</code>。",
+          "最后遍历 <code>i = 2..tot</code>，只要满足 <code>len[i] % 4 == 0 &amp;&amp; len[trans[i]] * 2 == len[i]</code> 就更新答案，总时间 O(n)。"],
+    code=r'''#include <bits/stdc++.h>
+using namespace std;
+
+const int MAXN = 500005;
+
+int ch[MAXN][26], fail[MAXN], len[MAXN], trans[MAXN];
+char s[MAXN];
+int tot, last;
+
+int get_fail(int u, int pos) {
+    while (s[pos - len[u] - 1] != s[pos]) u = fail[u];
+    return u;
 }
 
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    string str;
+    if (!(cin >> n >> str)) return 0;
+    s[0] = '#';
+    len[0] = 0;  fail[0] = 1;
+    len[1] = -1; fail[1] = 0;
+    tot = 1; last = 0;
+    for (int i = 1; i <= n; ++i) {
+        s[i] = str[i - 1];
+        int c = s[i] - 'a';
+        int p = get_fail(last, i);
+        if (!ch[p][c]) {
+            int cur = ++tot;
+            len[cur] = len[p] + 2;
+            fail[cur] = ch[get_fail(fail[p], i)][c];
+            ch[p][c] = cur;
+            if (len[cur] <= 2) {
+                trans[cur] = fail[cur];
+            } else {
+                int t = trans[p];
+                while (s[i - len[t] - 1] != s[i] || (len[t] + 2) * 2 > len[cur])
+                    t = fail[t];
+                trans[cur] = ch[t][c];
+            }
+        }
+        last = ch[p][c];
+    }
+    int ans = 0;
+    for (int i = 2; i <= tot; ++i) {
+        if (len[i] % 4 == 0 && len[trans[i]] * 2 == len[i])
+            ans = max(ans, len[i]);
+    }
+    cout << ans << '\n';
+    return 0;
+}''',
+    explain=[("if (len[cur] <= 2) trans[cur] = fail[cur];", "长度为 1 或 2 时，最长真回文后缀的长度恰好不超过一半"),
+             ("(len[t] + 2) * 2 > len[cur]", "在 t 两端扩展后长度不能超过 len[cur]/2"),
+             ("len[i] % 4 == 0 && len[trans[i]] * 2 == len[i]", "判定 w 为非空串且前后两半均为回文")],
+    pitfalls=["忘记判断 <code>len[i] % 4 == 0</code>，会把形如 <code>\"abaaba\"</code>（长 6，前半 <code>\"aba\"</code> 为奇回文）误判为双倍回文。",
+              "若在更新 <code>trans[cur]</code> 时误从 <code>fail[cur]</code> 开始暴力跳 <code>fail</code>，最坏情况（如串 <code>\"aaaa...\"</code>）会退化到 O(n²) 超时。"],
+)
+
 LESSONS = [LESSON(
-    37, "最大公约数、同余与快速幂",
-    "数论应用的三件套：辗转相除求 gcd 与 lcm、扩展欧几里得解同余方程与逆元、"
-    "二进制拆分求 a^b mod m。每一件都附一条防溢出规矩：lcm 先除后乘、快速幂每步取模、乘积超范围上 __int128。",
-    65, ["gcd", "扩展欧几里得", "快速幂"], "普及/提高-",
-    SEC, math=M, portal=PORTAL, check=CHECK, challenge=CH, challenge2=CH2,
-    refs=["《算法竞赛入门笔记》数论章节：gcd、同余与快速幂",
-          "《算法竞赛进阶指南》0x33 同余：扩展欧几里得与逆元",
-          "《算法竞赛试炼场：洛谷300题精析》P1226、P1082 两题的精析",
-          "《算法竞赛黄金法则：提高算法和思考力的77项技巧》第 31 条：把乘法搬到大类型里算"],
+    37, "回文自动机（PAM / 回文树）",
+    "掌握 PAM 的双根结构、均摊 O(n) 增量构造、Fail 树频次汇总与 trans 指针维护。",
+    80, ["PAM", "回文树", "回文子串计数"], "省选-",
+    SEC, math=M, check=CHECK, challenge=CH1, challenge2=CH2,
+    refs=["OI Wiki · 回文树（PAM）", "《算法竞赛进阶指南》字符串专题"],
 )]

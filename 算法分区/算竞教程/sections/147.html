@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>半平面交 · 算竞教程</title>
+<meta name="description" content="掌握有向直线表达半平面与 S&amp;I 双端队列核心模板，并学会将线性不等式、上包络与可见性约束转化为半平面交求解。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="147" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 147 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>147 · 半平面交</h1><div class="sub" id="b0">掌握有向直线表达半平面与 S&amp;I 双端队列核心模板，并学会将线性不等式、上包络与可见性约束转化为半平面交求解。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 80 分钟</span><span>半平面交</span><span>极角排序</span><span>双端队列</span></div><p id="b1">本节先建立<b>有向直线表示半平面</b>与<b>极角排序 + 双端队列（S&amp;I 算法）</b>求凸多边形可行域的完整框架，再扩展到<b>线性不等式与上包络转化</b>，解决水平可见直线、凸多边形概率与瞭望塔等省选经典模型。</p><div class="quote" id="b2">半平面交本质上是把一组二维线性不等式的公共可行域在 O(n log n) 内求出：按极角逆时针扫描，双端队列维护当前有效边界，先弹队尾再弹队头，末了首尾互删收口。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">半平面交：用有向直线左侧表达可行域，双端队列维护凸壳</b><span class="icover" id="b4">覆盖：半平面定义 / 极角排序 / 双端队列接口</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">一条有向直线 <code>L = (P, v)</code>（过点 <code>P</code>、方向向量为 <code>v</code>）把平面分为左、右两侧。在计算几何中统一约定：<b>半平面取有向直线的左侧（含边界）</b>，即满足叉积 <code>cross(v, Q - P) ≥ 0</code> 的点 <code>Q</code> 构成的集合。</p><p id="b6">多个半平面的交集称为<b>半平面交</b>。由于每个半平面都是凸集，它们的交集必然是一个凸区域（可能是有限凸多边形、无界凸域、线段、单点或空集）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">求 <code>n</code> 个半平面的交多边形（凸多边形求交、多边形的核）：时间 <code>O(n log n)</code>，空间 <code>O(n)</code>；</li><li id="b8">判定二维线性不等式组 <code>Aᵢx + Bᵢy + Cᵢ ≤ 0</code> 是否有解，或求可行域面积 / 最优极点；</li><li id="b9">适用边界：仅适用于<b>线性约束</b>；若约束为圆弧或二次曲线，需改用扫描线或数值积分；若交集可能无界，应先加入四条极大外框边界（如 <code>±10⁹</code>）截断。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">核心表示与双端队列骨架</div><pre id="b11"><code><span class="k">struct</span> P { <span class="k">double</span> x, y; };
+<span class="k">struct</span> L {
+    P p, v;     <span class="c">// 过点 p，方向向量 v，左侧为有效半平面</span>
+    <span class="k">double</span> ang; <span class="c">// atan2(v.y, v.x)</span>
+};
+<span class="c">// 判点 q 是否严格在有向直线 l 的右侧（非法区域）</span>
+<span class="k">bool</span> <span class="f">on_right</span>(<span class="k">const</span> L &amp;l, P q) {
+    <span class="k">return</span> <span class="f">cross</span>(l.v, q - l.p) &lt; -EPS; <span class="c">// 需判空集/严格可行域时改为 &lt;= EPS</span>
+}
+<span class="c">// 极角排序 + 双端队列：q[hd..tl] 存半平面，pt[hd..tl-1] 存相邻交点</span></code></pre><table><thead><tr><th id="b12">要素 / 接口</th><th id="b13">含义与复杂度</th></tr></thead><tbody><tr><td id="b14"><code>L{p, v, ang}</code></td><td id="b15">有向直线与极角 <code>atan2(v.y, v.x) ∈ (-π, π]</code>，排序 <code>O(n log n)</code></td></tr><tr><td id="b16"><code>on_right(l, q)</code></td><td id="b17">用 <code>cross(l.v, q - l.p)</code> 判定点 <code>q</code> 是否落在新半平面外，<code>O(1)</code></td></tr><tr><td id="b18"><code>inter(a, b)</code></td><td id="b19">参数方程求两不平行直线交点：<code>a.p + a.v * (cross(b.v, a.p - b.p) / cross(a.v, b.v))</code>，<code>O(1)</code></td></tr><tr><td id="b20"><code>q[hd..tl]</code></td><td id="b21">双端队列维护有效半平面，每条边至多入队出队各一次，扫描 <code>O(n)</code></td></tr></tbody></table><figure class="dia dia-queue"><figcaption id="b22">双端队列维护半平面交（q 存有效边，相邻两边的交点依次构成凸壳顶点）</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>L0 (下底)</b><u class="q-head">队头</u></div><div class="dcell"><i>1</i><b>L1 (右壁)</b></div><div class="dcell"><i>2</i><b>L2 (右上斜)</b></div><div class="dcell hl"><i>3</i><b>L3 (顶边)</b><u class="q-tail">队尾</u></div></div><div class="dnote">插入新边 L4 前：先看队尾交点 inter(L2, L3) 是否在 L4 右侧，再看队头交点 inter(L0, L1) 是否在 L4 右侧</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b23"><div class="tq">为什么要把多边形的边按逆时针录入半平面交，顺时针录入结果会怎样？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：按逆时针录入才能让多边形内部落在每条有向边的左侧；若顺时针录入，左侧指向多边形外部，求交后要么变成外框剩余区域，要么直接空集。理由：右手定则决定向量 v 逆时针转 90 度指向左侧，逆时针绕行时内部恒在左手边。常见错路：读入多边形顶点未确认方向，遇到顺时针输入直接建边导致 WA，保险做法是先算有向面积若为负则 reverse。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b24">半平面交双端队列的三个关键拐点：平行去重、弹出顺序与首尾收口</b><span class="dcover" id="b25">覆盖：平行去重 / 弹出顺序反例 / 首尾收口证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b26">问题：把 <code>n</code> 条半平面按极角排好序后逐条加入双端队列，为什么不能保留平行边、不能先去队头再去队尾、且循环结束后还必须首尾互删？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b27">① 同极角平行边必须只留最左侧一条</span></div><p id="b28">若两条半平面方向向量同向平行（极角差 <code>|a.ang - b.ang| &lt; EPS</code>），其中一个半平面完全包含另一个。如果两条都入队，求交点 <code>inter(a, b)</code> 会出现分母 <code>cross(a.v, b.v) = 0</code> 导致 <code>NaN</code>。排序时对极角相等者把<b>更靠左</b>（收紧约束更强）的排在前面：<code>cross(a.v, b.p - a.p) &lt; 0</code> 则 <code>a</code> 在 <code>b</code> 左侧；排序后跳过与上一条极角相同的边。</p><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：两条向右的水平半平面 <code>y ≥ 0</code>（过 (0,0)）与 <code>y ≥ 2</code>（过 (0,2)），方向均为 (1,0)。计算 <code>cross((1,0), (0,0)-(0,2)) = -2 &lt; 0</code>，说明 <code>y ≥ 2</code> 在 <code>y ≥ 0</code> 左侧，更严格；保留 <code>y ≥ 2</code> 并舍弃 <code>y ≥ 0</code> 不会丢失任何边界。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b30">② 为什么必须「先弹队尾，再弹队头」？</span></div><p id="b31">新半平面 <code>L</code> 加入时，按极角递增顺序它紧贴在当前队尾之后。若当前队列中只剩 2 条边（1 个交点 <code>P</code>）且 <code>P</code> 落在 <code>L</code> 右侧，同时该交点其实是被 <code>L</code> 与更早的队尾边共同推翻的：若先弹队头，会把将来收口还需要用到的有效队头边误删，而把本该淘汰的旧队尾边留在队里。</p><figure class="dia dia-compare"><figcaption id="b32">先去尾再去头 vs 先去头再去尾的关键差别</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">先弹队尾再弹队头（正确）</div><ul><li id="b33">先淘汰被新边覆盖的最近队尾边</li><li id="b34">仅当队内仍 ≥ 2 条边时检查队头交点</li><li id="b35">遇到半圆大转角时队头有效边安全保留</li></ul></div><div class="dcmp r"><div class="dcmp-h">先弹队头再弹队尾（反例 WA）</div><ul><li id="b36">队内剩两条边时交点在 L 右侧</li><li id="b37">先弹队头会误删最初的底边 L0</li><li id="b38">残留失效的旧队尾边导致交集算错</li></ul></div></div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b39">验证：构造 3 条边：底边 <code>y ≥ 0</code>（极角 0）、斜边 <code>x + y ≤ 4</code>（极角 3π/4）、左切边 <code>x ≤ 1</code>（极角 π/2 改为极角 5π/4 的 <code>y - x ≤ -1</code> 覆盖原交点）。新边转角超过 π/2 时，先删队尾才能保证剩余队列与新边形成正确凸角。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b40">③ 循环结束后为什么必须「用队头弹队尾」收口？</span></div><p id="b41">所有边扫描完毕后，队列是一条按极角递增展开的折链，但队尾边从未拿最初的<b>队头边 <code>q[hd]</code></b>做过合法性校验。最后加入的几条边可能已经绕回第一象限下方，把队尾与倒数第二条边的交点推到了 <code>q[hd]</code> 的右侧。执行 <code>while (hd &lt; tl &amp;&amp; on_right(q[hd], pt[tl - 1])) tl--;</code> 即可清除尾部冗余边，再补上首尾交点 <code>inter(q[tl], q[hd])</code> 封闭成凸多边形。</p><div class="dcheck"><b>验证 / 关键</b><p id="b42">验证：正方形四边外加一条切掉右上角的极角偏大斜边，扫描结束时旧顶边与斜边的交点落在底边 <code>q[hd]</code> 下方，首尾收口一步将其弹出，否则面积会出现负三角形倒扣。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b43">结论：S&amp;I 半平面交算法由「极角排序去重 + 先弹队尾再弹队头 + 末了队头弹队尾」三步构成，总时间复杂度 <code>O(n log n)</code>，空间 <code>O(n)</code>；若最终 <code>tl - hd + 1 &lt; 3</code> 则交面积为 0。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b44"><div class="tq">收口阶段已经写了用 q[hd] 弹队尾，还需要再写一次用 q[tl] 弹队头吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不需要。理由：每次把新半平面压入队尾之前，都已经执行过 while (hd < tl && on_right(L, pt[hd])) hd++，因此在最后一条合法队尾边 q[tl] 入队时，队头交点已经受过它的检验；此后哪怕再弹出若干队尾边，剩下的新队尾也早已检验过队头。常见错路：只漏写「队头弹队尾」而误写「队尾弹队头」，导致无用边残留在队尾。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b45">半平面交落地：求多个凸多边形的交集面积</b><span class="cover" id="b46">覆盖：洛谷 P4196 / S&amp;I 半平面交模板</span></div><div class="walk-req"><b>需求</b><p id="b47">例题 · 【模板】半平面交 / [CQOI2006] 凸多边形 · <a href="https://www.luogu.com.cn/problem/P4196" target="_blank" rel="noopener">洛谷 P4196</a> <span class="badge diff">省选/NOI-</span> —— 给出 <code>n ≤ 10</code> 个逆时针给出的凸多边形（每个顶点数 <code>mᵢ ≤ 50</code>），求它们公共交集的面积，保留 3 位小数。</p></div><div class="walk-step"><div class="ws-h" id="b48"><span class="ws-n">1</span> ① 极角排序与平行去重</div><div class="cap" id="b49">极角排序并去重同向平行边</div><pre id="b50"><code><span class="k">bool</span> <span class="f">cmp</span>(<span class="k">const</span> L &amp;a, <span class="k">const</span> L &amp;b) {
+    <span class="k">if</span> (<span class="f">fabs</span>(a.ang - b.ang) &gt; EPS) <span class="k">return</span> a.ang &lt; b.ang;
+    <span class="k">return</span> <span class="f">cross</span>(a.v, b.p - a.p) &lt; -EPS; <span class="c">// 同极角时，更靠左（约束更紧）的排前面</span>
+}
+<span class="k">sort</span>(lines.<span class="k">begin</span>(), lines.<span class="k">end</span>(), cmp);
+<span class="k">int</span> m = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; (<span class="k">int</span>)lines.<span class="k">size</span>(); i++) {
+    <span class="k">if</span> (i == <span class="n">0</span> || <span class="f">fabs</span>(lines[i].ang - lines[i - <span class="n">1</span>].ang) &gt; EPS)
+        lines[m++] = lines[i];
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b51">注意比较极角不能直接 <code>return a.ang &lt; b.ang</code> 后不管平行边：浮点误差下两条平行边极角可能差 <code>1e-16</code>，必须用 <code>fabs(a.ang - b.ang) &gt; EPS</code> 判等后再把更靠左的一条放前面。</p></div></div><div class="walk-step"><div class="ws-h" id="b52"><span class="ws-n">2</span> ② 双端队列增量维护与收口</div><div class="cap" id="b53">S&amp;I 核心循环</div><pre id="b54"><code><span class="k">int</span> hd = <span class="n">0</span>, tl = <span class="n">0</span>;
+q[<span class="n">0</span>] = lines[<span class="n">0</span>];
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; m; i++) {
+    <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(lines[i], pt[tl - <span class="n">1</span>])) tl--;
+    <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(lines[i], pt[hd])) hd++;
+    q[++tl] = lines[i];
+    <span class="k">if</span> (hd &lt; tl) {
+        <span class="k">if</span> (<span class="f">fabs</span>(<span class="f">cross</span>(q[tl].v, q[tl - <span class="n">1</span>].v)) &lt; EPS) <span class="k">return</span> <span class="n">0.0</span>; <span class="c">// 反向平行且互斥</span>
+        pt[tl - <span class="n">1</span>] = <span class="f">inter</span>(q[tl], q[tl - <span class="n">1</span>]);
+    }
+}
+<span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(q[hd], pt[tl - <span class="n">1</span>])) tl--;
+<span class="k">if</span> (tl - hd + <span class="n">1</span> &lt; <span class="n">3</span>) <span class="k">return</span> <span class="n">0.0</span>;
+pt[tl] = <span class="f">inter</span>(q[tl], q[hd]);</code></pre><figure class="dia dia-flow"><figcaption id="b55">半平面交 S&amp;I 算法执行流程</figcaption><div class="dflow"><div class="dn">录入全部逆时针有向边并计算 atan2 极角</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>sort + 平行去重</code></div><div class="dt">同极角仅保留最左侧半平面</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>while (hd &lt; tl &amp;&amp; on_right(L, pt[tl-1])) tl--;</code></div><div class="dt">先弹失效队尾</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>while (hd &lt; tl &amp;&amp; on_right(L, pt[hd])) hd++;</code></div><div class="dt">再弹失效队头</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>循环结束后用 q[hd] 弹队尾，剩余边数 ≥ 3？</div><div class="darms"><span class="arm ok"><i>是</i>补首尾交点，叉积求凸多边形面积</span><span class="arm no"><i>否</i>交集退化，输出 0.000</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b56">当队内出现反向平行边（夹角 π 且叉积为 0）时，说明两侧半平面互斥或夹出零面积带，直接提前返回 0，避免 <code>inter()</code> 除以 0。</p></div></div><div class="walk-step"><div class="ws-h" id="b57"><span class="ws-n">3</span> ③ 完整程序（C++17）</div><div class="cap" id="b58">完整可编译代码（C++17）</div><pre id="b59"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">10</span>;
+
+<span class="k">struct</span> P {
+    <span class="k">double</span> x, y;
+    P <span class="k">operator</span>+(<span class="k">const</span> P &amp;o) <span class="k">const</span> { <span class="k">return</span> {x + o.x, y + o.y}; }
+    P <span class="k">operator</span>-(<span class="k">const</span> P &amp;o) <span class="k">const</span> { <span class="k">return</span> {x - o.x, y - o.y}; }
+    P <span class="k">operator</span>*(<span class="k">double</span> k) <span class="k">const</span> { <span class="k">return</span> {x * k, y * k}; }
+};
+
+<span class="k">double</span> <span class="f">cross</span>(P a, P b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+
+<span class="k">struct</span> L {
+    P p, v;
+    <span class="k">double</span> ang;
+    <span class="f">L</span>() {}
+    <span class="f">L</span>(P a, P b) : <span class="f">p</span>(a), <span class="f">v</span>(b - a), <span class="f">ang</span>(<span class="f">atan2</span>(v.y, v.x)) {}
+};
+
+<span class="k">bool</span> <span class="f">on_right</span>(<span class="k">const</span> L &amp;l, P q) { <span class="k">return</span> <span class="f">cross</span>(l.v, q - l.p) &lt; -EPS; }
+
+P <span class="f">inter</span>(<span class="k">const</span> L &amp;a, <span class="k">const</span> L &amp;b) {
+    <span class="k">double</span> t = <span class="f">cross</span>(b.v, a.p - b.p) / <span class="f">cross</span>(a.v, b.v);
+    <span class="k">return</span> a.p + a.v * t;
+}
+
+<span class="k">double</span> <span class="f">half_plane_area</span>(<span class="k">vector</span>&lt;L&gt; &amp;ls) {
+    <span class="k">sort</span>(ls.<span class="k">begin</span>(), ls.<span class="k">end</span>(), [](<span class="k">const</span> L &amp;a, <span class="k">const</span> L &amp;b) {
+        <span class="k">if</span> (<span class="f">fabs</span>(a.ang - b.ang) &gt; EPS) <span class="k">return</span> a.ang &lt; b.ang;
+        <span class="k">return</span> <span class="f">cross</span>(a.v, b.p - a.p) &lt; -EPS;
+    });
+    <span class="k">int</span> m = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; (<span class="k">int</span>)ls.<span class="k">size</span>(); i++) {
+        <span class="k">if</span> (i == <span class="n">0</span> || <span class="f">fabs</span>(ls[i].ang - ls[i - <span class="n">1</span>].ang) &gt; EPS) ls[m++] = ls[i];
+    }
+    ls.<span class="f">resize</span>(m);
+    <span class="k">if</span> (m &lt; <span class="n">3</span>) <span class="k">return</span> <span class="n">0.0</span>;
+    <span class="k">vector</span>&lt;L&gt; <span class="f">q</span>(m + <span class="n">5</span>);
+    <span class="k">vector</span>&lt;P&gt; <span class="f">pt</span>(m + <span class="n">5</span>);
+    <span class="k">int</span> hd = <span class="n">0</span>, tl = <span class="n">0</span>;
+    q[<span class="n">0</span>] = ls[<span class="n">0</span>];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; m; i++) {
+        <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(ls[i], pt[tl - <span class="n">1</span>])) tl--;
+        <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(ls[i], pt[hd])) hd++;
+        q[++tl] = ls[i];
+        <span class="k">if</span> (hd &lt; tl) {
+            <span class="k">if</span> (<span class="f">fabs</span>(<span class="f">cross</span>(q[tl].v, q[tl - <span class="n">1</span>].v)) &lt; EPS) <span class="k">return</span> <span class="n">0.0</span>;
+            pt[tl - <span class="n">1</span>] = <span class="f">inter</span>(q[tl], q[tl - <span class="n">1</span>]);
+        }
+    }
+    <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(q[hd], pt[tl - <span class="n">1</span>])) tl--;
+    <span class="k">if</span> (tl - hd + <span class="n">1</span> &lt; <span class="n">3</span>) <span class="k">return</span> <span class="n">0.0</span>;
+    pt[tl] = <span class="f">inter</span>(q[tl], q[hd]);
+    <span class="k">double</span> area = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = hd; i &lt;= tl; i++) {
+        P a = pt[i], b = pt[i == tl ? hd : i + <span class="n">1</span>];
+        area += <span class="f">cross</span>(a, b);
+    }
+    <span class="k">return</span> <span class="f">fabs</span>(area) * <span class="n">0.5</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;L&gt; ls;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">int</span> k;
+        <span class="k">cin</span> &gt;&gt; k;
+        <span class="k">vector</span>&lt;P&gt; <span class="f">poly</span>(k);
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; k; j++) <span class="k">cin</span> &gt;&gt; poly[j].x &gt;&gt; poly[j].y;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; k; j++) ls.<span class="f">emplace_back</span>(poly[j], poly[(j + <span class="n">1</span>) % k]);
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">3</span>) &lt;&lt; <span class="f">half_plane_area</span>(ls) &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b60">时间复杂度 <code>O(M log M)</code>（<code>M = ∑mᵢ ≤ 500</code>），空间 <code>O(M)</code>。所有凸多边形交集必为有限区域，无需外框。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b61">竞赛用法：遇到「凸多边形交」「多边形的核」「二维线性不等式组可行域面积」直接套用本模板；核心时间 <code>O(n log n)</code>，高频坑在于 <code>on_right</code> 的 <code>&lt; -EPS</code> 与 <code>&lt;= EPS</code> 取舍以及反向平行除零。</p><div class="tags" id="b62"><span>模型：半平面交</span> <span>O(n log n)</span> <span>坑：先去尾再去头</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b63"><div class="tq">如果题目只问「是否存在严格内点（面积 &gt; 0）」而不是求面积，on_right 里的 -EPS 和 +EPS 有什么区别？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：判定是否存在严格内点（如多边形是否存在面积 &gt; 0 的核或严格不等式是否有解）时，应把 on_right 改为 cross(l.v, q - l.p) <= EPS（或者在交多边形求出后检查面积是否 > EPS），让三线共点也触发弹出。理由：若三条半平面刚好交于一点形成零面积退化点，用 < -EPS 会把三边全保留下来，使 tl - hd + 1 == 3 误判为有解。常见错路：只判边数 >= 3 却未判面积或未收紧 EPS，导致临界相切数据 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b64">线性不等式转半平面与上包络单调栈特例</b><span class="icover" id="b65">覆盖：不等式转半平面 / 上包络单调栈</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b66">很多题目并不直接给出多边形，而是给出一般式不等式 <code>Ax + By + C ≤ 0</code>（或 <code>y ≥ kᵢx + bᵢ</code>）。只要把不等式写成有向直线，就能无缝套入半平面交；当所有约束全是 <code>y ≥ kᵢx + bᵢ</code>（极角均在 <code>(-π/2, π/2)</code> 内）时，交集成为开口向上的<b>上包络（下凸壳）</b>，甚至可退化为更简单的<b>斜率排序 + 单调栈</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b67">一般式 <code>Ax + By + C ≤ 0</code> 转半平面（保证左侧为 <code>≤ 0</code>）：取方向向量 <code>v = (B, -A)</code>，直线上任一点 <code>P = (-C/A, 0)</code>（<code>|A| &gt; EPS</code>）或 <code>(0, -C/B)</code>（<code>|B| &gt; EPS</code>）；</li><li id="b68">上包络模型（如可见直线、斜率优化几何版）：斜率升序、同斜率截距降序去重后，只需单调栈弹栈顶，代码量减半且常数更小，时间 <code>O(n log n)</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b69">一般线性不等式转有向半平面（符号推导防错）</div><pre id="b70"><code><span class="c">// 将 Ax + By + C &lt;= 0 转为左侧有效的有向直线 L(p, v)</span>
+<span class="c">// 验证：v = (B, -A)，取一点 Q，cross(v, Q - P) = B(y - y0) + A(x - x0) = Ax + By + C</span>
+<span class="c">// 所以要让左侧为 &lt;= 0，应取反向 v = (-B, A)！</span>
+<span class="c">// 核对：cross((-B, A), (x-x0, y-y0)) = -B(y-y0) - A(x-x0) = -(Ax + By + C) &gt;= 0 &lt;=&gt; Ax + By + C &lt;= 0</span>
+L <span class="f">from_ineq</span>(<span class="k">double</span> A, <span class="k">double</span> B, <span class="k">double</span> C) {
+    P v = {-B, A};
+    P p = (<span class="f">fabs</span>(A) &gt; <span class="f">fabs</span>(B)) ? P{-C / A, <span class="n">0.0</span>} : P{<span class="n">0.0</span>, -C / B};
+    <span class="k">return</span> <span class="f">L</span>(p, p + v);
+}</code></pre><table><thead><tr><th id="b71">约束形式</th><th id="b72">转化方式与注意事项</th></tr></thead><tbody><tr><td id="b73"><code>Ax + By + C ≤ 0</code></td><td id="b74">方向 <code>v = (-B, A)</code>；特判 <code>|A|, |B| &lt; EPS</code> 时的恒成立 / 无解</td></tr><tr><td id="b75"><code>y ≥ kᵢx + bᵢ</code></td><td id="b76">方向 <code>v = (1, kᵢ)</code>，过点 <code>(0, bᵢ)</code>；单侧极角可用单调栈维护上包络</td></tr><tr><td id="b77">无界可行域</td><td id="b78">在半平面集里额外加入 <code>x ≥ -M, x ≤ M, y ≥ -M, y ≤ M</code> 四条外框边</td></tr></tbody></table></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b79">用法 · 水平可见直线：半平面交退化为上包络单调栈</b><span class="cover" id="b80">覆盖：上包络单调栈 / 洛谷 P3194</span></div><div class="walk-req"><b>需求</b><p id="b81">对应题目：<a href="https://www.luogu.com.cn/problem/P3194" target="_blank" rel="noopener">洛谷 P3194 [HNOI2008] 水平可见直线</a> <span class="badge diff">省选/NOI-</span> —— 给出 <code>n ≤ 5×10⁴</code> 条直线 <code>y = Aᵢx + Bᵢ</code>，从 <code>y = +∞</code> 向下看，求能看到（存在一段非零长度不被其他直线盖住）的所有直线编号，升序输出。</p></div><div class="walk-step"><div class="ws-h" id="b82"><span class="ws-n">1</span> ① 斜率去重与单调栈维护上包络</div><div class="cap" id="b83">单调栈求上包络</div><pre id="b84"><code><span class="c">// 斜率升序；同斜率只保留截距 B 最大的一条（上面的完全盖住下面的）</span>
+<span class="k">sort</span>(a.<span class="k">begin</span>(), a.<span class="k">end</span>(), [](<span class="k">const</span> Line &amp;u, <span class="k">const</span> Line &amp;v) {
+    <span class="k">if</span> (u.k != v.k) <span class="k">return</span> u.k &lt; v.k;
+    <span class="k">return</span> u.b &gt; v.b;
+});
+<span class="c">// 交点横坐标：k1*x + b1 = k2*x + b2 =&gt; x = (b2 - b1) / (k1 - k2)</span>
+<span class="k">auto</span> inter_x = [](<span class="k">const</span> Line &amp;u, <span class="k">const</span> Line &amp;v) {
+    <span class="k">return</span> (<span class="k">double</span>)(v.b - u.b) / (<span class="k">double</span>)(u.k - v.k);
+};
+<span class="k">vector</span>&lt;Line&gt; st;
+<span class="k">for</span> (<span class="k">auto</span> &amp;ln : a) {
+    <span class="k">if</span> (!st.<span class="k">empty</span>() &amp;&amp; st.<span class="f">back</span>().k == ln.k) <span class="k">continue</span>; <span class="c">// 同斜率低截距直接忽略</span>
+    <span class="k">while</span> (st.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp; <span class="f">inter_x</span>(st[st.<span class="k">size</span>() - <span class="n">2</span>], ln) &lt;= <span class="f">inter_x</span>(st[st.<span class="k">size</span>() - <span class="n">2</span>], st.<span class="f">back</span>()) + EPS)
+        st.<span class="k">pop_back</span>();
+    st.<span class="k">push_back</span>(ln);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">等价于求全部半平面 <code>y ≥ Aᵢx + Bᵢ</code> 的交。按斜率升序（即极角升序）扫描，若新直线与次栈顶的交点横坐标 <code>≤</code> 栈顶与次栈顶的交点横坐标，说明栈顶直线被完全遮挡（或仅露一个零长度交点），直接弹出。</p></div></div><div class="walk-step"><div class="ws-h" id="b86"><span class="ws-n">2</span> ② 完整程序（C++17）</div><div class="cap" id="b87">完整可编译代码（C++17）</div><pre id="b88"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">10</span>;
+
+<span class="k">struct</span> Line {
+    <span class="k">long</span> <span class="k">long</span> k, b;
+    <span class="k">int</span> id;
+};
+
+<span class="k">double</span> <span class="f">inter_x</span>(<span class="k">const</span> Line &amp;u, <span class="k">const</span> Line &amp;v) {
+    <span class="k">return</span> (<span class="k">double</span>)(v.b - u.b) / (<span class="k">double</span>)(u.k - v.k);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;Line&gt; <span class="f">a</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">cin</span> &gt;&gt; a[i].k &gt;&gt; a[i].b;
+        a[i].id = i + <span class="n">1</span>;
+    }
+    <span class="k">sort</span>(a.<span class="k">begin</span>(), a.<span class="k">end</span>(), [](<span class="k">const</span> Line &amp;u, <span class="k">const</span> Line &amp;v) {
+        <span class="k">if</span> (u.k != v.k) <span class="k">return</span> u.k &lt; v.k;
+        <span class="k">return</span> u.b &gt; v.b;
+    });
+    <span class="k">vector</span>&lt;Line&gt; st;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;ln : a) {
+        <span class="k">if</span> (!st.<span class="k">empty</span>() &amp;&amp; st.<span class="f">back</span>().k == ln.k) <span class="k">continue</span>;
+        <span class="k">while</span> (st.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp;
+               <span class="f">inter_x</span>(st[st.<span class="k">size</span>() - <span class="n">2</span>], ln) &lt;= <span class="f">inter_x</span>(st[st.<span class="k">size</span>() - <span class="n">2</span>], st.<span class="f">back</span>()) + EPS) {
+            st.<span class="k">pop_back</span>();
+        }
+        st.<span class="k">push_back</span>(ln);
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ans;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;ln : st) ans.<span class="k">push_back</span>(ln.id);
+    <span class="k">sort</span>(ans.<span class="k">begin</span>(), ans.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; (<span class="k">int</span>)ans.<span class="k">size</span>(); i++) {
+        <span class="k">if</span> (i) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+        <span class="k">cout</span> &lt;&lt; ans[i];
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b89">用整数斜率 <code>k</code> 和截距 <code>b</code> 排序，只在求交点横坐标时转 <code>double</code>（也可写成交叉乘 <code>__int128</code> 彻底免去浮点误差），时间复杂度 <code>O(n log n)</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b90">竞赛用法：当所有半平面都朝上（<code>y ≥ kx + b</code>）或都朝下时，直接化简为斜率排序 + 单调栈，避开 <code>atan2</code> 精度与外框设置；注意交点重合（<code>≤ +EPS</code>）也算不可见。</p><div class="tags" id="b91"><span>模型：上包络半平面交</span> <span>O(n log n)</span> <span>坑：三线共点弹出</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b92"><div class="tq">在 P3194 中如果把弹出条件里的 <= inter_x(...) + EPS 误写成 < inter_x(...) - EPS，会在什么数据上出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：在三条不同斜率的直线交于同一点（三线共点）时会多保留中间那条直线导致 WA。理由：题目要求必须能看到一条非零长度的线段才算可见；当三条直线交于同一点时，中间斜率的直线只在单个交点处触及上包络，可见长度为 0，应当弹出。常见错路：忽略「单点不算可见」的边界约定，直接抄常规凸包严格不等号。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b93">半平面交最容易犯的 4 个错</div><p id="b94"><b>错 1（先弹队头再弹队尾）：</b>顺序写反会在大转角反例下误删队头有效边，正确写法永远是先 <code>while (...) tl--</code> 再 <code>while (...) hd++</code>。</p><p id="b95"><b>错 2（忘写首尾互删）：</b>主循环结束后未执行 <code>while (hd &lt; tl &amp;&amp; on_right(q[hd], pt[tl - 1])) tl--</code>，导致队尾残留失效边，凸多边形交错自交。</p><p id="b96"><b>错 3（平行边未去重或反向平行除零）：</b>同极角两条平行线不按「更靠左优先」去重，或未特判 <code>fabs(cross(q[tl].v, q[tl-1].v)) &lt; EPS</code>，交点出现 <code>NaN</code>。</p><p id="b97"><b>错 4（一般式不等式符号写反）：</b>把 <code>Ax + By + C ≤ 0</code> 误取方向 <code>(B, -A)</code> 而非 <code>(-B, A)</code>，导致有效区域全翻到右侧。</p></div><div class="reproduce"><div class="rt" id="b98">自己动手复现</div><p id="b99">不看代码独立默写 S&amp;I 半平面交模板（极角排序去重 + 双端队列 + 首尾收口），用随机凸多边形与网格采样暴力面积对拍 500 组。</p><p id="b100">刻意把主循环中的「先弹队尾再弹队头」互换，以及删掉循环后的首尾互删，观察对拍在第几组数据报错。</p></div><div class="mathcard"><div class="mt" id="b101">数学补给 · 数学补给：半平面交复杂度与一般式方向验证</div><p id="b102"><b>复杂度来源</b>：排序耗时 <code>O(n log n)</code>。进入双端队列阶段后，每条去重后的半平面恰好被压入队尾一次，且至多从队头或队尾被弹出一次，因此双端队列维护阶段总操作次数严格不超过 <code>2n</code>，均摊 <code>O(n)</code>；求交与面积累加均为 <code>O(n)</code>。</p><p id="b103"><b>空间估算</b>：每条直线结构体约 40 字节，<code>n = 10⁵</code> 时 <code>ls / q / pt</code> 三个数组合计约 <code>10⁵ × (40 + 40 + 16) ≈ 9.6 MB</code>，远低于常规 128 MB 限制。</p><p id="b104"><b>方向向量口诀</b>：对有向直线 <code>v = (vₓ, vᵧ)</code>，左侧法向量为 <code>(-vᵧ, vₓ)</code>。若要表示 <code>Ax + By + C ≤ 0</code>，需要 <code>(-vᵧ)(x - x₀) + vₓ(y - y₀) ≥ 0</code> 与 <code>-A(x - x₀) - B(y - y₀) ≥ 0</code> 同号，令 <code>vₓ = -B, vᵧ = A</code> 即可一次写对。</p></div><div class="box tip"><div class="t" id="b105">自测：能全部回答再进下一节</div><ul><li id="b106">能口述半平面交 S&amp;I 算法的四个阶段：极角排序去重、先弹队尾、再弹队头、末了队头弹队尾。</li><li id="b107">能把任意线性不等式 Ax + By + C ≤ 0 准确写成左侧有效的有向直线，不搞反方向。</li><li id="b108">能判断何时需要加极大外框，以及何时可以直接退化为斜率排序单调栈。</li></ul></div><div class="challenge"><div class="ct" id="b109">挑战题 · [SCOI2015] 小凸想跑步</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b110">洛谷 P4250</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4250" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b111">逆时针给出一个 <code>n ≤ 10⁵</code> 顶点的凸多边形 <code>P₀, P₁, …, Pₙ₋₁</code>。在多边形内均匀随机选一点 <code>Q</code>，求满足「<code>△QP₀P₁</code> 的面积不超过其他任意 <code>△QPᵢPᵢ₊₁</code> 面积」的概率，保留 4 位小数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b112">把 △QP₀P₁ ≤ △QPᵢPᵢ₊₁ 用有向叉积展开，点 Q=(x, y) 只以一次项出现！</p><p id="b113">所有约束加上原凸多边形本身的 n 条边，共同围出的半平面交面积除以原面积就是答案。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b114">由于 Q 在逆时针凸多边形内，对每条边 Pᵢ→Pᵢ₊₁，两倍面积等于 cross(Pᵢ₊₁ - Pᵢ, Q - Pᵢ) = (xᵢ₊₁ - xᵢ)y - (yᵢ₊₁ - yᵢ)x + cross(Pᵢ, Pᵢ₊₁)。</p><p id="b115">要求 △QP₀P₁ ≤ △QPᵢPᵢ₊₁ 即 cross(P₁ - P₀, Q - P₀) - cross(Pᵢ₊₁ - Pᵢ, Q - Pᵢ) ≤ 0，整理为标准线性不等式 Ax + By + C ≤ 0。</p><p id="b116">将其转为有向半平面，并与原凸多边形的 n 条逆时针有向边一起跑半平面交，输出 S_inter / S_poly，总复杂度 O(n log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b117">参考代码</div><pre id="b118"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">10</span>;
+
+<span class="k">struct</span> P {
+    <span class="k">double</span> x, y;
+    P <span class="k">operator</span>+(<span class="k">const</span> P &amp;o) <span class="k">const</span> { <span class="k">return</span> {x + o.x, y + o.y}; }
+    P <span class="k">operator</span>-(<span class="k">const</span> P &amp;o) <span class="k">const</span> { <span class="k">return</span> {x - o.x, y - o.y}; }
+    P <span class="k">operator</span>*(<span class="k">double</span> k) <span class="k">const</span> { <span class="k">return</span> {x * k, y * k}; }
+};
+
+<span class="k">double</span> <span class="f">cross</span>(P a, P b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+
+<span class="k">struct</span> L {
+    P p, v;
+    <span class="k">double</span> ang;
+    <span class="f">L</span>() {}
+    <span class="f">L</span>(P a, P b) : <span class="f">p</span>(a), <span class="f">v</span>(b - a), <span class="f">ang</span>(<span class="f">atan2</span>(v.y, v.x)) {}
+};
+
+<span class="k">bool</span> <span class="f">on_right</span>(<span class="k">const</span> L &amp;l, P q) { <span class="k">return</span> <span class="f">cross</span>(l.v, q - l.p) &lt; -EPS; }
+
+P <span class="f">inter</span>(<span class="k">const</span> L &amp;a, <span class="k">const</span> L &amp;b) {
+    <span class="k">double</span> t = <span class="f">cross</span>(b.v, a.p - b.p) / <span class="f">cross</span>(a.v, b.v);
+    <span class="k">return</span> a.p + a.v * t;
+}
+
+<span class="k">double</span> <span class="f">half_plane_area</span>(<span class="k">vector</span>&lt;L&gt; &amp;ls) {
+    <span class="k">sort</span>(ls.<span class="k">begin</span>(), ls.<span class="k">end</span>(), [](<span class="k">const</span> L &amp;a, <span class="k">const</span> L &amp;b) {
+        <span class="k">if</span> (<span class="f">fabs</span>(a.ang - b.ang) &gt; EPS) <span class="k">return</span> a.ang &lt; b.ang;
+        <span class="k">return</span> <span class="f">cross</span>(a.v, b.p - a.p) &lt; -EPS;
+    });
+    <span class="k">int</span> m = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; (<span class="k">int</span>)ls.<span class="k">size</span>(); i++) {
+        <span class="k">if</span> (i == <span class="n">0</span> || <span class="f">fabs</span>(ls[i].ang - ls[i - <span class="n">1</span>].ang) &gt; EPS) ls[m++] = ls[i];
+    }
+    ls.<span class="f">resize</span>(m);
+    <span class="k">if</span> (m &lt; <span class="n">3</span>) <span class="k">return</span> <span class="n">0.0</span>;
+    <span class="k">vector</span>&lt;L&gt; <span class="f">q</span>(m + <span class="n">5</span>);
+    <span class="k">vector</span>&lt;P&gt; <span class="f">pt</span>(m + <span class="n">5</span>);
+    <span class="k">int</span> hd = <span class="n">0</span>, tl = <span class="n">0</span>;
+    q[<span class="n">0</span>] = ls[<span class="n">0</span>];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; m; i++) {
+        <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(ls[i], pt[tl - <span class="n">1</span>])) tl--;
+        <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(ls[i], pt[hd])) hd++;
+        q[++tl] = ls[i];
+        <span class="k">if</span> (hd &lt; tl) {
+            <span class="k">if</span> (<span class="f">fabs</span>(<span class="f">cross</span>(q[tl].v, q[tl - <span class="n">1</span>].v)) &lt; EPS) <span class="k">return</span> <span class="n">0.0</span>;
+            pt[tl - <span class="n">1</span>] = <span class="f">inter</span>(q[tl], q[tl - <span class="n">1</span>]);
+        }
+    }
+    <span class="k">while</span> (hd &lt; tl &amp;&amp; <span class="f">on_right</span>(q[hd], pt[tl - <span class="n">1</span>])) tl--;
+    <span class="k">if</span> (tl - hd + <span class="n">1</span> &lt; <span class="n">3</span>) <span class="k">return</span> <span class="n">0.0</span>;
+    pt[tl] = <span class="f">inter</span>(q[tl], q[hd]);
+    <span class="k">double</span> area = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = hd; i &lt;= tl; i++) area += <span class="f">cross</span>(pt[i], pt[i == tl ? hd : i + <span class="n">1</span>]);
+    <span class="k">return</span> <span class="f">fabs</span>(area) * <span class="n">0.5</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;P&gt; <span class="f">a</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">cin</span> &gt;&gt; a[i].x &gt;&gt; a[i].y;
+    <span class="k">double</span> total = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) total += <span class="f">cross</span>(a[i], a[(i + <span class="n">1</span>) % n]);
+    total = <span class="f">fabs</span>(total) * <span class="n">0.5</span>;
+
+    <span class="k">vector</span>&lt;L&gt; ls;
+    ls.<span class="f">reserve</span>(<span class="n">2</span> * n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) ls.<span class="f">emplace_back</span>(a[i], a[(i + <span class="n">1</span>) % n]);
+
+    <span class="c">// 边 0 的叉积表达式：-(y1-y0)x + (x1-x0)y + cross(P0, P1)</span>
+    <span class="k">double</span> A0 = -(a[<span class="n">1</span>].y - a[<span class="n">0</span>].y), B0 = a[<span class="n">1</span>].x - a[<span class="n">0</span>].x, C0 = <span class="f">cross</span>(a[<span class="n">0</span>], a[<span class="n">1</span>]);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; i++) {
+        P u = a[i], v = a[(i + <span class="n">1</span>) % n];
+        <span class="k">double</span> Ai = -(v.y - u.y), Bi = v.x - u.x, Ci = <span class="f">cross</span>(u, v);
+        <span class="c">// 需要 (A0 - Ai)x + (B0 - Bi)y + (C0 - Ci) &lt;= 0</span>
+        <span class="k">double</span> A = A0 - Ai, B = B0 - Bi, C = C0 - Ci;
+        <span class="k">if</span> (<span class="f">fabs</span>(A) &lt; EPS &amp;&amp; <span class="f">fabs</span>(B) &lt; EPS) {
+            <span class="k">if</span> (C &gt; EPS) { <span class="k">cout</span> &lt;&lt; <span class="s">"0.0000\n"</span>; <span class="k">return</span> <span class="n">0</span>; }
+            <span class="k">continue</span>;
+        }
+        P dir = {-B, A};
+        P p = (<span class="f">fabs</span>(A) &gt; <span class="f">fabs</span>(B)) ? P{-C / A, <span class="n">0.0</span>} : P{<span class="n">0.0</span>, -C / B};
+        ls.<span class="f">emplace_back</span>(p, p + dir);
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">4</span>) &lt;&lt; <span class="f">half_plane_area</span>(ls) / total &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b119">关键片段拆解</div><table class="lines"><thead><tr><th id="b120">片段</th><th id="b121">作用</th></tr></thead><tbody><tr><td id="b122"><code>double A0 = -(a[1].y - a[0].y), B0 = a[1].x - a[0].x, C0 = cross(a[0], a[1]);</code></td><td id="b123">将 2*Area(Q, P0, P1) 展开成关于 Q=(x,y) 的一次函数 A0*x + B0*y + C0</td></tr><tr><td id="b124"><code>P dir = {-B, A};</code></td><td id="b125">把 Ax + By + C <= 0 映射为左侧有效的有向直线方向</td></tr><tr><td id="b126"><code>fabs(A) &lt; EPS &amp;&amp; fabs(B) &lt; EPS</code></td><td id="b127">当两条边向量完全相等时，x、y 系数同时抵消，直接用常数项 C 判恒成立或无解</td></tr></tbody></table><div class="box warn"><div class="t" id="b128">这题最容易错的地方</div><ul><li id="b129">不要漏掉原凸多边形自身的 n 条边界，否则交集可能溢出多边形外部甚至无界。</li><li id="b130">若两条对边平行且等长，A 与 B 同时为 0，不特判直接求点 P 会发生除零。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b131">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b132">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b133">挑战 2 · [ZJOI2008] 瞭望塔</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b134">洛谷 P2600</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P2600" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b135">给出一条由 <code>n ≤ 300</code> 个横坐标严格递增的拐点 <code>(xᵢ, yᵢ)</code> 组成的地面折线。在区间 <code>[x₁, xₙ]</code> 内选定横坐标 <code>x</code> 建造竖直瞭望塔，要求塔顶能看到整条折线上每一个点（视线不被地面遮挡），求最小塔高（塔顶纵坐标减地面纵坐标），保留 3 位小数。</p></div><div class="cap" id="b136">样例</div><div class="csample">输入：
+6
+10 20 49 59 79 86
+0 10 10 0 10 0
+
+输出：
+14.500</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b137">塔顶 (x, h) 能看到整条折线，等价于 (x, h) 位于每一段折线所在直线的上方（半平面交的上包络）！</p><p id="b138">下凸函数（上包络）减去分段线性函数（地面折线），在每个无拐点子区间内都是线性的，极小值必取在断点处！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b139">把每一段地面折线 Pᵢ→Pᵢ₊₁ 视为有向直线（x 递增方向），塔顶必须满足位于所有这些直线的左侧（上方），构成一个下凸的上包络折线 U(x)。</p><p id="b140">用半平面交（或斜率排序单调栈）求出上包络折线的所有顶点横坐标。</p><p id="b141">在相邻断点之间，U(x) 与地面折线 G(x) 均是线性函数，故差值 U(x) - G(x) 在子区间内单调，最小值必然在「地面拐点 xᵢ」或「上包络顶点 x'ⱼ」处取得；枚举所有候选横坐标计算 U(x) - G(x) 取最小值即可，复杂度 O(n²)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b142">参考代码</div><pre id="b143"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">10</span>;
+
+<span class="k">struct</span> Line {
+    <span class="k">double</span> k, b;
+    <span class="k">double</span> <span class="f">eval</span>(<span class="k">double</span> x) <span class="k">const</span> { <span class="k">return</span> k * x + b; }
+};
+
+<span class="k">double</span> <span class="f">inter_x</span>(<span class="k">const</span> Line &amp;u, <span class="k">const</span> Line &amp;v) {
+    <span class="k">return</span> (v.b - u.b) / (u.k - v.k);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">double</span>&gt; <span class="f">x</span>(n), <span class="f">y</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">cin</span> &gt;&gt; x[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">cin</span> &gt;&gt; y[i];
+
+    <span class="k">vector</span>&lt;Line&gt; ls;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i + <span class="n">1</span> &lt; n; i++) {
+        <span class="k">double</span> k = (y[i + <span class="n">1</span>] - y[i]) / (x[i + <span class="n">1</span>] - x[i]);
+        <span class="k">double</span> b = y[i] - k * x[i];
+        ls.<span class="k">push_back</span>({k, b});
+    }
+    <span class="k">sort</span>(ls.<span class="k">begin</span>(), ls.<span class="k">end</span>(), [](<span class="k">const</span> Line &amp;u, <span class="k">const</span> Line &amp;v) {
+        <span class="k">if</span> (<span class="f">fabs</span>(u.k - v.k) &gt; EPS) <span class="k">return</span> u.k &lt; v.k;
+        <span class="k">return</span> u.b &gt; v.b;
+    });
+
+    <span class="k">vector</span>&lt;Line&gt; st;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;ln : ls) {
+        <span class="k">if</span> (!st.<span class="k">empty</span>() &amp;&amp; <span class="f">fabs</span>(st.<span class="f">back</span>().k - ln.k) &lt;= EPS) <span class="k">continue</span>;
+        <span class="k">while</span> (st.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp;
+               <span class="f">inter_x</span>(st[st.<span class="k">size</span>() - <span class="n">2</span>], ln) &lt;= <span class="f">inter_x</span>(st[st.<span class="k">size</span>() - <span class="n">2</span>], st.<span class="f">back</span>()) + EPS) {
+            st.<span class="k">pop_back</span>();
+        }
+        st.<span class="k">push_back</span>(ln);
+    }
+
+    <span class="k">auto</span> upper_y = [&amp;](<span class="k">double</span> cx) {
+        <span class="k">double</span> res = -<span class="n">1e100</span>;
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;ln : st) res = <span class="k">max</span>(res, ln.<span class="f">eval</span>(cx));
+        <span class="k">return</span> res;
+    };
+    <span class="k">auto</span> ground_y = [&amp;](<span class="k">double</span> cx) {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i + <span class="n">1</span> &lt; n; i++) {
+            <span class="k">if</span> (cx &gt;= x[i] - EPS &amp;&amp; cx &lt;= x[i + <span class="n">1</span>] + EPS) {
+                <span class="k">return</span> y[i] + (y[i + <span class="n">1</span>] - y[i]) * (cx - x[i]) / (x[i + <span class="n">1</span>] - x[i]);
+            }
+        }
+        <span class="k">return</span> y[<span class="n">0</span>];
+    };
+
+    <span class="k">vector</span>&lt;<span class="k">double</span>&gt; cand = x;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i + <span class="n">1</span> &lt; (<span class="k">int</span>)st.<span class="k">size</span>(); i++) {
+        <span class="k">double</span> ix = <span class="f">inter_x</span>(st[i], st[i + <span class="n">1</span>]);
+        <span class="k">if</span> (ix &gt;= x[<span class="n">0</span>] - EPS &amp;&amp; ix &lt;= x[n - <span class="n">1</span>] + EPS) cand.<span class="k">push_back</span>(ix);
+    }
+
+    <span class="k">double</span> ans = <span class="n">1e100</span>;
+    <span class="k">for</span> (<span class="k">double</span> cx : cand) ans = <span class="k">min</span>(ans, <span class="f">upper_y</span>(cx) - <span class="f">ground_y</span>(cx));
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">3</span>) &lt;&lt; <span class="k">max</span>(<span class="n">0.0</span>, ans) &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b144">关键片段拆解</div><table class="lines"><thead><tr><th id="b145">片段</th><th id="b146">作用</th></tr></thead><tbody><tr><td id="b147"><code>while (st.size() &gt;= 2 &amp;&amp; ...)</code></td><td id="b148">因为所有地面段 x 严格递增，半平面交退化为单调栈求上包络</td></tr><tr><td id="b149"><code>vector&lt;double&gt; cand = x;</code></td><td id="b150">收集地面折线所有拐点与上包络所有交点作为最小高度差的候选横坐标</td></tr><tr><td id="b151"><code>upper_y(cx) - ground_y(cx)</code></td><td id="b152">在每个候选横坐标处求上包络高度与地面高度之差，取全局最小</td></tr></tbody></table><div class="box warn"><div class="t" id="b153">这题最容易错的地方</div><ul><li id="b154">漏掉上包络顶点作为候选横坐标，只枚举地面拐点 xᵢ 会错失最优建塔位置。</li><li id="b155">上包络交点可能落在 [x₁, xₙ] 范围之外，必须做边界过滤，否则塔建到了村庄外面。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b156">延伸阅读 / 参考</div><ul><li id="b157">OI Wiki：半平面交</li><li id="b158">《算法竞赛进阶指南》计算几何章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握有向直线表达半平面与 S&amp;I 双端队列核心模板，并学会将线性不等式、上包络与可见性约束转化为半平面交求解。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 半平面交：用有向直线左侧表达可行域，双端队列维护凸壳</a><a class="rt-i lv1" href="#b24" data-t="b24">推导 · 半平面交双端队列的三个关键拐点：平行去重、弹出顺序与首尾收口</a><a class="rt-i lv1" href="#b45" data-t="b45">落地 · 半平面交落地：求多个凸多边形的交集面积</a><a class="rt-i lv1" href="#b64" data-t="b64">说明 · 线性不等式转半平面与上包络单调栈特例</a><a class="rt-i lv1" href="#b79" data-t="b79">落地 · 用法 · 水平可见直线：半平面交退化为上包络单调栈</a><a class="rt-i lv2" href="#b93" data-t="b93">半平面交最容易犯的 4 个错</a><a class="rt-i lv2" href="#b98" data-t="b98">自己动手复现</a><a class="rt-i lv1" href="#b101" data-t="b101">数学补给 · 数学补给：半平面交复杂度与一般式方向验证</a><a class="rt-i lv2" href="#b105" data-t="b105">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b109" data-t="b109">挑战题 · [SCOI2015] 小凸想跑步</a><a class="rt-i lv1" href="#b133" data-t="b133">挑战 2 · [ZJOI2008] 瞭望塔</a><a class="rt-i lv2" href="#b156" data-t="b156">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="146.html">← 146 旋转卡壳</a><a href="148.html">148 随机增量法：最小圆覆盖 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

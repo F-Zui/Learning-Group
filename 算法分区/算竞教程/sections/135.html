@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DP 优化（三）：斜率优化（单调队列与凸包维护） · 算竞教程</title>
+<meta name="description" content="掌握斜率优化的直线截距模型、上下凸壳判定统一推法与 __int128 整数交叉乘，解决横坐标与斜率双单调的 O(n) 二次交叉项 DP。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="135" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 135 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>135 · DP 优化（三）：斜率优化（单调队列与凸包维护）</h1><div class="sub" id="b0">掌握斜率优化的直线截距模型、上下凸壳判定统一推法与 __int128 整数交叉乘，解决横坐标与斜率双单调的 O(n) 二次交叉项 DP。</div><div class="meta"><span class="badge diff">提高+/省选-</span><span>预计 80 分钟</span><span>斜率优化</span><span>单调队列</span><span>凸包</span></div><p id="b1">单调队列优化要求转移方程中与当前状态 <code>i</code> 和决策点 <code>j</code> 有关的项完全分离；一旦转移式里出现 <code>k<sub>i</sub> &middot; x<sub>j</sub></code> 这样的二次交叉乘积项（例如分段代价含平方 <code>(s<sub>i</sub> - s<sub>j</sub>)<sup>2</sup></code>），单调队列无法直接比较两个决策的静态优劣。本节讲解如何把交叉项转移改写为平面直线截距最值问题，在横坐标与斜率双单调时用单调队列维护凸壳，将 <code>O(n<sup>2</sup>)</code> 降为 <code>O(n)</code>。</p><div class="quote" id="b2">斜率优化的几何本质：把每个前驱决策 j 变成平面上的点 (x_j, y_j)，当前转移就是用一条斜率为 k_i 的直线去切点集，求最小或最大截距。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">斜率优化（下凸壳）：把最小化交叉项转移转化为下凸包切线</b><span class="icover" id="b4">覆盖：斜率优化几何模型、下凸壳骨架与队列示意</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">将 1D/1D 转移方程整理为标准直线形式 <code>y<sub>j</sub> = k<sub>i</sub> x<sub>j</sub> + b<sub>i</sub></code>，其中 <code>x<sub>j</sub>, y<sub>j</sub></code> 仅依赖旧决策 <code>j</code>，<code>k<sub>i</sub></code> 仅依赖当前状态 <code>i</code>，而截距 <code>b<sub>i</sub></code> 包含待求的 <code>f<sub>i</sub></code>。求 <code>f<sub>i</sub></code> 最小值等价于找一点 <code>(x<sub>j</sub>, y<sub>j</sub>)</code> 使直线截距 <code>b<sub>i</sub> = y<sub>j</sub> - k<sub>i</sub> x<sub>j</sub></code> 最小，最优决策必然落在点集的<b>下凸壳</b>上。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>均摊线性加速</b>：当决策横坐标 <code>x<sub>j</sub></code> 单调递增、查询斜率 <code>k<sub>i</sub></code> 单调递增时，单调队列维护下凸壳可把 <code>O(n<sup>2</sup>)</code> 压至 <code>O(n)</code>；</li><li id="b7"><b>消除浮点误差</b>：用 <code>__int128</code> 整数交叉乘替代斜率除法，彻底避开 <code>double</code> 精度丢失与分母为零；</li><li id="b8"><b>适用边界</b>：要求 <code>x<sub>j</sub></code> 与 <code>k<sub>i</sub></code> 同时单调；若任一不单调，需升级到下一节的二分、CDQ 分治或李超线段树。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架：下凸壳单调队列 + __int128 交叉乘</div><pre id="b10"><code><span class="c">// 下凸壳单调队列最小化骨架（x_j 严格增、k_i 递增）</span>
+<span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> s[j]; };
+<span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> f[j] + s[j] * s[j]; };
+<span class="k">int</span> h = <span class="n">0</span>, t = <span class="n">0</span>;
+q[<span class="n">0</span>] = <span class="n">0</span>; <span class="c">// 必须先插入 0 号初始决策</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">long</span> <span class="k">long</span> k = <span class="n">2</span> * (s[i] - L);
+    <span class="k">while</span> (h &lt; t &amp;&amp; (<span class="f">Y</span>(q[h + <span class="n">1</span>]) - <span class="f">Y</span>(q[h])) &lt;= (__int128)k * (<span class="f">X</span>(q[h + <span class="n">1</span>]) - <span class="f">X</span>(q[h]))) ++h;
+    <span class="k">int</span> j = q[h];
+    f[i] = f[j] + (s[i] - s[j] - L) * (s[i] - s[j] - L);
+    <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[t]) - <span class="f">Y</span>(q[t - <span class="n">1</span>])) * (<span class="f">X</span>(i) - <span class="f">X</span>(q[t]))
+                 &gt;= (__int128)(<span class="f">Y</span>(i) - <span class="f">Y</span>(q[t])) * (<span class="f">X</span>(q[t]) - <span class="f">X</span>(q[t - <span class="n">1</span>]))) --t;
+    q[++t] = i;
+}</code></pre><table><thead><tr><th id="b11">核心角色</th><th id="b12">符号定义</th><th id="b13">队列操作判定（x_j 严格增）</th></tr></thead><tbody><tr><td id="b14">候选点</td><td id="b15"><code>P<sub>j</sub> = (x<sub>j</sub>, y<sub>j</sub>)</code></td><td id="b16">下凸壳相邻线段斜率严格递增</td></tr><tr><td id="b17">弹队头（找最优）</td><td id="b18"><code>slope(q[h], q[h+1]) &le; k<sub>i</sub></code></td><td id="b19"><code>k<sub>i</sub></code> 递增，<code>q[h]</code> 此后永远劣于 <code>q[h+1]</code></td></tr><tr><td id="b20">弹队尾（保下凸）</td><td id="b21"><code>slope(q[t-1], q[t]) &ge; slope(q[t], i)</code></td><td id="b22"><code>q[t]</code> 凹在弦上方，永不可能成为切点</td></tr></tbody></table><figure class="dia dia-queue"><figcaption id="b23">下凸壳单调队列维护示意：相邻斜率递增，队头小于 k_i 时弹出，队尾破坏下凸时弹出</figcaption><div class="darr"><div class="dcell"><i>0</i><b>j=0 (0,0)</b></div><div class="dcell hl"><i>1</i><b>j=2 (5,16)</b><u class="q-head">队头最优</u></div><div class="dcell"><i>2</i><b>j=4 (9,52)</b></div><div class="dcell"><i>3</i><b>j=5 (11,88)</b><u class="q-tail">队尾入点</u></div></div><div class="dnote">slope(0,2)=3.2 &lt;= k_i=6 故 j=0 已从队头弹出；当前队头 j=2 满足 slope(2,4)=9.0 &gt; 6，即为最优切点</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b24"><div class="tq">如果点 B 严格位于点 A 和点 C 连线的上方（即 slope(A, B) >= slope(B, C)），为什么在求最小截距时可以永久删除 B？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：无论后续查询斜率 k_i 取什么实数，B 的截距都不可能严格优于 A 和 C 中的较小者。理由：若 k_i <= slope(A, B)，则 y_A - k_i x_A <= y_B - k_i x_B，A 更优；若 k_i > slope(A, B) >= slope(B, C)，则 y_C - k_i x_C < y_B - k_i x_B，C 严格更优。因此 B 在任何斜率下都被夹死，永久出队不影响最优性。常见错路：只凭直觉保留所有后缀点而不维护凸性。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b25">玩具装箱方程化直线与 __int128 交叉乘推导</b><span class="dcover" id="b26">覆盖：展开分离交叉项 / 凸壳不等式 / __int128 交叉乘</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b27">问题：把 <code>n</code> 个玩具分成若干连续段，第 <code>[j + 1, i]</code> 段长度为 <code>len = (i - j - 1) + &sum;<sub>t=j+1</sub><sup>i</sup> C<sub>t</sub></code>，制作费用 <code>(len - L)<sup>2</sup></code>（<code>n &le; 5 &times; 10<sup>4</sup></code>，<code>C<sub>i</sub>, L &le; 10<sup>7</sup></code>）。朴素 <code>f[i] = min<sub>j &lt; i</sub> { f[j] + (len - L)<sup>2</sup> }</code> 为 <code>O(n<sup>2</sup>)</code> 超时。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b28">① 前缀和化简并分离交叉项</span></div><p id="b29">令 <code>s<sub>i</sub> = i + &sum;<sub>t=1</sub><sup>i</sup> C<sub>t</sub></code>，<code>L' = L + 1</code>，则 <code>len - L = s<sub>i</sub> - s<sub>j</sub> - L'</code>。再令 <code>a<sub>i</sub> = s<sub>i</sub> - L'</code>，展开平方得：<code>f[i] = a<sub>i</sub><sup>2</sup> + (f[j] + s<sub>j</sub><sup>2</sup>) - 2 a<sub>i</sub> s<sub>j</sub></code>。移项写成 <code>y<sub>j</sub> = k<sub>i</sub> x<sub>j</sub> + b<sub>i</sub></code>：取 <code>x<sub>j</sub> = s<sub>j</sub></code>、<code>y<sub>j</sub> = f[j] + s<sub>j</sub><sup>2</sup></code>、<code>k<sub>i</sub> = 2 a<sub>i</sub></code>，最小化 <code>f[i]</code> 即最小化截距 <code>f[i] - a<sub>i</sub><sup>2</sup></code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：因为 <code>C<sub>i</sub> &ge; 1</code>，故 <code>s<sub>i</sub></code> 严格递增，从而 <code>x<sub>j</sub> = s<sub>j</sub></code> 与 <code>k<sub>i</sub> = 2(s<sub>i</sub> - L')</code> 同步严格递增，满足单调队列维护下凸壳的全部前提。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b31">② 推导弹队头与弹队尾的等价不等式</span></div><p id="b32">对于任意 <code>j<sub>1</sub> &lt; j<sub>2</sub></code>（<code>x<sub>j1</sub> &lt; x<sub>j2</sub></code>），<code>j<sub>2</sub></code> 不劣于 <code>j<sub>1</sub></code> 当且仅当 <code>y<sub>j2</sub> - k<sub>i</sub> x<sub>j2</sub> &le; y<sub>j1</sub> - k<sub>i</sub> x<sub>j1</sub></code>，化简得 <code>(y<sub>j2</sub> - y<sub>j1</sub>) / (x<sub>j2</sub> - x<sub>j1</sub>) &le; k<sub>i</sub></code>。因为 <code>k<sub>i</sub></code> 递增，队头一旦满足此式就永久劣于次队头，直接 <code>++h</code>；插入 <code>i</code> 前若 <code>slope(q[t-1], q[t]) &ge; slope(q[t], i)</code>，直接 <code>--t</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：取 <code>n = 2, L = 2, C = [1, 1]</code>，则 <code>L' = 3</code>，<code>s = [0, 2, 4]</code>。<code>j = 0</code> 对应 <code>(0, 0)</code>；<code>i = 1</code> 时 <code>k<sub>1</sub> = -2</code>，<code>f[1] = (2-3)<sup>2</sup> = 1</code>，点 <code>(2, 5)</code> 入队；<code>i = 2</code> 时 <code>k<sub>2</sub> = 2</code>，<code>slope(0, 1) = 2.5 &gt; 2</code> 不弹队头，选 <code>j = 0</code> 得 <code>f[2] = (4-3)<sup>2</sup> = 1</code>，确优于分两段 <code>1 + 1 = 2</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b34">③ 消除浮点误差：__int128 整数交叉乘</span></div><p id="b35">本题 <code>s<sub>i</sub></code> 可达 <code>10<sup>9</sup></code>，<code>y<sub>j</sub></code> 可达 <code>10<sup>18</sup></code>，超过 <code>double</code> 53 位有效尾数（约 <code>9 &times; 10<sup>15</sup></code>），用浮点除算斜率会直接丢失末位精度导致 WA。因为分母 <code>x<sub>b</sub> - x<sub>a</sub> &gt; 0</code> 恒正，两边同乘分母不改不等号方向，改写为 <code>(__int128)(Y(b) - Y(a)) * (X(c) - X(b)) &gt;= (__int128)(Y(c) - Y(b)) * (X(b) - X(a))</code>，绝对精确且无除零风险。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">验证：<code>y</code> 差值最大 <code>10<sup>18</sup></code>、<code>x</code> 差值最大 <code>10<sup>9</sup></code>，两者乘积最大 <code>10<sup>27</sup></code>，完全落在 <code>__int128</code> 上限 <code>1.7 &times; 10<sup>38</sup></code> 内。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b37">结论：前缀和吸收常数 <code>+1</code>、单调队列维护下凸壳、<code>__int128</code> 交叉乘比较斜率，可将玩具装箱稳定压到严格 <code>O(n)</code>。</p><figure class="dia dia-compare"><figcaption id="b38">浮点斜率除法 vs __int128 整数交叉乘对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">double / long double 斜率除法</div><ul><li id="b39">y_j 可达 10^18，double 尾数仅 53 位必丢精度</li><li id="b40">当存在 x_a == x_b 时除法直接产生 NaN / inf</li><li id="b41">常数受浮点除法拖慢</li></ul></div><div class="dcmp r"><div class="dcmp-h">__int128 交叉乘（推荐）</div><ul><li id="b42">全整数运算零舍入误差，上限 1.7×10^38 够用</li><li id="b43">只要确认分母正负即可安全去分母（负分母记得反向）</li><li id="b44">完全规避除零，竞赛稳定性最高</li></ul></div></div></figure></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b45"><div class="tq">在交叉乘去分母时，如果某道题的横坐标 x_j 是单调递减的（即 X(b) - X(a) < 0），还能照抄上面的大于等于号吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝不能照抄，必须按分母符号变号！理由：不等式两边同乘负数要反转不等号；更稳妥的做法是统一把 x_j 取负号（令 x'_j = -x_j，同时 k'_i = -k_i）使横坐标变成单调递增，再套用固定正分母的交叉乘模板，避免现场推导时漏翻一次符号。常见错路：分母为负却直接照搬正分母的交叉乘方向导致整条凸包反着弹。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b46">下凸壳斜率优化落地：玩具装箱最小费用</b><span class="cover" id="b47">覆盖：洛谷 P3195 / 下凸壳斜率优化落地</span></div><div class="walk-req"><b>需求</b><p id="b48">例题 · [HNOI2008] 玩具装箱 · <a href="https://www.luogu.com.cn/problem/P3195" target="_blank" rel="noopener">洛谷 P3195</a> <span class="badge diff">提高+/省选-</span> —— <code>n</code> 个玩具顺序分成若干连续段，段 <code>[j + 1, i]</code> 费用为 <code>(i - j - 1 + &sum; C<sub>k</sub> - L)<sup>2</sup></code>，求总费用最小值（<code>n &le; 5 &times; 10<sup>4</sup></code>，<code>C<sub>i</sub>, L &le; 10<sup>7</sup></code>，<code>&sum; C<sub>i</sub> &le; 10<sup>9</sup></code>）。</p></div><div class="walk-step"><div class="ws-h" id="b49"><span class="ws-n">1</span> ① 预处理偏移前缀和与坐标函数</div><div class="cap" id="b50">前缀和吸收 +1 与坐标封装</div><pre id="b51"><code><span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">s</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">f</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">long</span> <span class="k">long</span> c; <span class="k">cin</span> &gt;&gt; c;
+    s[i] = s[i - <span class="n">1</span>] + c + <span class="n">1</span>;
+}
+<span class="k">long</span> <span class="k">long</span> Lp = L + <span class="n">1</span>;
+<span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> s[j]; };
+<span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> f[j] + s[j] * s[j]; };</code></pre><figure class="dia dia-flow"><figcaption id="b52">斜率优化单调队列主循环执行流程</figcaption><div class="dflow"><div class="dn">预处理 s[i] = s[i-1] + C[i] + 1，队中预放 0 号决策</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>k = 2 * (s[i] - Lp);</code></div><div class="dt">计算当前查询斜率 k_i</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>h &lt; t 且 slope(q[h], q[h+1]) &lt;= k ?</div><div class="darms"><span class="arm ok"><i>是</i>弹出队头 ++h，继续检查</span><span class="arm no"><i>否</i>队头 q[h] 即最优决策 j</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>f[i] = f[j] + (s[i] - s[j] - Lp)^2;</code></div><div class="dt">O(1) 计算状态 f[i]</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>h &lt; t 且 slope(q[t-1], q[t]) &gt;= slope(q[t], i) ?</div><div class="darms"><span class="arm ok"><i>是</i>弹出队尾 --t 维护下凸</span><span class="arm no"><i>否</i>q[++t] = i 入队并进入下一个 i</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b53">把 <code>+1</code> 提前并入 <code>s[i]</code> 并把 <code>L</code> 改成 <code>L + 1</code>，方程里不再出现杂乱的 <code>i - j - 1</code>，公式更短且不易抄错符号。</p></div></div><div class="walk-step"><div class="ws-h" id="b54"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b55">完整可编译代码（C++17）</div><pre id="b56"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">long</span> <span class="k">long</span> L;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; L)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">s</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">f</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> c;
+        <span class="k">cin</span> &gt;&gt; c;
+        s[i] = s[i - <span class="n">1</span>] + c + <span class="n">1</span>;
+    }
+    <span class="k">long</span> <span class="k">long</span> Lp = L + <span class="n">1</span>;
+    <span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> s[j]; };
+    <span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> f[j] + s[j] * s[j]; };
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">q</span>(n + <span class="n">1</span>);
+    <span class="k">int</span> h = <span class="n">0</span>, t = <span class="n">0</span>;
+    q[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> k = <span class="n">2</span> * (s[i] - Lp);
+        <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[h + <span class="n">1</span>]) - <span class="f">Y</span>(q[h]))
+                     &lt;= (__int128)k * (<span class="f">X</span>(q[h + <span class="n">1</span>]) - <span class="f">X</span>(q[h]))) {
+            ++h;
+        }
+        <span class="k">int</span> j = q[h];
+        <span class="k">long</span> <span class="k">long</span> d = s[i] - s[j] - Lp;
+        f[i] = f[j] + d * d;
+        <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[t]) - <span class="f">Y</span>(q[t - <span class="n">1</span>])) * (<span class="f">X</span>(i) - <span class="f">X</span>(q[t]))
+                     &gt;= (__int128)(<span class="f">Y</span>(i) - <span class="f">Y</span>(q[t])) * (<span class="f">X</span>(q[t]) - <span class="f">X</span>(q[t - <span class="n">1</span>]))) {
+            --t;
+        }
+        q[++t] = i;
+    }
+    <span class="k">cout</span> &lt;&lt; f[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b57">每个点最多入队一次、出队一次，时间严格 <code>O(n)</code>，空间 <code>O(n)</code>。计算 <code>f[i]</code> 时直接套回原式 <code>f[j] + d * d</code>，避免从直线截距反推时漏掉常数项。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b58">竞赛用法：见到含 <code>(s<sub>i</sub> - s<sub>j</sub> - C)<sup>2</sup></code> 的最小化分段 DP，先验证 <code>s<sub>i</sub></code> 是否单调，然后直接套「初始化 0 入队 &rarr; 弹队头 &rarr; 原式算 f[i] &rarr; 弹队尾入队」四步模板。</p><div class="tags" id="b59"><span>模型：下凸壳斜率优化</span> <span>O(n)</span> <span>坑：__int128 交叉乘</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b60"><div class="tq">为什么在算出最优决策 j = q[h] 后，强烈建议直接代回原 DP 转移式算 f[i]，而不是用 y_j - k_i x_j + a_i^2 反算？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：直接代回原式能有效避免化简漏项和中间平方溢出。理由：化直线方程时常把常数项、一次项与交叉项来回移项，容易丢掉负号或遗漏 +c 项；用凸包只负责『选出最优下标 j』，算值阶段直接带入原始题意公式，既清晰可读又减少中间项超出 long long 的风险。常见错路：反推截距时把 -a_i^2 与 +a_i^2 写反导致整题全错。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b61">最大化与上凸壳：求最大截距时如何零死记推出不等号方向</b><span class="icover" id="b62">覆盖：上凸壳最大化 / 上下凸壳速查表</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b63">当转移目标是求<b>最大值</b> <code>f[i] = max { &hellip; }</code>（常见于二次项系数 <code>a &lt; 0</code> 的收益最大化分段 DP），整理成 <code>y<sub>j</sub> - k<sub>i</sub> x<sub>j</sub></code> 最大化时，最优切点位于点集的<b>上凸壳</b>（相邻线段斜率严格递减）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b64"><b>统一推导法</b>：不必背诵四套符号组合，只需固定 <code>x<sub>j2</sub> &gt; x<sub>j1</sub></code>，现场写出「<code>j<sub>2</sub></code> 优于 <code>j<sub>1</sub></code>」的一行不等式即可同时确定弹头与弹尾方向；</li><li id="b65"><b>覆盖负斜率单调递减场景</b>：当 <code>a &lt; 0</code> 且 <code>s<sub>i</sub></code> 递增时，查询斜率 <code>k<sub>i</sub> = 2a s<sub>i</sub></code> 单调递减，与上凸壳相邻斜率递减完美匹配。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b66">基本框架：上凸壳方向现场推导</div><pre id="b67"><code><span class="c">// 上凸壳最大化的统一现场推导法（x_j 严格递增，k_i 递减）：</span>
+<span class="c">// 目标：最大化 b = y_j - k_i * x_j</span>
+<span class="c">// j2 不劣于 j1  &lt;=&gt;  y_j2 - k_i * x_j2 &gt;= y_j1 - k_i * x_j1</span>
+<span class="c">//               &lt;=&gt;  (y_j2 - y_j1) / (x_j2 - x_j1) &gt;= k_i</span>
+<span class="c">// 因为 k_i 递减，一旦满足 &gt;= k_i 则永久成立 =&gt; 弹队头！</span>
+<span class="c">// 队尾需保斜率严格递减，故 slope(t-1, t) &lt;= slope(t, i) 时 =&gt; 弹队尾！</span></code></pre><table><thead><tr><th id="b68">优化目标</th><th id="b69">凸壳形态</th><th id="b70">斜率要求（x 增）</th><th id="b71">弹队头条件</th><th id="b72">弹队尾条件</th></tr></thead><tbody><tr><td id="b73">最小化截距</td><td id="b74">下凸壳（斜率递增）</td><td id="b75"><code>k<sub>i</sub></code> 单调递增</td><td id="b76"><code>slope(h, h+1) &le; k<sub>i</sub></code></td><td id="b77"><code>slope(t-1, t) &ge; slope(t, i)</code></td></tr><tr><td id="b78">最大化截距</td><td id="b79">上凸壳（斜率递减）</td><td id="b80"><code>k<sub>i</sub></code> 单调递减</td><td id="b81"><code>slope(h, h+1) &ge; k<sub>i</sub></code></td><td id="b82"><code>slope(t-1, t) &le; slope(t, i)</code></td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b83"><div class="tq">如果一道最大化题目的转移式展开后，x_j 单调递增，但算出的查询斜率 k_i 也是单调递增（而不是递减）的，还能用单调队列弹队头吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能直接弹队头！理由：求最大截距需要维护上凸壳（队列内相邻斜率递减），当 k_i 递增时，最优切点会沿上凸壳从右往左移动（而不是从左往右），队头弹掉的点以后可能重新变优；此时应改维护单调栈从队尾弹点，或在凸包上二分查找切点。常见错路：看到 x 和 k 都单调就直接套单调队列，忽略了单调方向是否与凸壳开口匹配。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b84">用法 · 上凸壳斜率优化：特别行动队最大修正战斗力</b><span class="cover" id="b85">覆盖：上凸壳斜率优化 / 洛谷 P3628</span></div><div class="walk-req"><b>需求</b><p id="b86">对应题目：<a href="https://www.luogu.com.cn/problem/P3628" target="_blank" rel="noopener">洛谷 P3628 [APIO2010] 特别行动队</a> <span class="badge diff">提高+/省选-</span> —— 将 <code>n</code> 名士兵（初始战斗力 <code>x<sub>i</sub> &gt; 0</code>）分成若干连续段，段和为 <code>X</code> 时收益为 <code>aX<sup>2</sup> + bX + c</code>（<code>a &lt; 0</code>），求总收益最大值（<code>n &le; 10<sup>6</sup></code>，<code>-5 &le; a &le; -1</code>）。</p></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">1</span> ① 展开方程与上凸壳判定</div><div class="cap" id="b88">上凸壳弹队头核心</div><pre id="b89"><code><span class="c">// f[i] = a*s[i]^2 + b*s[i] + c + max_{j&lt;i} { (f[j] + a*s[j]^2 - b*s[j]) - (2*a*s[i]) * s[j] }</span>
+<span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> s[j]; };
+<span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> f[j] + a * s[j] * s[j] - b * s[j]; };
+<span class="k">long</span> <span class="k">long</span> k = <span class="n">2</span> * a * s[i]; <span class="c">// a &lt; 0 且 s[i] 递增 =&gt; k 严格递减</span>
+<span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[h + <span class="n">1</span>]) - <span class="f">Y</span>(q[h]))
+             &gt;= (__int128)k * (<span class="f">X</span>(q[h + <span class="n">1</span>]) - <span class="f">X</span>(q[h]))) ++h;</code></pre><div class="ws-why"><b>为什么</b><p id="b90">注意 <code>Y(j)</code> 里是 <code>- b * s[j]</code>（源于展开 <code>b(s[i] - s[j])</code>），且 <code>k = 2 * a * s[i]</code> 严格递减，弹队头与弹队尾方向恰好与下凸壳相反。</p></div></div><div class="walk-step"><div class="ws-h" id="b91"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b92">完整可编译代码（C++17）</div><pre id="b93"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">long</span> <span class="k">long</span> a, b, c;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; a &gt;&gt; b &gt;&gt; c)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">s</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">f</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> x;
+        <span class="k">cin</span> &gt;&gt; x;
+        s[i] = s[i - <span class="n">1</span>] + x;
+    }
+    <span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> s[j]; };
+    <span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> f[j] + a * s[j] * s[j] - b * s[j]; };
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">q</span>(n + <span class="n">1</span>);
+    <span class="k">int</span> h = <span class="n">0</span>, t = <span class="n">0</span>;
+    q[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> k = <span class="n">2</span> * a * s[i];
+        <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[h + <span class="n">1</span>]) - <span class="f">Y</span>(q[h]))
+                     &gt;= (__int128)k * (<span class="f">X</span>(q[h + <span class="n">1</span>]) - <span class="f">X</span>(q[h]))) {
+            ++h;
+        }
+        <span class="k">int</span> j = q[h];
+        <span class="k">long</span> <span class="k">long</span> d = s[i] - s[j];
+        f[i] = f[j] + a * d * d + b * d + c;
+        <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[t]) - <span class="f">Y</span>(q[t - <span class="n">1</span>])) * (<span class="f">X</span>(i) - <span class="f">X</span>(q[t]))
+                     &lt;= (__int128)(<span class="f">Y</span>(i) - <span class="f">Y</span>(q[t])) * (<span class="f">X</span>(q[t]) - <span class="f">X</span>(q[t - <span class="n">1</span>]))) {
+            --t;
+        }
+        q[++t] = i;
+    }
+    <span class="k">cout</span> &lt;&lt; f[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b94">当 <code>n = 10<sup>6</sup></code> 时总时间严格 <code>O(n)</code>，<code>__int128</code> 避免 <code>Y</code> 差值乘 <code>X</code> 差值溢出。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b95">竞赛用法：二次收益最大化且 <code>a &lt; 0</code> 是最典型的上凸壳斜率优化模型；记住展开 <code>b(s[i] - s[j])</code> 时 <code>-b s[j]</code> 的负号不要漏掉。</p><div class="tags" id="b96"><span>模型：上凸壳斜率优化</span> <span>O(n)</span> <span>坑：一次项符号 -b*s[j]</span></div></div></div><div class="box warn"><div class="t" id="b97">这一节最容易犯的 4 个错</div><p id="b98"><b>错 1（漏插初始决策 0）：</b>队列初始为空或忘了设 <code>q[0] = 0</code>，导致前段直接成组的情况无法被转移到。</p><p id="b99"><b>错 2（乘法先在 long long 溢出再转 __int128）：</b>写成 <code>(__int128)((Y(b) - Y(a)) * (X(c) - X(b)))</code> 会先按 64 位相乘溢出再强转，必须把 <code>(__int128)</code> 写在第一个因子前面。</p><p id="b100"><b>错 3（横坐标允许相等时未去重）：</b>若某些元素权值为 <code>0</code> 使 <code>X(i) == X(q[t])</code>，直接比较交叉乘可能出现 <code>0 == 0</code> 误删更优点；应先单独比较 <code>Y(i)</code> 与 <code>Y(q[t])</code> 保留更优者，维持队列内 <code>X</code> 严格递增。</p><p id="b101"><b>错 4（单调队列与斜率单调性不匹配）：</b>只检查了 <code>x</code> 和 <code>k</code> 各自单调，未核对「下凸壳配 <code>k</code> 增、上凸壳配 <code>k</code> 减」，导致弹队头方向完全相反。</p></div><div class="reproduce"><div class="rt" id="b102">自己动手复现</div><p id="b103">关闭代码独立推导 P3195 与 P3628 的 X(j), Y(j), k_i 及交叉乘不等式，写出完整代码并用 O(n^2) 暴力对拍 500 组随机数据。</p><p id="b104">刻意在随机数据里加入 C_i = 0 或 w_i = 0 的退化情形，验证你的去重逻辑能否保证所有测试点与暴力零误差。</p></div><div class="mathcard"><div class="mt" id="b105">数学补给 · 数学补给：均摊 O(n) 势能分析与向量叉积视角</div><p id="b106">单调队列的复杂度为什么是严格 <code>O(n)</code>？定义势能函数 <code>&Phi;</code> 为当前队列中的元素个数。每个决策点 <code>i</code> 在整轮算法中至多入队 <code>1</code> 次（<code>&Phi; + 1</code>），且每次 <code>while</code> 循环无论是 <code>++h</code> 还是 <code>--t</code> 都会使 <code>&Phi; - 1</code>；由于 <code>&Phi; &ge; 0</code> 恒成立，两处 <code>while</code> 循环的总迭代次数之和绝不超过 <code>n</code>，故总时间严格 <code>O(n)</code>。</p><p id="b107">几何上，记向量 <code>u = P<sub>b</sub> - P<sub>a</sub> = (x<sub>b</sub> - x<sub>a</sub>, y<sub>b</sub> - y<sub>a</sub>)</code>、<code>v = P<sub>c</sub> - P<sub>b</sub> = (x<sub>c</sub> - x<sub>b</sub>, y<sub>c</sub> - y<sub>b</sub>)</code>，则 <code>slope(a, b) &ge; slope(b, c)</code>（在 <code>x<sub>a</sub> &lt; x<sub>b</sub> &lt; x<sub>c</sub></code> 时）完全等价于二维叉积 <code>u &times; v = u<sub>x</sub> v<sub>y</sub> - u<sub>y</sub> v<sub>x</sub> &le; 0</code>，即折线 <code>a &rarr; b &rarr; c</code> 向右转（或共线），破坏下凸包向左拐的性质。</p></div><div class="box tip"><div class="t" id="b108">自测：能全部回答再进下一节</div><ul><li id="b109">能在 2 分钟内把任意含交叉项的 1D/1D 转移式改写为 y_j = k_i x_j + b_i，并判断凸壳方向与斜率单调性。</li><li id="b110">能无误写出 __int128 交叉乘比较斜率，并知道如何处理 x_j 相等的退化边界。</li><li id="b111">能独立识别需要先排序去包含再斜率优化的隐藏模型（如矩形分组）。</li></ul></div><div class="challenge"><div class="ct" id="b112">挑战题 · [USACO08MAR] Land Acquisition G</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b113">洛谷 P2900</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2900" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b114">给定 <code>n</code> 块矩形土地，宽与高分别为 <code>(W<sub>i</sub>, H<sub>i</sub>)</code>。可将土地任意分组购买，每组费用为组内最大宽度乘最大高度，求买下全部土地的最小总费用（<code>1 &le; n &le; 5 &times; 10<sup>4</sup></code>，<code>1 &le; W<sub>i</sub>, H<sub>i</sub> &le; 10<sup>6</sup></code>）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b115">如果一块土地的宽和高都小于等于另一块土地，把它们分在同一组不会增加任何费用，这块小土地可以直接删掉！</p><p id="b116">删掉所有被包含的土地后，按宽升序排列，高度必然严格递减，于是每组最优一定对应一段连续区间！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b117"><b>去包含预处理</b>：按宽 W 升序（宽相同按高 H 升序）排序，用单调栈弹出所有高 <= 当前高的历史土地；剩下的 m 块土地严格满足 W_1 < W_2 < ... < W_m 且 H_1 > H_2 > ... > H_m。</p><p id="b118"><b>连续分段 DP</b>：此时把第 j + 1..i 块分作一组的最大宽必为 W_i、最大高必为 H_{j+1}，转移为 f[i] = min_{0 <= j < i} { f[j] + W_i * H_{j+1} }。</p><p id="b119"><b>下凸壳斜率优化</b>：令 x_j = -H_{j+1}（严格递增）、y_j = f[j]、k_i = W_i（严格递增），则 f[i] = y_j - k_i x_j，直接套用标准下凸壳单调队列即可在 O(n log n) 排序 + O(n) DP 内解决。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b120">参考代码</div><pre id="b121"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Land {
+    <span class="k">long</span> <span class="k">long</span> w, h;
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;Land&gt; <span class="f">raw</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; raw[i].w &gt;&gt; raw[i].h;
+    <span class="k">sort</span>(raw.<span class="k">begin</span>(), raw.<span class="k">end</span>(), [](<span class="k">const</span> Land&amp; a, <span class="k">const</span> Land&amp; b) {
+        <span class="k">return</span> a.w != b.w ? a.w &lt; b.w : a.h &lt; b.h;
+    });
+    <span class="k">vector</span>&lt;Land&gt; a;
+    a.<span class="k">push_back</span>({<span class="n">0</span>, <span class="n">0</span>}); <span class="c">// 1-indexed 占位</span>
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; x : raw) {
+        <span class="k">while</span> (a.<span class="k">size</span>() &gt; <span class="n">1</span> &amp;&amp; a.<span class="f">back</span>().h &lt;= x.h) a.<span class="k">pop_back</span>();
+        a.<span class="k">push_back</span>(x);
+    }
+    <span class="k">int</span> m = <span class="k">int</span>(a.<span class="k">size</span>()) - <span class="n">1</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">f</span>(m + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="c">// 决策 j 对应的横坐标为 -a[j + 1].h（0 &lt;= j &lt; m）</span>
+    <span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> -a[j + <span class="n">1</span>].h; };
+    <span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> f[j]; };
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">q</span>(m + <span class="n">1</span>);
+    <span class="k">int</span> h = <span class="n">0</span>, t = <span class="n">0</span>;
+    q[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">long</span> <span class="k">long</span> k = a[i].w;
+        <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[h + <span class="n">1</span>]) - <span class="f">Y</span>(q[h]))
+                     &lt;= (__int128)k * (<span class="f">X</span>(q[h + <span class="n">1</span>]) - <span class="f">X</span>(q[h]))) {
+            ++h;
+        }
+        <span class="k">int</span> j = q[h];
+        f[i] = f[j] + a[i].w * a[j + <span class="n">1</span>].h;
+        <span class="k">if</span> (i &lt; m) {
+            <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[t]) - <span class="f">Y</span>(q[t - <span class="n">1</span>])) * (<span class="f">X</span>(i) - <span class="f">X</span>(q[t]))
+                         &gt;= (__int128)(<span class="f">Y</span>(i) - <span class="f">Y</span>(q[t])) * (<span class="f">X</span>(q[t]) - <span class="f">X</span>(q[t - <span class="n">1</span>]))) {
+                --t;
+            }
+            q[++t] = i;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; f[m] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b122">关键片段拆解</div><table class="lines"><thead><tr><th id="b123">片段</th><th id="b124">作用</th></tr></thead><tbody><tr><td id="b125"><code>while (a.size() &gt; 1 &amp;&amp; a.back().h &lt;= x.h) a.pop_back();</code></td><td id="b126">当前矩形宽度已 >= 栈顶，若高度也 >= 栈顶则完全覆盖栈顶，直接弹栈去包含。</td></tr><tr><td id="b127"><code>if (i &lt; m) ... q[++t] = i;</code></td><td id="b128">X(i) 要访问 a[i + 1].h，当 i == m 时已算出最终答案，无需再把 m 入队，防止数组越界。</td></tr></tbody></table><div class="box warn"><div class="t" id="b129">这题最容易错的地方</div><ul><li id="b130">忘记在 i == m 时停止入队导致 X(m) 访问 a[m + 1] 越界。</li><li id="b131">去包含排序时宽度相同按高度降序排，导致相同宽度里较高的土地先入栈随后被较矮的错误保留。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b132">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b133">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b134">挑战 2 · [CEOI 2004] 锯木厂选址</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b135">洛谷 P4360</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P4360" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b136">山路上自顶向下有 <code>n</code> 棵树，第 <code>i</code> 棵重 <code>w<sub>i</sub></code>、距下一棵树 <code>d<sub>i</sub></code>（第 <code>n</code> 棵距山脚已有锯木厂 <code>d<sub>n</sub></code>）。再新建 2 座锯木厂，每棵树顺山向下运至最近的锯木厂，费用为重量乘距离，求最小总运费（<code>n &le; 2 &times; 10<sup>4</sup></code>，<code>0 &le; w<sub>i</sub> &le; 10<sup>4</sup></code>）。</p></div><div class="cap" id="b137">样例</div><div class="csample">输入：
+5
+1 2
+2 1
+1 0
+1 4
+1 2
+
+输出：
+4</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b138">先算出全部木材都运到山脚的总费用 tot，再分别计算在位置 j 和 i（j < i）建厂能「省下」多少运费！</p><p id="b139">注意题目允许 w_i = 0，因此重量前缀和 sw[j] 仅单调不减，入队时要处理横坐标相等的退化情况。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b140"><b>后缀距离与前缀重量</b>：记 s[i] 为第 i 棵树到山脚的距离（后缀和），sw[i] 为前 i 棵树重量前缀和，tot = sum(w_i * s_i) 为全运到山脚的总花费。</p><p id="b141"><b>费用改写</b>：若两座新厂建在 j < i，1..j 停在 j 省去 sw[j] * s[j]，j+1..i 停在 i 省去 (sw[i] - sw[j]) * s[i]。故总花费 cost(i, j) = tot - sw[i] * s[i] + (-sw[j] * s[j]) - (-s[i]) * sw[j]。</p><p id="b142"><b>下凸壳 + 相等横坐标保护</b>：令 x_j = sw[j]（非递减）、y_j = -sw[j] * s[j]、k_i = -s[i]（非递减）。入队前若 X(i) == X(q[t])，因为 s 单调不增有 Y(i) >= Y(q[t])，直接跳过即可保证队列横坐标严格递增，总时间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b143">参考代码</div><pre id="b144"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">w</span>(n + <span class="n">1</span>), <span class="f">d</span>(n + <span class="n">1</span>), <span class="f">s</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">sw</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; w[i] &gt;&gt; d[i];
+        sw[i] = sw[i - <span class="n">1</span>] + w[i];
+    }
+    <span class="k">long</span> <span class="k">long</span> tot = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = n; i &gt;= <span class="n">1</span>; --i) {
+        s[i] = s[i + <span class="n">1</span>] + d[i];
+        tot += w[i] * s[i];
+    }
+    <span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> sw[j]; };
+    <span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> -sw[j] * s[j]; };
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">q</span>(n + <span class="n">1</span>);
+    <span class="k">int</span> h = <span class="n">0</span>, t = <span class="n">0</span>;
+    q[<span class="n">0</span>] = <span class="n">1</span>; <span class="c">// 第一座厂至少建在 1 号树</span>
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">4e18</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> k = -s[i];
+        <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[h + <span class="n">1</span>]) - <span class="f">Y</span>(q[h]))
+                     &lt;= (__int128)k * (<span class="f">X</span>(q[h + <span class="n">1</span>]) - <span class="f">X</span>(q[h]))) {
+            ++h;
+        }
+        <span class="k">int</span> j = q[h];
+        <span class="k">long</span> <span class="k">long</span> cur = tot - sw[i] * s[i] - sw[j] * (s[j] - s[i]);
+        ans = <span class="k">min</span>(ans, cur);
+        <span class="k">if</span> (<span class="f">X</span>(i) == <span class="f">X</span>(q[t])) {
+            <span class="k">if</span> (<span class="f">Y</span>(i) &gt;= <span class="f">Y</span>(q[t])) <span class="k">continue</span>;
+            --t;
+        }
+        <span class="k">while</span> (h &lt; t &amp;&amp; (__int128)(<span class="f">Y</span>(q[t]) - <span class="f">Y</span>(q[t - <span class="n">1</span>])) * (<span class="f">X</span>(i) - <span class="f">X</span>(q[t]))
+                     &gt;= (__int128)(<span class="f">Y</span>(i) - <span class="f">Y</span>(q[t])) * (<span class="f">X</span>(q[t]) - <span class="f">X</span>(q[t - <span class="n">1</span>]))) {
+            --t;
+        }
+        q[++t] = i;
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b145">关键片段拆解</div><table class="lines"><thead><tr><th id="b146">片段</th><th id="b147">作用</th></tr></thead><tbody><tr><td id="b148"><code>if (X(i) == X(q[t])) { if (Y(i) &gt;= Y(q[t])) continue; --t; }</code></td><td id="b149">防御 w_i = 0 导致的相等横坐标，严格维持队列中 X(q[h]) < ... < X(q[t])，确保交叉乘分母恒正。</td></tr><tr><td id="b150"><code>q[0] = 1; for (int i = 2; i &lt;= n; ++i)</code></td><td id="b151">必须建两座不同位置的新厂（1 <= j < i <= n），故初始点为 1，枚举第二座厂从 2 开始。</td></tr></tbody></table><div class="box warn"><div class="t" id="b152">这题最容易错的地方</div><ul><li id="b153">把 d_i 误读成第 i 棵树到上一棵树的距离而非到下一棵树的距离，导致后缀和整体错位。</li><li id="b154">忽略 w_i = 0 的边界数据，直接交叉乘出现 0 >= 0 误删最优决策点。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b155">延伸阅读 / 参考</div><ul><li id="b156">OI Wiki · 斜率优化</li><li id="b157">《算法竞赛进阶指南》0x5A 斜率优化</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握斜率优化的直线截距模型、上下凸壳判定统一推法与 __int128 整数交叉乘，解决横坐标与斜率双单调的 O(n) 二次交叉项 DP。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 斜率优化（下凸壳）：把最小化交叉项转移转化为下凸包切线</a><a class="rt-i lv1" href="#b25" data-t="b25">推导 · 玩具装箱方程化直线与 __int128 交叉乘推导</a><a class="rt-i lv1" href="#b46" data-t="b46">落地 · 下凸壳斜率优化落地：玩具装箱最小费用</a><a class="rt-i lv1" href="#b61" data-t="b61">说明 · 最大化与上凸壳：求最大截距时如何零死记推出不等号方向</a><a class="rt-i lv1" href="#b84" data-t="b84">落地 · 用法 · 上凸壳斜率优化：特别行动队最大修正战斗力</a><a class="rt-i lv2" href="#b97" data-t="b97">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b102" data-t="b102">自己动手复现</a><a class="rt-i lv1" href="#b105" data-t="b105">数学补给 · 数学补给：均摊 O(n) 势能分析与向量叉积视角</a><a class="rt-i lv2" href="#b108" data-t="b108">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b112" data-t="b112">挑战题 · [USACO08MAR] Land Acquisition G</a><a class="rt-i lv1" href="#b134" data-t="b134">挑战 2 · [CEOI 2004] 锯木厂选址</a><a class="rt-i lv2" href="#b155" data-t="b155">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="134.html">← 134 DP 优化（二）：矩阵快速幂加速递推与 DP</a><a href="136.html">136 DP 优化（四）：斜率优化进阶（二分、CDQ 与李超线段树） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

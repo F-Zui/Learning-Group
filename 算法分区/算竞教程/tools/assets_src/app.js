@@ -98,7 +98,7 @@
                 '<input type="checkbox" data-role="learned" data-id="' + it.id + '">' +
                 '<span class="mk-t">⭐</span>' +
               '</label>' +
-              (it.id >= 21
+              ((it.ch2 !== undefined ? it.ch2 : it.id >= 21)
                 ? '<label class="mk" title="完成挑战2（🌟）">' +
                     '<input type="checkbox" data-role="ch2" data-id="' + it.id + '">' +
                     '<span class="mk-t">🌟</span>' +
@@ -193,7 +193,7 @@
     var learned = 0, ch2n = 0, ch2total = 0;
     for (var i = 0; i < all.length; i++) {
       if (isLearned(all[i].id)) learned++;
-      if (all[i].id >= 21) { ch2total++; if (isCh2(all[i].id)) ch2n++; }
+      if (all[i].ch2 !== undefined ? all[i].ch2 : all[i].id >= 21) { ch2total++; if (isCh2(all[i].id)) ch2n++; }
     }
     var el = document.getElementById('sbLearn');
     if (el) el.innerHTML = '已学 <b>' + learned + '</b> / ' + all.length +
@@ -277,71 +277,188 @@
   }
   function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-  function markHtml(text, q) {
-    if (!q) return escHtml(text);
-    var re = new RegExp('(' + escRe(q) + ')', 'ig');
-    return escHtml(text).replace(re, '<mark class="sr-mk">$1</mark>');
+  function parseTokens(q) {
+    var raw = String(q || '').trim().split(/\s+/);
+    var out = [], seen = {};
+    for (var i = 0; i < raw.length; i++) {
+      var t = raw[i], low = t.toLowerCase();
+      if (!t || seen[low]) continue;
+      seen[low] = true;
+      out.push(t);
+    }
+    return out;
   }
 
-  // 命中处上下文窗口
+  function tokensRe(tokens) {
+    var sorted = tokens.slice().sort(function (a, b) { return b.length - a.length; });
+    return new RegExp('(' + sorted.map(escRe).join('|') + ')', 'ig');
+  }
+
+  function markHtml(text, q) {
+    var toks = Array.isArray(q) ? q : parseTokens(q);
+    if (!toks.length) return escHtml(text);
+    return escHtml(text).replace(tokensRe(toks), '<mark class="sr-mk">$1</mark>');
+  }
+
+  // 命中处上下文窗口（支持多词高亮，窗口锚定在最先出现的命中词附近）
   function windowAround(text, q, before, after) {
-    var low = text.toLowerCase(), qq = q.toLowerCase();
-    var p = low.indexOf(qq);
-    if (p < 0) return { pre: '', mid: text.slice(0, before), post: text.slice(before, before + after) };
+    var toks = Array.isArray(q) ? q : parseTokens(q);
+    var low = text.toLowerCase();
+    var p = -1, len = 0;
+    for (var i = 0; i < toks.length; i++) {
+      var idx = low.indexOf(toks[i].toLowerCase());
+      if (idx >= 0 && (p < 0 || idx < p)) { p = idx; len = toks[i].length; }
+    }
+    if (p < 0) return escHtml(text.slice(0, before + after)) + (text.length > before + after ? '…' : '');
     var s = Math.max(0, p - before);
-    var e = Math.min(text.length, p + qq.length + after);
-    return {
-      pre: (s > 0 ? '…' : '') + text.slice(s, p),
-      mid: text.slice(p, p + qq.length),
-      post: text.slice(p + qq.length, e) + (e < text.length ? '…' : '')
-    };
+    var e = Math.min(text.length, p + len + after);
+    var seg = (s > 0 ? '…' : '') + text.slice(s, e) + (e < text.length ? '…' : '');
+    return markHtml(seg, toks);
   }
   function tail(t, n) { return t.length <= n ? t : '…' + t.slice(-n); }
   function head(t, n) { return t.length <= n ? t : t.slice(0, n) + '…'; }
 
-  var MAX_HITS = 240;
+  var MAX_HITS = 300;
+
+  function hasAllTokens(haystackLow, toksLow) {
+    for (var i = 0; i < toksLow.length; i++) {
+      if (haystackLow.indexOf(toksLow[i]) < 0) return false;
+    }
+    return true;
+  }
 
   function runSearch(q) {
     var docs = window.SEARCH_DOCS || [];
-    var qq = q.toLowerCase();
-    var titleHits = [], bodyHits = [], total = 0;
+    var toks = parseTokens(q);
+    if (!toks.length) return;
+    var toksLow = toks.map(function (t) { return t.toLowerCase(); });
+    var titleHits = [], byDoc = [], total = 0;
+    var numQuery = /^\d{1,3}$/.test(q.trim()) ? parseInt(q.trim(), 10) : -1;
+
     for (var i = 0; i < docs.length; i++) {
       var d = docs[i];
-      var inTitle = d.t.toLowerCase().indexOf(qq) >= 0;
-      var tagHit = (d.tg || []).filter(function (t) { return t.toLowerCase().indexOf(qq) >= 0; });
-      if (inTitle || tagHit.length) titleHits.push([d, inTitle, tagHit]);
+      var tLow = (d.t || '').toLowerCase();
+      var gLow = (d.g || '').toLowerCase();
+      var tags = d.tg || [];
+      var pids = d.p || [];
+      var hs = d.hs || [];
+      var noStr = d.n ? (d.n < 10 ? '0' + d.n : '' + d.n) : '';
+
+      var exactNum = numQuery > 0 && d.n === numQuery;
+      var titleAll = hasAllTokens(tLow, toksLow);
+      var tagHit = tags.filter(function (t) {
+        var tl = t.toLowerCase();
+        return toksLow.some(function (k) { return tl.indexOf(k) >= 0; });
+      });
+      var pidHit = pids.filter(function (p) {
+        var pl = p.toLowerCase();
+        return toksLow.some(function (k) { return pl.indexOf(k) >= 0; });
+      });
+      var headHit = hs.filter(function (h) {
+        if (!h) return false;
+        var hl = h.toLowerCase();
+        return toksLow.some(function (k) { return hl.indexOf(k) >= 0; });
+      });
+      var groupHit = !!gLow && toksLow.some(function (k) { return gLow.indexOf(k) >= 0; });
+
+      // 多词检索要求所有词在章节元信息（节号/标题/分组/标签/题号/卡片标题）中全部命中
+      var metaAll = exactNum || titleAll;
+      if (!metaAll) {
+        var metaBlob = (noStr + ' ' + tLow + ' ' + gLow + ' ' +
+          tags.join(' ').toLowerCase() + ' ' +
+          pids.join(' ').toLowerCase() + ' ' +
+          hs.join(' ').toLowerCase());
+        metaAll = hasAllTokens(metaBlob, toksLow);
+      }
+
+      if (metaAll) {
+        var rank = exactNum ? 0
+          : titleAll ? 1
+          : (pidHit.length ? 2 : (tagHit.length ? 3 : (headHit.length ? 4 : 5)));
+        titleHits.push({
+          d: d, rank: rank, inTitle: toksLow.some(function (k) { return tLow.indexOf(k) >= 0; }),
+          tagHit: tagHit, pidHit: pidHit, headHit: headHit, groupHit: groupHit
+        });
+      }
+
+      var docHits = [];
       for (var j = 0; j < d.b.length; j++) {
-        if (d.b[j][2].toLowerCase().indexOf(qq) >= 0) {
+        var blk = d.b[j];
+        var txtLow = blk[2].toLowerCase();
+        var hit = hasAllTokens(txtLow, toksLow);
+        if (!hit && toksLow.length > 1) {
+          var subLow = (hs[blk[1]] || '').toLowerCase();
+          if (subLow) hit = hasAllTokens(subLow + ' ' + txtLow, toksLow);
+        }
+        if (hit) {
           total++;
-          if (bodyHits.length < MAX_HITS) bodyHits.push([d, j]);
+          docHits.push([d, j, i]);
         }
       }
+      if (docHits.length) byDoc.push(docHits);
     }
-    titleHits.sort(function (a, b) { return (a[0].n || 0) - (b[0].n || 0); });
-    renderResults(q, titleHits, bodyHits, total);
+
+    titleHits.sort(function (a, b) {
+      return (a.rank - b.rank) || ((a.d.n || 9999) - (b.d.n || 9999));
+    });
+
+    // 若正文命中总数超过 MAX_HITS，按节轮询抽取，避免前几节占满名额导致后半程新课不可见
+    var bodyHits = [];
+    if (total <= MAX_HITS) {
+      for (var k = 0; k < byDoc.length; k++) bodyHits = bodyHits.concat(byDoc[k]);
+    } else {
+      var round = 0;
+      while (bodyHits.length < MAX_HITS) {
+        var added = false;
+        for (var k2 = 0; k2 < byDoc.length && bodyHits.length < MAX_HITS; k2++) {
+          if (round < byDoc[k2].length) {
+            bodyHits.push(byDoc[k2][round]);
+            added = true;
+          }
+        }
+        if (!added) break;
+        round++;
+      }
+      bodyHits.sort(function (a, b) { return (a[2] - b[2]) || (a[1] - b[1]); });
+    }
+
+    renderResults(q, toks, titleHits, bodyHits, total, byDoc.length);
   }
 
-  function renderResults(q, titleHits, bodyHits, total) {
+  function renderResults(q, toks, titleHits, bodyHits, total, docCount) {
     var out = [];
-    out.push('<div class="sr-sum">检索 <b>' + escHtml(q) + '</b>：标题命中 <b>' +
-      titleHits.length + '</b> 节，正文命中 <b>' + total + '</b> 处' +
-      (total > MAX_HITS ? '（只显示前 ' + MAX_HITS + ' 处，请把关键词写具体些）' : '') + '</div>');
+    out.push('<div class="sr-sum">检索 <b>' + escHtml(q) + '</b>：章节命中 <b>' +
+      titleHits.length + '</b> 节，正文命中 <b>' + total + '</b> 处（分布于 <b>' + docCount + '</b> 页）' +
+      (total > MAX_HITS ? '，已按节均衡展示前 ' + MAX_HITS + ' 处，可增加关键词缩小范围' : '') + '</div>');
 
     if (titleHits.length) {
-      out.push('<div class="sr-sec">章节标题命中</div><div class="sr-list">');
+      out.push('<div class="sr-sec">章节 / 专题命中</div><div class="sr-list">');
       titleHits.forEach(function (hit) {
-        var d = hit[0], inTitle = hit[1], tagHit = hit[2];
+        var d = hit.d;
         var no = d.n ? (d.n < 10 ? '0' + d.n : '' + d.n) : '题解';
-        var tagHtml = '';
-        if (tagHit.length) {
-          tagHtml = '<span class="sr-tag">标签命中：' + tagHit.map(function (t) {
-            return markHtml(t, q);
-          }).join('、') + '</span>';
+        var badges = [];
+        if (hit.pidHit.length) {
+          badges.push('<span class="sr-tag">题号：' + hit.pidHit.slice(0, 3).map(function (p) {
+            return markHtml(p, toks);
+          }).join('、') + '</span>');
+        }
+        if (hit.tagHit.length) {
+          badges.push('<span class="sr-tag">标签：' + hit.tagHit.slice(0, 3).map(function (t) {
+            return markHtml(t, toks);
+          }).join('、') + '</span>');
+        }
+        if (!hit.inTitle && !hit.pidHit.length && hit.headHit.length) {
+          badges.push('<span class="sr-tag">小节：' + hit.headHit.slice(0, 2).map(function (h) {
+            return markHtml(head(h, 28), toks);
+          }).join(' / ') + '</span>');
+        }
+        if (!hit.inTitle && !hit.tagHit.length && !hit.pidHit.length && !hit.headHit.length && hit.groupHit) {
+          badges.push('<span class="sr-tag">分组：' + markHtml(d.g, toks) + '</span>');
         }
         out.push('<a class="sr-title" href="' + d.f + '">' +
           '<span class="sr-no">' + no + '</span>' +
-          '<span class="sr-tn">' + (inTitle ? markHtml(d.t, q) : escHtml(d.t)) + '</span>' +
-          tagHtml +
+          '<span class="sr-tn">' + (hit.inTitle ? markHtml(d.t, toks) : escHtml(d.t)) + '</span>' +
+          badges.join('') +
           '<span class="badge diff">' + escHtml(d.lv || '') + '</span></a>');
       });
       out.push('</div>');
@@ -360,13 +477,11 @@
         out.push('<a class="sr-hit" href="' + href + '">');
         out.push('<div class="sr-head"><span class="sr-no">' + no + '</span>' +
           '<span class="sr-tt">' + escHtml(d.t) + '</span>' +
-          (sub ? '<span class="sr-sub">› ' + escHtml(sub) + '</span>' : '') + '</div>');
+          (sub ? '<span class="sr-sub">› ' + markHtml(sub, toks) + '</span>' : '') + '</div>');
         if (idx > 0) {
           out.push('<div class="sr-line sr-dim">' + escHtml(tail(d.b[idx - 1][2], 44)) + '</div>');
         }
-        var w = windowAround(txt, q, 50, 76);
-        out.push('<div class="sr-line sr-main">' + escHtml(w.pre) +
-          '<mark class="sr-mk">' + escHtml(w.mid) + '</mark>' + escHtml(w.post) + '</div>');
+        out.push('<div class="sr-line sr-main">' + windowAround(txt, toks, 50, 76) + '</div>');
         if (idx + 1 < d.b.length) {
           out.push('<div class="sr-line sr-dim">' + escHtml(head(d.b[idx + 1][2], 44)) + '</div>');
         }
@@ -377,7 +492,7 @@
 
     if (!titleHits.length && !bodyHits.length) {
       out.push('<div class="sr-empty">没有找到「' + escHtml(q) + '」。<br>' +
-        '试试更短的关键词（如「前缀」而不是「前缀和怎么用」），或换个说法。</div>');
+        '试试更短的关键词（如「斜率优化」「Dinic」「P3375」），或用空格拆成多个关键词。</div>');
     }
 
     S.srWrap.innerHTML = out.join('');
@@ -495,14 +610,16 @@
   }
 
   function highlightIn(root, q) {
-    var probe = new RegExp(escRe(q), 'i');
+    var toks = parseTokens(q);
+    if (!toks.length) return;
+    var probe = tokensRe(toks);
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
     var nodes = [], n;
-    while ((n = walker.nextNode())) if (probe.test(n.nodeValue)) nodes.push(n);
+    while ((n = walker.nextNode())) { probe.lastIndex = 0; if (probe.test(n.nodeValue)) nodes.push(n); }
     nodes.forEach(function (node) {
       var txt = node.nodeValue;
       var frag = document.createDocumentFragment();
-      var last = 0, r = new RegExp(escRe(q), 'ig'), mm;
+      var last = 0, r = tokensRe(toks), mm;
       while ((mm = r.exec(txt)) !== null) {
         if (mm[0].length === 0) { r.lastIndex++; continue; }
         if (mm.index > last) frag.appendChild(document.createTextNode(txt.slice(last, mm.index)));

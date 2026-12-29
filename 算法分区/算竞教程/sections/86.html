@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>网络流（三）：有上下界的网络流 · 算竞教程</title>
+<meta name="description" content="用盈亏数组 du[] 与超级源汇 SS/TT 统一无源汇可行流、有源汇最大/最小流以及上下界最小费用可行流。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="86" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 86 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>86 · 网络流（三）：有上下界的网络流</h1><div class="sub" id="b0">用盈亏数组 du[] 与超级源汇 SS/TT 统一无源汇可行流、有源汇最大/最小流以及上下界最小费用可行流。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 85 分钟</span><span>上下界网络流</span><span>可行流</span><span>最大流/最小流</span></div><p id="b1">经典网络流默认每条边的流量下界都是 <code>0</code>；当题目强制要求每条边（或每个点）的流量必须落在区间 <code>[low, high]</code> 内时，就需要<b>有上下界的网络流</b>。本节按「无源汇/有源汇上下界可行流、最大流与最小流 → 有上下界的最小费用可行流」两条主线，把看似复杂的五类子问题全部统一为「先满流下界 + 盈亏数组 <code>du[]</code> + 超级源汇 <code>SS / TT</code>」一套骨架。</p><div class="quote" id="b2">先把每条边强制流满下界 low，再把破坏掉的流量守恒打包成每个点的盈亏 du[i]，交给超级源汇 SS 与 TT 用普通最大流/费用流补平。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">上下界可行流、最大流与最小流：盈亏数组 du[] 与回边 T → S</b><span class="icover" id="b4">覆盖：盈亏数组 du[] / 四类上下界统一建图 / 答案公式</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">在有向图 <code>G = (V, E)</code> 中，每条边 <code>e = (u, v)</code> 要求流量满足 <code>low(e) &le; f(e) &le; high(e)</code>。拆解方法只有一步：令 <code>f(e) = low(e) + g(e)</code>，其中自由流 <code>g(e) &isin; [0, high(e) - low(e)]</code>。强制流满 <code>low(e)</code> 后，起点 <code>u</code> 净流出增加 <code>low(e)</code>（记 <code>du[u] -= low(e)</code>），终点 <code>v</code> 净流入增加 <code>low(e)</code>（记 <code>du[v] += low(e)</code>）。新建超级源汇 <code>SS, TT</code>：<code>du[i] &gt; 0</code> 则连 <code>SS → i</code> 容量 <code>du[i]</code>；<code>du[i] &lt; 0</code> 则连 <code>i → TT</code> 容量 <code>-du[i]</code>。对 <code>SS → TT</code> 跑普通最大流，当且仅当全部出边满流（<code>flow == &sum;<sub>du&gt;0</sub> du[i]</code>）时存在合法循环流！</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>无源汇上下界可行流</b>：直接对 <code>SS → TT</code> 跑 Dinic，满流即有解，每条边真实流量为 <code>low(e) + 反向边残量</code>；</li><li id="b7"><b>有源汇上下界可行流 / 最大流 / 最小流</b>：加一条回边 <code>T → S</code> 容量 <code>[0, INF]</code> 转为无源汇；判可行后，<b>最大流</b>在残量网直接再跑 <code>Dinic(S, T)</code> 累加，<b>最小流</b>拆掉回边后在残量网跑 <code>Dinic(T, S)</code> 退流相减。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">上下界网络流统一建图骨架</div><pre id="b9"><code><span class="c">// 统一加边函数：连自由容量 high - low，并累计点盈亏 du[]</span>
+<span class="k">void</span> <span class="f">addBounded</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> low, <span class="k">long</span> <span class="k">long</span> high) {
+    <span class="f">addEdge</span>(u, v, high - low);
+    du[u] -= low;
+    du[v] += low;
+}
+<span class="c">// 汇总盈亏到超级源汇 SS, TT</span>
+<span class="k">long</span> <span class="k">long</span> need = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= T; i++) {
+    <span class="k">if</span> (du[i] &gt; <span class="n">0</span>) { <span class="f">addEdge</span>(SS, i, du[i]); need += du[i]; }
+    <span class="k">else</span> <span class="k">if</span> (du[i] &lt; <span class="n">0</span>) { <span class="f">addEdge</span>(i, TT, -du[i]); }
+}</code></pre><table><thead><tr><th id="b10">问题类型</th><th id="b11">核心操作与最终答案</th></tr></thead><tbody><tr><td id="b12">无源汇可行流</td><td id="b13">直接跑 <code>Dinic(SS, TT)</code>，有解当且仅当 <code>flow == need</code></td></tr><tr><td id="b14">有源汇可行流</td><td id="b15">加回边 <code>T → S (INF)</code>，跑 <code>Dinic(SS, TT)</code>，可行流值 <code>F<sub>0</sub> = 回边反向边残量</code></td></tr><tr><td id="b16">有源汇最大流</td><td id="b17">先求可行流 <code>F<sub>0</sub></code>；删除回边（或不删），在残量网跑 <code>Dinic(S, T)</code>，答案为 <code>F<sub>0</sub> + add</code>（不删回边则直接等于 <code>Dinic(S, T)</code>）</td></tr><tr><td id="b18">有源汇最小流</td><td id="b19">先求可行流 <code>F<sub>0</sub></code>；<b>必须删掉回边 <code>T → S</code></b>，在残量网跑 <code>Dinic(T, S)</code> 得 <code>ret</code>，答案为 <code>F<sub>0</sub> - ret</code></td></tr></tbody></table><figure class="dia dia-steps"><figcaption id="b20">上下界转普通网络流的四步通用模板</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>每条边先流满下界 low，图上只连差值 high - low</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>累加每点盈亏：du[u] -= low，du[v] += low</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>du[i] &amp;gt; 0 连 SS → i，du[i] &amp;lt; 0 连 i → TT</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>跑 Dinic(SS, TT) 检验满流（有源汇先加 T → S）</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b21"><div class="tq">有源汇上下界可行流中，加了回边 T → S 容量 INF 后，为什么可行流大小 F0 恰好等于回边 T → S 对应的反向边残量？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为回边 T → S 上流过的每一单位流量，都对应原网络中从 S 流向 T 的 1 单位净流量。理由：原网络中除 S 和 T 外其余点均满足流量守恒，加上回边 T → S 后 S 与 T 也被强制满足守恒，因此 S 的净流出必然全部汇总到 T，再经唯一的回边 T → S 流回 S 闭合循环；而正向边 T → S 的实际流量就存在其成对反向边的残量 cap 中。常见错路：把 Dinic(SS, TT) 的返回值 need 误当成 S 到 T 的可行流大小。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">最大流加跑与最小流退流的推导：为什么残量网不会破坏下界</b><span class="dcover" id="b23">覆盖：残量网锁死上下界证明 / 拆回边退流原理</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：求完 <code>SS → TT</code> 的可行流 <code>F<sub>0</sub></code> 后，我们在残量网络里继续跑 <code>S → T</code>（求最大流）或拆掉回边跑 <code>T → S</code>（求最小流）。为什么二次推流绝不会让任何边的流量跌破下界 <code>low</code> 或跑进 <code>SS / TT</code>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 残量网络天然锁死 [low, high] 范围</span></div><p id="b26">每条原边在图上只放入了自由容量 <code>high - low</code>，反向边记录的是当前已推的自由流 <code>g(e) &isin; [0, high - low]</code>。无论后续怎么增广或退流，<code>g(e)</code> 永远被限制在 <code>[0, high - low]</code> 内，于是真实流量 <code>f(e) = low + g(e)</code> 自动满足 <code>low &le; f(e) &le; high</code>，且所有中间点的流量守恒始终保持。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：某边要求 <code>[3, 7]</code>，建图容量为 <code>4</code>。可行流阶段走了 <code>2</code>（真实流量 <code>5</code>），残量正向剩 <code>2</code>、反向剩 <code>2</code>；最小流阶段哪怕沿反向边退满 <code>2</code>，真实流量也只是降回 <code>3</code>，绝不会小于下界。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 为什么 SS / TT 不会干扰，而回边在最小流中必须删掉</span></div><p id="b29"><code>SS → TT</code> 满流后，所有 <code>SS → i</code> 正向残量为 <code>0</code>（无法从 <code>SS</code> 出去），所有 <code>i → TT</code> 正向残量为 <code>0</code>（无法进入 <code>TT</code>），因此 <code>SS</code> 和 <code>TT</code> 不可能出现在任何二次增广路上。但在求<b>最小流</b>跑 <code>T → S</code> 退流时，如果不把容量为 <code>INF</code> 的回边 <code>T → S</code> 置零，<code>T</code> 就会直接沿着回边把 <code>INF</code> 流量推向 <code>S</code>，导致退流量变成无穷大！</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：求最大流时，删掉回边后跑 <code>Dinic(S, T)</code> 返回增量 <code>add</code>，总最大流 <code>F<sub>0</sub> + add</code>；求最小流时，删掉回边 <code>e[backFwd].cap = e[backRev].cap = 0</code> 后跑 <code>Dinic(T, S)</code> 返回最大可退回流 <code>ret</code>，总最小流 <code>F<sub>0</sub> - ret</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b31">结论：残量网络自动维护上下界合法性，<code>SS/TT</code> 已成孤立死端点无需显式删除；求最大流与最小流只需拆掉回边 <code>T → S</code> 后分别从 <code>S → T</code> 增广或从 <code>T → S</code> 退流。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b32"><div class="tq">在求「有源汇上下界最大流」时，有人说可以不删回边 T → S，直接把回边留着跑 Dinic(S, T)，此时 Dinic(S, T) 的返回值直接就是最终最大流（不用加 F0），这是真的吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：是真的，但容易写错，竞赛中更推荐显式删回边后用 F0 + Dinic(S, T)。理由：回边 T → S 上已有流量 F0，因此其反向边 S → T 的残量恰好是 F0；保留回边直接跑 Dinic(S, T) 时，算法会自动把这条 S → T 反向边上的 F0 一起推过去，再加上原图的剩余增量 add，返回值恰为 F0 + add。常见错路：既没有删回边又在返回值上额外加了一次 F0，导致结果多算了一个 F0。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b33">上下界最小流落地：每条边至少经过一次的最小覆盖次数</b><span class="cover" id="b34">覆盖：有源汇上下界最小流 / 洛谷 P4843</span></div><div class="walk-req"><b>需求</b><p id="b35">例题 · 清理雪道 · <a href="https://www.luogu.com.cn/problem/P4843" target="_blank" rel="noopener">洛谷 P4843</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n</code> 个地点及若干条有向雪道（DAG），每次可从任意地点出发沿雪道滑行至任意终点，要求每条雪道至少被滑过 1 次，求最少滑行次数。<code>1 &le; n &le; 100</code>。</p></div><div class="walk-step"><div class="ws-h" id="b36"><span class="ws-n">1</span> ① 建模：每条雪道设下界 1，虚拟源汇接所有点</div><div class="cap" id="b37">清理雪道上下界建图</div><pre id="b38"><code><span class="c">// S = n+1, T = n+2, SS = n+3, TT = n+4</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+    <span class="f">addEdge</span>(S, i, INF); <span class="c">// 可从任意点出发</span>
+    <span class="f">addEdge</span>(i, T, INF); <span class="c">// 可在任意点结束</span>
+    <span class="k">int</span> cnt; <span class="k">cin</span> &gt;&gt; cnt;
+    <span class="k">while</span> (cnt--) {
+        <span class="k">int</span> v; <span class="k">cin</span> &gt;&gt; v;
+        <span class="f">addBounded</span>(i, v, <span class="n">1</span>, INF); <span class="c">// 每条雪道至少经过 1 次</span>
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b39">有源汇上下界最小流完整执行流程</figcaption><div class="dflow"><div class="dn">连 S → i (INF)、i → T (INF)，雪道 u → v 按 [1, INF] 建图并计 du[]</div><div class="dar" aria-hidden="true"></div><div class="dn">根据 du[] 连超级源汇 SS / TT，并统计总需求 need</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>addEdge(T, S, INF); backFwd = tot - 1; backRev = tot;</code></div><div class="dt">加回边 T → S 转为无源汇网络</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>Dinic(SS, TT) == need？</div><div class="darms"><span class="arm ok"><i>是</i>记 F0 = e[backRev].cap，置零回边正反向容量</span><span class="arm no"><i>否</i>无可行流（本题必有解）</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>ans = F0 - dinic(T, S);</code></div><div class="dt">在残量网反向退流，输出最小滑行次数</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b40">每 1 单位从 <code>S</code> 流向 <code>T</code> 的流对应一次完整滑行路线，要求雪道 <code>(u, v)</code> 至少被经过 1 次即等价于边流量下界为 <code>1</code>，求最少路线数即求 <code>S → T</code> 的有源汇上下界最小流。</p></div></div><div class="walk-step"><div class="ws-h" id="b41"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b42">完整可编译代码（C++17 · 洛谷 P4843）</div><pre id="b43"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">115</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">20005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">50</span>);
+
+<span class="k">struct</span> Edge { <span class="k">int</span> to, nxt; <span class="k">long</span> <span class="k">long</span> cap; } e[MAXM * <span class="n">2</span>];
+<span class="k">int</span> head[MAXN], cur[MAXN], dep[MAXN], tot = <span class="n">1</span>;
+<span class="k">long</span> <span class="k">long</span> du[MAXN];
+<span class="k">int</span> n, S, T, SS, TT;
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> w) {
+    e[++tot] = {v, head[u], w}; head[u] = tot;
+    e[++tot] = {u, head[v], <span class="n">0</span>}; head[v] = tot;
+}
+
+<span class="k">void</span> <span class="f">addBounded</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> low, <span class="k">long</span> <span class="k">long</span> high) {
+    <span class="f">addEdge</span>(u, v, high - low);
+    du[u] -= low;
+    du[v] += low;
+}
+
+<span class="k">bool</span> <span class="f">bfs</span>(<span class="k">int</span> src, <span class="k">int</span> dst) {
+    <span class="k">memset</span>(dep, <span class="n">0</span>, <span class="k">sizeof</span>(dep));
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    dep[src] = <span class="n">1</span>; cur[src] = head[src];
+    q.<span class="f">push</span>(src);
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = head[u]; i; i = e[i].nxt) {
+            <span class="k">int</span> v = e[i].to;
+            <span class="k">if</span> (e[i].cap &gt; <span class="n">0</span> &amp;&amp; !dep[v]) {
+                dep[v] = dep[u] + <span class="n">1</span>;
+                cur[v] = head[v];
+                <span class="k">if</span> (v == dst) <span class="k">return</span> <span class="k">true</span>;
+                q.<span class="f">push</span>(v);
+            }
+        }
+    }
+    <span class="k">return</span> dep[dst] != <span class="n">0</span>;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> dst, <span class="k">long</span> <span class="k">long</span> lim) {
+    <span class="k">if</span> (u == dst || lim == <span class="n">0</span>) <span class="k">return</span> lim;
+    <span class="k">long</span> <span class="k">long</span> used = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> &amp;i = cur[u]; i; i = e[i].nxt) {
+        <span class="k">int</span> v = e[i].to;
+        <span class="k">if</span> (dep[v] == dep[u] + <span class="n">1</span> &amp;&amp; e[i].cap &gt; <span class="n">0</span>) {
+            <span class="k">long</span> <span class="k">long</span> f = <span class="f">dfs</span>(v, dst, <span class="k">min</span>(lim - used, e[i].cap));
+            <span class="k">if</span> (f &gt; <span class="n">0</span>) {
+                e[i].cap -= f;
+                e[i ^ <span class="n">1</span>].cap += f;
+                used += f;
+                <span class="k">if</span> (used == lim) <span class="k">break</span>;
+            } <span class="k">else</span> {
+                dep[v] = <span class="n">0</span>;
+            }
+        }
+    }
+    <span class="k">return</span> used;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">dinic</span>(<span class="k">int</span> src, <span class="k">int</span> dst) {
+    <span class="k">long</span> <span class="k">long</span> flow = <span class="n">0</span>;
+    <span class="k">while</span> (<span class="f">bfs</span>(src, dst)) flow += <span class="f">dfs</span>(src, dst, INF);
+    <span class="k">return</span> flow;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    S = n + <span class="n">1</span>; T = n + <span class="n">2</span>; SS = n + <span class="n">3</span>; TT = n + <span class="n">4</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+        <span class="f">addEdge</span>(S, i, INF);
+        <span class="f">addEdge</span>(i, T, INF);
+        <span class="k">int</span> cnt; <span class="k">cin</span> &gt;&gt; cnt;
+        <span class="k">while</span> (cnt--) {
+            <span class="k">int</span> v; <span class="k">cin</span> &gt;&gt; v;
+            <span class="f">addBounded</span>(i, v, <span class="n">1</span>, INF);
+        }
+    }
+    <span class="k">long</span> <span class="k">long</span> need = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= T; i++) {
+        <span class="k">if</span> (du[i] &gt; <span class="n">0</span>) { <span class="f">addEdge</span>(SS, i, du[i]); need += du[i]; }
+        <span class="k">else</span> <span class="k">if</span> (du[i] &lt; <span class="n">0</span>) { <span class="f">addEdge</span>(i, TT, -du[i]); }
+    }
+    <span class="f">addEdge</span>(T, S, INF);
+    <span class="k">int</span> backFwd = tot - <span class="n">1</span>, backRev = tot;
+    <span class="f">dinic</span>(SS, TT); <span class="c">// 本题必有可行流</span>
+    <span class="k">long</span> <span class="k">long</span> F0 = e[backRev].cap;
+    e[backFwd].cap = e[backRev].cap = <span class="n">0</span>; <span class="c">// 拆掉回边 T -&gt; S</span>
+    <span class="k">long</span> <span class="k">long</span> ret = <span class="f">dinic</span>(T, S);
+    <span class="k">cout</span> &lt;&lt; F0 - ret &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b44">Dinic 函数把源点 <code>src</code> 与汇点 <code>dst</code> 作为参数传入，两次调用分别执行 <code>dinic(SS, TT)</code> 和 <code>dinic(T, S)</code>，结构干净且不易写串全局变量。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b45">竞赛用法：DAG 边覆盖（每条边至少走一次的最少路径数）或矩阵行列下界最小和，都是有源汇上下界最小流的经典招牌题。</p><div class="tags" id="b46"><span>模型：上下界最小流</span> <span>拆回边反向退流</span> <span>坑：必须置零回边</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b47"><div class="tq">清理雪道这题里，能不能不加回边 T → S，直接把原图的 S、T 去掉？如果不加 S 和 T 会出什么问题？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能直接去掉 S 和 T。理由：如果去掉 S、T 而只保留原 DAG 边，每条雪道强制流满下界 1 后，所有入度为 0 的起点 du &lt; 0、出度为 0 的终点 du &gt; 0，在无源汇模型里根本不存在任何可行循环流（更无法最小化总出发次数）；引入 S、T 及 S → i、i → T 边后，才等价于允许在任意点自由开启和结束一条路径。常见错路：试图直接把每个点连到 SS / TT 而不经过统一的 S 和 T，结果无法对总滑行次数执行反向退流最小化。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b48">有上下界的最小费用可行流：下界必付费用 + 超级源汇费用流</b><span class="icover" id="b49">覆盖：上下界费用流 / baseCost 累加 / 与最大最小流对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b50">当带上下界 <code>[low, high]</code> 的每条边还带有单位费用 <code>cost</code>（且图无负费用环）时，求满足所有上下界约束的<b>最小总费用可行流</b>。拆解公式与最大流完全一致：强制流满下界 <code>low(e)</code> 时直接把必付费用 <code>low(e) &times; cost(e)</code> 累加到基础答案 <code>baseCost</code>，残余容量 <code>high(e) - low(e)</code> 连边费用仍为 <code>cost(e)</code>，超级源汇的盈亏补偿边 <code>SS → i</code> 与 <code>i → TT</code> 费用全部设为 <code>0</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b51"><b>无源汇 / 有源汇上下界最小费用可行流</b>：有源汇加回边 <code>T → S</code>（容量 <code>[0, INF]</code>、费用 <code>0</code>；若限制总流量为 <code>[L, R]</code> 则按上下界连），对 <code>SS → TT</code> 跑一次最小费用最大流，最终总费用 = <code>baseCost + minCost</code>；</li><li id="b52"><b>顺带解决含初始负权环的普通费用流</b>：把负权边 <code>(u, v, cap, -w)</code> 先流满（<code>baseCost -= cap * w</code>，<code>du[u] -= cap, du[v] += cap</code>），再建反向正权边 <code>(v, u, cap, +w)</code>，即可消去所有负权边。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b53">上下界费用流建边骨架</div><pre id="b54"><code><span class="k">void</span> <span class="f">addBoundedCost</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> low, <span class="k">long</span> <span class="k">long</span> high, <span class="k">long</span> <span class="k">long</span> cost) {
+    baseCost += low * cost;            <span class="c">// 必付下界费用</span>
+    <span class="k">if</span> (high &gt; low) <span class="f">addEdge</span>(u, v, high - low, cost);
+    du[u] -= low;
+    du[v] += low;
+}</code></pre><figure class="dia dia-compare"><figcaption id="b55">上下界最大/最小流 vs 上下界最小费用可行流</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">上下界最大流 / 最小流</div><ul><li id="b56">只关心流量极值，边无费用</li><li id="b57">先跑 Dinic(SS, TT) 检验可行性</li><li id="b58">最大流在残量网加跑 Dinic(S, T)</li><li id="b59">最小流拆回边后跑 Dinic(T, S) 退流</li></ul></div><div class="dcmp r"><div class="dcmp-h">上下界最小费用可行流</div><ul><li id="b60">关心总费用最小，下界先累加 low * cost</li><li id="b61">有源汇加回边 T → S（费用 0）转无源汇</li><li id="b62">只跑一遍 MCMF(SS, TT) 即可直接出答案</li><li id="b63">最终答案 = baseCost + minCost</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b64">上下界费用流的一遍出解原理：为什么不需二次增广</b><span class="dcover" id="b65">覆盖：上下界最小费用可行流一遍出解证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b66">问题：在有源汇上下界最小流里我们需要拆回边跑第二次 Dinic；为什么在「有源汇上下界最小费用可行流」（无负环、非负边权）里，只对 <code>SS → TT</code> 跑一遍最小费用最大流就是最终答案？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b67">① 任意可行流与 SS → TT 满流一一对应</span></div><p id="b68">加上费用为 <code>0</code>、容量 <code>[0, INF]</code> 的回边 <code>T → S</code> 后，原网络中任意满足上下界的合法流 <code>f</code> 都对应一条让 <code>SS → TT</code> 满流的流 <code>g</code>，且真实总费用恒等于 <code>baseCost + cost(g)</code>。由于 <code>baseCost</code> 是常数，最小化原网络总费用严格等价于在 <code>SS → TT</code> 满流的前提下最小化 <code>cost(g)</code>！</p><div class="dcheck"><b>验证 / 关键</b><p id="b69">验证：若图上有边 <code>1 → 2</code> 要求 <code>[1, INF]</code>、费用 <code>5</code>，且允许从 <code>2</code> 免费回到 <code>1</code>（费用 <code>0</code>）。<code>baseCost = 5</code>，<code>du[1] = -1, du[2] = +1</code>，<code>SS → 2 → 1 → TT</code> 推流 <code>1</code> 费用 <code>0</code>，总费用 <code>5 + 0 = 5</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b70">② 边权全非负保证不会主动走多余绕圈</span></div><p id="b71">因为 <code>SS → TT</code> 的最大流值固定为 <code>need = &sum;<sub>du&gt;0</sub> du[i]</code>，最小费用最大流算法在找到满足 <code>need</code> 的最小费用路径后即停止；所有边权非负保证了不会为了凑流量而额外产生无意义的负费用绕圈。</p><div class="dcheck"><b>验证 / 关键</b><p id="b72">验证：若题目还额外要求「同时在满足上下界的基础上让 <code>S → T</code> 流量最大」，则需先跑 <code>MCMF(SS, TT)</code>，再删回边跑 <code>MCMF(S, T)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b73">结论：求上下界最小费用可行流（所有边满足上下界且总费用最小）只需加回边 <code>T → S (INF, 0)</code> 后跑一遍 <code>MCMF(SS, TT)</code>，答案为 <code>baseCost + minCost</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b74"><div class="tq">在上下界最小费用可行流里，如果每条边下界为 1、上界为 INF，写代码时 addEdge(u, v, high - low, cost) 里 high - low 直接写成 INF 会影响正确性吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不影响正确性，且是竞赛常见简写。理由：当上界本质上是无限制（无穷大）时，INF - 1 与 INF 在语义上都代表大于任何可能总流量的充足容量，只要 INF 选得足够大（如 1e9 或 1LL &lt;&lt; 50 且不会在求和时溢出）即可；但若某条边上界是有限整数 high（例如 [low, high] = [2, 5]），则必须严格传 high - low = 3，绝不能偷懒。常见错路：在有有限上界的题里也直接传 high 而忘记减 low，导致流量突破上界 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b75">用法 · 上下界最小费用可行流（每条剧情线至少看一次）</b><span class="cover" id="b76">覆盖：上下界费用流落地 / 洛谷 P4043</span></div><div class="walk-req"><b>需求</b><p id="b77">对应题目：<a href="https://www.luogu.com.cn/problem/P4043" target="_blank" rel="noopener">洛谷 P4043 [AHOI2014/JSOI2014] 支线剧情</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n</code> 个剧情点与若干条带耗时 <code>t</code> 的有向剧情边（DAG）。每次从剧情点 <code>1</code> 出发沿剧情边前进，可在任意节点重新开始新一轮游戏，求看完所有剧情边（每条边至少走 1 次）的最小总耗时。<code>n &le; 300</code>，总边数 <code>&le; 5000</code>。</p></div><div class="walk-step"><div class="ws-h" id="b78"><span class="ws-n">1</span> ① 建模：任意点可免费重开回 1，转为无源汇上下界费用流</div><div class="cap" id="b79">支线剧情建图</div><pre id="b80"><code><span class="c">// 节点 1..n，SS = 0, TT = n + 1</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+    <span class="k">if</span> (i &gt; <span class="n">1</span>) <span class="f">addEdge</span>(i, <span class="n">1</span>, INF, <span class="n">0</span>); <span class="c">// 任意剧情点可随时重开回到 1，费用 0</span>
+    <span class="k">int</span> k; <span class="k">cin</span> &gt;&gt; k;
+    <span class="k">while</span> (k--) {
+        <span class="k">int</span> b; <span class="k">long</span> <span class="k">long</span> t; <span class="k">cin</span> &gt;&gt; b &gt;&gt; t;
+        <span class="f">addBoundedCost</span>(i, b, <span class="n">1</span>, INF, t); <span class="c">// 每条剧情边流量 [1, INF]，费用 t</span>
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b81">把「从任意点 <code>i</code> 结束并重新从 <code>1</code> 开始」直接建成免费回边 <code>i → 1</code>（容量 <code>INF</code>、费用 <code>0</code>），整张图立刻成为无源汇上下界最小费用可行流，一遍 MCMF 出解。</p></div></div><div class="walk-step"><div class="ws-h" id="b82"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b83">完整可编译代码（C++17 · 洛谷 P4043）</div><pre id="b84"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">310</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">6505</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+
+<span class="k">struct</span> Edge { <span class="k">int</span> to, nxt; <span class="k">long</span> <span class="k">long</span> cap, cost; } e[MAXM * <span class="n">2</span>];
+<span class="k">int</span> head[MAXN], preV[MAXN], preE[MAXN], tot = <span class="n">1</span>;
+<span class="k">long</span> <span class="k">long</span> du[MAXN], dis[MAXN], incf[MAXN], baseCost = <span class="n">0</span>;
+<span class="k">bool</span> inq[MAXN];
+<span class="k">int</span> n, SS, TT;
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> cap, <span class="k">long</span> <span class="k">long</span> cost) {
+    e[++tot] = {v, head[u], cap, cost};  head[u] = tot;
+    e[++tot] = {u, head[v], <span class="n">0</span>,  -cost};  head[v] = tot;
+}
+
+<span class="k">void</span> <span class="f">addBoundedCost</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> low, <span class="k">long</span> <span class="k">long</span> high, <span class="k">long</span> <span class="k">long</span> cost) {
+    baseCost += low * cost;
+    <span class="k">if</span> (high &gt; low) <span class="f">addEdge</span>(u, v, high - low, cost);
+    du[u] -= low;
+    du[v] += low;
+}
+
+<span class="k">bool</span> <span class="f">spfa</span>() {
+    <span class="k">fill</span>(dis, dis + TT + <span class="n">1</span>, INF);
+    <span class="k">memset</span>(inq, <span class="n">0</span>, <span class="k">sizeof</span>(inq));
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    dis[SS] = <span class="n">0</span>; incf[SS] = INF; inq[SS] = <span class="k">true</span>; q.<span class="f">push</span>(SS);
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        inq[u] = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = head[u]; i; i = e[i].nxt) {
+            <span class="k">int</span> v = e[i].to;
+            <span class="k">if</span> (e[i].cap &gt; <span class="n">0</span> &amp;&amp; dis[v] &gt; dis[u] + e[i].cost) {
+                dis[v] = dis[u] + e[i].cost;
+                incf[v] = <span class="k">min</span>(incf[u], e[i].cap);
+                preV[v] = u; preE[v] = i;
+                <span class="k">if</span> (!inq[v]) { inq[v] = <span class="k">true</span>; q.<span class="f">push</span>(v); }
+            }
+        }
+    }
+    <span class="k">return</span> dis[TT] &lt; INF;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    SS = <span class="n">0</span>; TT = n + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+        <span class="k">if</span> (i &gt; <span class="n">1</span>) <span class="f">addEdge</span>(i, <span class="n">1</span>, INF, <span class="n">0</span>);
+        <span class="k">int</span> k; <span class="k">cin</span> &gt;&gt; k;
+        <span class="k">while</span> (k--) {
+            <span class="k">int</span> b; <span class="k">long</span> <span class="k">long</span> t; <span class="k">cin</span> &gt;&gt; b &gt;&gt; t;
+            <span class="f">addBoundedCost</span>(i, b, <span class="n">1</span>, INF, t);
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; i++) {
+        <span class="k">if</span> (du[i] &gt; <span class="n">0</span>) <span class="f">addEdge</span>(SS, i, du[i], <span class="n">0</span>);
+        <span class="k">else</span> <span class="k">if</span> (du[i] &lt; <span class="n">0</span>) <span class="f">addEdge</span>(i, TT, -du[i], <span class="n">0</span>);
+    }
+    <span class="k">long</span> <span class="k">long</span> minCost = <span class="n">0</span>;
+    <span class="k">while</span> (<span class="f">spfa</span>()) {
+        <span class="k">long</span> <span class="k">long</span> f = incf[TT];
+        minCost += f * dis[TT];
+        <span class="k">for</span> (<span class="k">int</span> u = TT; u != SS; u = preV[u]) {
+            <span class="k">int</span> id = preE[u];
+            e[id].cap -= f;
+            e[id ^ <span class="n">1</span>].cap += f;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; baseCost + minCost &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">边数不超过 <code>5600</code>，SPFA 费用流轻松通过；务必注意最终输出是 <code>baseCost + minCost</code>，不可漏掉必付的下界耗时。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b86">竞赛用法：「每条边至少走一次、总耗时最小、可多次从起点重启」就是上下界最小费用可行流的标准信号。</p><div class="tags" id="b87"><span>模型：上下界最小费用可行流</span> <span>baseCost + minCost</span> <span>坑：漏加下界必付费用</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b88"><div class="tq">在 P4043 支线剧情中，如果题目不是每次都从 1 重开，而是只允许「总重开次数不超过 K 次」，应该怎么修改建图？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：新建汇点 T，把所有 i → 1 改为 i → T（容量 INF、费用 0），再单独连一条回边 T → 1，容量设为 K、费用 0 即可。理由：所有重开路径都必须先汇聚到 T，再经过总闸门 T → 1 返回起点 1，于是闸门容量 K 就精准限制了总游戏轮数不超过 K（若求不到满流则说明 K 次以内无法看完所有剧情）。常见错路：直接把每条 i → 1 的容量都改成 K，那样限制的是每个点各自重开 K 次而非全局总次数。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b89">这一节最容易犯的 4 个错</div><p id="b90"><b>错 1（盈亏符号 <code>du[]</code> 写反）：</b>每条边 <code>u → v</code> 强制流满 <code>low</code> 后，<code>u</code> 是流出所以 <code>du[u] -= low</code>，<code>v</code> 是流入所以 <code>du[v] += low</code>；最后 <code>du[i] &gt; 0</code> 表示净流入过多、需要额外流出，所以连 <code>SS → i</code>，反之连 <code>i → TT</code>，正负号不可搞混。</p><p id="b91"><b>错 2（求最小流忘拆回边）：</b>不把回边 <code>T → S</code> 及其反向边容量置 0 就跑 <code>Dinic(T, S)</code>，会直接沿回边推流 <code>INF</code> 导致答案变负。</p><p id="b92"><b>错 3（回边记录错下标）：</b>加完回边 <code>addEdge(T, S, INF)</code> 后，正向边是 <code>tot - 1</code>，反向边才是 <code>tot</code>，<code>F<sub>0</sub></code> 应读 <code>e[tot].cap</code> 而非 <code>e[tot - 1].cap</code>。</p><p id="b93"><b>错 4（漏加 <code>baseCost</code> 或漏判无解）：</b>上下界费用流忘加 <code>low * cost</code> 会少算所有必走边的费用；有可行性判定的题目必须在第一次 <code>Dinic(SS, TT)</code> 后检查 <code>flow == need</code>。</p></div><div class="reproduce"><div class="rt" id="b94">自己动手复现</div><p id="b95">以 4 点小图手推一遍「无源汇可行流 → 有源汇最大流 → 有源汇最小流」的每条边残量变化，核对 <code>F<sub>0</sub> + add</code> 与 <code>F<sub>0</sub> - ret</code> 的数值。</p><p id="b96">合上代码默写 <code>addBounded</code>、拆回边退流与 <code>addBoundedCost</code> 三段核心逻辑，并独立重做 P4843 与 P4043。</p></div><div class="mathcard"><div class="mt" id="b97">数学补给 · 数学补给：上下界可行流与点守恒方程组的等价性</div><p id="b98">设原图每条边 <code>e = (u, v)</code> 的流量为 <code>f(e) = low(e) + g(e)</code>，则点 <code>x</code> 的流量守恒方程 <code>&sum;<sub>in</sub> f - &sum;<sub>out</sub> f = 0</code> 可改写为：<code>&sum;<sub>in</sub> g - &sum;<sub>out</sub> g = &sum;<sub>out</sub> low - &sum;<sub>in</sub> low = -du[x]</code>。</p><p id="b99">当 <code>du[x] &gt; 0</code> 时，需要自由流 <code>g</code> 在点 <code>x</code> 处净流出 <code>du[x]</code>，这等价于从超级源 <code>SS</code> 强制注入 <code>du[x]</code> 的流量给 <code>x</code>；当 <code>du[x] &lt; 0</code> 时，需要自由流在 <code>x</code> 处净流入 <code>-du[x]</code>，等价于向超级汇 <code>TT</code> 强制吸走 <code>-du[x]</code>。注意到所有边的 <code>low(e)</code> 在 <code>du</code> 求和时一加一减相互抵消，故 <code>&sum;<sub>du&gt;0</sub> du[x] = &sum;<sub>du&lt;0</sub> (-du[x])</code> 恒成立，两边总需求天然相等。</p></div><div class="box tip"><div class="t" id="b100">自测：能全部回答再进下一节</div><ul><li id="b101">能不看笔记写出 <code>du[u] -= low; du[v] += low</code> 以及 <code>SS / TT</code> 连边方向。</li><li id="b102">能分清有源汇上下界「可行流 / 最大流 / 最小流」在残量网二次增广时的区别。</li><li id="b103">能把带点权下界或边权下界的费用题统一建模为上下界最小费用可行流。</li></ul></div><div class="challenge"><div class="ct" id="b104">挑战题 · 80人环游世界</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b105">洛谷 P4553</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4553" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b106">有 <code>N</code> 个国家和 <code>M</code> 个人，第 <code>i</code> 个国家必须恰好被 <code>V<sub>i</sub></code> 个人经过；给定所有单向直飞航线 <code>i → j</code>（<code>i &lt; j</code>）的票价（<code>-1</code> 表示无航线）。每人可任选起点国家出发、任选终点国家结束，求总人数不超过 <code>M</code> 且满足各国访问次数要求时的最小总机票费用。<code>1 &le; N &le; 100</code>，<code>1 &le; M &le; 79</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b107">「国家 i 恰好被 V_i 个人经过」是点的流量上下界约束 [V_i, V_i]，怎么转成边的上下界？</p><p id="b108">把每个国家拆成入点 i 与出点 i + N，中间连容量 [V_i, V_i]、费用 0 的边；总人数不超过 M 则由回边 T → S 的容量 M 来限制。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b109">拆点处理点流量上下界：国家 <code>i</code> 拆成 <code>i</code>（入点）和 <code>i + N</code>（出点），连 <code>i → i + N</code> 流量 <code>[V<sub>i</sub>, V<sub>i</sub>]</code>、费用 <code>0</code>（因 <code>high == low</code>，自由容量为 0，只需更新 <code>du[i] -= V<sub>i</sub>, du[i+N] += V<sub>i</sub></code>）。</p><p id="b110">建源点 <code>S = 2N + 1</code>、汇点 <code>T = 2N + 2</code>：每人可任选起点和终点，连 <code>S → i</code> 与 <code>i + N → T</code>（容量 <code>INF</code>、费用 <code>0</code>）；航线 <code>i → j</code> 连 <code>i + N → j</code>（容量 <code>INF</code>、费用 <code>w</code>）。</p><p id="b111">总人数不超过 <code>M</code>，连回边 <code>T → S</code> 容量 <code>M</code>、费用 <code>0</code>；建立超级源汇 <code>SS, TT</code> 跑一遍最小费用最大流即得最小总费用。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b112">参考代码</div><pre id="b113"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">215</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">12005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+
+<span class="k">struct</span> Edge { <span class="k">int</span> to, nxt; <span class="k">long</span> <span class="k">long</span> cap, cost; } e[MAXM * <span class="n">2</span>];
+<span class="k">int</span> head[MAXN], preV[MAXN], preE[MAXN], tot = <span class="n">1</span>;
+<span class="k">long</span> <span class="k">long</span> du[MAXN], dis[MAXN], incf[MAXN];
+<span class="k">bool</span> inq[MAXN];
+<span class="k">int</span> N, M, S, T, SS, TT;
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> cap, <span class="k">long</span> <span class="k">long</span> cost) {
+    e[++tot] = {v, head[u], cap, cost};  head[u] = tot;
+    e[++tot] = {u, head[v], <span class="n">0</span>,  -cost};  head[v] = tot;
+}
+
+<span class="k">bool</span> <span class="f">spfa</span>() {
+    <span class="k">fill</span>(dis, dis + TT + <span class="n">1</span>, INF);
+    <span class="k">memset</span>(inq, <span class="n">0</span>, <span class="k">sizeof</span>(inq));
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    dis[SS] = <span class="n">0</span>; incf[SS] = INF; inq[SS] = <span class="k">true</span>; q.<span class="f">push</span>(SS);
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        inq[u] = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = head[u]; i; i = e[i].nxt) {
+            <span class="k">int</span> v = e[i].to;
+            <span class="k">if</span> (e[i].cap &gt; <span class="n">0</span> &amp;&amp; dis[v] &gt; dis[u] + e[i].cost) {
+                dis[v] = dis[u] + e[i].cost;
+                incf[v] = <span class="k">min</span>(incf[u], e[i].cap);
+                preV[v] = u; preE[v] = i;
+                <span class="k">if</span> (!inq[v]) { inq[v] = <span class="k">true</span>; q.<span class="f">push</span>(v); }
+            }
+        }
+    }
+    <span class="k">return</span> dis[TT] &lt; INF;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; N &gt;&gt; M;
+    S = <span class="n">2</span> * N + <span class="n">1</span>; T = <span class="n">2</span> * N + <span class="n">2</span>; SS = <span class="n">2</span> * N + <span class="n">3</span>; TT = <span class="n">2</span> * N + <span class="n">4</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= N; i++) {
+        <span class="k">long</span> <span class="k">long</span> v; <span class="k">cin</span> &gt;&gt; v;
+        du[i] -= v;
+        du[i + N] += v;
+        <span class="f">addEdge</span>(S, i, INF, <span class="n">0</span>);
+        <span class="f">addEdge</span>(i + N, T, INF, <span class="n">0</span>);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; N; i++) {
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= N; j++) {
+            <span class="k">long</span> <span class="k">long</span> w; <span class="k">cin</span> &gt;&gt; w;
+            <span class="k">if</span> (w != -<span class="n">1</span>) <span class="f">addEdge</span>(i + N, j, INF, w);
+        }
+    }
+    <span class="f">addEdge</span>(T, S, M, <span class="n">0</span>); <span class="c">// 至多 M 人出发</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= T; i++) {
+        <span class="k">if</span> (du[i] &gt; <span class="n">0</span>) <span class="f">addEdge</span>(SS, i, du[i], <span class="n">0</span>);
+        <span class="k">else</span> <span class="k">if</span> (du[i] &lt; <span class="n">0</span>) <span class="f">addEdge</span>(i, TT, -du[i], <span class="n">0</span>);
+    }
+    <span class="k">long</span> <span class="k">long</span> minCost = <span class="n">0</span>;
+    <span class="k">while</span> (<span class="f">spfa</span>()) {
+        <span class="k">long</span> <span class="k">long</span> f = incf[TT];
+        minCost += f * dis[TT];
+        <span class="k">for</span> (<span class="k">int</span> u = TT; u != SS; u = preV[u]) {
+            <span class="k">int</span> id = preE[u];
+            e[id].cap -= f;
+            e[id ^ <span class="n">1</span>].cap += f;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; minCost &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b114">关键片段拆解</div><table class="lines"><thead><tr><th id="b115">片段</th><th id="b116">作用</th></tr></thead><tbody><tr><td id="b117"><code>du[i] -= v; du[i + N] += v;</code></td><td id="b118">流量恰好为 [V_i, V_i] 的内部边自由容量为 0，直接记入盈亏即可</td></tr><tr><td id="b119"><code>addEdge(T, S, M, 0);</code></td><td id="b120">回边容量设为 M，限制全局总出发人数不超过 M</td></tr></tbody></table><div class="box warn"><div class="t" id="b121">这题最容易错的地方</div><ul><li id="b122">航线输入是上三角矩阵（第 i 行只有 N - i 个数，对应 i+1 到 N），循环下标写错会读串数据。</li><li id="b123">航线必须从出点 i + N 连到入点 j，错连成 i → j 会绕过国家访问次数约束。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b124">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b125">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b126">挑战 2 · 士兵占领</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b127">洛谷 P4311</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4311" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b128">有一个 <code>M &times; N</code> 的棋盘，其中 <code>K</code> 个格子有障碍不能放士兵（其余格子至多放 1 个）。要求第 <code>i</code> 行至少放 <code>L<sub>i</sub></code> 个士兵、第 <code>j</code> 列至少放 <code>C<sub>j</sub></code> 个士兵，求最少共需放置多少个士兵；若无解输出 <code>JIONG!</code>。<code>1 &le; M, N &le; 100</code>。</p></div><div class="cap" id="b129">样例</div><div class="csample">输入：
+4 4 4
+1 1 1 1
+0 1 0 3
+1 4
+2 2
+3 3
+4 3
+
+输出：
+4</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b130">每放一个士兵在 (i, j)，就同时给第 i 行贡献 1 个名额、给第 j 列贡献 1 个名额——这恰好对应一条从「行 i」流向「列 j」的 1 单位流。</p><p id="b131">行下界 L_i 与列下界 C_j 分别写在 S → 行 i 与 列 j → T 的边上，转化为有源汇上下界最小流并检验可行性！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b132">二分图上下界建模：点 <code>1..M</code> 表示行，<code>M+1..M+N</code> 表示列，再建 <code>S, T, SS, TT</code>。</p><p id="b133"><code>S → 行 i</code> 连容量 <code>[L<sub>i</sub>, INF]</code>（第 <code>i</code> 行至少 <code>L<sub>i</sub></code> 个士兵）；<code>列 j → T</code> 连容量 <code>[C<sub>j</sub>, INF]</code>（第 <code>j</code> 列至少 <code>C<sub>j</sub></code> 个士兵）；每个非障碍格子 <code>(i, j)</code> 连 <code>行 i → 列 j</code> 容量 <code>[0, 1]</code>（至多放 1 个士兵）。</p><p id="b134">加回边 <code>T → S (INF)</code>，跑 <code>Dinic(SS, TT)</code>：若流量小于 <code>need</code> 则无解输出 <code>JIONG!</code>；否则记录 <code>F<sub>0</sub></code>，拆掉回边后跑 <code>Dinic(T, S)</code> 退流，输出 <code>F<sub>0</sub> - ret</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b135">参考代码</div><pre id="b136"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">215</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">12005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">50</span>);
+
+<span class="k">struct</span> Edge { <span class="k">int</span> to, nxt; <span class="k">long</span> <span class="k">long</span> cap; } e[MAXM * <span class="n">2</span>];
+<span class="k">int</span> head[MAXN], cur[MAXN], dep[MAXN], tot = <span class="n">1</span>;
+<span class="k">long</span> <span class="k">long</span> du[MAXN];
+<span class="k">bool</span> ban[<span class="n">105</span>][<span class="n">105</span>];
+<span class="k">int</span> M, N, K, S, T, SS, TT, L[<span class="n">105</span>], C[<span class="n">105</span>];
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> w) {
+    e[++tot] = {v, head[u], w}; head[u] = tot;
+    e[++tot] = {u, head[v], <span class="n">0</span>}; head[v] = tot;
+}
+
+<span class="k">void</span> <span class="f">addBounded</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> low, <span class="k">long</span> <span class="k">long</span> high) {
+    <span class="f">addEdge</span>(u, v, high - low);
+    du[u] -= low;
+    du[v] += low;
+}
+
+<span class="k">bool</span> <span class="f">bfs</span>(<span class="k">int</span> src, <span class="k">int</span> dst) {
+    <span class="k">memset</span>(dep, <span class="n">0</span>, <span class="k">sizeof</span>(dep));
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    dep[src] = <span class="n">1</span>; cur[src] = head[src]; q.<span class="f">push</span>(src);
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = head[u]; i; i = e[i].nxt) {
+            <span class="k">int</span> v = e[i].to;
+            <span class="k">if</span> (e[i].cap &gt; <span class="n">0</span> &amp;&amp; !dep[v]) {
+                dep[v] = dep[u] + <span class="n">1</span>;
+                cur[v] = head[v];
+                <span class="k">if</span> (v == dst) <span class="k">return</span> <span class="k">true</span>;
+                q.<span class="f">push</span>(v);
+            }
+        }
+    }
+    <span class="k">return</span> dep[dst] != <span class="n">0</span>;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> dst, <span class="k">long</span> <span class="k">long</span> lim) {
+    <span class="k">if</span> (u == dst || lim == <span class="n">0</span>) <span class="k">return</span> lim;
+    <span class="k">long</span> <span class="k">long</span> used = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> &amp;i = cur[u]; i; i = e[i].nxt) {
+        <span class="k">int</span> v = e[i].to;
+        <span class="k">if</span> (dep[v] == dep[u] + <span class="n">1</span> &amp;&amp; e[i].cap &gt; <span class="n">0</span>) {
+            <span class="k">long</span> <span class="k">long</span> f = <span class="f">dfs</span>(v, dst, <span class="k">min</span>(lim - used, e[i].cap));
+            <span class="k">if</span> (f &gt; <span class="n">0</span>) {
+                e[i].cap -= f;
+                e[i ^ <span class="n">1</span>].cap += f;
+                used += f;
+                <span class="k">if</span> (used == lim) <span class="k">break</span>;
+            } <span class="k">else</span> {
+                dep[v] = <span class="n">0</span>;
+            }
+        }
+    }
+    <span class="k">return</span> used;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">dinic</span>(<span class="k">int</span> src, <span class="k">int</span> dst) {
+    <span class="k">long</span> <span class="k">long</span> flow = <span class="n">0</span>;
+    <span class="k">while</span> (<span class="f">bfs</span>(src, dst)) flow += <span class="f">dfs</span>(src, dst, INF);
+    <span class="k">return</span> flow;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; M &gt;&gt; N &gt;&gt; K;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= M; i++) <span class="k">cin</span> &gt;&gt; L[i];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= N; j++) <span class="k">cin</span> &gt;&gt; C[j];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; K; i++) {
+        <span class="k">int</span> x, y; <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
+        ban[x][y] = <span class="k">true</span>;
+    }
+    S = M + N + <span class="n">1</span>; T = M + N + <span class="n">2</span>; SS = M + N + <span class="n">3</span>; TT = M + N + <span class="n">4</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= M; i++) <span class="f">addBounded</span>(S, i, L[i], INF);
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= N; j++) <span class="f">addBounded</span>(M + j, T, C[j], INF);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= M; i++)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= N; j++)
+            <span class="k">if</span> (!ban[i][j]) <span class="f">addEdge</span>(i, M + j, <span class="n">1</span>);
+    <span class="k">long</span> <span class="k">long</span> need = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= T; i++) {
+        <span class="k">if</span> (du[i] &gt; <span class="n">0</span>) { <span class="f">addEdge</span>(SS, i, du[i]); need += du[i]; }
+        <span class="k">else</span> <span class="k">if</span> (du[i] &lt; <span class="n">0</span>) { <span class="f">addEdge</span>(i, TT, -du[i]); }
+    }
+    <span class="f">addEdge</span>(T, S, INF);
+    <span class="k">int</span> backFwd = tot - <span class="n">1</span>, backRev = tot;
+    <span class="k">if</span> (<span class="f">dinic</span>(SS, TT) &lt; need) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"JIONG!\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">long</span> <span class="k">long</span> F0 = e[backRev].cap;
+    e[backFwd].cap = e[backRev].cap = <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> ret = <span class="f">dinic</span>(T, S);
+    <span class="k">cout</span> &lt;&lt; F0 - ret &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b137">关键片段拆解</div><table class="lines"><thead><tr><th id="b138">片段</th><th id="b139">作用</th></tr></thead><tbody><tr><td id="b140"><code>addBounded(S, i, L[i], INF); addBounded(M + j, T, C[j], INF);</code></td><td id="b141">分别用上下界表达每行至少 L_i、每列至少 C_j 个士兵</td></tr><tr><td id="b142"><code>if (dinic(SS, TT) &lt; need) cout &lt;&lt; "JIONG!\n";</code></td><td id="b143">满流检验一次性覆盖所有行列无解情况</td></tr></tbody></table><div class="box warn"><div class="t" id="b144">这题最容易错的地方</div><ul><li id="b145">障碍坐标输入可能存在重复点，务必用布尔数组 ban[x][y] 去重后再建边。</li><li id="b146">无解输出字符串为 JIONG!（全大写加英文感叹号），拼错会直接 WA。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b147">延伸阅读 / 参考</div><ul><li id="b148">OI Wiki：有上下界的网络流</li><li id="b149">《算法竞赛进阶指南》网络流进阶专题</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">用盈亏数组 du[] 与超级源汇 SS/TT 统一无源汇可行流、有源汇最大/最小流以及上下界最小费用可行流。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 上下界可行流、最大流与最小流：盈亏数组 du[] 与回边 T → S</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 最大流加跑与最小流退流的推导：为什么残量网不会破坏下界</a><a class="rt-i lv1" href="#b33" data-t="b33">落地 · 上下界最小流落地：每条边至少经过一次的最小覆盖次数</a><a class="rt-i lv1" href="#b48" data-t="b48">说明 · 有上下界的最小费用可行流：下界必付费用 + 超级源汇费用流</a><a class="rt-i lv1" href="#b64" data-t="b64">推导 · 上下界费用流的一遍出解原理：为什么不需二次增广</a><a class="rt-i lv1" href="#b75" data-t="b75">落地 · 用法 · 上下界最小费用可行流（每条剧情线至少看一次）</a><a class="rt-i lv2" href="#b89" data-t="b89">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b94" data-t="b94">自己动手复现</a><a class="rt-i lv1" href="#b97" data-t="b97">数学补给 · 数学补给：上下界可行流与点守恒方程组的等价性</a><a class="rt-i lv2" href="#b100" data-t="b100">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b104" data-t="b104">挑战题 · 80人环游世界</a><a class="rt-i lv1" href="#b126" data-t="b126">挑战 2 · 士兵占领</a><a class="rt-i lv2" href="#b147" data-t="b147">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="85.html">← 85 网络流（二）：最小费用最大流（SPFA / Primal-Dual / zkw）</a><a href="87.html">87 网络流（四）：网络流经典建模与 0/1 分数规划 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

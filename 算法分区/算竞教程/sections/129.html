@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>计数类 DP：容斥视角与连续段（插入）DP · 算竞教程</title>
+<meta name="description" content="掌握按数值插入维护连续段的排列计数模型，以及放宽约束后再按违规类型递推扣除的容斥计数 DP。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="129" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 129 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>129 · 计数类 DP：容斥视角与连续段（插入）DP</h1><div class="sub" id="b0">掌握按数值插入维护连续段的排列计数模型，以及放宽约束后再按违规类型递推扣除的容斥计数 DP。</div><div class="meta"><span class="badge diff">提高+/省选-</span><span>预计 80 分钟</span><span>计数 DP</span><span>容斥</span><span>连续段 DP</span></div><p id="b1">计数类 DP 的核心难点往往不在于转移本身，而在于<b>既不漏算、也不重算</b>。当约束涉及排列的相邻大小关系（峰谷交替、相邻间距）或集合间的全局限制（互不相同、总异或为零）时，按位置从左到右填数常常需要记录已用数字集合，导致状态数飙升到指数级。本节介绍两种高阶计数建模视角：一是<b>连续段（插入）DP</b>，按数值从小到大插入并只维护当前连通段个数；二是<b>容斥视角计数 DP</b>，先算松弛条件下的总方案，再把非法结构按最小规模递推扣除。</p><div class="quote" id="b2">按位置填数记不住大小关系，就改按数值从小到大插入；正面去重代价太高，就先放宽条件再用递推减掉非法方案。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">连续段（插入）DP：把排列拆成若干互相独立的连通段</b><span class="icover" id="b4">覆盖：连续段 DP 概念 / 三分支系数 / 基本框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">连续段 DP（又称插入 DP / 连通块 DP）是一类专门处理<b>排列计数</b>的动态规划模型。它不按序列下标 1 到 n 逐位填数，而是按元素权值从小到大（或从大到小）依次插入。在任意时刻，已经插入的元素在最终排列中会聚成若干段互不相邻的<b>连续段</b>，段与段之间留有空隙，后续更大的元素只能填在这些空隙中，从而自然锁死了任意相邻对的相对大小关系。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">处理排列中的峰谷交替、逆序/相邻差下界、排列连通块等限制，把 O(n! ) 或 O(n · 2ⁿ) 的状压压到 <b>O(n²)</b> 或 <b>O(n² · L)</b>；</li><li id="b7">典型适用信号：题目要求统计满足局部相邻大小约束的排列数，且约束只依赖「谁比谁大」或相邻两项的最大值；</li><li id="b8">边界限制：若约束强烈依赖元素的绝对位置编号（而非相对顺序），单纯维护段数通常不够，需要配合端点锁定或额外一维费用。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架</div><pre id="b10"><code><span class="c">// 连续段 DP 通用三分支转移框架（插入第 i 个更大的元素）</span>
+<span class="c">// dp[i][j]: 前 i 个元素构成 j 个有序连续段的方案数</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j) {
+        <span class="c">// 1. 新建一段：插在现有 j-1 段的 j 个空隙中（若有端点锁定需扣减）</span>
+        dp[i][j] += dp[i - <span class="n">1</span>][j - <span class="n">1</span>] * <span class="f">new_slots</span>(i, j);
+        <span class="c">// 2. 延长一段：贴在某一段的左端或右端（共 2j 个端点，部分题禁用）</span>
+        dp[i][j] += dp[i - <span class="n">1</span>][j] * <span class="f">extend_slots</span>(i, j);
+        <span class="c">// 3. 合并两段：填在相邻两段之间，j+1 段合为 j 段（共 j 个内部空隙）</span>
+        dp[i][j] += dp[i - <span class="n">1</span>][j + <span class="n">1</span>] * j;
+    }
+}</code></pre><table><thead><tr><th id="b11">转移分支</th><th id="b12">段数变化</th><th id="b13">新元素与两侧的大小关系</th><th id="b14">常规系数（无端点锁定时）</th></tr></thead><tbody><tr><td id="b15">新建一段</td><td id="b16">j - 1 → j</td><td id="b17">左右两侧均待填入更大元素（成为局部谷底）</td><td id="b18">j 个空隙</td></tr><tr><td id="b19">延长一段</td><td id="b20">j → j</td><td id="b21">一侧已有更小元素、另一侧待填更大元素（形成单调三元组）</td><td id="b22">2j 个端点</td></tr><tr><td id="b23">合并两段</td><td id="b24">j + 1 → j</td><td id="b25">左右两侧均已有更小元素（成为局部峰值）</td><td id="b26">j 个段间空隙</td></tr></tbody></table><figure class="dia dia-array"><figcaption id="b27">插入更大元素 i=5 时的三种位置示意（以现有 2 段 [1,3]、[2,4] 为例）</figcaption><div class="darr"><div class="dcell hl"><b>空隙0</b><u>新建(左)</u></div><div class="dcell"><b>[1, 3]</b></div><div class="dcell hl"><b>空隙1</b><u>合并/新建</u></div><div class="dcell"><b>[2, 4]</b></div><div class="dcell hl"><b>空隙2</b><u>新建(右)</u></div></div><div class="dnote">段内紧贴不允许再插元素；只有标亮空隙可放新元素，放在空隙1可直接把两段连成 [1,3,5,2,4]</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b28"><div class="tq">连续段 DP 里的 j 个段是有序的还是无序的？为什么新建段乘以 j、合并段也乘以 j？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：j 个连续段在最终排列中从左到右是有序排列的。理由：维护有序段时，往 j-1 个有序段里新插一个独立段有 j 个不同空隙可选（最左、中间 j-2 处、最右），所以系数是 j；而把 j+1 个有序段中的相邻两段合并为一段，相邻段对恰好有 j 对，所以合并系数也是 j。常见错路：把段当成无序集合导致合并时乘了 C(j+1,2) 或在结尾乱乘阶乘，造成重复计数。</div></details></li><li id="b29"><div class="tq">为什么连续段 DP 转移时不需要记录每一段的具体长度或端点值？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：只要题目约束只区分「比当前元素小」还是「比当前元素大」，就无需记录段内细节。理由：按值从小到大插入时，所有已在段内的元素一定严格小于当前元素 i，而所有尚未插入的元素一定严格大于 i；因此每个已有端点与 i 相邻时大小关系完全确定。常见错路：试图把段首段尾数值写进状态，把原本 O(n²) 的状态撑爆。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b30">连续段 DP 的端点锁定与禁用延长推导（峰谷交替排列）</b><span class="dcover" id="b31">覆盖：禁用延长条件 / s,t 端点锁定推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b32">问题：要求统计 1 到 n 的排列中，起点固定为 s、终点固定为 t，且除两端外每个位置都满足「两侧同时大于它，或两侧同时小于它」（无单调三元组）的方案数（n ≤ 2000）。按位置填数至少需要记录已用集合，怎么压到 O(n²)？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b33">① 为什么普通元素绝对不能「延长段」</span></div><p id="b34">按数值 i = 1, 2, …, n 从小到大插入。若普通元素 i（i ≠ s 且 i ≠ t）贴在某个已有段的左端或右端，那么 i 的一侧紧贴着一个更小元素 a &lt; i；由于 i 不是整个排列的端点，另一侧最终必然要接上一个更晚插入的更大元素 b &gt; i，从而在 i 处形成 a &lt; i &lt; b（或对称的 b &gt; i &gt; a）的单调三元组，直接违背峰谷交替条件。因此普通元素只能<b>新建段</b>（将来两侧都被更大元素包夹，成为谷底）或<b>合并两段</b>（两侧都是已有更小元素，成为峰值）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b35">验证：取 n = 4, s = 2, t = 3，合法排列仅有 [2, 1, 4, 3] 和 [2, 4, 1, 3]。元素 1 只能新建段成谷底，元素 4 只能合并两段成峰值，两者均不能延长段。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b36">② 起点 s 与终点 t 的边界处理</span></div><p id="b37">当插入 i = s 时，s 必须处在整个排列的最左端，它左侧没有元素，所以不会在 s 处产生单调三元组。此时只有两种合法操作：在最左侧新建一段（j - 1 → j，系数 1），或贴在当前最左段的左端（j → j，系数 1）。同理，插入 i = t 时，t 必须处在最右端，只能在最右侧新建一段或贴在当前最右段的右端，转移同样是 dp[i][j] = dp[i-1][j-1] + dp[i-1][j]。</p><div class="dcheck"><b>验证 / 关键</b><p id="b38">验证：在 n = 4, s = 2, t = 3 中，i = 1 得 dp[1][1] = 1；i = 2 = s 得 dp[2][1] = 1（[2,1]）、dp[2][2] = 1（[2],[1]）；i = 3 = t 得 dp[3][1] = 1、dp[3][2] = 2（[2,1],[3] 与 [2],[1,3]）、dp[3][3] = 1。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b39">③ 端点锁定对后续新建段空隙数的扣减</span></div><p id="b40">一旦 s 已经插入（即 i &gt; s），最左侧空隙就被永久锁死，任何普通元素的新建段都不能放在 s 的左边；一旦 t 已经插入（即 i &gt; t），最右侧空隙也被锁死。因此普通元素 i 新建段的可选空隙数从 j 缩减为 c = j - [i &gt; s] - [i &gt; t]，仅当 c &gt; 0 时才可转移；而合并两段只发生在段与段之间的内部空隙，不受左右外边界影响，系数仍为 j。</p><div class="dcheck"><b>验证 / 关键</b><p id="b41">验证：承接上一步，i = 4 时 s, t 均已插入，求 j = 1：新建段系数 1 - 2 &lt; 0 不计，合并两段贡献 dp[3][2] × 1 = 2，恰好对应 [2,1,4,3] 与 [2,4,1,3]，结果准确无误。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b42">结论：按值从小到大维护有序连续段数 dp[i][j]，普通元素只走新建与合并、起点终点走边界新建与延长，即可在 <b>O(n²)</b> 时间、<b>O(n)</b> 滚动空间内精确求解，最终答案为 dp[n][1]。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b43"><div class="tq">当 i = s 且 s 已经贴在最左段的左端形成 [s, x] 后，后续某个普通元素会破坏 s 的最左位置吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不会，因为后续普通元素的新建段系数扣掉了 [i > s]。理由：当 i > s 时，新建段被禁止放入最左侧空隙，而合并操作只发生在已有两段之间，永远位于第一段右侧；至于 t 只会操作最右侧空隙。因此 s 所在段始终保持为第 1 段且 s 始终是最左端点。常见错路：忘记扣减 [i > s] 和 [i > t]，导致把普通元素插到起点之前或终点之后。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b44">连续段 DP 落地：峰谷交替跳跃排列计数</b><span class="cover" id="b45">覆盖：洛谷 P5999 / 连续段 DP 落地</span></div><div class="walk-req"><b>需求</b><p id="b46">例题 · 袋鼠（CEOI 2016 Kangaroo）· <a href="https://www.luogu.com.cn/problem/P5999" target="_blank" rel="noopener">洛谷 P5999</a> <span class="badge diff">提高+/省选-</span> —— 给定 n, s, t（2 ≤ n ≤ 2000，1 ≤ s, t ≤ n，s ≠ t），求 1 到 n 的排列中以 s 开头、t 结尾，且相邻两步方向交替（无单调三元组）的排列数，对 10⁹ + 7 取模。</p></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">1</span> ① 分类转移核心片段与执行流程</div><div class="cap" id="b48">核心转移</div><pre id="b49"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j) {
+        <span class="k">if</span> (i == s || i == t) {
+            <span class="c">// 起点锁最左、终点锁最右：只能新建端点段或贴在对应边界段外侧</span>
+            dp[i][j] = (dp[i - <span class="n">1</span>][j - <span class="n">1</span>] + dp[i - <span class="n">1</span>][j]) % MOD;
+        } <span class="k">else</span> {
+            <span class="c">// 普通元素：新建段需扣除已锁定的左右外侧空隙；合并两段有 j 个内部空隙</span>
+            <span class="k">long</span> <span class="k">long</span> res = <span class="n">0</span>;
+            <span class="k">int</span> slots = j - (i &gt; s) - (i &gt; t);
+            <span class="k">if</span> (slots &gt; <span class="n">0</span>) res += dp[i - <span class="n">1</span>][j - <span class="n">1</span>] * slots % MOD;
+            res += dp[i - <span class="n">1</span>][j + <span class="n">1</span>] * j % MOD;
+            dp[i][j] = res % MOD;
+        }
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b50">P5999 连续段 DP 按权值递增的分支转移流程</figcaption><div class="dflow"><div class="dn">初始化 dp[0][0] = 1，枚举当前插入值 i = 1..n</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>i == s 或 i == t ？</div><div class="darms"><span class="arm ok"><i>是</i>dp[i][j] = dp[i-1][j-1] + dp[i-1][j]（锁最左/最右）</span><span class="arm no"><i>否</i>计算 slots = j - (i&gt;s) - (i&gt;t)</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>dp[i][j] = dp[i-1][j-1]*max(0,slots) + dp[i-1][j+1]*j</code></div><div class="dt">普通元素只允许新建段（成为谷底）或合并段（成为峰值）</div></div><div class="dar" aria-hidden="true"></div><div class="dn">循环结束，输出 dp[n][1]</div></div></figure><div class="ws-why"><b>为什么</b><p id="b51">把 i = s、i = t 的特殊分支和普通元素拆开写，且内层必须把 slots &lt;= 0 截断为 0，否则 j = 1 且 i &gt; max(s, t) 时会出现负数系数污染结果。</p></div></div><div class="walk-step"><div class="ws-h" id="b52"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b53">完整可编译代码（C++17）</div><pre id="b54"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MOD = <span class="n">1000000007</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, s, t;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; s &gt;&gt; t)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">dp</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">ndp</span>(n + <span class="n">2</span>, <span class="n">0</span>);
+    dp[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">fill</span>(ndp.<span class="k">begin</span>(), ndp.<span class="k">begin</span>() + i + <span class="n">2</span>, <span class="n">0</span>);
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= i; ++j) {
+            <span class="k">if</span> (i == s || i == t) {
+                ndp[j] = (dp[j - <span class="n">1</span>] + dp[j]) % MOD;
+            } <span class="k">else</span> {
+                <span class="k">long</span> <span class="k">long</span> val = <span class="n">0</span>;
+                <span class="k">int</span> slots = j - (i &gt; s) - (i &gt; t);
+                <span class="k">if</span> (slots &gt; <span class="n">0</span>) val += dp[j - <span class="n">1</span>] * slots % MOD;
+                val += dp[j + <span class="n">1</span>] * j % MOD;
+                ndp[j] = val % MOD;
+            }
+        }
+        dp.<span class="k">swap</span>(ndp);
+    }
+    <span class="k">cout</span> &lt;&lt; dp[<span class="n">1</span>] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b55">使用滚动数组把空间从 O(n²) 降为 O(n)，数组开到 n + 2 防止访问 dp[j + 1] 越界；时间复杂度 O(n²)，n = 2000 约 2 × 10⁶ 次运算，10 ms 内通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b56">竞赛用法：见到「1..n 排列」「峰谷交替 / 相邻最大值限制」「无单调三元组」，优先按权值从小到大建立连续段 DP。时间 O(n²)，最大坑点是忘记端点锁定扣减空隙数，或数组未多开一格导致 dp[j + 1] 越界。</p><div class="tags" id="b57"><span>模型：连续段 DP</span> <span>O(n²) / O(n)</span> <span>坑：端点锁定与 j+1 越界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b58"><div class="tq">如果把完整程序中的 dp[0] = 1 改成在循环外先手动设 dp[1][1] = 1 再从 i = 2 开始，为什么当 s = 1 或 t = 1 时也能对，但如果以后拓展到允许 s == t 就会错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：本题题目保证 s ≠ t 且 n ≥ 2，从 dp[0] = 1 统一跑 i = 1 更安全也更不易漏判。理由：当 i = 1 且 1 == s 时，dp[1] = dp[0] + dp[1] = 1 + 0 = 1；当 1 不是 s 也不是 t 时，slots = 1 - 0 - 0 = 1，ndp[1] = dp[0] * 1 = 1，两种情形恰好在同一个循环里自然统一。常见错路：手工特判 i = 1 却忘了处理端点锁定标记或数组清空。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b59">容斥视角计数 DP：放宽限制算总数，再用递推扣除非法方案</b><span class="icover" id="b60">覆盖：容斥视角 DP 概念 / 框架 / 对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b61">在另一大类计数问题中，直接设计状态保证「全局合法」（例如集合两两互异、图全连通、每个位置均不违禁）需要记录大量历史信息；但如果我们把其中一条或两条最难维护的限制<b>先松弛掉</b>，总方案数往往存在极简的封闭公式，而非法的残余方案又恰好可以按「第一次违规的位置」或「成对抵消的规模」归约到更小规模的合法子问题，从而写出 O(n) 或 O(n²) 的容斥递推。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b62">把「互不相同 + 全局异或为 0」「连通图计数」「无重复子段」等难以正面转移的约束转化为「总方案 - 非法子问题」的线性或卷积递推；</li><li id="b63">将原本需要集合状压的问题降到 <b>O(m)</b> 或 <b>O(n²)</b>，常见于集合计数、无向连通图计数与排列错排拓展；</li><li id="b64">关键前提：所划分出的各类非法方案必须<b>互斥</b>（或交集也能被精确刻画），否则会多减。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b65">基本框架</div><pre id="b66"><code><span class="c">// 容斥视角计数 DP 通用骨架</span>
+<span class="c">// f[i]: 规模为 i 时的合法（有序）方案数</span>
+f[<span class="n">0</span>] = <span class="n">1</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+    <span class="k">long</span> <span class="k">long</span> total = <span class="f">calc_relaxed_total</span>(i);     <span class="c">// 放宽限制后的总方案</span>
+    <span class="k">long</span> <span class="k">long</span> bad1  = <span class="f">calc_invalid_type1</span>(i, f);  <span class="c">// 非法类 1（归约到 f[i-1]）</span>
+    <span class="k">long</span> <span class="k">long</span> bad2  = <span class="f">calc_invalid_type2</span>(i, f);  <span class="c">// 非法类 2（归约到 f[i-2]）</span>
+    f[i] = ((total - bad1 - bad2) % MOD + MOD) % MOD;
+}</code></pre><figure class="dia dia-compare"><figcaption id="b67">计数 DP 两种建模视角对比：直接去重 vs 容斥减非法</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">直接正面设计状态</div><ul><li id="b68">必须记住已选集合或连通块划分</li><li id="b69">状态维度爆炸，难应对 n, m ≤ 10⁶</li><li id="b70">转移需逐一判重，常数大</li></ul></div><div class="dcmp r"><div class="dcmp-h">容斥视角递推</div><ul><li id="b71">先转有序再放宽最后一步的互异/非空限制</li><li id="b72">总方案有直接排列公式，非法态归约到 f[i-1], f[i-2]</li><li id="b73">时间直降 O(m)，末尾除以 m! 消序</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b74"><div class="tq">为什么在集合计数（无序选 m 个互不相同集合）里，常要先按「有序 m 元组」做容斥 DP，最后再乘 m! 的逆元？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：转为有序后，各位置可以独立指定「最后一个元素由前面唯一决定」，且每个合法无序集合恰好对应 m! 个互不相同的有序元组。理由：因为题目本身要求 m 个集合两两互不相同，任何合法无序方案的 m 个元素全排列必然两两不同，不存在对称重复，除以 m! 是精确的一一映射。常见错路：若允许集合重复，直接除以 m! 就会出错，因为不同重数的方案对应的排列数并不相等。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b75">容斥递推的关键推导：互异非空集合的零异或计数</b><span class="dcover" id="b76">覆盖：零异或互异集合的容斥递推证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b77">问题：从 {1, 2, …, n} 的所有非空子集中选出 m 个互不相同的子集，使得每个元素总共出现偶数次（即这 m 个子集的异或和为 0），n, m ≤ 10⁶。集合总数 N = 2ⁿ - 1 高达天文数字，如何 O(m) 递推？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b78">① 先转有序并确定第 i 个集合的「总方案」</span></div><p id="b79">设 f[i] 表示选出 i 个<b>有序</b>、非空、两两互异且总异或和为 0 的子集的方案数。若前 i - 1 个子集任选两两互异的非空子集，共有下降幂 A(N, i - 1) = N(N - 1)…(N - i + 2) 种选法；为了使总异或和为 0，第 i 个子集被唯一强制确定为前 i - 1 个子集的异或和。这一步算出的 A(N, i - 1) 包含了所有合法方案，但也混入了两类非法方案。</p><div class="dcheck"><b>验证 / 关键</b><p id="b80">验证：取 n = 2（非空子集有 {1},{2},{1,2}，N = 3），i = 2 时 A(3, 1) = 3，对应 ({1},{1})、({2},{2})、({1,2},{1,2})，全是第 2 个与第 1 个重复的非法方案。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b81">② 精确刻画并扣除两类互斥非法方案</span></div><p id="b82">非法类 1（第 i 个子集为空集）：意味着前 i - 1 个非空互异子集本身异或和就已经为 0，方案数恰为 <b>f[i - 1]</b>。非法类 2（第 i 个子集与前面第 k 个子集相同，1 ≤ k ≤ i - 1）：把这对相等的子集同时删去后，剩下的 i - 2 个子集仍是非空、两两互异且异或和为 0 的有序元组，方案数为 f[i - 2]；这一对重复子集可以从剩余未用过的 N - (i - 2) 个非空子集中任选其一，且位置 k 有 i - 1 种选法，共 <b>f[i - 2] · (i - 1) · (N - i + 2)</b> 种。因为非法类 1 中第 i 个子集为空、非法类 2 中第 i 个子集非空，两类严格互斥、无须再加回交集！</p><div class="dcheck"><b>验证 / 关键</b><p id="b83">验证：n = 2, N = 3，初值 f[0] = 1, f[1] = 0。算得 f[2] = 3 - 0 - 1 × 1 × 3 = 0；f[3] = 3 × 2 - 0 - 0 = 6，除以 3! 得 1，对应唯一合法方案 {{1},{2},{1,2}}。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b84">③ 边界初值与消序收口</span></div><p id="b85">设 f[0] = 1（空元组异或和为 0），f[1] = 0（单个非空集合异或和不可能为 0），递推式 f[i] = A(N, i - 1) - f[i - 1] - f[i - 2] · (i - 1) · (N - i + 2) 对所有 i ≥ 2 均成立。最终无序答案即为 f[m] · (m!)⁻¹ mod (10⁸ + 7)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b86">验证：再验 n = 3, N = 7, m = 4：A(7,3) = 210，f[3] = 42，f[2] = 0，故 f[4] = 210 - 42 - 0 = 168，除以 4! = 24 得 7，与手算完全吻合。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b87">结论：通过「下降幂定最后一项 + 扣除空集与成对重复」的容斥递推，无需枚举子集即可在 <b>O(m + log n)</b> 时间内解决百万级集合计数问题。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b88"><div class="tq">在非法类 2 的计数中，删去第 i 个和第 k 个相等的子集后，有没有可能出现前 i - 1 个里还有其他重复，从而把同一个非法元组扣重？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不可能。理由：我们在第 ① 步构造 A(N, i - 1) 时已经强制前 i - 1 个子集两两互不相同且均非空，所以唯一的重复只能发生在「第 i 个子集」与前 i - 1 个中的某一个之间，且这样的位置 k 最多存在一个，不存在三个相同或两对重复的情况。常见错路：忘记前提「前 i - 1 个已互异」，误以为还要对重复对数继续容斥。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b89">用法 · 容斥计数 DP 落地：卡农集合异或计数</b><span class="cover" id="b90">覆盖：容斥计数 DP / 洛谷 P3214</span></div><div class="walk-req"><b>需求</b><p id="b91">对应题目：<a href="https://www.luogu.com.cn/problem/P3214" target="_blank" rel="noopener">洛谷 P3214 [HNOI2011] 卡农</a> <span class="badge diff">省选/NOI-</span> —— 从 {1, …, n} 中选出 m 个互不相同的非空子集（无序），使每个元素出现总次数均为偶数，求方案数对 <b>10⁸ + 7</b> 取模（1 ≤ n, m ≤ 10⁶）。</p></div><div class="walk-step"><div class="ws-h" id="b92"><span class="ws-n">1</span> ① 递推与下降幂同步维护</div><div class="cap" id="b93">核心容斥递推</div><pre id="b94"><code><span class="k">long</span> <span class="k">long</span> N = (<span class="f">qpow</span>(<span class="n">2</span>, n) - <span class="n">1</span> + MOD) % MOD;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">A</span>(m + <span class="n">1</span>, <span class="n">1</span>), <span class="f">f</span>(m + <span class="n">1</span>, <span class="n">0</span>);
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+    A[i] = A[i - <span class="n">1</span>] * ((N - i + <span class="n">1</span> + MOD) % MOD) % MOD;
+
+f[<span class="n">0</span>] = <span class="n">1</span>; f[<span class="n">1</span>] = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= m; ++i) {
+    <span class="k">long</span> <span class="k">long</span> dup = f[i - <span class="n">2</span>] * (i - <span class="n">1</span>) % MOD * ((N - i + <span class="n">2</span> + MOD) % MOD) % MOD;
+    f[i] = (A[i - <span class="n">1</span>] - f[i - <span class="n">1</span>] - dup) % MOD;
+    <span class="k">if</span> (f[i] &lt; <span class="n">0</span>) f[i] += MOD;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b95">把下降幂 A[i - 1] 边推边算，并把 (N - i + 2) 随时加上 MOD 取模，避免 N 在模意义下小于 i 时产生负数；最后把 f[m] 乘以 m! 的逆元即可消序。</p></div></div><div class="walk-step"><div class="ws-h" id="b96"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b97">完整可编译代码（C++17）</div><pre id="b98"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">100000007</span>; <span class="c">// 注意本题模数是 10^8 + 7，不是 10^9 + 7</span>
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b) {
+    <span class="k">long</span> <span class="k">long</span> r = <span class="n">1</span>;
+    a %= MOD;
+    <span class="k">while</span> (b &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (b &amp; <span class="n">1</span>) r = r * a % MOD;
+        a = a * a % MOD;
+        b &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">long</span> <span class="k">long</span> N = (<span class="f">qpow</span>(<span class="n">2</span>, n) - <span class="n">1</span> + MOD) % MOD;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">A</span>(m + <span class="n">1</span>, <span class="n">1</span>), <span class="f">f</span>(m + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        A[i] = A[i - <span class="n">1</span>] * ((N - i + <span class="n">1</span> + MOD) % MOD) % MOD;
+    }
+
+    f[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">if</span> (m &gt;= <span class="n">1</span>) f[<span class="n">1</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= m; ++i) {
+        <span class="k">long</span> <span class="k">long</span> dup = f[i - <span class="n">2</span>] * (i - <span class="n">1</span>) % MOD * ((N - i + <span class="n">2</span> + MOD) % MOD) % MOD;
+        f[i] = (A[i - <span class="n">1</span>] - f[i - <span class="n">1</span>] - dup) % MOD;
+        <span class="k">if</span> (f[i] &lt; <span class="n">0</span>) f[i] += MOD;
+    }
+
+    <span class="k">long</span> <span class="k">long</span> fac = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= m; ++i) fac = fac * i % MOD;
+    <span class="k">long</span> <span class="k">long</span> ans = f[m] * <span class="f">qpow</span>(fac, MOD - <span class="n">2</span>) % MOD;
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b99">时间复杂度 O(m + log n)，空间复杂度 O(m)（实际可压到 O(1)）；注意模数是 10⁸ + 7（质数，可用费马小定理求逆元），且若 m > 2ⁿ - 1 时 A[i - 1] 会自然归零。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b100">竞赛用法：见到「选 m 个互异集合满足总异或为 0」「连通图/无重复结构计数」且数据到 10⁶，直接考虑先转有序、算松弛总方案、按最后一步违规分类做容斥递推。高频坑点：看错模数 10⁸ + 7、减法未补正模数、忘记最后除以 m!。</p><div class="tags" id="b101"><span>模型：容斥计数 DP</span> <span>O(m)</span> <span>坑：模数 10⁸+7 与消序 m!</span></div></div></div><div class="box warn"><div class="t" id="b102">这一节最容易犯的 4 个错</div><p id="b103"><b>错 1（连续段 DP 空隙系数漏扣端点锁定）：</b>在 P5999 中，s 或 t 插入后外侧空隙被永久锁死，若未扣减 (i &gt; s) + (i &gt; t) 或未拦截负数 slots，会直接 WA。</p><p id="b104"><b>错 2（连续段 DP 合并下标越界）：</b>计算 dp[i][j] 要读 dp[i - 1][j + 1]，滚动数组若只开 n + 1 长度，当 j = n 时会越界读脏内存。</p><p id="b105"><b>错 3（容斥计数看错模数或漏减法取正）：</b>P3214 的模数是 10⁸ + 7（八个零加七）而非 10⁹ + 7；此外 C++ 负数取模仍为负，减法后必须补 + MOD。</p><p id="b106"><b>错 4（无序与有序混淆）：</b>容斥递推得到的 f[m] 是有序元组数，最后必须乘 (m!)⁻¹；仅当元素两两互异时才能直接除以 m!。</p></div><div class="reproduce"><div class="rt" id="b107">自己动手复现</div><p id="b108">关掉页面独立默写 P5999 的三分支连续段转移与 P3214 的容斥递推式，分别写 n ≤ 8 的全排列暴力程序和 n ≤ 4, m ≤ 6 的子集暴力程序对拍 500 组。</p><p id="b109">尝试在 P5999 中故意删去 slots &gt; 0 判定或删去 (i &gt; s)，观察对拍给出的最小反例（如 n = 3, s = 1, t = 3）。</p></div><div class="mathcard"><div class="mt" id="b110">数学补给 · 数学补给：连续段长度截断与下降幂消序原理</div><p id="b111">在带长度/间距维度的连续段 DP（如挑战 1 的磁铁摆放）中，插入第 i 个元素时后方还剩 n - i 个元素，每个元素最多将段数减少 1（通过合并两段）。因此能最终合成 1 段的合法状态必然满足 j ≤ min(i, n - i + 1) ≤ ⌈n / 2⌉，直接把段数维度常数砍半。</p><p id="b112">在容斥计数中，当 m 个被选对象互不相同时，每个大小为 m 的无序集合恰好对应 m! 个有序排列，因此 |无序| = |有序| / m!。而在模质数 p 意义下，只要 m &lt; p，m! 与 p 互质，可用费马小定理求逆元；若 p ≤ n（如挑战 2 的堆排列计数），组合数必须配合 Lucas 定理分解，不能直接除以阶乘。</p></div><div class="box tip"><div class="t" id="b113">自测：能全部回答再进下一节</div><ul><li id="b114">能口述连续段 DP 按权值从小到大插入时「新建 / 延长 / 合并」三种操作的段数变化与大小关系含义。</li><li id="b115">能解释 P5999 为何禁用普通元素的延长操作，以及 s、t 锁定后为何要扣减外侧空隙。</li><li id="b116">能独立推导出 P3214 的容斥递推式，并说明两类非法方案为何严格互斥、无需再加回交集。</li></ul></div><div class="challenge"><div class="ct" id="b117">挑战题 · [COCI 2021/2022 #2] Magneti（磁铁摆放）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b118">洛谷 P7967</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P7967" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b119">有 n 块磁铁排放在长度为 l 的一行格子中（1 ≤ n ≤ 50，1 ≤ l ≤ 10000），第 i 块磁铁有吸引半径 rᵢ（1 ≤ rᵢ ≤ l）。任意两块相邻摆放的磁铁 i, j 的下标差必须 ≥ max(rᵢ, rⱼ)。求合法摆放方案数对 10⁹ + 7 取模。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b120">相邻两块磁铁的最小间距取决于 max(rᵢ, rⱼ)，把磁铁按 rᵢ 从小到大排序后插入，每次新产生的相邻间距由谁决定？</p><p id="b121">除了维护连续段数 j，再加一维 k 记录当前所有连续段已经「硬性占用」的格子总数，最后把剩余 l - k 个空格用插板法分配到 n + 1 个空隙中。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b122">将磁铁按半径 r₁ ≤ r₂ ≤ … ≤ rₙ 升序排序。按此顺序插入第 i 块磁铁时，它与任何已插入磁铁相邻所需的最小距离恰好都是 rᵢ。</p><p id="b123">设 dp[i][j][k] 表示前 i 块磁铁组成 j 个有序连续段、已占用总格数为 k 的方案数（初值 dp[0][0][0] = 1）：</p><p id="b124">① 新建一段（j - 1 → j，系数 j）：只占自身 1 格，k → k + 1；② 延长一段（j → j，系数 2j）：贴在某段一侧产生 1 个新间距，占 rᵢ 格，k → k + rᵢ；③ 合并两段（j + 1 → j，系数 j）：填在两段之间产生 2 个新间距，占 2rᵢ - 1 格，k → k + 2rᵢ - 1。</p><p id="b125">最后枚举总占位 k ≤ l，将剩余 l - k 个自由空格分配到 n 块磁铁划分出的 n + 1 个间隙（含首尾），方案数为 C(l - k + n, n)，累加 dp[n][1][k] · C(l - k + n, n) 即得答案。时间 O(n² · l)，段数上界剪枝 j ≤ min(i, n - i + 1) 后极快。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b126">参考代码</div><pre id="b127"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MOD = <span class="n">1000000007</span>;
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b) {
+    <span class="k">long</span> <span class="k">long</span> r = <span class="n">1</span>;
+    <span class="k">while</span> (b &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (b &amp; <span class="n">1</span>) r = r * a % MOD;
+        a = a * a % MOD;
+        b &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, l;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; l)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">r</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; r[i];
+    <span class="k">sort</span>(r.<span class="k">begin</span>() + <span class="n">1</span>, r.<span class="k">end</span>());
+
+    <span class="c">// 预计算组合数所需阶乘，上界 l + n</span>
+    <span class="k">int</span> M = l + n;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">fac</span>(M + <span class="n">1</span>, <span class="n">1</span>), <span class="f">ifac</span>(M + <span class="n">1</span>, <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= M; ++i) fac[i] = fac[i - <span class="n">1</span>] * i % MOD;
+    ifac[M] = <span class="f">qpow</span>(fac[M], MOD - <span class="n">2</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = M; i &gt;= <span class="n">1</span>; --i) ifac[i - <span class="n">1</span>] = ifac[i] * i % MOD;
+    <span class="k">auto</span> C = [&amp;](<span class="k">int</span> a, <span class="k">int</span> b) -&gt; <span class="k">long</span> <span class="k">long</span> {
+        <span class="k">if</span> (b &lt; <span class="n">0</span> || b &gt; a) <span class="k">return</span> <span class="n">0</span>;
+        <span class="k">return</span> fac[a] * ifac[b] % MOD * ifac[a - b] % MOD;
+    };
+
+    <span class="k">int</span> maxJ = n / <span class="n">2</span> + <span class="n">2</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">dp</span>(maxJ + <span class="n">2</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(l + <span class="n">1</span>, <span class="n">0</span>));
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">ndp</span>(maxJ + <span class="n">2</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(l + <span class="n">1</span>, <span class="n">0</span>));
+    dp[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">1</span>;
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> lim = <span class="k">min</span>(i, n - i + <span class="n">1</span>);
+        <span class="k">int</span> prevLim = <span class="k">min</span>(i - <span class="n">1</span>, n - (i - <span class="n">1</span>) + <span class="n">1</span>);
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= lim; ++j) <span class="k">fill</span>(ndp[j].<span class="k">begin</span>(), ndp[j].<span class="k">end</span>(), <span class="n">0</span>);
+        <span class="k">int</span> d = r[i];
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= prevLim; ++j) {
+            <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt;= l; ++k) {
+                <span class="k">int</span> v = dp[j][k];
+                <span class="k">if</span> (!v) <span class="k">continue</span>;
+                <span class="c">// 1. 新建一段：j -&gt; j+1，多占 1 格，空隙数 j+1</span>
+                <span class="k">if</span> (j + <span class="n">1</span> &lt;= lim &amp;&amp; k + <span class="n">1</span> &lt;= l) {
+                    ndp[j + <span class="n">1</span>][k + <span class="n">1</span>] = (ndp[j + <span class="n">1</span>][k + <span class="n">1</span>] + <span class="n">1LL</span> * v * (j + <span class="n">1</span>)) % MOD;
+                }
+                <span class="c">// 2. 延长一段：j -&gt; j，多占 d 格，端点数 2j</span>
+                <span class="k">if</span> (j &gt;= <span class="n">1</span> &amp;&amp; j &lt;= lim &amp;&amp; k + d &lt;= l) {
+                    ndp[j][k + d] = (ndp[j][k + d] + <span class="n">1LL</span> * v * (<span class="n">2</span> * j)) % MOD;
+                }
+                <span class="c">// 3. 合并两段：j -&gt; j-1，多占 2d-1 格，内部空隙数 j-1</span>
+                <span class="k">if</span> (j &gt;= <span class="n">2</span> &amp;&amp; j - <span class="n">1</span> &lt;= lim &amp;&amp; k + <span class="n">2</span> * d - <span class="n">1</span> &lt;= l) {
+                    ndp[j - <span class="n">1</span>][k + <span class="n">2</span> * d - <span class="n">1</span>] = (ndp[j - <span class="n">1</span>][k + <span class="n">2</span> * d - <span class="n">1</span>] + <span class="n">1LL</span> * v * (j - <span class="n">1</span>)) % MOD;
+                }
+            }
+        }
+        dp.<span class="k">swap</span>(ndp);
+    }
+
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= l; ++k) {
+        <span class="k">if</span> (dp[<span class="n">1</span>][k]) {
+            ans = (ans + <span class="n">1LL</span> * dp[<span class="n">1</span>][k] * <span class="f">C</span>(l - k + n, n)) % MOD;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b128">关键片段拆解</div><table class="lines"><thead><tr><th id="b129">片段</th><th id="b130">作用</th></tr></thead><tbody><tr><td id="b131"><code>sort(r.begin() + 1, r.end());</code></td><td id="b132">按半径升序插入，使每次新建相邻对的间距下界恰好等于当前 r[i]</td></tr><tr><td id="b133"><code>int lim = min(i, n - i + 1);</code></td><td id="b134">剩余 n - i 块磁铁最多合并 n - i 次，超过上界的段数无法合为 1 段，直接剪枝</td></tr><tr><td id="b135"><code>k + 2 * d - 1</code></td><td id="b136">合并两段时新磁铁自身占 1 格，左右各留 d - 1 个空格，共增加 2d - 1 格</td></tr><tr><td id="b137"><code>C(l - k + n, n)</code></td><td id="b138">将剩余 l - k 个空格可空地分给 n + 1 个区间（插板法）</td></tr></tbody></table><div class="box warn"><div class="t" id="b139">这题最容易错的地方</div><ul><li id="b140">合并两段多占的格数是 2rᵢ - 1 而不是 2rᵢ，因为新插入的磁铁自身只占 1 格，两侧各需 rᵢ - 1 个空格。</li><li id="b141">rᵢ = 1 时 2rᵢ - 1 = 1，若错误写成 2rᵢ 会漏算紧邻方案；同时必须过滤 dp[j][k] == 0 以减小常数。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b142">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b143">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b144">挑战 2 · [ZJOI2010] 排列计数（小根堆形态与组合计数 DP）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b145">洛谷 P2606</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2606" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b146">求 1 到 n 的排列 p 中，满足对所有 2 ≤ i ≤ n 均有 pᵢ > p⌊i/2⌋ 的排列个数，对质数 m 取模（1 ≤ n ≤ 10⁶，2 ≤ m ≤ 10⁹，注意 m 可能小于等于 n）。</p></div><div class="cap" id="b147">样例</div><div class="csample">输入：
+3 10
+
+输出：
+2</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b148">条件 pᵢ > p⌊i/2⌋ 等价于把排列填进一棵 n 个节点的完全二叉树后，每个父亲都小于其儿子（小根堆）。</p><p id="b149">根必须填当前集合最小值，剩余节点按左右子树大小分配后各自独立，写树形计数 DP，并用 Lucas 定理处理 m ≤ n 时的组合数取模。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b150">将下标 1..n 视为完全二叉树：节点 u 的左儿子为 2u、右儿子为 2u + 1。要求满足小根堆性质，等价于任何子树内最小值必须放在子树根。</p><p id="b151">设 sz[u] 为子树大小，f[u] 为把 sz[u] 个互异数值填入子树 u 使其满足小根堆性质的方案数。根固定放最小值后，只需从剩下 sz[u] - 1 个数中选出 sz[2u] 个分给左子树，其余自动归右子树，于是有 f[u] = C(sz[u] - 1, sz[2u]) · f[2u] · f[2u + 1] mod m。</p><p id="b152">由于题目允许质数模数 m ≤ n，直接预处理阶乘会遇到 0 的逆元，因此预处理 [0, min(n, m - 1)] 的阶乘与逆元，并用 Lucas 定理计算每一步组合数，总复杂度 O(n logₘ n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b153">参考代码</div><pre id="b154"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">long</span> <span class="k">long</span> MOD;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; fac, ifac;
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b) {
+    <span class="k">long</span> <span class="k">long</span> r = <span class="n">1</span>;
+    a %= MOD;
+    <span class="k">while</span> (b &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (b &amp; <span class="n">1</span>) r = r * a % MOD;
+        a = a * a % MOD;
+        b &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">C_small</span>(<span class="k">long</span> <span class="k">long</span> n, <span class="k">long</span> <span class="k">long</span> k) {
+    <span class="k">if</span> (k &lt; <span class="n">0</span> || k &gt; n) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">return</span> fac[n] * ifac[k] % MOD * ifac[n - k] % MOD;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">lucas</span>(<span class="k">long</span> <span class="k">long</span> n, <span class="k">long</span> <span class="k">long</span> k) {
+    <span class="k">if</span> (k == <span class="n">0</span>) <span class="k">return</span> <span class="n">1</span>;
+    <span class="k">return</span> <span class="f">lucas</span>(n / MOD, k / MOD) * <span class="f">C_small</span>(n % MOD, k % MOD) % MOD;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; MOD)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">int</span> lim = (<span class="k">int</span>)<span class="k">min</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n, MOD - <span class="n">1</span>);
+    fac.<span class="f">assign</span>(lim + <span class="n">1</span>, <span class="n">1</span>);
+    ifac.<span class="f">assign</span>(lim + <span class="n">1</span>, <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= lim; ++i) fac[i] = fac[i - <span class="n">1</span>] * i % MOD;
+    ifac[lim] = <span class="f">qpow</span>(fac[lim], MOD - <span class="n">2</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = lim; i &gt;= <span class="n">1</span>; --i) ifac[i - <span class="n">1</span>] = ifac[i] * i % MOD;
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">sz</span>(n + <span class="n">1</span>, <span class="n">1</span>);
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">f</span>(n + <span class="n">1</span>, <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> u = n; u &gt;= <span class="n">1</span>; --u) {
+        <span class="k">int</span> ls = u &lt;&lt; <span class="n">1</span>, rs = ls | <span class="n">1</span>;
+        <span class="k">int</span> lsz = (ls &lt;= n ? sz[ls] : <span class="n">0</span>);
+        <span class="k">int</span> rsz = (rs &lt;= n ? sz[rs] : <span class="n">0</span>);
+        sz[u] = <span class="n">1</span> + lsz + rsz;
+        <span class="k">long</span> <span class="k">long</span> lf = (ls &lt;= n ? f[ls] : <span class="n">1</span>);
+        <span class="k">long</span> <span class="k">long</span> rf = (rs &lt;= n ? f[rs] : <span class="n">1</span>);
+        f[u] = <span class="f">lucas</span>(sz[u] - <span class="n">1</span>, lsz) * lf % MOD * rf % MOD;
+    }
+    <span class="k">cout</span> &lt;&lt; f[<span class="n">1</span>] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b155">关键片段拆解</div><table class="lines"><thead><tr><th id="b156">片段</th><th id="b157">作用</th></tr></thead><tbody><tr><td id="b158"><code>sz[u] = 1 + sz[ls] + sz[rs];</code></td><td id="b159">倒序从 n 到 1 扫描完全二叉树即可无递归算出每棵子树大小</td></tr><tr><td id="b160"><code>lucas(sz[u] - 1, sz[ls])</code></td><td id="b161">m 可能小于等于 n，用 Lucas 定理按 m 进制拆解组合数避免除零</td></tr></tbody></table><div class="box warn"><div class="t" id="b162">这题最容易错的地方</div><ul><li id="b163">m 是质数但可能非常小（如 m = 2），预处理阶乘上界必须取 min(n, m - 1)，绝不能预处理到 n 后直接求 fac[n] 的逆元。</li><li id="b164">当 u 的左儿子或右儿子编号超过 n 时，对应子树大小为 0、方案数为 1，倒序循环时需先判断 2u <= n 与 2u + 1 <= n。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b165">延伸阅读 / 参考</div><ul><li id="b166">OI Wiki · 连续段 DP / 计数 DP</li><li id="b167">《算法竞赛进阶指南》组合计数与动态规划</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握按数值插入维护连续段的排列计数模型，以及放宽约束后再按违规类型递推扣除的容斥计数 DP。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 连续段（插入）DP：把排列拆成若干互相独立的连通段</a><a class="rt-i lv1" href="#b30" data-t="b30">推导 · 连续段 DP 的端点锁定与禁用延长推导（峰谷交替排列）</a><a class="rt-i lv1" href="#b44" data-t="b44">落地 · 连续段 DP 落地：峰谷交替跳跃排列计数</a><a class="rt-i lv1" href="#b59" data-t="b59">说明 · 容斥视角计数 DP：放宽限制算总数，再用递推扣除非法方案</a><a class="rt-i lv1" href="#b75" data-t="b75">推导 · 容斥递推的关键推导：互异非空集合的零异或计数</a><a class="rt-i lv1" href="#b89" data-t="b89">落地 · 用法 · 容斥计数 DP 落地：卡农集合异或计数</a><a class="rt-i lv2" href="#b102" data-t="b102">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b107" data-t="b107">自己动手复现</a><a class="rt-i lv1" href="#b110" data-t="b110">数学补给 · 数学补给：连续段长度截断与下降幂消序原理</a><a class="rt-i lv2" href="#b113" data-t="b113">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b117" data-t="b117">挑战题 · [COCI 2021/2022 #2] Magneti（磁铁摆放）</a><a class="rt-i lv1" href="#b144" data-t="b144">挑战 2 · [ZJOI2010] 排列计数（小根堆形态与组合计数 DP）</a><a class="rt-i lv2" href="#b165" data-t="b165">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="128.html">← 128 概率与期望 DP 进阶（含高斯消元解有环期望）</a><a href="130.html">130 最小斯坦纳树 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

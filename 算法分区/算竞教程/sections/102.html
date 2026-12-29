@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多维树状数组与二维线段树 · 算竞教程</title>
+<meta name="description" content="把树状数组与线段树推向高维：推导二维差分 4 项展开与多维 lowbit，掌握标记永久化二维线段树维护子矩阵最值，并借助 CDQ 分治厘清二维结构的空间边界。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="102" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 102 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>102 · 多维树状数组与二维线段树</h1><div class="sub" id="b0">把树状数组与线段树推向高维：推导二维差分 4 项展开与多维 lowbit，掌握标记永久化二维线段树维护子矩阵最值，并借助 CDQ 分治厘清二维结构的空间边界。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 75 分钟</span><span>二维树状数组</span><span>二维差分</span><span>二维线段树</span></div><p id="b1">第 95 节的一维树状数组和第 96 节的一维线段树面向一维序列；当查询与修改铺开到二维矩阵或三维网格（子矩阵加、子矩阵和、子矩阵最值）时，需要把这两种结构向高维拓展。</p><p id="b2">本节分为两大主题：<b>多维树状数组</b>（双层 lowbit 嵌套与二维差分四项展开实现子矩阵加/求和）与<b>二维线段树</b>（行线段树套列线段树 + 标记永久化维护子矩阵最值）；并在文末点明静态二维结构的<b>空间墙</b>——坐标达到 10<sup>6</sup> 级时须改用离线 CDQ 分治或树套树降维。</p><div class="quote" id="b3">树状数组靠双层独立 lowbit 循环自然升维，二维线段树则靠「标记永久化」绕开 pushdown 退化陷阱。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">多维树状数组：双层 lowbit 嵌套与二维差分四项展开</b><span class="icover" id="b5">覆盖：二维 lowbit 骨架 / 4 棵差分树表 / 高维推广边界</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">将一维树状数组向正交维度直接嵌套：二维树状数组节点 <code>c[x][y]</code> 管辖右下角子矩形 <code>(x - lowbit(x), x] × (y - lowbit(y), y]</code>；叠加二维差分后，维护 4 棵二维树状数组即可支持子矩阵区间加与子矩阵求和。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">单点修改 + 子矩阵求和：1 棵二维树状数组 + 二维容斥，单次 O(log n log m)；</li><li id="b8">子矩阵加 + 子矩阵求和：4 棵二维树状数组，单次 O(log n log m)，适用于 n, m ≤ 2048；</li><li id="b9">可自然推广至 k 维（k 层 lowbit 嵌套），但容斥与树数量均按 2<sup>k</sup> 增长。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">二维树状数组基础骨架（单点改 + 前缀和）</div><pre id="b11"><code><span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> v) {
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &lt;= n; i += i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &lt;= m; j += j &amp; -j)
+            c[i][j] += v;
+}
+<span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &gt; <span class="n">0</span>; i -= i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &gt; <span class="n">0</span>; j -= j &amp; -j)
+            res += c[i][j];
+    <span class="k">return</span> res;
+}</code></pre><table><thead><tr><th id="b12">树状数组编号</th><th id="b13">单点存入值</th><th id="b14">查询前缀 (x, y) 时的系数</th></tr></thead><tbody><tr><td id="b15">t1[i][j]</td><td id="b16">d[i][j]</td><td id="b17">+(x + 1) * (y + 1)</td></tr><tr><td id="b18">t2[i][j]</td><td id="b19">i * d[i][j]</td><td id="b20">-(y + 1)</td></tr><tr><td id="b21">t3[i][j]</td><td id="b22">j * d[i][j]</td><td id="b23">-(x + 1)</td></tr><tr><td id="b24">t4[i][j]</td><td id="b25">i * j * d[i][j]</td><td id="b26">+1</td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b27"><div class="tq">如果在二维树状数组的 add(x, y, v) 里，把内层循环写成了 for (int j = y; j <= m; j += j & -j) 但把 y 变量在循环中直接修改了，会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：外层循环进入第二轮后，内层循环的起点 y 已经超过 m，后续整行全部漏改导致严重 WA。理由：二维更新必须用独立的循环变量 i 和 j（不能直接改形参 x、y），因为外层 i 每跳一次，内层 j 都必须从原始的 y 重新开始向上跳 lowbit。常见错路：习惯了一维树状数组里直接写 while (x <= n) { c[x] += v; x += x & -x; }，搬到二维写成双 while 循环且忘了重置内层变量。</div></details></li><li id="b28"><div class="tq">能否把二维树状数组进一步推广到三维（比如维护 n × m × h 立方体区域和）？复杂度和空间代价如何？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全可以，但空间与查询常数会按 2^k 急剧膨胀。理由：三维单点改+子立方体和只需三层 lowbit 嵌套，单次 O(log n log m log h)，容斥需要 2^3 = 8 次前缀查询；若要支持三维区间加+区间和，则 (x+1-i)(y+1-j)(z+1-k) 展开需要 2^3 = 8 棵三维树状数组，空间达 8nmh，通常只在 n, m, h <= 100 的小网格内可行。常见错路：对 500×500×500 强开三维树状数组导致直接 MLE。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b29">二维差分如何拆成 4 棵二维树状数组</b><span class="dcover" id="b30">覆盖：二维差分 4 角修改 / 4 项展开推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b31">问题：如何同时在 O(log n log m) 内支持「子矩阵整体加 Δ」与「子矩阵求和」，而不退化为 O(nm) 暴力扫描？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b32">第一步：二维差分把子矩阵加转为 4 角单点修改</span></div><p id="b33">定义差分矩阵 <code>d[i][j]</code> 使 <code>a[x][y] = Σ<sub>i≤x, j≤y</sub> d[i][j]</code>。对子矩阵 <code>[a, c] × [b, d]</code> 全体加 Δ，只需修改 4 个角点：<code>(a,b)+Δ</code>、<code>(a,d+1)-Δ</code>、<code>(c+1,b)-Δ</code>、<code>(c+1,d+1)+Δ</code>。</p><figure class="dia dia-matrix"><figcaption id="b34">对子矩阵 [2,3]×[2,3] 全体加 +5 时，二维差分矩阵 d 的 4 角修改位置</figcaption><div class="dmatrix" style="--cols:5"><div class="dmh"></div><div class="dmh">1</div><div class="dmh">2</div><div class="dmh">3</div><div class="dmh">4</div><div class="dmh dmhc">1</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmh dmhc">2</div><div class="dmc">0</div><div class="dmc hl">+5</div><div class="dmc">0</div><div class="dmc hl">-5</div><div class="dmh dmhc">3</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmh dmhc">4</div><div class="dmc">0</div><div class="dmc hl">-5</div><div class="dmc">0</div><div class="dmc hl">+5</div></div><div class="dnote">修改 (a,b)+Δ、(a,d+1)-Δ、(c+1,b)-Δ、(c+1,d+1)+Δ，二维前缀和精确还原矩形区域！</div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b35">验证：任意格子 (x, y) 的左上角差分和在 2 ≤ x ≤ 3 且 2 ≤ y ≤ 3 内恰好为 +5，其余位置全部抵消为 0。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b36">第二步：交换求和顺序，把前缀和展开成与 (x, y) 分离的 4 项</span></div><p id="b37">求前缀和 <code>S(x, y) = Σ<sub>p≤x, q≤y</sub> a[p][q]</code> 时，每个差分点 <code>d[i][j]</code>（i ≤ x, j ≤ y）被覆盖了 <code>(x + 1 - i)(y + 1 - j)</code> 次，展开得：<code>S(x, y) = (x+1)(y+1)Σd - (y+1)Σi·d - (x+1)Σj·d + Σi·j·d</code>，分别用 4 棵二维树状数组维护即可。</p><div class="dcheck"><b>验证 / 关键</b><p id="b38">验证：在 (2, 3) 单点加 5 后查 <code>S(2, 3)</code>：<code>3·4·5 - 4·10 - 3·15 + 30 = 60 - 40 - 45 + 30 = 5</code>，精确吻合。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b39">结论：用 4 棵二维树状数组同步维护 <code>d, i·d, j·d, i·j·d</code>，即可在严格 O(log n log m) 内完成子矩阵修改与容斥求和。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b40">二维树状数组标准落地：子矩阵加与子矩阵求和</b><span class="cover" id="b41">覆盖：洛谷 P4514 / 二维差分 + 4 棵二维树状数组</span></div><div class="walk-req"><b>需求</b><p id="b42">例题 · 上帝造题的七分钟 · <a href="https://www.luogu.com.cn/problem/P4514" target="_blank" rel="noopener">洛谷 P4514</a> <span class="badge diff">省选/NOI-</span> —— 初始全 0 的 n × m 矩阵（n, m ≤ 2048），支持子矩阵加 <code>L a b c d delta</code> 与子矩阵求和 <code>k a b c d</code>，保证全程不超 32 位 <code>int</code>。</p><div class="cap" id="b43">样例</div><pre id="b44"><code>输入：
+X <span class="n">4</span> <span class="n">4</span>
+L <span class="n">1</span> <span class="n">1</span> <span class="n">3</span> <span class="n">3</span> <span class="n">2</span>
+L <span class="n">2</span> <span class="n">2</span> <span class="n">4</span> <span class="n">4</span> <span class="n">1</span>
+k <span class="n">2</span> <span class="n">2</span> <span class="n">3</span> <span class="n">3</span>
+
+输出：
+<span class="n">12</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b45"><span class="ws-n">1</span> ① 4 棵 int 二维树状数组与双层 lowbit 更新</div><p id="b46">4 棵 2055 × 2055 的 <code>int</code> 数组约占 67 MB（若开 <code>long long</code> 达 134 MB 会超 128 MB 限制）。在 <code>add_pt</code> 中先算出 <code>x*v, y*v, x*y*v</code> 再写入双层循环。</p><div class="cap" id="b47">四棵树状数组同步单点更新</div><pre id="b48"><code><span class="k">void</span> <span class="f">add_pt</span>(<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> v) {
+    <span class="k">int</span> xv = x * v, yv = y * v, xyv = x * y * v;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &lt;= n; i += i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &lt;= m; j += j &amp; -j) {
+            t1[i][j] += v;   t2[i][j] += xv;
+            t3[i][j] += yv;  t4[i][j] += xyv;
+        }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b49">二维差分树状数组更新与查询执行流程</figcaption><div class="dflow"><div class="dn">读入操作字符：'L'（子矩阵加）或 'k'（子矩阵求和）</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>是子矩阵加 L a b c d delta？</div><div class="darms"><span class="arm ok"><i>是</i>对 4 角 (a,b)+Δ, (a,d+1)-Δ, (c+1,b)-Δ, (c+1,d+1)+Δ 调用 add_pt</span><span class="arm no"><i>否</i>调用 4 次前缀和 pref 容斥求矩形和</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>i &lt;= n; i += i &amp; -i / j &lt;= m; j += j &amp; -j</code></div><div class="dt">add_pt 用双层 lowbit 同步维护 d, x*d, y*d, x*y*d</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>(x+1)*(y+1)*s1 - (y+1)*s2 - (x+1)*s3 + s4</code></div><div class="dt">pref(x, y) 汇总 4 棵树状数组的前缀和并返回</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b50">存入的权重必须是原始差分点坐标 <code>x, y</code>，绝不能误写成循环变量 <code>i, j</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b51"><span class="ws-n">2</span> ② 矩形加与循环外一次乘加的前缀查询</div><p id="b52">在 <code>pref(x, y)</code> 内层循环分别累加 <code>s1..s4</code>，出循环后再做一次乘加运算，减少常数且更清晰；<code>c + 1, d + 1</code> 越界会被 <code>i &lt;= n</code> 自然忽略。</p><div class="cap" id="b53">子矩阵修改与前缀求和</div><pre id="b54"><code><span class="k">void</span> <span class="f">add_rect</span>(<span class="k">int</span> a, <span class="k">int</span> b, <span class="k">int</span> c, <span class="k">int</span> d, <span class="k">int</span> v) {
+    <span class="f">add_pt</span>(a, b, v);         <span class="f">add_pt</span>(a, d + <span class="n">1</span>, -v);
+    <span class="f">add_pt</span>(c + <span class="n">1</span>, b, -v);    <span class="f">add_pt</span>(c + <span class="n">1</span>, d + <span class="n">1</span>, v);
+}
+<span class="k">int</span> <span class="f">pref</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">int</span> s1 = <span class="n">0</span>, s2 = <span class="n">0</span>, s3 = <span class="n">0</span>, s4 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &gt; <span class="n">0</span>; i -= i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &gt; <span class="n">0</span>; j -= j &amp; -j) {
+            s1 += t1[i][j]; s2 += t2[i][j];
+            s3 += t3[i][j]; s4 += t4[i][j];
+        }
+    <span class="k">return</span> (x + <span class="n">1</span>) * (y + <span class="n">1</span>) * s1 - (y + <span class="n">1</span>) * s2 - (x + <span class="n">1</span>) * s3 + s4;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b55">将乘法提到循环外，可把每步 3 次乘法降为单次查询总计 3 次乘法；<code>x == 0 || y == 0</code> 时循环不执行自动返回 0。</p></div></div><div class="walk-step"><div class="ws-h" id="b56"><span class="ws-n">3</span> ③ 完整程序</div><p id="b57">可直接提交通过洛谷 P4514 的完整 C++17 代码：</p><div class="cap" id="b58">洛谷 P4514 上帝造题的七分钟 完整代码</div><pre id="b59"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">2055</span>;
+<span class="k">int</span> n, m;
+<span class="k">int</span> t1[MAXN][MAXN], t2[MAXN][MAXN], t3[MAXN][MAXN], t4[MAXN][MAXN];
+
+<span class="k">void</span> <span class="f">add_pt</span>(<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> v) {
+    <span class="k">int</span> xv = x * v, yv = y * v, xyv = x * y * v;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &lt;= n; i += i &amp; -i) {
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &lt;= m; j += j &amp; -j) {
+            t1[i][j] += v;
+            t2[i][j] += xv;
+            t3[i][j] += yv;
+            t4[i][j] += xyv;
+        }
+    }
+}
+
+<span class="k">void</span> <span class="f">add_rect</span>(<span class="k">int</span> a, <span class="k">int</span> b, <span class="k">int</span> c, <span class="k">int</span> d, <span class="k">int</span> v) {
+    <span class="f">add_pt</span>(a, b, v);
+    <span class="f">add_pt</span>(a, d + <span class="n">1</span>, -v);
+    <span class="f">add_pt</span>(c + <span class="n">1</span>, b, -v);
+    <span class="f">add_pt</span>(c + <span class="n">1</span>, d + <span class="n">1</span>, v);
+}
+
+<span class="k">int</span> <span class="f">pref</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">int</span> s1 = <span class="n">0</span>, s2 = <span class="n">0</span>, s3 = <span class="n">0</span>, s4 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &gt; <span class="n">0</span>; i -= i &amp; -i) {
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &gt; <span class="n">0</span>; j -= j &amp; -j) {
+            s1 += t1[i][j];
+            s2 += t2[i][j];
+            s3 += t3[i][j];
+            s4 += t4[i][j];
+        }
+    }
+    <span class="k">return</span> (x + <span class="n">1</span>) * (y + <span class="n">1</span>) * s1 - (y + <span class="n">1</span>) * s2 - (x + <span class="n">1</span>) * s3 + s4;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">char</span> op;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; op &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; op) {
+        <span class="k">if</span> (op == <span class="s">'L'</span>) {
+            <span class="k">int</span> a, b, c, d, delta;
+            <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; c &gt;&gt; d &gt;&gt; delta;
+            <span class="f">add_rect</span>(a, b, c, d, delta);
+        } <span class="k">else</span> {
+            <span class="k">int</span> a, b, c, d;
+            <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; c &gt;&gt; d;
+            <span class="k">int</span> ans = <span class="f">pref</span>(c, d) - <span class="f">pref</span>(a - <span class="n">1</span>, d) - <span class="f">pref</span>(c, b - <span class="n">1</span>) + <span class="f">pref</span>(a - <span class="n">1</span>, b - <span class="n">1</span>);
+            <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b60">单次矩形加/查询均约 4 × 11 × 11 ≈ 484 次操作，总空间约 67 MB。样例 [2,3]×[2,3] 内 4 格均为 2 + 1 = 3，总和 12。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b61">竞赛用法：只要 n, m ≤ 2048 且操作为子矩阵加减与求和，二维树状数组在代码量、时间与空间上全方位优于二维线段树；注意查询命令字符 <code>k</code> 是小写。</p><div class="tags" id="b62"><span>模型：二维树状数组</span> <span>O(q log n log m)</span> <span>坑：x*v 误写 i*v 与 MLE</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b63"><div class="tq">在 add_pt(x, y, v) 中，为什么如果把 t2[i][j] += x * v 误写成了 t2[i][j] += i * v，样例 1×1 单点改可能还能碰巧对，但大矩阵必错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：i 是树状数组向上爬 lowbit 的祖先下标而非差分点本身的坐标 x，写错会导致差分点在不同祖先处带上了错误的权重。理由：公式里 t2 维护的是 sum_{p<=x, q<=y} p * d[p][q]，每个差分值 d[x][y] 绑定的权重是它自己的固定行号 x，无论它在树状数组里被累加到哪个更高层的管辖块 (i, j) 里，权重必须始终保持为 x。常见错路：在双层循环里顺手敲成 i * v 和 j * v，极难肉眼查出。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b64">二维线段树：行树套列树与 mx / tag 标记永久化</b><span class="icover" id="b65">覆盖：行树套列树结构 / mx 与 tag 双轨接口 / 内存上界</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b66">外层是一棵维护行区间 <code>[1, D]</code> 的线段树，每个行节点 <code>p</code> 内部同时挂载两棵维护列区间 <code>[1, S]</code> 的内层线段树：<code>mxX[p]</code>（所有与该行区间相交修改的最大值）与 <code>tagX[p]</code>（所有完全覆盖该行区间修改的最大值）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b67">支持无逆元且满足交换律/结合律的二维区间操作（如子矩阵整体取 max 与查 max）；</li><li id="b68">无需 <code>pushdown</code>，单次二维修改与查询均为严格 O(log D log S)；</li><li id="b69">适合 D, S ≤ 1000 的静态稠密网格（精准开 2050 节点池约 67 MB）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><figure class="dia dia-btree"><figcaption id="b70">二维线段树外层行树结构：每个行节点同时挂载 mx 与 tag 两棵内层列树</figcaption><svg class="btree" viewBox="0 0 408 326" width="408" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M204.0 48.0 L306.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L357.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">行[1,4] mx+tag</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">行[1,2] mx+tag</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">行[1,1]</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">行[2,2]</text><rect class="bt-box" x="273.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="130.0" text-anchor="middle">行[3,4] mx+tag</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">行[3,3]</text><rect class="bt-box" x="324.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="222.0" text-anchor="middle">行[4,4]</text></svg><div class="dnote">修改沿途更新所有经过行节点的 mx，在完全覆盖的行节点更新 tag 后停止；查询沿途累加经过行节点的 tag，在完全覆盖的行节点读 mx 后停止！</div></figure><table><thead><tr><th id="b71">维度与操作</th><th id="b72">经过节点（部分相交）</th><th id="b73">终止节点（完全覆盖）</th></tr></thead><tbody><tr><td id="b74">修改 modifyX / modifyY</td><td id="b75">更新 mx（记录子树内所有相交修改）</td><td id="b76">更新 mx 与 tag 后直接返回</td></tr><tr><td id="b77">查询 queryX / queryY</td><td id="b78">用 tag 更新答案并继续向下递归</td><td id="b79">直接返回 mx，不再向下递归</td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b80"><div class="tq">为什么对于 D <= 1000 的静态二维线段树，节点数组上限开 2050 就够用而不是必须开 4000？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：对长度为 1000 的区间建堆式二叉树，最大节点编号严格不超过 2047，因此开 2050 就能把内存从 128 MB 压缩到约 67 MB。理由：1000 位于 2^9 = 512 与 2^10 = 1024 之间，二叉树前 10 层（根为第 0 层）满载节点编号 1..1023，其中第 9 层有 1000 - 512 = 488 个长度为 2 的区间需要再拆出 1 层叶子，叶子最大编号至多为 2 * 1023 + 1 = 2047。常见错路：盲目按 4 * 1000 开二维数组导致 4 * 4000 * 4000 * 4 B = 256 MB 直接 MLE。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b81">二维线段树为何不能普通 pushdown：标记永久化正确性</b><span class="dcover" id="b82">覆盖：二维 pushdown 退化原因 / 双轨永久化证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b83">问题：面对子矩阵取 max 与查 max，为何一维线段树的常规懒标记下传会在二维直接失效？双内层树 <code>mx + tag</code> 凭什么保证不重不漏？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b84">第一步：常规 pushdown 在二维退化为 O(S log D)</span></div><p id="b85">外层节点 <code>p</code> 上积累的修改作用在各自不同的列子区间 <code>[y1, y2]</code> 上，无法用单个标量代表整棵内层树的懒标记；若强行将外层整棵内层树下推给左右儿子，单次 <code>pushdown</code> 需遍历 O(S) 个列节点，复杂度瞬间退化为 O(S log D)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b86">验证：二维区间的两维是笛卡尔积，外层标记本身是一棵列线段树，故常规下传彻底失效。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b87">第二步：mx + tag 双轨标记永久化的相交全覆盖证明</span></div><p id="b88">对任意修改行区间 <code>U</code> 与查询行区间 <code>Q</code>，只要二者相交，在行线段树递归分解中必满足其一：① <code>Q</code> 的某个终止节点是 <code>U</code> 某条修改路径的祖先（<code>U</code> 曾更新该节点 <code>mx</code>，<code>Q</code> 读 <code>mx</code> 命中）；② <code>U</code> 的某个终止节点是 <code>Q</code> 某条查询路径的祖先（<code>U</code> 曾更新该节点 <code>tag</code>，<code>Q</code> 沿途读 <code>tag</code> 命中）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b89">验证：因为取 max 满足交换律与结合律，内层列树沿用完全对称的 <code>mx + tag</code> 规则，全程无 <code>pushdown</code>，时间严格 O(log D log S)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b90">结论：外层与内层对称采用「<code>mx</code>（相交汇总）+ <code>tag</code>（全覆盖永久标记）」双轨维护，是二维线段树保持 O(log D log S) 的标准范式。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b91"><div class="tq">二维线段树的标记永久化能否直接处理「任意值区间覆盖赋值（把子矩阵全部改成新值 v，v 可能比旧值小）」？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能直接用简单标记永久化处理可大可小的覆盖赋值，因为它不满足交换律。理由：取 max 或加法无论外层 tag 和内层子节点操作先后顺序如何，合并结果都一样；但覆盖赋值必须分清「外层祖先的 tag 更新」还是「内层子树里的覆盖更新」谁发生的时间更晚。如果要做任意覆盖，必须给每个 tag 附带时间戳并在查询时取时间戳最新者，或者改用四分树/分块。常见错路：以为标记永久化能套一切区间操作，遇到可减小的区间覆盖直接 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b92">用法 · 二维线段树与标记永久化（子矩阵取 max / 查 max）</b><span class="cover" id="b93">覆盖：二维线段树标记永久化 / 洛谷 P3437</span></div><div class="walk-req"><b>需求</b><p id="b94">对应题目：<a href="https://www.luogu.com.cn/problem/P3437" target="_blank" rel="noopener">洛谷 P3437 [POI 2006] TET-Tetris 3D</a> <span class="badge diff">省选/NOI-</span> —— D × S 地面（D, S ≤ 1000）依次掉落 N ≤ 20000 个底面投影为 [x, x+d] × [y, y+s]、高 w 的方块，将投影区整体抬升至区域原最高点 h<sub>0</sub> + w，求最终最高高度。</p><div class="cap" id="b95">样例</div><pre id="b96"><code>输入：
+<span class="n">7</span> <span class="n">5</span> <span class="n">4</span>
+<span class="n">4</span> <span class="n">3</span> <span class="n">2</span> <span class="n">0</span> <span class="n">0</span>
+<span class="n">3</span> <span class="n">3</span> <span class="n">1</span> <span class="n">3</span> <span class="n">0</span>
+<span class="n">7</span> <span class="n">1</span> <span class="n">2</span> <span class="n">0</span> <span class="n">3</span>
+<span class="n">2</span> <span class="n">3</span> <span class="n">3</span> <span class="n">2</span> <span class="n">2</span>
+
+输出：
+<span class="n">6</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b97"><span class="ws-n">1</span> ① 封装内层列线段树 SegY</div><p id="b98">将 0-based 几何投影转为 1-based 单位格 <code>[x + 1, x + d] × [y + 1, y + s]</code>，内层 <code>SegY</code> 仅维护 <code>mx</code> 与 <code>tag</code>。</p><div class="cap" id="b99">内层列线段树封装</div><pre id="b100"><code><span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">2050</span>;
+<span class="k">struct</span> SegY {
+    <span class="k">int</span> mx[MAXM], tag[MAXM];
+    <span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">int</span> v) {
+        mx[p] = <span class="k">max</span>(mx[p], v);
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) { tag[p] = <span class="k">max</span>(tag[p], v); <span class="k">return</span>; }
+        <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (ql &lt;= mid) <span class="f">modify</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, v);
+        <span class="k">if</span> (qr &gt; mid)  <span class="f">modify</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, v);
+    }
+    <span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) <span class="k">const</span> {
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> mx[p];
+        <span class="k">int</span> res = tag[p], mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (ql &lt;= mid) res = <span class="k">max</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr));
+        <span class="k">if</span> (qr &gt; mid)  res = <span class="k">max</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr));
+        <span class="k">return</span> res;
+    }
+};</code></pre><div class="ws-why"><b>为什么</b><p id="b101">因为新高度 <code>h0 + w</code> 严格大于该区域原先所有高度，覆写完全等价于单调取 <code>max</code>，天然适用标记永久化。</p></div></div><div class="walk-step"><div class="ws-h" id="b102"><span class="ws-n">2</span> ② 外层行线段树对称嵌套调用</div><p id="b103">把外层的整型数值替换成 <code>SegY</code> 树对象，修改/查询分别调用内层 <code>mxX[p]</code> 与 <code>tagX[p]</code>。</p><div class="cap" id="b104">外层行线段树修改</div><pre id="b105"><code>SegY mxX[MAXM], tagX[MAXM];
+
+<span class="k">void</span> <span class="f">modifyX</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> x1, <span class="k">int</span> x2, <span class="k">int</span> y1, <span class="k">int</span> y2, <span class="k">int</span> v) {
+    mxX[p].<span class="f">modify</span>(<span class="n">1</span>, <span class="n">1</span>, S, y1, y2, v);
+    <span class="k">if</span> (x1 &lt;= l &amp;&amp; r &lt;= x2) { tagX[p].<span class="f">modify</span>(<span class="n">1</span>, <span class="n">1</span>, S, y1, y2, v); <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (x1 &lt;= mid) <span class="f">modifyX</span>(p &lt;&lt; <span class="n">1</span>, l, mid, x1, x2, y1, y2, v);
+    <span class="k">if</span> (x2 &gt; mid)  <span class="f">modifyX</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, x1, x2, y1, y2, v);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b106">外层与内层代码结构高度对称，每经过一层最多访问 O(log D) 个行节点、每个行节点访问 O(log S) 个列节点。</p></div></div><div class="walk-step"><div class="ws-h" id="b107"><span class="ws-n">3</span> ③ 完整程序</div><p id="b108">空间精准控制在 67 MB、可直接提交通过洛谷 P3437 的完整 C++17 代码：</p><div class="cap" id="b109">洛谷 P3437 二维线段树完整代码</div><pre id="b110"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">2050</span>; <span class="c">// D, S &lt;= 1000 时堆式线段树最大编号 &lt;= 2047</span>
+<span class="k">int</span> D, S, N;
+
+<span class="k">struct</span> SegY {
+    <span class="k">int</span> mx[MAXM], tag[MAXM];
+
+    <span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">int</span> v) {
+        mx[p] = <span class="k">max</span>(mx[p], v);
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) {
+            tag[p] = <span class="k">max</span>(tag[p], v);
+            <span class="k">return</span>;
+        }
+        <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (ql &lt;= mid) <span class="f">modify</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, v);
+        <span class="k">if</span> (qr &gt; mid)  <span class="f">modify</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, v);
+    }
+
+    <span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) <span class="k">const</span> {
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> mx[p];
+        <span class="k">int</span> res = tag[p], mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (ql &lt;= mid) res = <span class="k">max</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr));
+        <span class="k">if</span> (qr &gt; mid)  res = <span class="k">max</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr));
+        <span class="k">return</span> res;
+    }
+};
+
+SegY mxX[MAXM], tagX[MAXM];
+
+<span class="k">void</span> <span class="f">modifyX</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> x1, <span class="k">int</span> x2, <span class="k">int</span> y1, <span class="k">int</span> y2, <span class="k">int</span> v) {
+    mxX[p].<span class="f">modify</span>(<span class="n">1</span>, <span class="n">1</span>, S, y1, y2, v);
+    <span class="k">if</span> (x1 &lt;= l &amp;&amp; r &lt;= x2) {
+        tagX[p].<span class="f">modify</span>(<span class="n">1</span>, <span class="n">1</span>, S, y1, y2, v);
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (x1 &lt;= mid) <span class="f">modifyX</span>(p &lt;&lt; <span class="n">1</span>, l, mid, x1, x2, y1, y2, v);
+    <span class="k">if</span> (x2 &gt; mid)  <span class="f">modifyX</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, x1, x2, y1, y2, v);
+}
+
+<span class="k">int</span> <span class="f">queryX</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> x1, <span class="k">int</span> x2, <span class="k">int</span> y1, <span class="k">int</span> y2) {
+    <span class="k">if</span> (x1 &lt;= l &amp;&amp; r &lt;= x2) <span class="k">return</span> mxX[p].<span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, S, y1, y2);
+    <span class="k">int</span> res = tagX[p].<span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, S, y1, y2);
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (x1 &lt;= mid) res = <span class="k">max</span>(res, <span class="f">queryX</span>(p &lt;&lt; <span class="n">1</span>, l, mid, x1, x2, y1, y2));
+    <span class="k">if</span> (x2 &gt; mid)  res = <span class="k">max</span>(res, <span class="f">queryX</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, x1, x2, y1, y2));
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; D &gt;&gt; S &gt;&gt; N)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; N; ++i) {
+        <span class="k">int</span> d, s, w, x, y;
+        <span class="k">cin</span> &gt;&gt; d &gt;&gt; s &gt;&gt; w &gt;&gt; x &gt;&gt; y;
+        <span class="k">int</span> x1 = x + <span class="n">1</span>, x2 = x + d;
+        <span class="k">int</span> y1 = y + <span class="n">1</span>, y2 = y + s;
+        <span class="k">int</span> h0 = <span class="f">queryX</span>(<span class="n">1</span>, <span class="n">1</span>, D, x1, x2, y1, y2);
+        <span class="f">modifyX</span>(<span class="n">1</span>, <span class="n">1</span>, D, x1, x2, y1, y2, h0 + w);
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="f">queryX</span>(<span class="n">1</span>, <span class="n">1</span>, D, <span class="n">1</span>, D, <span class="n">1</span>, S) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b111">总时间 O(N log D log S) ≈ 2 × 10<sup>6</sup> 次节点访问，空间 4 × 2050 × 2050 × 4 B ≈ 67 MB。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b112">竞赛用法：维护二维子矩阵最值且网格在 1000 × 1000 内首选标记永久化二维线段树；若坐标扩至 10<sup>5</sup> 以上，改用 KD-Tree（第 110 节）或离线 CDQ 分治降维。</p><div class="tags" id="b113"><span>模型：二维线段树</span> <span>O(N log D log S)</span> <span>坑：空间 2050 与坐标+1</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b114"><div class="tq">在 P3437 中，如果把底面坐标 [x, x + d] 错当成了包含 d + 1 个点 [x + 1, x + d + 1]，会导致什么逻辑错误？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：两个原本相邻紧贴、在边界上不重叠的方块会被误判成重叠，进而把后落的方块错误叠在前一个方块上面。理由：题目给的是连续几何投影，底面长 d 的方块覆盖 [x, x + d] 这 d 个单位格子（1-based 编号即 x+1 到 x+d），例如 [0, 3] 和 [3, 5] 分别占格子 1..3 和 4..5，彼此相邻而不重叠；若误转成 [1, 4] 和 [4, 6]，第 4 格就会被误认为碰撞。常见错路：没区分「格点坐标」与「单位方格」，直接把端点平移 +1 写成闭区间 [x+1, x+d+1]。</div></details></li></ol></div></div><figure class="dia dia-compare"><figcaption id="b115">二维区域维护三大方案选型对照</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">静态二维结构（坐标 &lt;= 2000）</div><ul><li id="b116">子矩阵加 / 矩形和：优先二维树状数组（4 棵，约 67 MB）</li><li id="b117">子矩阵取 max / 查 max：用标记永久化二维线段树</li><li id="b118">支持在线实时回答，代码最简洁</li></ul></div><div class="dcmp r"><div class="dcmp-h">大坐标 / 高维稀疏（坐标可达 10^6）</div><ul><li id="b119">静态二维数组 O(W^2) 必然 MLE，绝对不可强开</li><li id="b120">允许离线时：首选 CDQ 分治 + 一维树状数组（如 P4390）</li><li id="b121">强制在线时：转用树套树（第 109 节）或 KD-Tree（第 110 节）</li></ul></div></div></figure><div class="box warn"><div class="t" id="b122">多维树状数组与二维线段树最容易犯的 4 个错</div><p id="b123"><b>错 1（二维差分权重错用循环变量）：</b>在 <code>add_pt(x, y, v)</code> 中必须存 <code>x * v, y * v, x * y * v</code>，绝不可写成循环变量 <code>i * v, j * v</code>。</p><p id="b124"><b>错 2（坐标输入顺序看反）：</b>P4514 和 P4390 的查询格式是 <code>x1 y1 x2 y2</code>，而 P4054 的查询格式是 <code>2 x1 x2 y1 y2 c</code>，写题前务必核对坐标顺序。</p><p id="b125"><b>错 3（二维空间估算失误 MLE）：</b>二维线段树若盲目开 <code>4 * 1000</code> 套 <code>4 * 1000</code> 占 256 MB 必 MLE，须按实际堆式上界 <code>2050</code> 开数组；P4514 开 4 棵 <code>long long</code> 也会超 128 MB。</p><p id="b126"><b>错 4（在大坐标题里强开二维数组）：</b>看到 <code>W &lt;= 2 &times; 10<sup>6</sup></code>（如 P4390）切忌直接开二维树状数组，应立即切换 CDQ 分治或树套树。</p></div><div class="reproduce"><div class="rt" id="b127">自己动手复现</div><p id="b128">关闭本页，独立推导并写出 P4514 的 4 棵二维树状数组以及 P3437 的标记永久化二维线段树，分别与 O(nm) 暴力二维数组对拍 500 组随机操作。</p><p id="b129">尝试把二维线段树的 <code>MAXM</code> 从 2050 改成 2000，测试在 D = 1000 时是否会数组越界，用小程序算出 n = 1000 时堆式线段树实际出现的最大节点编号（2047）。</p></div><div class="mathcard"><div class="mt" id="b130">数学补给 · 多维数据结构的时间、空间与维数灾难</div><p id="b131"><b>k 维树状数组的维数代价：</b>设 k 维网格各维长度为 n<sub>1</sub>, ..., n<sub>k</sub>。单点修改 + 超矩形查询需要 1 棵 k 维树状数组，查询容斥项数为 2<sup>k</sup>，单次时间 O(2<sup>k</sup> &prod; log n<sub>i</sub>)，空间 O(&prod; n<sub>i</sub>)；若再叠加 k 维区间修改 + 区间查询，由 &prod;(x<sub>r</sub> + 1 - i<sub>r</sub>) 展开得 2<sup>k</sup> 棵 k 维树状数组，修改也要打 2<sup>k</sup> 个角点，常数呈指数级增长，实战中 k 通常不超过 3。</p><p id="b132"><b>静态堆式线段树精确节点上界：</b>对区间 [1, n] 建中点切分堆式线段树，设 2<sup>p</sup> &lt; n &lt;= 2<sup>p+1</sup>，最深一层出现在第 p + 1 层，最大节点编号严格小于 2<sup>p+2</sup>。当 n = 1000 时，2<sup>9</sup> &lt; 1000 &lt;= 2<sup>10</sup>，故最大编号不超过 2<sup>11</sup> - 1 = 2047（开 2050 即可，比盲目开 4n 省下四分之三的二维内存！）。</p></div><div class="box tip"><div class="t" id="b133">自测：能全部回答再进下一节</div><ul><li id="b134">能独立把二维差分前缀和 S(x, y) 展开为 4 棵二维树状数组的线性组合，并准确默写系数正负号。</li><li id="b135">能讲清二维线段树为何不能常规 pushdown，以及 mx + tag 双内层树标记永久化的正确性依据。</li><li id="b136">能精确计算给定 n, m 下二维树状数组与二维线段树的内存占用（MB），避免 MLE。</li><li id="b137">能识别 W = 2e6 级大坐标动态二维和问题，并用离线 CDQ 分治 + 一维树状数组完成降维。</li></ul></div><div class="challenge"><div class="ct" id="b138">挑战题 · [JSOI2009] 计数问题</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b139">洛谷 P4054</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P4054" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b140">给定一个 N &times; M（1 &lt;= N, M &lt;= 300）的网格，初始每格有一个整数权值 c &isin; [1, 100]。接下来 Q（Q &lt;= 2 &times; 10<sup>5</sup>）次操作：<code>1 x y c</code> 把格子 (x, y) 的权值改为 c；<code>2 x1 x2 y1 y2 c</code> 查询子矩阵 [x1, x2] &times; [y1, y2] 内权值等于 c 的格子个数（注意输入顺序是先 x1 x2 再 y1 y2！）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b141">权值 c 只有 100 种，而网格只有 300 × 300！直接为每种颜色各自维护一棵二维树状数组，总空间仅 100 × 305 × 305 × 4 B 约 37 MB！</p><p id="b142">修改格子 (x, y) 颜色从 old 变为 c 时，只需在 old 的二维树状数组里单点 -1，在新颜色 c 的二维树状数组里单点 +1。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b143">开三维数组 bit[101][305][305]（按颜色分层的 100 棵二维树状数组），并用 a[305][305] 记录每个格子的当前颜色。</p><p id="b144">初始化读入 a[i][j] 时调用 add(a[i][j], i, j, 1)。</p><p id="b145">操作 1：若新颜色 c != a[x][y]，先 add(a[x][y], x, y, -1)，再令 a[x][y] = c 并 add(c, x, y, 1)。</p><p id="b146">操作 2：按 x1, x2, y1, y2, c 读入后，返回 sum(c, x2, y2) - sum(c, x1 - 1, y2) - sum(c, x2, y1 - 1) + sum(c, x1 - 1, y1 - 1)。时间 O(Q log N log M)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b147">参考代码</div><pre id="b148"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">305</span>;
+<span class="k">const</span> <span class="k">int</span> MAXC = <span class="n">105</span>;
+
+<span class="k">int</span> n, m, a[MAXN][MAXN];
+<span class="k">int</span> bit[MAXC][MAXN][MAXN];
+
+<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> c, <span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> v) {
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &lt;= n; i += i &amp; -i) {
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &lt;= m; j += j &amp; -j) {
+            bit[c][i][j] += v;
+        }
+    }
+}
+
+<span class="k">int</span> <span class="f">sum</span>(<span class="k">int</span> c, <span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &gt; <span class="n">0</span>; i -= i &amp; -i) {
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &gt; <span class="n">0</span>; j -= j &amp; -j) {
+            res += bit[c][i][j];
+        }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) {
+            <span class="k">cin</span> &gt;&gt; a[i][j];
+            <span class="f">add</span>(a[i][j], i, j, <span class="n">1</span>);
+        }
+    }
+    <span class="k">int</span> q;
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> x, y, c;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y &gt;&gt; c;
+            <span class="k">if</span> (a[x][y] != c) {
+                <span class="f">add</span>(a[x][y], x, y, -<span class="n">1</span>);
+                a[x][y] = c;
+                <span class="f">add</span>(c, x, y, <span class="n">1</span>);
+            }
+        } <span class="k">else</span> {
+            <span class="k">int</span> x1, x2, y1, y2, c;
+            <span class="k">cin</span> &gt;&gt; x1 &gt;&gt; x2 &gt;&gt; y1 &gt;&gt; y2 &gt;&gt; c;
+            <span class="k">int</span> ans = <span class="f">sum</span>(c, x2, y2) - <span class="f">sum</span>(c, x1 - <span class="n">1</span>, y2)
+                    - <span class="f">sum</span>(c, x2, y1 - <span class="n">1</span>) + <span class="f">sum</span>(c, x1 - <span class="n">1</span>, y1 - <span class="n">1</span>);
+            <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b149">关键片段拆解</div><table class="lines"><thead><tr><th id="b150">片段</th><th id="b151">作用</th></tr></thead><tbody><tr><td id="b152"><code>int bit[MAXC][MAXN][MAXN];</code></td><td id="b153">按颜色分层开 100 棵二维树状数组，第一维放颜色 c 使访问同一棵树时内存更连续。</td></tr><tr><td id="b154"><code>cin &gt;&gt; x1 &gt;&gt; x2 &gt;&gt; y1 &gt;&gt; y2 &gt;&gt; c;</code></td><td id="b155">本题查询参数顺序是先两行后两列，与多数矩形题相反，必须仔细读题。</td></tr></tbody></table><div class="box warn"><div class="t" id="b156">这题最容易错的地方</div><ul><li id="b157">按惯性把输入读成 x1 y1 x2 y2 c，导致查询范围彻底错位 WA。</li><li id="b158">修改颜色时忘了对旧颜色 a[x][y] 减 1，或者忘记更新 a[x][y] = c 导致二次修改出错。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b159">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b160">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b161">挑战 2 · [BalkanOI 2007] Mokia 摩基亚</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b162">洛谷 P4390</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4390" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b163">维护一个 W &times; W（1 &lt;= W &lt;= 2 &times; 10<sup>6</sup>）的全零网格，支持读入直到命令 3 结束：<code>0 W</code> 初始化大小；<code>1 x y a</code> 给格子 (x, y) 加上正整数 a（至多 160000 次）；<code>2 x1 y1 x2 y2</code> 查询子矩阵 [x1, x2] &times; [y1, y2] 的总和（至多 10000 次）。</p></div><div class="cap" id="b164">样例</div><div class="csample">输入：
+0 4
+1 2 3 3
+2 1 1 3 3
+1 2 2 2
+2 2 2 3 4
+3
+
+输出：
+3
+5</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b165">这正是检验「空间边界意识」的经典跨章节题：W 高达 2 × 10^6，静态二维树状数组需要 4 × 10^12 空间必然 MLE！</p><p id="b166">观察全部操作可以离线：把每个矩形查询用二维容斥拆成 4 个前缀查询 (x, y)，问题立刻转化成「时间 t1 < t2、横坐标 x1 <= x2、纵坐标 y1 <= y2」的三维偏序——用第 111 节学的 CDQ 分治消去时间与 x 两维，再用一维树状数组维护 y 维！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b167">把每次修改 (1 x y a) 记为事件 (type=0, x, y, val=a)；把每次矩形查询 (2 x1 y1 x2 y2) 容斥拆成最多 4 个前缀查询事件：(x2, y2, +1), (x1-1, y2, -1), (x2, y1-1, -1), (x1-1, y1-1, +1)（坐标含 0 的跳过）。</p><p id="b168">按输入时间天然有序。执行 CDQ 分治 solve(l, r)：先递归处理左半 [l, mid] 和右半 [mid+1, r]（归并排好各自按 x 升序）。</p><p id="b169">计算左半修改对右半查询的贡献：双指针扫描右半每个查询 j，把左半所有满足 x <= ev[j].x 的修改插入一维树状数组 bit[y]，随后累加 ev[j].type * bit.query(ev[j].y) 到 ans[ev[j].qid]。</p><p id="b170">重要细节：本层统计完后，必须按原路把左半插入树状数组的修改全部反向减回清空（绝不可 memset 2e6 长度的树状数组，否则退化回 O(W * Q) TLE）！总时间 O(M log M log W)，空间仅 O(W + M) 约 20 MB。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b171">参考代码</div><pre id="b172"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXW = <span class="n">2000005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXE = <span class="n">205005</span>; <span class="c">// 160000 修改 + 4 * 10000 查询</span>
+
+<span class="k">struct</span> Event {
+    <span class="k">int</span> x, y, val, qid; <span class="c">// qid == 0 表示修改，否则为查询编号，val 为 +1/-1 符号</span>
+} ev[MAXE], tmp[MAXE];
+
+<span class="k">int</span> W, ecnt = <span class="n">0</span>, qcnt = <span class="n">0</span>;
+<span class="k">long</span> <span class="k">long</span> bit[MAXW], ans[<span class="n">10005</span>];
+
+<span class="k">void</span> <span class="f">bit_add</span>(<span class="k">int</span> p, <span class="k">int</span> v) {
+    <span class="k">for</span> (; p &lt;= W; p += p &amp; -p) bit[p] += v;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">bit_sum</span>(<span class="k">int</span> p) {
+    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (; p &gt; <span class="n">0</span>; p -= p &amp; -p) s += bit[p];
+    <span class="k">return</span> s;
+}
+
+<span class="k">void</span> <span class="f">cdq</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt;= r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">cdq</span>(l, mid);
+    <span class="f">cdq</span>(mid + <span class="n">1</span>, r);
+
+    <span class="k">int</span> i = l, j = mid + <span class="n">1</span>, k = l;
+    <span class="k">while</span> (i &lt;= mid &amp;&amp; j &lt;= r) {
+        <span class="k">if</span> (ev[i].x &lt;= ev[j].x) {
+            <span class="k">if</span> (ev[i].qid == <span class="n">0</span>) <span class="f">bit_add</span>(ev[i].y, ev[i].val);
+            tmp[k++] = ev[i++];
+        } <span class="k">else</span> {
+            <span class="k">if</span> (ev[j].qid &gt; <span class="n">0</span>) ans[ev[j].qid] += ev[j].val * <span class="f">bit_sum</span>(ev[j].y);
+            tmp[k++] = ev[j++];
+        }
+    }
+    <span class="k">int</span> i_end = i;
+    <span class="k">while</span> (i &lt;= mid) {
+        tmp[k++] = ev[i++];
+    }
+    <span class="k">while</span> (j &lt;= r) {
+        <span class="k">if</span> (ev[j].qid &gt; <span class="n">0</span>) ans[ev[j].qid] += ev[j].val * <span class="f">bit_sum</span>(ev[j].y);
+        tmp[k++] = ev[j++];
+    }
+    <span class="c">// 只回滚本层实际插入过树状数组的左半修改，避免 O(W) 清空</span>
+    <span class="k">for</span> (<span class="k">int</span> p = l; p &lt; i_end; ++p) {
+        <span class="k">if</span> (ev[p].qid == <span class="n">0</span>) <span class="f">bit_add</span>(ev[p].y, -ev[p].val);
+    }
+    <span class="k">for</span> (<span class="k">int</span> p = l; p &lt;= r; ++p) ev[p] = tmp[p];
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> op;
+    <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; op) {
+        <span class="k">if</span> (op == <span class="n">0</span>) {
+            <span class="k">cin</span> &gt;&gt; W;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> x, y, a;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y &gt;&gt; a;
+            ev[++ecnt] = {x, y, a, <span class="n">0</span>};
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">int</span> x1, y1, x2, y2;
+            <span class="k">cin</span> &gt;&gt; x1 &gt;&gt; y1 &gt;&gt; x2 &gt;&gt; y2;
+            ++qcnt;
+            ev[++ecnt] = {x2, y2, <span class="n">1</span>, qcnt};
+            <span class="k">if</span> (x1 &gt; <span class="n">1</span>) ev[++ecnt] = {x1 - <span class="n">1</span>, y2, -<span class="n">1</span>, qcnt};
+            <span class="k">if</span> (y1 &gt; <span class="n">1</span>) ev[++ecnt] = {x2, y1 - <span class="n">1</span>, -<span class="n">1</span>, qcnt};
+            <span class="k">if</span> (x1 &gt; <span class="n">1</span> &amp;&amp; y1 &gt; <span class="n">1</span>) ev[++ecnt] = {x1 - <span class="n">1</span>, y1 - <span class="n">1</span>, <span class="n">1</span>, qcnt};
+        } <span class="k">else</span> {
+            <span class="k">break</span>;
+        }
+    }
+    <span class="f">cdq</span>(<span class="n">1</span>, ecnt);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= qcnt; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b173">关键片段拆解</div><table class="lines"><thead><tr><th id="b174">片段</th><th id="b175">作用</th></tr></thead><tbody><tr><td id="b176"><code>if (ev[i].x &lt;= ev[j].x)</code></td><td id="b177">当左半修改与右半查询横坐标相等时，修改必须先于查询入树状数组。</td></tr><tr><td id="b178"><code>ev[++ecnt] = {x2, y2, 1, qcnt}; ...</code></td><td id="b179">二维容斥拆成最多 4 个前缀查询，跳过 x-1 == 0 或 y-1 == 0 的空前缀。</td></tr><tr><td id="b180"><code>bit_add(ev[p].y, -ev[p].val);</code></td><td id="b181">按原修改记录精确回滚树状数组，保证清空开销与本层区间长度同阶。</td></tr></tbody></table><div class="box warn"><div class="t" id="b182">这题最容易错的地方</div><ul><li id="b183">在第二个 while (i <= mid) 之后再按 i 回滚 bit，会把并未插入 bit 的剩余左半修改多减一遍！必须记录第一个 while 结束时的位置 i_end 再回滚。</li><li id="b184">用 memset(bit, 0, sizeof(bit)) 清空 2e6 数组，导致每次分治花 O(W) 直接 TLE。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b185">延伸阅读 / 参考</div><ul><li id="b186">OI Wiki · 树状数组 / 二维线段树</li><li id="b187">《算法竞赛进阶指南》· 数据结构进阶</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把树状数组与线段树推向高维：推导二维差分 4 项展开与多维 lowbit，掌握标记永久化二维线段树维护子矩阵最值，并借助 CDQ 分治厘清二维结构的空间边界。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · 多维树状数组：双层 lowbit 嵌套与二维差分四项展开</a><a class="rt-i lv1" href="#b29" data-t="b29">推导 · 二维差分如何拆成 4 棵二维树状数组</a><a class="rt-i lv1" href="#b40" data-t="b40">落地 · 二维树状数组标准落地：子矩阵加与子矩阵求和</a><a class="rt-i lv1" href="#b64" data-t="b64">说明 · 二维线段树：行树套列树与 mx / tag 标记永久化</a><a class="rt-i lv1" href="#b81" data-t="b81">推导 · 二维线段树为何不能普通 pushdown：标记永久化正确性</a><a class="rt-i lv1" href="#b92" data-t="b92">落地 · 用法 · 二维线段树与标记永久化（子矩阵取 max / 查 max）</a><a class="rt-i lv2" href="#b122" data-t="b122">多维树状数组与二维线段树最容易犯的 4 个错</a><a class="rt-i lv2" href="#b127" data-t="b127">自己动手复现</a><a class="rt-i lv1" href="#b130" data-t="b130">数学补给 · 多维数据结构的时间、空间与维数灾难</a><a class="rt-i lv2" href="#b133" data-t="b133">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b138" data-t="b138">挑战题 · [JSOI2009] 计数问题</a><a class="rt-i lv1" href="#b161" data-t="b161">挑战 2 · [BalkanOI 2007] Mokia 摩基亚</a><a class="rt-i lv2" href="#b185" data-t="b185">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="101.html">← 101 zkw 线段树、李超线段树与扫描线</a><a href="103.html">103 笛卡尔树、归并树与划分树 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

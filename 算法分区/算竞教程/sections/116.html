@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>树上莫队 · 算竞教程</title>
+<meta name="description" content="用长度为 2n 的欧拉括号序将树上任意简单路径映射为连续区间，结合 LCA 特判与 `vis` 异或翻转，统一解决树上路径统计、子树莫队与树上带修莫队问题。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="116" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 116 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>116 · 树上莫队</h1><div class="sub" id="b0">用长度为 2n 的欧拉括号序将树上任意简单路径映射为连续区间，结合 LCA 特判与 `vis` 异或翻转，统一解决树上路径统计、子树莫队与树上带修莫队问题。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 80 分钟</span><span>树上莫队</span><span>欧拉序</span><span>LCA</span></div><p id="b1">序列莫队依赖连续的一维区间 <code>[l, r]</code>，而树上路径 <code>(u, v)</code> 在普通 DFS 序中往往被拆得支离破碎。本节按两大主题展开：先讲<b>树上路径莫队</b>——用长度为 <code>2n</code> 的<b>欧拉括号序</b>把树拍平，配合 LCA 特判与奇偶异或开关 <code>toggle(u)</code> 无缝接入序列莫队；再讲<b>树上带修莫队</b>（欧拉序 + 三维时间指针），并对照仅查子树的普通 DFS 序莫队，建立树上离线统计的完整选型。</p><div class="quote" id="b2">欧拉括号序把每棵子树进出各写一次：区间内进出成对的子树节点自动两次抵消，只剩路径上的单次节点（跨分支时再临时补入 LCA）。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">欧拉括号序与树上路径莫队：把树上路径拍平为一维区间</b><span class="icover" id="b4">覆盖：欧拉括号序 / 两类路径映射 / toggle 骨架与图解</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>欧拉括号序</b>是从根做 DFS 时，在首次进入节点 <code>u</code> 时记录 <code>st[u]</code>、离开 <code>u</code> 的子树回溯时再记录 <code>ed[u]</code> 所形成的长度为 <code>2n</code> 的序列 <code>ord[1..2n]</code>。<b>树上路径莫队</b>利用欧拉括号序把任意简单路径 <code>(u, v)</code> 映射为一段连续区间内「恰好出现奇数次的节点集合」（跨分支时补入 LCA），再借助奇偶开关 <code>vis[u]</code> 直接套用序列莫队。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>离线树上路径统计</b>：统计路径不同颜色数、频次平方和、异类配对数等，时间复杂度 <code>O(n √m)</code>，空间 <code>O(n + m)</code>；</li><li id="b7"><b>点权与边权通用</b>：边权下放给较深儿子节点后，路径对应「不含 LCA 的路径点集」，略微调整区间即可复用；</li><li id="b8"><b>适用边界</b>：要求询问离线且单点增删能在 <code>O(1)</code>（或极小代价）内维护，不适用于强制在线或无法撤销的运算。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">欧拉括号序与异或开关骨架</div><pre id="b10"><code><span class="c">// 1. 生成长度 2n 的欧拉括号序</span>
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
+    ord[++timer] = u; st[u] = timer;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != fa) <span class="f">dfs</span>(v, u);
+    ord[++timer] = u; ed[u] = timer;
+}
+<span class="c">// 2. 统一的奇偶异或开关：出现奇数次生效，偶数次抵消</span>
+<span class="k">inline</span> <span class="k">void</span> <span class="f">toggle</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (vis[u]) <span class="f">del_color</span>(col[u]);
+    <span class="k">else</span> <span class="f">add_color</span>(col[u]);
+    vis[u] ^= <span class="n">1</span>;
+}</code></pre><table><thead><tr><th id="b11">路径情形（先保证 st[u] &lt;= st[v]）</th><th id="b12">条件（p = lca(u, v)）</th><th id="b13">对应欧拉序区间</th><th id="b14">是否临时补入 LCA</th></tr></thead><tbody><tr><td id="b15">祖孙路径</td><td id="b16"><code>p == u</code>（u 是 v 的祖先）</td><td id="b17"><code>[st[u], st[v]]</code></td><td id="b18">不需要（<code>st[u]</code> 已在区间左端）</td></tr><tr><td id="b19">跨分支路径</td><td id="b20"><code>p != u</code>（u、v 分居不同子树）</td><td id="b21"><code>[ed[u], st[v]]</code></td><td id="b22">需要：记答案前 <code>toggle(p)</code>，记完立刻撤销</td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b23">示例有根树（根为 1），用于生成下方欧拉括号序</figcaption><svg class="btree" viewBox="0 0 306 296" width="306" height="296" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M153.0 48.0 L102.0 82.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 130.0 L51.0 164.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 130.0 L153.0 164.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M153.0 48.0 L255.0 82.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M255.0 130.0 L255.0 164.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="120.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="38.0" text-anchor="middle">1</text><rect class="bt-box" x="69.0" y="102.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="120.0" text-anchor="middle">2</text><rect class="bt-box" x="18.0" y="184.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="202.0" text-anchor="middle">4</text><rect class="bt-box" x="120.0" y="184.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="202.0" text-anchor="middle">5</text><rect class="bt-box" x="222.0" y="102.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="120.0" text-anchor="middle">3</text><rect class="bt-box" x="222.0" y="184.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="202.0" text-anchor="middle">6</text></svg><div class="dnote">DFS 首次进入节点 u 记 st[u]，离开 u 的子树记 ed[u]，每个节点在序列中恰好出现 2 次。</div></figure><figure class="dia dia-array"><figcaption id="b24">对应欧拉括号序（长度 2n = 12）：查询路径 (4, 6) 截取 [ed[4], st[6]]</figcaption><div class="darr"><div class="dcell"><i>0</i><b>1</b></div><div class="dcell"><i>1</i><b>2</b></div><div class="dcell"><i>2</i><b>4</b></div><div class="dcell hl"><i>3</i><b>4</b><u>ed[4]</u></div><div class="dcell hl"><i>4</i><b>5</b></div><div class="dcell hl"><i>5</i><b>5</b></div><div class="dcell hl"><i>6</i><b>2</b></div><div class="dcell hl"><i>7</i><b>3</b></div><div class="dcell hl"><i>8</i><b>6</b><u>st[6]</u></div><div class="dcell"><i>9</i><b>6</b></div><div class="dcell"><i>10</i><b>3</b></div><div class="dcell"><i>11</i><b>1</b></div></div><div class="dnote">高亮区间 [3, 8] 为 [4, 5, 5, 2, 3, 6]：节点 5 出现 2 次抵消，留下 {4, 2, 3, 6}，再补上未落入区间的 LCA(4, 6) = 1，恰好得到完整路径 {4, 2, 1, 3, 6}！</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b25">为什么「区间内出现 1 次的点 + LCA」恰好是树上路径</b><span class="dcover" id="b26">覆盖：欧拉序路径充要性 / 异或 toggle 不变式</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b27">问题：把树拍平成长度 <code>2n</code> 的欧拉括号序后，凭什么截出 <code>[st[u], st[v]]</code> 或 <code>[ed[u], st[v]]</code> 并按奇偶翻转，就能不多不少正好留下简单路径 <code>(u, v)</code>，不混进旁支子树也不漏掉 LCA？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b28">① 分类检查区间内每类节点的出现次数</span></div><p id="b29">先保证 <code>st[u] &lt;= st[v]</code>，设 <code>p = lca(u, v)</code>。考察区间内任意节点 <code>w</code> 的入栈 <code>st[w]</code> 与出栈 <code>ed[w]</code>：</p><ul><li id="b30"><b>旁支子树内的点 w</b>：DFS 必然在区间内部完整进入并离开 w，<code>st[w]</code> 与 <code>ed[w]</code> 同时落入区间，出现 <b>2 次</b>自动抵消。</li><li id="b31"><b>u 向上到 p 的路径点（不含 p）</b>：区间左端从 <code>ed[u]</code> 起步，已错过 <code>st[w]</code> 但必然经过 <code>ed[w]</code>，出现 <b>1 次</b>。</li><li id="b32"><b>p 向下到 v 的路径点（不含 p）</b>：区间右端止于 <code>st[v]</code>，必然经过 <code>st[w]</code> 但尚未到 <code>ed[w]</code>，出现 <b>1 次</b>。</li><li id="b33"><b>跨分支时的 LCA 节点 p</b>：<code>st[p] &lt; ed[u]</code> 且 <code>ed[p] &gt; st[v]</code>，在 <code>[ed[u], st[v]]</code> 中出现 <b>0 次</b>，故回答询问时必须临时补入并在记完答案后立刻移出。</li></ul><div class="dcheck"><b>验证 / 关键</b><p id="b34">验证：在上方示例树中核对祖孙路径 <code>(1, 5)</code>：<code>st[1] = 0, st[5] = 4</code>，区间 <code>[0, 4] = [1, 2, 4, 4, 5]</code>，节点 4 出现两次抵消，恰好剩下 <code>{1, 2, 5}</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b35">② 为什么四指针扩张与收缩全部只需一个 toggle(u)</span></div><p id="b36">莫队移动左右指针时，无论向左/向右扩张还是向内收缩，只要指针跨过欧拉序的一个位置 <code>ord[pos]</code>，对应节点 <code>u = ord[pos]</code> 在当前区间内出现次数的奇偶性就必然翻转一次。因此用 <code>vis[u]</code> 记录当前奇偶状态，即可用同一个 <code>toggle(u)</code> 统一处理全部四条指针循环。</p><div class="dcheck"><b>验证 / 关键</b><p id="b37">验证：节点 u 第 1 次进入区间时 <code>vis[u]</code> 由 0 变 1（加贡献）；第 2 次进入时由 1 变 0（抵消贡献）；指针缩回移出第 2 次出现时再由 0 变 1（恢复贡献），全程严格维持「<code>vis[u] == 1</code> 当且仅当 u 出现奇数次」的不变式。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b38">结论：树上莫队 = 长度 <code>2n</code> 的欧拉括号序 + LCA（重链剖分或倍增）+ 异或开关 <code>toggle(u)</code>；序列莫队的奇偶排序与带修时间维都能直接迁移。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b39"><div class="tq">在树上莫队移动指针时，为什么 `L--`、`R++`、`L++`、`R--` 四个循环体内全部都调用同一个 `toggle(ord[...])`，而不区分 `add` 和 `del`？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为节点是否在路径上只取决于它在当前欧拉序区间内出现次数的奇偶性，增减一个端点都等价于奇偶性取反。理由：当区间扩张时遇到节点 u 的第二次出现，实际上应该把 u 从路径中「删除」；当区间收缩时移出 u 的第二次出现，反而应该把 u 重新「加入」路径。单靠 `vis[u]` 的当前状态决定调用 `add` 还是 `del`，就能自动应对全部四种情况。常见错路：硬把 `L--`/`R++` 写成 `add`、把 `L++`/`R--` 写成 `del`，遇到出现两次的节点直接算错。</div></details></li><li id="b40"><div class="tq">为什么在 `p != u` 的跨分支询问中，补入 LCA 后必须记录完答案立刻再 `toggle(p)` 移出，不能留给下一条询问？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为 `p` 并不在当前指针维护的区间 `[L, R]` 内部，留着它会彻底破坏 `vis[]` 与 `[L, R]` 的一一对应不变式。理由：莫队的核心不变式是「`vis[x] == 1` 当且仅当 x 在 `ord[L..R]` 中出现奇数次」；临时补入区间外的 p 暂时打破了不变式，只有在记录完 `ans[id]` 后马上再调一次 `toggle(p)`，才能让下一条询问的指针移动继续建立在干净的状态上。常见错路：忘记移出 p，导致后续所有询问都多算了一个幽灵节点。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b41">COT2：树上路径不同颜色数（树上莫队模板）</b><span class="cover" id="b42">覆盖：洛谷 SP10707 / 树上路径莫队 / 重链剖分 LCA</span></div><div class="walk-req"><b>需求</b><p id="b43">例题 · COT2 - Count on a tree II · <a href="https://www.luogu.com.cn/problem/SP10707" target="_blank" rel="noopener">洛谷 SP10707</a> <span class="badge diff">省选/NOI-</span></p><p id="b44">给定一棵含 <code>n</code> 个节点的无根树（<code>1 ≤ n ≤ 40000</code>），每个节点 <code>i</code> 有一个 32 位整数权值 <code>w_i</code>。进行 <code>m</code> 次询问（<code>1 ≤ m ≤ 10⁵</code>），每次给出 <code>(u, v)</code>，求 <code>u</code> 到 <code>v</code> 简单路径上有多少种不同的权值。</p><div class="cap" id="b45">样例</div><pre id="b46"><code>输入：
+<span class="n">8</span> <span class="n">2</span>
+<span class="n">105</span> <span class="n">2</span> <span class="n">9</span> <span class="n">3</span> <span class="n">8</span> <span class="n">5</span> <span class="n">7</span> <span class="n">7</span>
+<span class="n">1</span> <span class="n">2</span>
+<span class="n">1</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">4</span>
+<span class="n">3</span> <span class="n">5</span>
+<span class="n">3</span> <span class="n">6</span>
+<span class="n">3</span> <span class="n">7</span>
+<span class="n">4</span> <span class="n">8</span>
+<span class="n">2</span> <span class="n">5</span>
+<span class="n">7</span> <span class="n">8</span>
+
+输出：
+<span class="n">4</span>
+<span class="n">4</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">1</span> ① 一次 DFS 同步建欧拉括号序与重链剖分 LCA</div><div class="cap" id="b48">同步预处理欧拉序与重链剖分 LCA</div><pre id="b49"><code><span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f; dep[u] = dep[f] + <span class="n">1</span>; sz[u] = <span class="n">1</span>;
+    ord[++timer] = u; st[u] = timer;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+    ord[++timer] = u; ed[u] = timer;
+}
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b50">树上莫队欧拉序转换与异或计数流程图</figcaption><div class="dflow"><div class="dn">权值离散化 + 预处理欧拉括号序 ord[1..2n] 与 LCA</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>对询问 (u, v)，先保证 st[u] &lt;= st[v]；p = lca(u, v) 等于 u？</div><div class="darms"><span class="arm ok"><i>是</i>区间 [st[u], st[v]]，extra = 0</span><span class="arm no"><i>否</i>区间 [ed[u], st[v]]，extra = p</span></div><div class="dar" aria-hidden="true"></div><div class="dn">按长度 2n 分块（B = 2n / sqrt(m)），对询问做奇偶排序</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>while (L &gt; ql) toggle(ord[--L]); ...</code></div><div class="dt">四指针全部调用 toggle(u)，用 vis[u] 决定加色或删色</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>extra != 0（跨分支路径）？</div><div class="darms"><span class="arm ok"><i>是</i>toggle(extra) → 记 ans → toggle(extra)</span><span class="arm no"><i>否</i>直接记录 ans = cur</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b51">重链剖分求 LCA 常数小且空间仅 <code>O(n)</code>；务必先对 32 位权值离散化，且 <code>ord[]</code>、<code>bel[]</code> 必须按欧拉序长度开到 <code>2 * MAXN</code>，否则直接越界 RE。</p></div></div><div class="walk-step"><div class="ws-h" id="b52"><span class="ws-n">2</span> ② 询问转区间、奇偶排序与主循环</div><div class="cap" id="b53">询问转换与 LCA 特判</div><pre id="b54"><code><span class="k">if</span> (st[u] &gt; st[v]) <span class="k">swap</span>(u, v);
+<span class="k">int</span> p = <span class="f">lca</span>(u, v);
+<span class="k">if</span> (p == u) qs[i] = {st[u], st[v], <span class="n">0</span>, i};
+<span class="k">else</span> qs[i] = {ed[u], st[v], p, i};
+
+<span class="c">// 主循环：先扩展再收缩，最后特判 LCA</span>
+<span class="k">while</span> (L &gt; ql) <span class="f">toggle</span>(ord[--L]);
+<span class="k">while</span> (R &lt; qr) <span class="f">toggle</span>(ord[++R]);
+<span class="k">while</span> (L &lt; ql) <span class="f">toggle</span>(ord[L++]);
+<span class="k">while</span> (R &gt; qr) <span class="f">toggle</span>(ord[R--]);
+<span class="k">if</span> (extra) <span class="f">toggle</span>(extra);
+ans[id] = cur;
+<span class="k">if</span> (extra) <span class="f">toggle</span>(extra);</code></pre><div class="ws-why"><b>为什么</b><p id="b55">四指针依然要把扩展（<code>--L</code>、<code>++R</code>）写在收缩（<code>L++</code>、<code>R--</code>）前面：否则初始 <code>L = 1, R = 0</code> 或无重叠区间跳跃时，先收缩会让 <code>L &gt; R</code> 误翻区间外节点，导致计数桶跌成负数。</p></div></div><div class="walk-step"><div class="ws-h" id="b56"><span class="ws-n">3</span> ③ 完整可编译程序（洛谷 SP10707）</div><div class="cap" id="b57">洛谷 SP10707 树上莫队完整代码</div><pre id="b58"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">40005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">100005</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, extra, id;
+};
+
+<span class="k">int</span> n, m, timer, B;
+<span class="k">int</span> w[MAXN], fa[MAXN], dep[MAXN], sz[MAXN], son[MAXN], top[MAXN];
+<span class="k">int</span> st[MAXN], ed[MAXN], ord[MAXN * <span class="n">2</span>], bel[MAXN * <span class="n">2</span>];
+<span class="k">int</span> cnt[MAXN], ans[MAXM], cur = <span class="n">0</span>;
+<span class="k">bool</span> vis[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+Query qs[MAXM];
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f;
+    dep[u] = dep[f] + <span class="n">1</span>;
+    sz[u] = <span class="n">1</span>;
+    ord[++timer] = u;
+    st[u] = timer;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+    ord[++timer] = u;
+    ed[u] = timer;
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == fa[u] || v == son[u]) <span class="k">continue</span>;
+        <span class="f">dfs2</span>(v, v);
+    }
+}
+
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">toggle</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> c = w[u];
+    <span class="k">if</span> (vis[u]) {
+        <span class="k">if</span> (--cnt[c] == <span class="n">0</span>) --cur;
+    } <span class="k">else</span> {
+        <span class="k">if</span> (++cnt[c] == <span class="n">1</span>) ++cur;
+    }
+    vis[u] ^= <span class="n">1</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">vals</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; w[i];
+        vals[i - <span class="n">1</span>] = w[i];
+    }
+    <span class="k">sort</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>());
+    vals.<span class="f">erase</span>(<span class="k">unique</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>()), vals.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        w[i] = (<span class="k">int</span>)(<span class="k">lower_bound</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>(), w[i]) - vals.<span class="k">begin</span>()) + <span class="n">1</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v);
+        g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="k">if</span> (st[u] &gt; st[v]) <span class="k">swap</span>(u, v);
+        <span class="k">int</span> p = <span class="f">lca</span>(u, v);
+        <span class="k">if</span> (p == u) qs[i] = {st[u], st[v], <span class="n">0</span>, i};
+        <span class="k">else</span> qs[i] = {ed[u], st[v], p, i};
+    }
+
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)(<span class="n">2</span> * n / <span class="k">max</span>(<span class="n">1.0</span>, <span class="k">sqrt</span>(m))));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) bel[i] = (i - <span class="n">1</span>) / B + <span class="n">1</span>;
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + m + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+        <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+        <span class="k">return</span> (bel[x.l] &amp; <span class="n">1</span>) ? (x.r &lt; y.r) : (x.r &gt; y.r);
+    });
+
+    <span class="k">int</span> L = <span class="n">1</span>, R = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> ql = qs[i].l, qr = qs[i].r;
+        <span class="k">while</span> (L &gt; ql) <span class="f">toggle</span>(ord[--L]);
+        <span class="k">while</span> (R &lt; qr) <span class="f">toggle</span>(ord[++R]);
+        <span class="k">while</span> (L &lt; ql) <span class="f">toggle</span>(ord[L++]);
+        <span class="k">while</span> (R &gt; qr) <span class="f">toggle</span>(ord[R--]);
+        <span class="k">if</span> (qs[i].extra) <span class="f">toggle</span>(qs[i].extra);
+        ans[qs[i].id] = cur;
+        <span class="k">if</span> (qs[i].extra) <span class="f">toggle</span>(qs[i].extra);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b59">复杂度：预处理 <code>O(n + m log n)</code>，莫队 <code>O(n √m)</code>，空间 <code>O(n + m)</code>。样例路径 <code>(2, 5)</code> 经过 <code>{2, 1, 3, 5}</code> 得 4 种权值；路径 <code>(7, 8)</code> 经过 <code>{7, 3, 1, 4, 8}</code> 去重后亦得 4 种。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b60">竞赛用法：树上离线路径统计（不同颜色数、频次平方和、异或配对等）均可直接套用。遇到<b>树上边权</b>时，把每条边权下放到较深儿子节点上，同时查询时<b>不再补入 LCA</b>（祖孙路径则改用 <code>[st[u] + 1, st[v]]</code>），其余代码一字不改！</p><div class="tags" id="b61"><span>模型：树上路径莫队</span> <span>O(n sqrt(m))</span> <span>坑：2n 空间与边权不补 LCA</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b62"><div class="tq">如果题目给的是树上边权，把每条边权下放到较深的儿子节点后，为什么树上莫队在 `p != u` 时一定不能补入 LCA，而且当 `p == u` 时区间也要改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：边权下放后，路径 (u, v) 恰好对应路径上除 LCA 外的所有节点，因此无论 `p == u` 还是 `p != u` 都不能包含 LCA。理由：若 `p != u`，区间 `[ed[u], st[v]]` 原本就恰好排除了 LCA，直接不补 `extra` 即可；若 `p == u`（u 是 v 的祖先），`[st[u], st[v]]` 包含了节点 u，应当改成 `[st[u] + 1, st[v]]` 来跳过挂在 u 头上的父边（当 u == v 时特判答案为 0）。常见错路：只记得跨分支不补 LCA，忘了祖孙路径 `st[u]` 把 u 自身的父边多算了进去。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b63">树上带修莫队与子树莫队：三维时间维与结构选型</b><span class="icover" id="b64">覆盖：树上带修莫队 / vis 判修改 / 子树 vs 路径莫队</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b65"><b>树上带修莫队</b>在欧拉括号序莫队的基础上增加时间指针 <code>T</code>（记录单点修改时刻），把询问扩充为 <code>(l, r, t, extra, id)</code> 并按三维分块排序；而在只查询<b>整棵子树</b>而非两点路径的题目中，不需要长度 <code>2n</code> 的欧拉括号序，长度 <code>n</code> 的普通 DFS 序即可构成常数减半的<b>子树莫队</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b66"><b>树上单点修改 + 路径查询</b>：块长取 <code>B = (2n)^(2/3)</code>，总时间复杂度 <code>O((2n)^(5/3))</code>；</li><li id="b67"><b>用 vis[u] 精准判定修改是否生效</b>：不必检查 <code>st[u]/ed[u]</code> 坐标，直接看 <code>vis[u]</code> 即可判断被修改节点当前是否在路径内；</li><li id="b68"><b>按问题形态选序列</b>：查子树用 DFS 序（长 <code>n</code>、无 LCA、无 <code>vis</code>），查路径才用欧拉括号序（长 <code>2n</code>）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b69">树上带修莫队核心骨架</div><pre id="b70"><code><span class="c">// 树上带修莫队时间指针：直接用 vis[u] 判断节点 u 当前是否在路径上</span>
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_mod</span>(<span class="k">int</span> t) {
+    <span class="k">int</span> u = mods[t].pos;
+    <span class="k">if</span> (vis[u]) {
+        <span class="f">toggle</span>(u);                 <span class="c">// 撤销旧值贡献</span>
+        <span class="k">swap</span>(C[u], mods[t].val);   <span class="c">// 交换新旧值（支持前进与回退）</span>
+        <span class="f">toggle</span>(u);                 <span class="c">// 计入新值贡献</span>
+    } <span class="k">else</span> {
+        <span class="k">swap</span>(C[u], mods[t].val);
+    }
+}
+<span class="c">// 三维块长按欧拉序总长 2n 计算</span>
+<span class="k">int</span> B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="f">pow</span>(<span class="n">2.0</span> * n, <span class="n">2.0</span> / <span class="n">3.0</span>));</code></pre><figure class="dia dia-compare"><figcaption id="b71">树上两类莫队：子树莫队（DFS 序）vs 路径莫队（欧拉括号序）</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">子树莫队（DFS 序）</div><ul><li id="b72">序列长度：n（每点进栈记 1 次）</li><li id="b73">区间映射：子树 u 对应 [dfn[u], dfn[u] + sz[u] - 1]</li><li id="b74">是否需要 LCA 与 vis：不需要，直接套普通序列莫队</li><li id="b75">典型例题：CF375D Tree and Queries</li></ul></div><div class="dcmp r"><div class="dcmp-h">路径莫队（欧拉括号序）</div><ul><li id="b76">序列长度：2n（每点进出各记 1 次）</li><li id="b77">区间映射：[st[u], st[v]] 或 [ed[u], st[v]] + LCA</li><li id="b78">是否需要 LCA 与 vis：必须预处理 LCA 并用 vis 异或翻转</li><li id="b79">典型例题：SP10707 COT2 / P4074 糖果公园</li></ul></div></div><div class="dnote">只问子树统计用长度 n 的 DFS 序（常数减半）；问任意两点路径才需要长度 2n 的欧拉括号序。</div></figure></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b80">用法 · 树上带修莫队：欧拉序 + 三维时间指针</b><span class="cover" id="b81">覆盖：树上带修莫队 / 洛谷 P4074 / vis 判定修改</span></div><div class="walk-req"><b>需求</b><p id="b82">对应题目：<a href="https://www.luogu.com.cn/problem/P4074" target="_blank" rel="noopener">洛谷 P4074 [WC2013] 糖果公园</a> <span class="badge diff">省选/NOI-</span> —— 含 <code>n</code> 个节点的树上每个节点有糖果 <code>C_i</code>（<code>n, m, q ≤ 10⁵</code>），第 <code>c</code> 种糖果美味度 <code>V_c</code>、第 <code>k</code> 次品尝新奇度 <code>W_k</code>，每次品尝贡献 <code>V_c × W_k</code>；支持单点修改糖果（<code>0 x y</code>）与查询路径 <code>(x, y)</code> 总愉悦值（<code>1 x y</code>）。</p></div><div class="walk-step"><div class="ws-h" id="b83"><span class="ws-n">1</span> ① 愉悦值增量公式、vis[u] 修改联动与三维块长</div><div class="cap" id="b84">糖果愉悦值增量与三维排序</div><pre id="b85"><code><span class="k">inline</span> <span class="k">void</span> <span class="f">toggle</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> c = C[u];
+    <span class="k">if</span> (vis[u]) cur -= V[c] * W[cnt[c]--];
+    <span class="k">else</span> cur += V[c] * W[++cnt[c]];
+    vis[u] ^= <span class="n">1</span>;
+}
+<span class="c">// 按欧拉序长度 2n 取三维块长，按 (bel[l], bel[r], t) 排序</span>
+<span class="k">int</span> B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="f">pow</span>(<span class="n">2.0</span> * n, <span class="n">2.0</span> / <span class="n">3.0</span>));
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) bel[i] = (i - <span class="n">1</span>) / B + <span class="n">1</span>;
+<span class="k">sort</span>(qs + <span class="n">1</span>, qs + qcnt + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+    <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+    <span class="k">if</span> (bel[x.r] != bel[y.r]) <span class="k">return</span> bel[x.r] &lt; bel[y.r];
+    <span class="k">return</span> x.t &lt; y.t;
+});</code></pre><div class="ws-why"><b>为什么</b><p id="b86">为什么不能用 <code>L &lt;= st[u] &amp;&amp; st[u] &lt;= R</code> 判定修改是否生效？因为节点 <code>u</code> 的 <code>st[u]</code> 和 <code>ed[u]</code> 可能同时落在 <code>[L, R]</code> 内（已抵消），只有 <code>vis[u]</code> 准确记录它当前是否在路径上；块长必须基于 <code>2n</code> 才能平衡三维指针移动代价。</p></div></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">2</span> ② 完整可编译程序（洛谷 P4074）</div><div class="cap" id="b88">洛谷 P4074 树上带修莫队完整代码</div><pre id="b89"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, t, extra, id;
+};
+
+<span class="k">struct</span> Mod {
+    <span class="k">int</span> pos, val;
+};
+
+<span class="k">int</span> n, m, q, timer, qcnt, mcnt;
+<span class="k">long</span> <span class="k">long</span> V[MAXN], W[MAXN], ans[MAXN], cur = <span class="n">0</span>;
+<span class="k">int</span> C[MAXN], fa[MAXN], dep[MAXN], sz[MAXN], son[MAXN], top[MAXN];
+<span class="k">int</span> st[MAXN], ed[MAXN], ord[MAXN * <span class="n">2</span>], bel[MAXN * <span class="n">2</span>], cnt[MAXN];
+<span class="k">bool</span> vis[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+Query qs[MAXN];
+Mod mods[MAXN];
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f;
+    dep[u] = dep[f] + <span class="n">1</span>;
+    sz[u] = <span class="n">1</span>;
+    ord[++timer] = u;
+    st[u] = timer;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+    ord[++timer] = u;
+    ed[u] = timer;
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == fa[u] || v == son[u]) <span class="k">continue</span>;
+        <span class="f">dfs2</span>(v, v);
+    }
+}
+
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">toggle</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> c = C[u];
+    <span class="k">if</span> (vis[u]) cur -= V[c] * W[cnt[c]--];
+    <span class="k">else</span> cur += V[c] * W[++cnt[c]];
+    vis[u] ^= <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_mod</span>(<span class="k">int</span> t) {
+    <span class="k">int</span> u = mods[t].pos;
+    <span class="k">if</span> (vis[u]) {
+        <span class="f">toggle</span>(u);
+        <span class="k">swap</span>(C[u], mods[t].val);
+        <span class="f">toggle</span>(u);
+    } <span class="k">else</span> {
+        <span class="k">swap</span>(C[u], mods[t].val);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; q)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cin</span> &gt;&gt; V[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; W[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v);
+        g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; C[i];
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="n">0</span>) {
+            mods[++mcnt] = {x, y};
+        } <span class="k">else</span> {
+            <span class="k">if</span> (st[x] &gt; st[y]) <span class="k">swap</span>(x, y);
+            <span class="k">int</span> p = <span class="f">lca</span>(x, y);
+            ++qcnt;
+            <span class="k">if</span> (p == x) qs[qcnt] = {st[x], st[y], mcnt, <span class="n">0</span>, qcnt};
+            <span class="k">else</span> qs[qcnt] = {ed[x], st[y], mcnt, p, qcnt};
+        }
+    }
+
+    <span class="k">int</span> B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="f">pow</span>(<span class="n">2.0</span> * n, <span class="n">2.0</span> / <span class="n">3.0</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) bel[i] = (i - <span class="n">1</span>) / B + <span class="n">1</span>;
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + qcnt + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+        <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+        <span class="k">if</span> (bel[x.r] != bel[y.r]) <span class="k">return</span> bel[x.r] &lt; bel[y.r];
+        <span class="k">return</span> x.t &lt; y.t;
+    });
+
+    <span class="k">int</span> L = <span class="n">1</span>, R = <span class="n">0</span>, T = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= qcnt; ++i) {
+        <span class="k">int</span> ql = qs[i].l, qr = qs[i].r, qt = qs[i].t;
+        <span class="k">while</span> (L &gt; ql) <span class="f">toggle</span>(ord[--L]);
+        <span class="k">while</span> (R &lt; qr) <span class="f">toggle</span>(ord[++R]);
+        <span class="k">while</span> (L &lt; ql) <span class="f">toggle</span>(ord[L++]);
+        <span class="k">while</span> (R &gt; qr) <span class="f">toggle</span>(ord[R--]);
+        <span class="k">while</span> (T &lt; qt) <span class="f">apply_mod</span>(++T);
+        <span class="k">while</span> (T &gt; qt) <span class="f">apply_mod</span>(T--);
+        <span class="k">if</span> (qs[i].extra) <span class="f">toggle</span>(qs[i].extra);
+        ans[qs[i].id] = cur;
+        <span class="k">if</span> (qs[i].extra) <span class="f">toggle</span>(qs[i].extra);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= qcnt; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b90">复杂度：时间 <code>O((2n)^(5/3))</code>，空间 <code>O(n + m + q)</code>；<code>V[c] * W[k]</code> 与总愉悦值 <code>cur</code> 可达 <code>10¹⁷</code> 级，必须全程 <code>long long</code>。样例修改节点 2 糖果为 1 后，路径 <code>(1, 2)</code> 糖果由 <code>{1, 3, 2}</code> 变为 <code>{1, 3, 1}</code>，愉悦值由 84 变为 27。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b91">竞赛用法：树上莫队与带修莫队完全正交，只需把序列带修莫队的 <code>L &lt;= p &amp;&amp; p &lt;= R</code> 换成 <code>vis[u]</code> 即可无缝组合；注意时间指针 <code>T</code> 必须先于 <code>toggle(extra)</code> 移动到目标时刻 <code>qt</code>。</p><div class="tags" id="b92"><span>模型：树上带修莫队</span> <span>O((2n)^(5/3))</span> <span>坑：必须用 vis 判生效</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b93"><div class="tq">在 P4074 中，如果某条修改改的是当前询问的 `extra`（即 LCA 节点），时间指针移动时 `vis[extra]` 是 0，不会更新 `cur`，这会导致最后补入 `extra` 时用到旧糖果吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不会用到旧糖果，因为 `apply_mod` 始终会执行 `swap(C[u], mods[t].val)`。理由：在主循环里，时间指针 T 已经先一步移动到 `qt`，即使修改节点恰好是 `extra` 且当下 `vis[extra] == 0`，底层的 `C[extra]` 已经被更新为时刻 `qt` 的最新糖果；随后调用 `toggle(extra)` 时读取的正是更新后的 `C[extra]`。常见错路：把 `toggle(extra)` 放在时间指针移动之前，结果补入的是旧时刻的 LCA 颜色。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b94">树上莫队最容易犯的 4 个错</div><p id="b95"><b>错 1：`ord[]` 和 `bel[]` 数组只开了 `MAXN` 而非 `2 * MAXN`。</b>欧拉括号序长度是 2n，数组开小会直接越界踩坏相邻全局变量导致离奇 WA/RE。</p><p id="b96"><b>错 2：构造询问区间前忘记保证 `st[u] &lt;= st[v]`。</b>若 `st[u] &gt; st[v]` 却直接取 `[ed[u], st[v]]`，会出现左端点大于右端点的非法区间。</p><p id="b97"><b>错 3：带修树上莫队用区间坐标判断修改生效而非 `vis[u]`。</b>一个节点的进出位置可能全都在 `[L, R]` 内（已抵消），必须只用 `vis[u]` 判断该节点当前是否在路径中生效。</p><p id="b98"><b>错 4：补入 LCA 后忘记再次 `toggle(extra)` 撤销，或在边权下放问题里错误地补入了 LCA。</b>前者污染后续所有询问，后者会多算一条 LCA 的父边。</p></div><div class="reproduce"><div class="rt" id="b99">自己动手复现</div><p id="b100">手画一棵 7 个节点的树，手写出它的 14 位欧拉括号序，分别挑一组祖孙点对和一组跨分支点对，肉眼核对区间内出现 1 次的点与 LCA 补点。</p><p id="b101">独立写出 SP10707，再给它加上单点修改升级为 P4074，用 O(nm) 暴力爬树路径对拍 500 组随机树（含链状树和菊花图）。</p></div><div class="mathcard"><div class="mt" id="b102">数学补给 · 欧拉括号序路径映射的充要性证明与复杂度</div><p id="b103">设树以 1 为根，按先序遍历生成欧拉括号序 `ord[1..2n]`，节点 x 首次出现于 `st[x]`，回溯离开于 `ed[x]`。易知 x 是 y 的真祖先当且仅当 `st[x] &lt; st[y] &lt; ed[y] &lt; ed[x]`；x 与 y 无祖孙关系当且仅当 `[st[x], ed[x]]` 与 `[st[y], ed[y]]` 完全不相交。</p><p id="b104">对于满足 `st[u] &lt;= st[v]` 且 `p = lca(u, v) != u` 的两点，必然有 `st[u] &lt; ed[u] &lt; st[v] &lt; ed[v]`。任取树上节点 w，考察 `st[w]` 与 `ed[w]` 落入闭区间 `I = [ed[u], st[v]]` 的次数：</p><ul><li id="b105">若 w 是 p 或 p 的祖先：`st[w] &lt; st[u] &lt; ed[u]` 且 `ed[w] &gt; ed[v] &gt; st[v]`，两端点全在 I 外，出现 0 次。</li><li id="b106">若 w 在路径 u → p（不含 p）上：w 是 u 的祖先但不是 v 的祖先，故 `st[w] &lt;= st[u] &lt; ed[u] &lt;= ed[w] &lt; st[v]`，仅 `ed[w] ∈ I`，出现 1 次。</li><li id="b107">若 w 在路径 p → v（不含 p）上：w 是 v 的祖先但不是 u 的祖先，故 `ed[u] &lt; st[w] &lt;= st[v] &lt;= ed[w]`，仅 `st[w] ∈ I`，出现 1 次。</li><li id="b108">其余任意节点 w：其区间 `[st[w], ed[w]]` 要么完全包含在 I 内（出现 2 次），要么与 I 完全不相交（出现 0 次）。</li></ul><p id="b109">因此区间 I 内出现奇数次的节点集合加上 `{p}` 精确等于简单路径 (u, v)。算法整体复杂度与长度 2n 的序列莫队完全一致：无修 O(n sqrt(m))，带修 O((2n)^(5/3))。</p></div><div class="box tip"><div class="t" id="b110">自测：能全部回答再进下一节</div><ul><li id="b111">能不看笔记写出欧拉括号序的 DFS，并严格证明祖孙与跨分支两类路径的区间映射公式。</li><li id="b112">能解释为何树上莫队只需一个 `toggle(u)` 函数就能统一处理四指针移动与 LCA 特判。</li><li id="b113">能准确区分「子树莫队（DFS 序）」「路径莫队（欧拉括号序）」以及「树上带修莫队（`vis[u]` 判修改）」的适用场景。</li></ul></div><div class="challenge"><div class="ct" id="b114">挑战题 · Tree and Queries（子树出现次数 &gt;= k 的颜色种数）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b115">洛谷 CF375D</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/CF375D" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b116">给定一棵以 1 为根、含 n 个节点的有根树（1 &lt;= n, m &lt;= 1e5），每个节点 i 有一种颜色 c_i（1 &lt;= c_i &lt;= 1e5）。进行 m 次询问 `(v, k)`，求以 v 为根的子树中，出现次数 &gt;= k 的颜色有多少种。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b117">本题只查询子树而非路径，不需要长度 2n 的欧拉括号序，长度 n 的普通 DFS 序 `[dfn[v], dfn[v] + sz[v] - 1]` 就足够了！</p><p id="b118">如何 O(1) 维护「出现次数 &gt;= k 的颜色种数」？开一个数组 `ge[x]` 表示当前出现次数 &gt;= x 的颜色个数：当某种颜色频次从 c-1 增至 c 时，只有 `ge[c]` 会加 1！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b119">从根节点 1 做一次 DFS，记录每个节点的入栈序 `dfn[u]`、子树大小 `sz[u]` 以及序上对应的颜色 `seq[dfn[u]] = c[u]`。于是询问 `(v, k)` 转化为序列区间 `[dfn[v], dfn[v] + sz[v] - 1]` 中频次 &gt;= k 的颜色种数。</p><p id="b120">维护两个数组：`cnt[col]` 表示颜色 `col` 在当前区间的出现次数，`ge[x]` 表示当前出现次数 &gt;= x 的颜色总种数。</p><p id="b121">加入颜色 `col`：`++cnt[col]; ++ge[cnt[col]];`（因为只有阈值恰好等于新频次的 `ge` 跨越门槛）；删除颜色 `col`：`--ge[cnt[col]]; --cnt[col];`。回答 `(v, k)` 时直接输出 `k &lt;= n ? ge[k] : 0`！套用普通序列莫队，总复杂度 O((n + m) sqrt(n))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b122">参考代码</div><pre id="b123"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, k, id;
+};
+
+<span class="k">int</span> n, m, timer, B;
+<span class="k">int</span> col[MAXN], dfn[MAXN], sz[MAXN], seq[MAXN], bel[MAXN];
+<span class="k">int</span> cnt[MAXN], ge[MAXN], ans[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+Query qs[MAXN];
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
+    dfn[u] = ++timer;
+    seq[timer] = col[u];
+    sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == fa) <span class="k">continue</span>;
+        <span class="f">dfs</span>(v, u);
+        sz[u] += sz[v];
+    }
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> c) {
+    ++cnt[c];
+    ++ge[cnt[c]];
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">del</span>(<span class="k">int</span> c) {
+    --ge[cnt[c]];
+    --cnt[c];
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; col[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v);
+        g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs</span>(<span class="n">1</span>, <span class="n">0</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> v, k;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; k;
+        qs[i] = {dfn[v], dfn[v] + sz[v] - <span class="n">1</span>, k, i};
+    }
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) bel[i] = (i - <span class="n">1</span>) / B + <span class="n">1</span>;
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + m + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+        <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+        <span class="k">return</span> (bel[x.l] &amp; <span class="n">1</span>) ? (x.r &lt; y.r) : (x.r &gt; y.r);
+    });
+
+    <span class="k">int</span> L = <span class="n">1</span>, R = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> ql = qs[i].l, qr = qs[i].r;
+        <span class="k">while</span> (L &gt; ql) <span class="f">add</span>(seq[--L]);
+        <span class="k">while</span> (R &lt; qr) <span class="f">add</span>(seq[++R]);
+        <span class="k">while</span> (L &lt; ql) <span class="f">del</span>(seq[L++]);
+        <span class="k">while</span> (R &gt; qr) <span class="f">del</span>(seq[R--]);
+        ans[qs[i].id] = (qs[i].k &lt;= n ? ge[qs[i].k] : <span class="n">0</span>);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b124">关键片段拆解</div><table class="lines"><thead><tr><th id="b125">片段</th><th id="b126">作用</th></tr></thead><tbody><tr><td id="b127"><code>++cnt[c]; ++ge[cnt[c]];</code></td><td id="b128">后缀计数技巧：频次单步 +1 时仅在新的频次位置把后缀和 `ge` 加 1，实现 O(1) 维护「出现次数 >= k 的种类数」。</td></tr><tr><td id="b129"><code>--ge[cnt[c]]; --cnt[c];</code></td><td id="b130">删除时顺序必须先减 `ge[cnt[c]]` 再减 `cnt[c]`，与加入顺序严格对称。</td></tr><tr><td id="b131"><code>qs[i].k &lt;= n ? ge[qs[i].k] : 0</code></td><td id="b132">若询问的 k 大于树节点总数 n，直接输出 0，避免下标越界访问 `ge[k]`。</td></tr></tbody></table><div class="box warn"><div class="t" id="b133">这题最容易错的地方</div><ul><li id="b134">题目中询问的 k 可能大于 n（最大可达 1e5），不加 `k &lt;= n` 特判可能越界；若 k = 0 需注意（本题 1 &lt;= k &lt;= 1e5）。</li><li id="b135">删点时把 `--cnt[c]` 写在 `--ge[cnt[c]]` 之前会导致错位一个下标，整个计数表立刻崩盘。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b136">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b137">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b138">挑战 2 · Dating（树上路径不同性别同喜好配对数）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b139">洛谷 CF852I</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/CF852I" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b140">给定一棵含 n 个节点的树（1 &lt;= n &lt;= 1e5），每个节点 i 住着一个人，拥有性别 g_i ∈ {0, 1}（0 为女生、1 为男生）与最喜欢的数字 f_i（1 &lt;= f_i &lt;= 1e9）。有 q 次询问（1 &lt;= q &lt;= 1e5），每次给出两个节点 a、b，求 a 到 b 的简单路径上有多少对节点 (u, v) 满足性别不同且最喜欢的数字相同。</p></div><div class="cap" id="b141">样例</div><div class="csample">输入：
+5
+1 0 1 0 1
+7 7 7 2 7
+1 2
+2 3
+2 4
+4 5
+2
+1 3
+1 5
+
+输出：
+2
+2</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b142">标准树上路径莫队（欧拉括号序 + LCA），只是把「不同颜色计数」换成「分性别桶配对计数」。</p><p id="b143">开两个桶 `cnt[0][f]` 与 `cnt[1][f]`。往路径中加入一个性别为 g、喜好为 f 的人时，他能和当前路径上多少个已存在的人配成新的一对？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b144">先对所有人的喜好数字 `f[1..n]` 做离散化，压缩到 `1..U`。用重链剖分求 LCA 并生成长度 2n 的欧拉括号序。</p><p id="b145">维护 `cnt[0][f]`（当前路径中喜好为 f 的女生数）与 `cnt[1][f]`（男生数），以及当前合法配对总数 `cur`（`long long`，最大可达 (n/2)^2 = 2.5e9）。</p><p id="b146">在 `toggle(u)` 中：若 u 当前不在路径中（加入），先 `cur += cnt[gender[u] ^ 1][fav[u]]`，再 `++cnt[gender[u]][fav[u]]`；若 u 当前在路径中（移出），先 `--cnt[gender[u]][fav[u]]`，再 `cur -= cnt[gender[u] ^ 1][fav[u]]`。回答跨分支询问时照常临时 `toggle(extra)`，记答案再撤销。总复杂度 O(n sqrt(q))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b147">参考代码</div><pre id="b148"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, extra, id;
+};
+
+<span class="k">int</span> n, q, timer, B;
+<span class="k">int</span> gender[MAXN], fav[MAXN];
+<span class="k">int</span> fa[MAXN], dep[MAXN], sz[MAXN], son[MAXN], top[MAXN];
+<span class="k">int</span> st[MAXN], ed[MAXN], ord[MAXN * <span class="n">2</span>], bel[MAXN * <span class="n">2</span>];
+<span class="k">int</span> cnt[<span class="n">2</span>][MAXN];
+<span class="k">bool</span> vis[MAXN];
+<span class="k">long</span> <span class="k">long</span> cur = <span class="n">0</span>, ans[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+Query qs[MAXN];
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f;
+    dep[u] = dep[f] + <span class="n">1</span>;
+    sz[u] = <span class="n">1</span>;
+    ord[++timer] = u;
+    st[u] = timer;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+    ord[++timer] = u;
+    ed[u] = timer;
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == fa[u] || v == son[u]) <span class="k">continue</span>;
+        <span class="f">dfs2</span>(v, v);
+    }
+}
+
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">toggle</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> gd = gender[u], f = fav[u];
+    <span class="k">if</span> (vis[u]) {
+        --cnt[gd][f];
+        cur -= cnt[gd ^ <span class="n">1</span>][f];
+    } <span class="k">else</span> {
+        cur += cnt[gd ^ <span class="n">1</span>][f];
+        ++cnt[gd][f];
+    }
+    vis[u] ^= <span class="n">1</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; gender[i];
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">vals</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; fav[i];
+        vals[i - <span class="n">1</span>] = fav[i];
+    }
+    <span class="k">sort</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>());
+    vals.<span class="f">erase</span>(<span class="k">unique</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>()), vals.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        fav[i] = (<span class="k">int</span>)(<span class="k">lower_bound</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>(), fav[i]) - vals.<span class="k">begin</span>()) + <span class="n">1</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v);
+        g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="k">if</span> (st[u] &gt; st[v]) <span class="k">swap</span>(u, v);
+        <span class="k">int</span> p = <span class="f">lca</span>(u, v);
+        <span class="k">if</span> (p == u) qs[i] = {st[u], st[v], <span class="n">0</span>, i};
+        <span class="k">else</span> qs[i] = {ed[u], st[v], p, i};
+    }
+
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)(<span class="n">2</span> * n / <span class="k">max</span>(<span class="n">1.0</span>, <span class="k">sqrt</span>(q))));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) bel[i] = (i - <span class="n">1</span>) / B + <span class="n">1</span>;
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + q + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+        <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+        <span class="k">return</span> (bel[x.l] &amp; <span class="n">1</span>) ? (x.r &lt; y.r) : (x.r &gt; y.r);
+    });
+
+    <span class="k">int</span> L = <span class="n">1</span>, R = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) {
+        <span class="k">int</span> ql = qs[i].l, qr = qs[i].r;
+        <span class="k">while</span> (L &gt; ql) <span class="f">toggle</span>(ord[--L]);
+        <span class="k">while</span> (R &lt; qr) <span class="f">toggle</span>(ord[++R]);
+        <span class="k">while</span> (L &lt; ql) <span class="f">toggle</span>(ord[L++]);
+        <span class="k">while</span> (R &gt; qr) <span class="f">toggle</span>(ord[R--]);
+        <span class="k">if</span> (qs[i].extra) <span class="f">toggle</span>(qs[i].extra);
+        ans[qs[i].id] = cur;
+        <span class="k">if</span> (qs[i].extra) <span class="f">toggle</span>(qs[i].extra);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b149">关键片段拆解</div><table class="lines"><thead><tr><th id="b150">片段</th><th id="b151">作用</th></tr></thead><tbody><tr><td id="b152"><code>cur += cnt[gd ^ 1][f]; ++cnt[gd][f];</code></td><td id="b153">异类配对只与异性桶 `gd ^ 1` 相乘，增量维护 O(1) 完成。</td></tr><tr><td id="b154"><code>long long cur = 0, ans[MAXN];</code></td><td id="b155">一条路径上最多 5e4 男生和 5e4 女生喜好相同，配对总数可达 2.5e9，必须使用 64 位整数 `long long`。</td></tr></tbody></table><div class="box warn"><div class="t" id="b156">这题最容易错的地方</div><ul><li id="b157">最容易爆 `int`：答案上限为 (n/2)^2 = 2.5e9，略微超过 32 位有符号整数上限 2.14e9，务必全程用 `long long`。</li><li id="b158">忘记对 1e9 范围的 `f_i` 离散化会导致开桶直接 MLE/RE。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b159">延伸阅读 / 参考</div><ul><li id="b160">OI Wiki · 树上莫队</li><li id="b161">SP10707 COT2 与 WC2013 糖果公园</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">用长度为 2n 的欧拉括号序将树上任意简单路径映射为连续区间，结合 LCA 特判与 `vis` 异或翻转，统一解决树上路径统计、子树莫队与树上带修莫队问题。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 欧拉括号序与树上路径莫队：把树上路径拍平为一维区间</a><a class="rt-i lv1" href="#b25" data-t="b25">推导 · 为什么「区间内出现 1 次的点 + LCA」恰好是树上路径</a><a class="rt-i lv1" href="#b41" data-t="b41">落地 · COT2：树上路径不同颜色数（树上莫队模板）</a><a class="rt-i lv1" href="#b63" data-t="b63">说明 · 树上带修莫队与子树莫队：三维时间维与结构选型</a><a class="rt-i lv1" href="#b80" data-t="b80">落地 · 用法 · 树上带修莫队：欧拉序 + 三维时间指针</a><a class="rt-i lv2" href="#b94" data-t="b94">树上莫队最容易犯的 4 个错</a><a class="rt-i lv2" href="#b99" data-t="b99">自己动手复现</a><a class="rt-i lv1" href="#b102" data-t="b102">数学补给 · 欧拉括号序路径映射的充要性证明与复杂度</a><a class="rt-i lv2" href="#b110" data-t="b110">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b114" data-t="b114">挑战题 · Tree and Queries（子树出现次数 &gt;= k 的颜色种数）</a><a class="rt-i lv1" href="#b138" data-t="b138">挑战 2 · Dating（树上路径不同性别同喜好配对数）</a><a class="rt-i lv2" href="#b159" data-t="b159">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="115.html">← 115 带修莫队与回滚莫队</a><a href="117.html">117 随机化算法：爬山算法与模拟退火 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

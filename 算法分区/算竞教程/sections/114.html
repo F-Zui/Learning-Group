@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数列分块：块内排序与懒标记维护 · 算竞教程</title>
+<meta name="description" content="掌握数列分块的两大核心范式——「块内有序副本 + 懒标记」与「静态整块预处理 + 散块候选合并」，理解块长平衡与内存控制。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="114" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 114 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>114 · 数列分块：块内排序与懒标记维护</h1><div class="sub" id="b0">掌握数列分块的两大核心范式——「块内有序副本 + 懒标记」与「静态整块预处理 + 散块候选合并」，理解块长平衡与内存控制。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 75 分钟</span><span>数列分块</span><span>块内排序</span><span>懒标记</span></div><p id="b1">线段树擅长维护具备「区间可合并性」的信息（如区间和、区间最值），一旦题目要求「区间加 + 查询区间内 &gt;= c 的元素个数」或「强制在线查询静态区间众数」，左右两半无法 O(1) 合并。本节分两组展开<b>数列分块</b>：先学带修改的「块内有序副本 + 整块懒标记」（P2801 教主的魔法），再学静态在线的「块间预处理 + 散块候选合并」（P4168 蒲公英）。</p><div class="quote" id="b2">数列分块的核心哲学是「大段维护，局部朴素」：任意区间 [l, r] 至多覆盖 O(sqrt(n)) 个完整块，加上左右两端至多 2 个长度不超过 sqrt(n) 的不完整散块。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">数列分块基础：整块打标记与散块重构骨架</b><span class="icover" id="b4">覆盖：分块建块 / 散块重构 / 两种范式对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">把长度为 n 的序列按块长 B 切成 <code>tot = (n + B - 1) / B</code> 段。每块 k 维护三份数据：原数组 <code>a[L[k]..R[k]]</code>、排好序的副本 <code>b[L[k]..R[k]]</code>、整块统一增量 <code>add[k]</code>，真实值始终为 <code>a[i] + add[bel[i]]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">支持区间整体加 + 查询区间内 <code>&gt;= c</code> 的个数、前驱/后继，单次修改 O(B log B + n/B)、查询 O(B + (n/B) log B)；</li><li id="b7">与块间预处理范式互补，覆盖线段树难以合并的各类区间统计需求。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">建块边界与散块重构骨架</div><pre id="b9"><code><span class="k">int</span> B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n)), tot = (n + B - <span class="n">1</span>) / B;
+<span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+    L[k] = (k - <span class="n">1</span>) * B + <span class="n">1</span>; R[k] = <span class="k">min</span>(n, k * B);
+    <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) bel[i] = k, b[i] = a[i];
+    <span class="k">sort</span>(b + L[k], b + R[k] + <span class="n">1</span>);
+}
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> k) {
+    <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) b[i] = a[i];
+    <span class="k">sort</span>(b + L[k], b + R[k] + <span class="n">1</span>);
+}</code></pre><table><thead><tr><th id="b10">操作</th><th id="b11">块内排序 + 懒标记</th><th id="b12">块间预处理（静态在线）</th></tr></thead><tbody><tr><td id="b13">预处理复杂度</td><td id="b14">O(n log B)</td><td id="b15">O((n/B) · n) = O(n^2 / B)</td></tr><tr><td id="b16">单次修改</td><td id="b17">O(B log B + n/B)</td><td id="b18">不支持（静态）</td></tr><tr><td id="b19">单次查询</td><td id="b20">O(B + (n/B) log B)</td><td id="b21">O(B)</td></tr><tr><td id="b22">典型例题</td><td id="b23">P2801 教主的魔法</td><td id="b24">P4168 蒲公英 / P4135 作诗</td></tr></tbody></table><figure class="dia dia-rangebars"><figcaption id="b25">区间 [3, 10] 在块长 B = 3 下的整块与散块划分</figcaption><div class="rangebars" style="--n:12"><div class="rb-head"><span class="rb-name">区间拆分</span><span class="rb-idx">1</span><span class="rb-idx">2</span><span class="rb-idx">3</span><span class="rb-idx">4</span><span class="rb-idx">5</span><span class="rb-idx">6</span><span class="rb-idx">7</span><span class="rb-idx">8</span><span class="rb-idx">9</span><span class="rb-idx">10</span><span class="rb-idx">11</span><span class="rb-idx">12</span></div><div class="rb-row"><span class="rb-name">左散块（暴力）</span><span class="rb-bar" style="grid-column:4/5">逐点修改并重构块 1</span></div><div class="rb-row"><span class="rb-name">整块 2（懒标记）</span><span class="rb-bar" style="grid-column:5/8">add[2] += w，不重排</span></div><div class="rb-row"><span class="rb-name">整块 3（懒标记）</span><span class="rb-bar" style="grid-column:8/11">add[3] += w，不重排</span></div><div class="rb-row"><span class="rb-name">右散块（暴力）</span><span class="rb-bar" style="grid-column:11/12">逐点修改并重构块 4</span></div></div><div class="dnote">无论原区间有多长，左右散块合计不超过 2B 个元素，中间整块不超过 n/B 个，取 B = sqrt(n) 时两者均衡。</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b26">为何整块加不破坏有序性，以及块内二分的块长调优</b><span class="dcover" id="b27">覆盖：整块保序性质 / 均值不等式调块长</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b28">问题：区间加之后，如何避免重排所有受影响的块？面对查询里的 <code>log B</code> 因子，块长 B 还应该机械取 <code>sqrt(n)</code> 吗？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b29">第一步：整块同增同减保序，仅散块需要重构副本</span></div><p id="b30">对整块统一加 w 时，块内任意两元素差值不变、相对大小完全不变，因此只需 <code>add[k] += w</code>，副本 <code>b</code> 零改动；查询时只需在 <code>b[L[k]..R[k]]</code> 中二分 <code>c - add[k]</code>。只有左右至多 2 个散块被部分修改，局部破坏了块内顺序，暴力更新 <code>a[i] += w</code> 后调用 <code>rebuild</code> 重排这两块。</p><div class="dcheck"><b>验证 / 关键</b><p id="b31">验证：一次修改耗时 O(B log B + n/B)，一次查询扫描散块 O(B) + 整块二分 O((n/B) log B)，把 O(n) 降到根号级。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b32">第二步：用均值不等式精细平衡块长 B</span></div><p id="b33">若修改较少、查询较多，查询耗时 O(B + (n/B) log B) 的两项在 <b>B = sqrt(n log n)</b> 处取得平衡；而在静态块间预处理中，预处理 O(n²/B) 与查询 O(mB) 平衡得 B = n/√m，同时还需兼顾前缀计数表 O((n/B)·U) 的内存上限。</p><div class="dcheck"><b>验证 / 关键</b><p id="b34">验证：n = 10<sup>5</sup>、U = 10<sup>5</sup> 时，B = 316 使 <code>cnt[317][100005]</code> 占 127 MB 贴近红线；把 B 调大到 450，块数降到 223，内存立刻压至 89 MB 且单次查询仅扫 900 格。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b35">结论：<b>整块懒标记保序 + 散块重构副本</b> 解决带修值域统计；实际编码时结合时间平衡与内存上限反推最优块长 B。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b36"><div class="tq">在「区间加 + 块内排序」中，既然整块修改只改 add[k]，为什么散块修改后必须把 a[L[k]..R[k]] 重新拷贝到 b 再排序，而不能直接在 b 上改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不能在 b 上直接按原下标修改，因为排序已经打乱了原下标与 b 下标的对应关系。理由：b 数组只保留了块内元素按大小排列后的值集合，失去了「原序列第 i 个元素现在排在 b 的哪一位」的映射；修改原区间 [l, R[k]] 时，只能通过原数组 a 精确定位需要加 w 的元素，再重新拷贝并排序生成新的 b。常见错路：试图在 b 里二分找到 a[i] 改完再冒泡，代码变复杂还容易在重复元素上漏改。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b37">教主的魔法：区间加与查询区间 &gt;= c 的元素个数</b><span class="cover" id="b38">覆盖：洛谷 P2801 / 块内排序 / 整块懒标记与二分</span></div><div class="walk-req"><b>需求</b><p id="b39">例题 · 教主的魔法 · <a href="https://www.luogu.com.cn/problem/P2801" target="_blank" rel="noopener">洛谷 P2801</a> <span class="badge diff">提高+/省选-</span> —— 长为 n ≤ 10<sup>6</sup> 的序列，支持 q ≤ 3000 次操作：<code>M l r w</code> 区间加 w（≤ 1000），<code>A l r c</code> 查区间内 ≥ c 的元素个数（aᵢ, c ≤ 10<sup>9</sup>）。</p><div class="cap" id="b40">样例</div><pre id="b41"><code>输入：
+<span class="n">5</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">2</span> <span class="n">3</span> <span class="n">4</span> <span class="n">5</span>
+A <span class="n">1</span> <span class="n">5</span> <span class="n">4</span>
+M <span class="n">3</span> <span class="n">5</span> <span class="n">1</span>
+A <span class="n">1</span> <span class="n">5</span> <span class="n">4</span>
+
+输出：
+<span class="n">2</span>
+<span class="n">3</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">1</span> ① 建块边界与初始块内排序</div><p id="b43">取块长 <code>B = sqrt(n)</code>（n = 10<sup>6</sup> 时 B = 1000），用 <code>R[k] = min(n, k * B)</code> 截断末块，随后每块拷贝到 <code>b</code> 中排序。</p><div class="cap" id="b44">建块与初始排序</div><pre id="b45"><code><span class="k">int</span> B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+<span class="k">int</span> tot = (n + B - <span class="n">1</span>) / B;
+<span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+    L[k] = (k - <span class="n">1</span>) * B + <span class="n">1</span>;
+    R[k] = <span class="k">min</span>(n, k * B);
+    <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) {
+        bel[i] = k;
+        b[i] = a[i];
+    }
+    <span class="k">sort</span>(b + L[k], b + R[k] + <span class="n">1</span>);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b46">数列分块区间加与块内二分查询流程图</figcaption><div class="dflow"><div class="dn">读入操作 [l, r]，计算左块 bl = bel[l]、右块 br = bel[r]</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>bl == br（落在同一块内）？</div><div class="darms"><span class="arm ok"><i>是</i>暴力扫 [l, r]；若是修改则 rebuild(bl)</span><span class="arm no"><i>否</i>拆成左散块 [l, R[bl]] + 中间整块 [bl+1..br-1] + 右散块 [L[br], r]</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>add[k] += w; // 整块修改仅打标记</code></div><div class="dt">修改操作：两散块改 a[i] 后各调用一次 rebuild；整块只累加 add[k]</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>lower_bound(b+L[k], b+R[k]+1, c - add[k])</code></div><div class="dt">查询操作：两散块直接判 a[i] + add[bel[i]] &gt;= c；整块二分 c - add[k]</div></div><div class="dar" aria-hidden="true"></div><div class="dn">汇总散块与整块计数并输出答案</div></div></figure><div class="ws-why"><b>为什么</b><p id="b47">用 <code>min(n, k * B)</code> 截断末块右端，避免把未初始化的 <code>a[n+1]</code> 排进副本。</p></div></div><div class="walk-step"><div class="ws-h" id="b48"><span class="ws-n">2</span> ② 区间加与整块二分 c - add[k] 查询</div><p id="b49">同块 <code>bl == br</code> 单独处理；跨块时散块暴力改 <code>a</code> 并 <code>rebuild</code>、整块累加 <code>add[k]</code>；查询时散块判 <code>a[i] + add[bel[i]] &gt;= c</code>，整块二分 <code>c - add[k]</code>。</p><div class="cap" id="b50">区间加与查询 &gt;= c</div><pre id="b51"><code><span class="k">void</span> <span class="f">range_add</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> w) {
+    <span class="k">int</span> bl = bel[l], br = bel[r];
+    <span class="k">if</span> (bl == br) {
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) a[i] += w;
+        <span class="f">rebuild</span>(bl);
+        <span class="k">return</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) a[i] += w;
+    <span class="f">rebuild</span>(bl);
+    <span class="k">for</span> (<span class="k">int</span> k = bl + <span class="n">1</span>; k &lt;= br - <span class="n">1</span>; ++k) add[k] += w;
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) a[i] += w;
+    <span class="f">rebuild</span>(br);
+}
+
+<span class="k">int</span> <span class="f">range_query</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> c) {
+    <span class="k">int</span> bl = bel[l], br = bel[r], res = <span class="n">0</span>;
+    <span class="k">if</span> (bl == br) {
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i)
+            <span class="k">if</span> (a[i] + add[bl] &gt;= c) ++res;
+        <span class="k">return</span> res;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i)
+        <span class="k">if</span> (a[i] + add[bl] &gt;= c) ++res;
+    <span class="k">for</span> (<span class="k">int</span> k = bl + <span class="n">1</span>; k &lt;= br - <span class="n">1</span>; ++k) {
+        <span class="k">long</span> <span class="k">long</span> target = c - add[k];
+        res += (<span class="k">int</span>)((b + R[k] + <span class="n">1</span>) - <span class="k">lower_bound</span>(b + L[k], b + R[k] + <span class="n">1</span>, target));
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i)
+        <span class="k">if</span> (a[i] + add[br] &gt;= c) ++res;
+    <span class="k">return</span> res;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b52">副本 <code>b</code> 存未加标记的基值，故整块必须二分 <code>c - add[k]</code>；<code>a, b, add</code> 均用 <code>long long</code> 防累加溢出。</p></div></div><div class="walk-step"><div class="ws-h" id="b53"><span class="ws-n">3</span> ③ 完整可编译程序（洛谷 P2801）</div><p id="b54">组合建块、重构、区间加与区间查询得到完整 C++17 程序。</p><div class="cap" id="b55">洛谷 P2801 完整代码</div><pre id="b56"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXB = <span class="n">1005</span>;
+
+<span class="k">int</span> n, q, B, tot;
+<span class="k">long</span> <span class="k">long</span> a[MAXN], b[MAXN], add[MAXB];
+<span class="k">int</span> bel[MAXN], L[MAXB], R[MAXB];
+
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> k) {
+    <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) b[i] = a[i];
+    <span class="k">sort</span>(b + L[k], b + R[k] + <span class="n">1</span>);
+}
+
+<span class="k">void</span> <span class="f">range_add</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> w) {
+    <span class="k">int</span> bl = bel[l], br = bel[r];
+    <span class="k">if</span> (bl == br) {
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) a[i] += w;
+        <span class="f">rebuild</span>(bl);
+        <span class="k">return</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) a[i] += w;
+    <span class="f">rebuild</span>(bl);
+    <span class="k">for</span> (<span class="k">int</span> k = bl + <span class="n">1</span>; k &lt;= br - <span class="n">1</span>; ++k) add[k] += w;
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) a[i] += w;
+    <span class="f">rebuild</span>(br);
+}
+
+<span class="k">int</span> <span class="f">range_query</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> c) {
+    <span class="k">int</span> bl = bel[l], br = bel[r], res = <span class="n">0</span>;
+    <span class="k">if</span> (bl == br) {
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i)
+            <span class="k">if</span> (a[i] + add[bl] &gt;= c) ++res;
+        <span class="k">return</span> res;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i)
+        <span class="k">if</span> (a[i] + add[bl] &gt;= c) ++res;
+    <span class="k">for</span> (<span class="k">int</span> k = bl + <span class="n">1</span>; k &lt;= br - <span class="n">1</span>; ++k) {
+        <span class="k">long</span> <span class="k">long</span> target = c - add[k];
+        res += (<span class="k">int</span>)((b + R[k] + <span class="n">1</span>) - <span class="k">lower_bound</span>(b + L[k], b + R[k] + <span class="n">1</span>, target));
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i)
+        <span class="k">if</span> (a[i] + add[br] &gt;= c) ++res;
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; q)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+    tot = (n + B - <span class="n">1</span>) / B;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+        L[k] = (k - <span class="n">1</span>) * B + <span class="n">1</span>;
+        R[k] = <span class="k">min</span>(n, k * B);
+        <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) {
+            bel[i] = k;
+            b[i] = a[i];
+        }
+        <span class="k">sort</span>(b + L[k], b + R[k] + <span class="n">1</span>);
+    }
+    <span class="k">while</span> (q--) {
+        <span class="k">char</span> op;
+        <span class="k">int</span> l, r;
+        <span class="k">long</span> <span class="k">long</span> x;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; l &gt;&gt; r &gt;&gt; x;
+        <span class="k">if</span> (op == <span class="s">'M'</span>) <span class="f">range_add</span>(l, r, x);
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="f">range_query</span>(l, r, x) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b57">总操作量约 3×10<sup>7</sup>，0.5 s 内稳过。若后续遇到区间覆盖赋值，散块修改前必须先下传覆盖标记。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b58">竞赛用法：「区间加/赋值 + 区间内按值域统计个数、前驱后继」直接套用块内排序副本 + 整块懒标记模板。</p><div class="tags" id="b59"><span>模型：块内排序分块</span> <span>O(q sqrt(n) log n)</span> <span>坑：散块忘加 add[k]</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b60"><div class="tq">在 P2801 的 `rebuild(bl)` 里，是否需要先把 `add[bl]` 下传到 `a[L[bl]..R[bl]]` 并把 `add[bl]` 清零？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：对于纯区间加法不需要下传，但对于区间赋值覆盖或区间乘加则必须先下传。理由：区间加法满足交换律与可加性，给块内部分元素加 w 与全块统一加 add[bl] 互不影响，真实值依然保持 `a[i] + add[bl]`；但若存在区间覆盖赋值 `cov[bl]`，散块只覆盖一半元素时，另一半必须先把旧 `cov[bl]` 落地到 `a[i]` 才能区分新旧值。常见错路：在区间加里多此一举下传却忘了清零 `add[bl]`，导致整块元素凭空多加了一倍。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b61">静态块间预处理：整块查表 + 散块候选合并</b><span class="icover" id="b62">覆盖：静态块间预处理 / cnt 与 mode 表 / 分块 vs 线段树</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b63">针对「不带修改、强制在线、不可 O(1) 合并」的区间统计（如区间众数、出现正偶数次的种数），预处理全部块对 <code>(i, j)</code> 的整块答案 <code>mode[i][j]</code>，以及前 k 块每种值出现次数的前缀表 <code>cnt[k][v]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b64">在线 O(B) 回答单次询问（预处理 O(n²/B)），突破莫队必须离线与线段树必须可合并的双重限制；</li><li id="b65">配合散块临时桶 <code>tmp[]</code> 与逐点撤销清零，确保总时间严格落在根号级。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b66">预计算表</th><th id="b67">含义与查询方式</th><th id="b68">时空开销（B ≈ √n）</th></tr></thead><tbody><tr><td id="b69"><code>cnt[k][v]</code></td><td id="b70">前 k 块中值 v 的出现次数；整块 <code>[bl+1, br-1]</code> 出现次数 = <code>cnt[br-1][v] - cnt[bl][v]</code>（O(1)）</td><td id="b71">空间 O((n/B)·U)，时间 O(n·U/B)</td></tr><tr><td id="b72"><code>mode[i][j]</code></td><td id="b73">第 i 块到第 j 块的区间最小众数；枚举左块 i 向右扫描一遍填完所有 j ≥ i</td><td id="b74">空间 O((n/B)²)，时间 O(n²/B)</td></tr></tbody></table><figure class="dia dia-compare"><figcaption id="b75">数列分块 vs 线段树：如何做数据结构选型</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">数列分块</div><ul><li id="b76">单次 O(sqrt(n))，通常适合 n &lt;= 1e5 ~ 2e5（或 q 较小）</li><li id="b77">不要求信息可 O(1) 合并（众数、块内排序二分皆可）</li><li id="b78">代码直观，整块懒标记与散块暴力逻辑分离</li><li id="b79">可通过调块长 B 在预处理、查询、内存间灵活权衡</li></ul></div><div class="dcmp r"><div class="dcmp-h">线段树</div><ul><li id="b80">单次 O(log n)，轻松承载 n, q &lt;= 5e5 ~ 1e6</li><li id="b81">强依赖 pushup 合并性（左右子区间须快速合成父区间）</li><li id="b82">多懒标记复合下传时细节密集，容易写错优先级</li><li id="b83">空间固定 4n，对不可合并问题（如在线众数）无能为力</li></ul></div></div><div class="dnote">能用线段树合并的问题优先线段树（更快）；一旦信息不可快速合并且要求在线，数列分块是最稳的根号工具。</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b84">为何区间众数候选集只需「中间整块众数 ∪ 两散块」</b><span class="dcover" id="b85">覆盖：众数候选集证明 / 相邻块特判 / 逐点清零</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b86">问题：区间 <code>[l, r]</code> 内可能有多达 n 种数字，为什么在线回答众数时只检查至多 2B + 1 个候选值就绝对不会漏掉真正的答案？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b87">第一步：排除未在散块出现过的非整块众数</span></div><p id="b88">任取既不是中间整块 <code>[bl+1, br-1]</code> 最小众数 <code>best</code>、又未在左右两散块出现过的数值 x。由于 x 在散块出现 0 次，它在整个 <code>[l, r]</code> 中的总次数就等于它在中间整块中的次数，必然 ≤ <code>best</code> 的整块次数（且次数相等时 <code>best &lt; x</code>）。因此能击败或追平 <code>best</code> 的元素，<b>只可能出现在左右两个散块之中</b>（数量至多 2B 个）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b89">验证：只需借 <code>cnt[br-1][v] - cnt[bl][v] + tmp[v]</code> 算出 <code>best</code> 与每个散块元素的总出现次数，O(B) 即可精确比较。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b90">第二步：守住相邻块边界与临时桶清零铁律</span></div><p id="b91">当 <code>bl + 1 &gt;= br</code>（同块或相邻块）时，中间整块区间 <code>[bl+1, br-1]</code> 为空，必须直接暴力扫描 <code>[l, r]</code>。同时，无论预处理还是每次查询结束，清理 <code>tmp[]</code> 必须按本次访问过的下标逐个置 0，严禁 <code>memset</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b92">验证：漏判 <code>bl + 1 == br</code> 会访问倒置区间导致计数为负；查询内 <code>memset</code> 会把时间退化到 O(m·U) TLE。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b93">结论：<b>候选集 = {mode[bl+1][br-1]} ∪ 左右散块</b>，配合 <code>bl + 1 &gt;= br</code> 暴力特判与逐点清零，在线查询严格 O(B)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b94"><div class="tq">静态区间众数查询 [l, r] 时，如果 l 和 r 恰好落在同一块或相邻两块（没有中间整块），可以直接套用「中间整块 + 散块」公式吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：必须单独特判 `bl == br` 或 `bl + 1 == br` 直接暴力扫 `[l, r]`，不能硬套整块下标。理由：当 `bl + 1 > br - 1` 时，中间整块区间 `[bl + 1, br - 1]` 为空，若不特判直接访问 `mode[bl + 1][br - 1]` 或做 `cnt[br - 1][v] - cnt[bl][v]`，会读到非法倒置区间导致负数或脏数据。常见错路：只判了 `bl == br` 却漏判 `bl + 1 == br`，结果在相邻块查询时出现数组越界或计数变负。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b95">用法 · 静态在线区间众数：块间预处理 + 散块候选合并</b><span class="cover" id="b96">覆盖：在线静态众数 / 洛谷 P4168 / 整块预处理与散块合并</span></div><div class="walk-req"><b>需求</b><p id="b97">对应题目：<a href="https://www.luogu.com.cn/problem/P4168" target="_blank" rel="noopener">洛谷 P4168 [Violet] 蒲公英</a> <span class="badge diff">省选/NOI-</span> —— 长为 n ≤ 4×10<sup>4</sup> 的序列，m ≤ 5×10<sup>4</sup> 次强制在线询问（用 <code>lastans</code> 解密），求区间最小众数（次数并列取数值最小）。</p><div class="cap" id="b98">样例（含在线解密）</div><pre id="b99"><code>输入：
+<span class="n">6</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">2</span> <span class="n">3</span> <span class="n">2</span> <span class="n">1</span> <span class="n">2</span>
+<span class="n">1</span> <span class="n">5</span>
+<span class="n">3</span> <span class="n">6</span>
+<span class="n">1</span> <span class="n">5</span>
+
+输出：
+<span class="n">1</span>
+<span class="n">2</span>
+<span class="n">1</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b100"><span class="ws-n">1</span> ① 离散化 + O(n sqrt(n)) 预处理 cnt 与 mode 表</div><p id="b101">先将原序列离散化到 <code>1..U</code>（保留还原表 <code>orig[]</code>）；逐块继承累加前缀表 <code>cnt[k][v]</code>，再枚举左块 i 向右扫描填满 <code>mode[i][j]</code> 并逐点清空 <code>tmp[]</code>。</p><div class="cap" id="b102">O(n sqrt(n)) 预处理前缀块与众数表</div><pre id="b103"><code><span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= U; ++v) cnt[k][v] = cnt[k - <span class="n">1</span>][v];
+    <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) ++cnt[k][a[i]];
+}
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= tot; ++i) {
+    <span class="k">int</span> best = <span class="n">0</span>, best_cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = i; j &lt;= tot; ++j) {
+        <span class="k">for</span> (<span class="k">int</span> p = L[j]; p &lt;= R[j]; ++p) {
+            <span class="k">int</span> v = a[p];
+            <span class="k">int</span> c = ++tmp[v];
+            <span class="k">if</span> (c &gt; best_cnt || (c == best_cnt &amp;&amp; v &lt; best)) {
+                best_cnt = c; best = v;
+            }
+        }
+        mode[i][j] = best;
+    }
+    <span class="k">for</span> (<span class="k">int</span> p = L[i]; p &lt;= n; ++p) tmp[a[p]] = <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b104">每轮结束按 <code>p = L[i]..n</code> 逐点清零 <code>tmp[a[p]]</code>，避免 <code>memset</code> 扫完整值域。</p></div></div><div class="walk-step"><div class="ws-h" id="b105"><span class="ws-n">2</span> ② 在线 O(B) 查询：先填散块 tmp[]，再统一比较候选</div><p id="b106"><code>bl + 1 &gt;= br</code> 直接暴力扫 <code>[l, r]</code>；否则先把两散块全部累加进 <code>tmp[]</code>，再取 <code>best = mode[bl+1][br-1]</code> 及其完整次数 <code>cnt[br-1][best] - cnt[bl][best] + tmp[best]</code>，逐个比较散块候选后清空 <code>tmp[]</code>。</p><div class="cap" id="b107">O(B) 候选合并查询</div><pre id="b108"><code><span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> bl = bel[l], br = bel[r];
+    <span class="k">if</span> (bl + <span class="n">1</span> &gt;= br) {
+        <span class="k">int</span> best = <span class="n">0</span>, best_cnt = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+            <span class="k">int</span> v = a[i], c = ++tmp[v];
+            <span class="k">if</span> (c &gt; best_cnt || (c == best_cnt &amp;&amp; v &lt; best)) {
+                best_cnt = c; best = v;
+            }
+        }
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) tmp[a[i]] = <span class="n">0</span>;
+        <span class="k">return</span> best;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) ++tmp[a[i]];
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) ++tmp[a[i]];
+    <span class="k">int</span> best = mode[bl + <span class="n">1</span>][br - <span class="n">1</span>];
+    <span class="k">int</span> best_cnt = cnt[br - <span class="n">1</span>][best] - cnt[bl][best] + tmp[best];
+    <span class="k">auto</span> check = [&amp;](<span class="k">int</span> v) {
+        <span class="k">int</span> c = cnt[br - <span class="n">1</span>][v] - cnt[bl][v] + tmp[v];
+        <span class="k">if</span> (c &gt; best_cnt || (c == best_cnt &amp;&amp; v &lt; best)) {
+            best_cnt = c; best = v;
+        }
+    };
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) <span class="f">check</span>(a[i]);
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) <span class="f">check</span>(a[i]);
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) tmp[a[i]] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) tmp[a[i]] = <span class="n">0</span>;
+    <span class="k">return</span> best;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b109">先填满 <code>tmp[]</code> 再初始化 <code>best_cnt</code>，能确保若 <code>best</code> 也在散块出现过，它的散块次数不会被漏加。</p></div></div><div class="walk-step"><div class="ws-h" id="b110"><span class="ws-n">3</span> ③ 完整可编译程序（洛谷 P4168）</div><p id="b111">在线解密公式 <code>l = (1LL * l0 + lastans - 1) % n + 1</code>（防 10<sup>9</sup> 级原值相加溢 int），若 <code>l &gt; r</code> 则交换，输出还原原值 <code>orig[best - 1]</code>。</p><div class="cap" id="b112">洛谷 P4168 在线区间众数完整代码</div><pre id="b113"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">40005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXB = <span class="n">210</span>;
+
+<span class="k">int</span> n, m, U, B, tot;
+<span class="k">int</span> a[MAXN], bel[MAXN], L[MAXB], R[MAXB];
+<span class="k">int</span> cnt[MAXB][MAXN], mode[MAXB][MAXB], tmp[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; orig;
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> bl = bel[l], br = bel[r];
+    <span class="k">if</span> (bl + <span class="n">1</span> &gt;= br) {
+        <span class="k">int</span> best = <span class="n">0</span>, best_cnt = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+            <span class="k">int</span> v = a[i], c = ++tmp[v];
+            <span class="k">if</span> (c &gt; best_cnt || (c == best_cnt &amp;&amp; v &lt; best)) {
+                best_cnt = c;
+                best = v;
+            }
+        }
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) tmp[a[i]] = <span class="n">0</span>;
+        <span class="k">return</span> best;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) ++tmp[a[i]];
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) ++tmp[a[i]];
+    <span class="k">int</span> best = mode[bl + <span class="n">1</span>][br - <span class="n">1</span>];
+    <span class="k">int</span> best_cnt = cnt[br - <span class="n">1</span>][best] - cnt[bl][best] + tmp[best];
+    <span class="k">auto</span> check = [&amp;](<span class="k">int</span> v) {
+        <span class="k">int</span> c = cnt[br - <span class="n">1</span>][v] - cnt[bl][v] + tmp[v];
+        <span class="k">if</span> (c &gt; best_cnt || (c == best_cnt &amp;&amp; v &lt; best)) {
+            best_cnt = c;
+            best = v;
+        }
+    };
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) <span class="f">check</span>(a[i]);
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) <span class="f">check</span>(a[i]);
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) tmp[a[i]] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) tmp[a[i]] = <span class="n">0</span>;
+    <span class="k">return</span> best;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    orig.<span class="f">resize</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        orig[i - <span class="n">1</span>] = a[i];
+    }
+    <span class="k">sort</span>(orig.<span class="k">begin</span>(), orig.<span class="k">end</span>());
+    orig.<span class="f">erase</span>(<span class="k">unique</span>(orig.<span class="k">begin</span>(), orig.<span class="k">end</span>()), orig.<span class="k">end</span>());
+    U = (<span class="k">int</span>)orig.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        a[i] = (<span class="k">int</span>)(<span class="k">lower_bound</span>(orig.<span class="k">begin</span>(), orig.<span class="k">end</span>(), a[i]) - orig.<span class="k">begin</span>()) + <span class="n">1</span>;
+    }
+
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+    tot = (n + B - <span class="n">1</span>) / B;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+        L[k] = (k - <span class="n">1</span>) * B + <span class="n">1</span>;
+        R[k] = <span class="k">min</span>(n, k * B);
+        <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) bel[i] = k;
+        <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= U; ++v) cnt[k][v] = cnt[k - <span class="n">1</span>][v];
+        <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) ++cnt[k][a[i]];
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= tot; ++i) {
+        <span class="k">int</span> best = <span class="n">0</span>, best_cnt = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = i; j &lt;= tot; ++j) {
+            <span class="k">for</span> (<span class="k">int</span> p = L[j]; p &lt;= R[j]; ++p) {
+                <span class="k">int</span> v = a[p], c = ++tmp[v];
+                <span class="k">if</span> (c &gt; best_cnt || (c == best_cnt &amp;&amp; v &lt; best)) {
+                    best_cnt = c;
+                    best = v;
+                }
+            }
+            mode[i][j] = best;
+        }
+        <span class="k">for</span> (<span class="k">int</span> p = L[i]; p &lt;= n; ++p) tmp[a[p]] = <span class="n">0</span>;
+    }
+
+    <span class="k">int</span> lastans = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> l0, r0;
+        <span class="k">cin</span> &gt;&gt; l0 &gt;&gt; r0;
+        <span class="k">int</span> l = (<span class="k">int</span>)((<span class="n">1LL</span> * l0 + lastans - <span class="n">1</span>) % n) + <span class="n">1</span>;
+        <span class="k">int</span> r = (<span class="k">int</span>)((<span class="n">1LL</span> * r0 + lastans - <span class="n">1</span>) % n) + <span class="n">1</span>;
+        <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+        lastans = orig[<span class="f">query</span>(l, r) - <span class="n">1</span>];
+        <span class="k">cout</span> &lt;&lt; lastans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b114">总时间 O((n + m) sqrt(n))，空间 O(n sqrt(n)) ≈ 33 MB；解密处转 <code>long long</code> 是关键防 RE 细节。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b115">竞赛用法：强制在线 + 不可合并的静态区间统计标准解法；空间极紧时可用 <code>vector&lt;int&gt; pos[v]</code> + 二分替代 <code>cnt[k][v]</code> 将空间压到 O(n)。</p><div class="tags" id="b116"><span>模型：块间预处理分块</span> <span>O((n+m)sqrt(n))</span> <span>坑：解密溢出与 tmp 清空</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b117"><div class="tq">如果在 P4168 中把 `cnt[k][v]` 去掉，改用 `vector<int> pos[v]` 存每种值的出现下标并用 `upper_bound - lower_bound` 查它在 [l, r] 里的次数，时间与空间会怎么变化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：空间从 O(n sqrt(n)) 降为 O(n)，时间从 O((n + m) sqrt(n)) 变为 O(n sqrt(n) + m sqrt(n) log n)，可通过适当调小块长缓解。理由：每次查询枚举至多 2B 个散块元素做两次二分耗 O(B log n)，而预处理块对众数仍需 O(n^2 / B)，取 B = sqrt(n / log n) 可使总复杂度优化为 O(n sqrt(n log n))。常见错路：只用 pos[v] 却忘了仍需维护 mode[i][j]，结果退化成每次枚举全值域。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b118">数列分块最容易犯的 4 个错</div><p id="b119"><b>错 1：同一块或相邻块未特判。</b>区间加时若 `bl == br` 却落入双散块代码，会把同一块重构两遍且漏改或重复改；静态预计算时若 `bl + 1 == br` 未特判，会非法查询倒置块区间 `[bl + 1, br - 1]`。</p><p id="b120"><b>错 2：清空临时桶用 `memset(tmp, 0, sizeof(tmp))`。</b>每次查询都会调用一次，总时间瞬间退化为 O(m · U) TLE；必须只遍历散块中实际访问过的元素逐个置 0。</p><p id="b121"><b>错 3：块数数组 `MAXB` 开小或整除向上取整写错。</b>总块数是 `tot = (n + B - 1) / B`（比 `n / B` 多 1），且如果手动把 `B` 调小（如 B = 200），`tot` 会大于 `sqrt(n)`，必须按 `MAXN / B + 5` 开足 `MAXB`。</p><p id="b122"><b>错 4：在线解密忘记开 `long long` 或漏做 `if (l &gt; r) swap(l, r)`。</b>当原始元素值达 1e9 时，`l0 + lastans` 会超过 `int` 上限变成负数，导致取模结果非法 RE。</p></div><div class="reproduce"><div class="rt" id="b123">自己动手复现</div><p id="b124">独立默写 P2801（块内排序 + 懒标记）与 P4168（在线众数预处理），重点检验块边界 `L[k]`、`R[k]`、`tot` 和散块清理逻辑。</p><p id="b125">给 P4168 构造 n = 10、B = 3 的边界测试（包含单点询问 l = r、跨单块边界的相邻块询问、所有元素全相同以及全不相同），与 O(nm) 暴力对拍 1000 组。</p></div><div class="mathcard"><div class="mt" id="b126">数学补给 · 根号平衡的均值不等式与块长调参</div><p id="b127">设修改或预处理的代价形如 A · (n / B) + C · B，由均值不等式可知，当 A · (n / B) = C · B 即 B = sqrt(A n / C) 时，总代价取最小值 2 sqrt(A C n)。</p><p id="b128">在 P2801 中，若查询次数远多于修改次数，单次查询的耗时约为 c_1 · B + c_2 · (n / B) log_2 B。若盲目取 B = sqrt(n)，整块二分项会多出一个约 10 倍的 log_2 B 因子；把 B 调大至约 sqrt(n log_2 n) / 2，往往能让实测速度提升 2~3 倍。</p><p id="b129">在静态预计算模型（P4168、P4135）中，预处理耗时 O(n^2 / B)，m 次查询耗时 O(m B)，空间占用 O((n / B) · U)。此时不仅要让 n^2 / B 与 m B 平衡，还要确保 4 · (n / B) · U 不超过题目内存限制（例如 128 MB）。</p></div><div class="box tip"><div class="t" id="b130">自测：能全部回答再进下一节</div><ul><li id="b131">能独立写出分块边界初始化 `bel[i]`、`L[k]`、`R[k]` 及 `bl == br` 特判，做到零越界。</li><li id="b132">能说清为什么整块加不破坏块内有序性，而散块修改必须基于原数组 `a` 重构副本 `b`。</li><li id="b133">能证明静态在线区间众数只需在「中间整块众数」与「左右散块元素」中取候选，并会控制 `cnt[k][v]` 的空间开销。</li></ul></div><div class="challenge"><div class="ct" id="b134">挑战题 · [TJOI2009] 开关（区间翻转与计数）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b135">洛谷 P3870</span><span class="badge diff">普及+/提高</span><a href="https://www.luogu.com.cn/problem/P3870" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b136">有 n 盏排成一排的灯（1 &lt;= n &lt;= 1e5），初始全灭（状态 0）。执行 m 次操作（1 &lt;= m &lt;= 1e5）：`0 l r` 把区间 [l, r] 内每盏灯的状态取反（开变关，关变开）；`1 l r` 询问区间 [l, r] 内当前有多少盏灯亮着。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b137">每块维护两个数：翻转懒标记 `rev[k] ∈ {0, 1}`，以及该块当前亮灯总数 `sum[k]`。</p><p id="b138">整块翻转时 `rev[k] ^= 1`，亮灯数瞬间变成什么？散块单点翻转时，根据该点翻转后的真实状态 `a[i] ^ rev[k]` 来增减 `sum[k]` 即可，无需重扫整块。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b139">按块长 B = sqrt(n) 分块，每块维护翻转标记 `rev[k]`（0 未翻、1 已翻）与当前真实亮灯数 `sum[k]`。</p><p id="b140">整块翻转：`rev[k] ^= 1; sum[k] = (R[k] - L[k] + 1) - sum[k];`，O(1) 完成。</p><p id="b141">散块翻转单个位置 i：先令 `a[i] ^= 1`，若翻转后真实状态 `(a[i] ^ rev[k]) == 1`，说明由灭变亮，`++sum[k]`；否则 `--sum[k]`。</p><p id="b142">查询 [l, r]：整块直接加 `sum[k]`，散块逐点累加 `a[i] ^ rev[bel[i]]`。总复杂度 O(m sqrt(n))，空间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b143">参考代码</div><pre id="b144"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXB = <span class="n">350</span>;
+
+<span class="k">int</span> n, m, B, tot;
+<span class="k">int</span> a[MAXN], bel[MAXN], L[MAXB], R[MAXB], rev[MAXB], sum[MAXB];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">flip_pt</span>(<span class="k">int</span> i) {
+    <span class="k">int</span> k = bel[i];
+    a[i] ^= <span class="n">1</span>;
+    <span class="k">if</span> (a[i] ^ rev[k]) ++sum[k];
+    <span class="k">else</span> --sum[k];
+}
+
+<span class="k">void</span> <span class="f">range_flip</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> bl = bel[l], br = bel[r];
+    <span class="k">if</span> (bl == br) {
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) <span class="f">flip_pt</span>(i);
+        <span class="k">return</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) <span class="f">flip_pt</span>(i);
+    <span class="k">for</span> (<span class="k">int</span> k = bl + <span class="n">1</span>; k &lt;= br - <span class="n">1</span>; ++k) {
+        rev[k] ^= <span class="n">1</span>;
+        sum[k] = (R[k] - L[k] + <span class="n">1</span>) - sum[k];
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) <span class="f">flip_pt</span>(i);
+}
+
+<span class="k">int</span> <span class="f">range_sum</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> bl = bel[l], br = bel[r], res = <span class="n">0</span>;
+    <span class="k">if</span> (bl == br) {
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) res += (a[i] ^ rev[bl]);
+        <span class="k">return</span> res;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) res += (a[i] ^ rev[bl]);
+    <span class="k">for</span> (<span class="k">int</span> k = bl + <span class="n">1</span>; k &lt;= br - <span class="n">1</span>; ++k) res += sum[k];
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) res += (a[i] ^ rev[br]);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+    tot = (n + B - <span class="n">1</span>) / B;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+        L[k] = (k - <span class="n">1</span>) * B + <span class="n">1</span>;
+        R[k] = <span class="k">min</span>(n, k * B);
+        <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) bel[i] = k;
+    }
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op, l, r;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; l &gt;&gt; r;
+        <span class="k">if</span> (op == <span class="n">0</span>) <span class="f">range_flip</span>(l, r);
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="f">range_sum</span>(l, r) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b145">关键片段拆解</div><table class="lines"><thead><tr><th id="b146">片段</th><th id="b147">作用</th></tr></thead><tbody><tr><td id="b148"><code>if (a[i] ^ rev[k]) ++sum[k]; else --sum[k];</code></td><td id="b149">因为 `sum[k]` 始终存该块的真实亮灯数，翻转 `a[i]` 后直接检查真实状态即可 O(1) 同步维护 `sum[k]`。</td></tr><tr><td id="b150"><code>sum[k] = (R[k] - L[k] + 1) - sum[k];</code></td><td id="b151">整块长度必须用 `R[k] - L[k] + 1` 而不能写死 `B`，否则最后一块不满 B 时计数出错。</td></tr></tbody></table><div class="box warn"><div class="t" id="b152">这题最容易错的地方</div><ul><li id="b153">把整块长度写死成 `B` 是最常见错误，遇到最后一块不满 B 时亮灯数直接算多。</li><li id="b154">散块更新 `sum[k]` 时忘记异或 `rev[k]`，会导致被翻转过的块里增减方向正好相反。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b155">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b156">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b157">挑战 2 · 作诗（在线区间出现正偶数次的元素种数）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b158">洛谷 P4135</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4135" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b159">给定长度为 n 的序列 a[1..n]（1 &lt;= a_i &lt;= c），进行 m 次强制在线询问（1 &lt;= n, c, m &lt;= 1e5）。每次读入 l'、r'，解密方式为 l = (l' + ans) % n + 1、r = (r' + ans) % n + 1（若 l &gt; r 则交换，初始 ans = 0），求区间 [l, r] 中出现次数为「正偶数」（2, 4, 6, ...）的不同数字种数。</p></div><div class="cap" id="b160">样例</div><div class="csample">输入：
+5 3 5
+1 2 2 3 1
+0 4
+1 2
+2 2
+2 3
+3 5
+
+输出：
+2
+0
+0
+0
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b161">与 P4168 蒲公英同属静态在线分块：预处理前缀块计数 `cnt[k][v]` 与整块区间答案 `f[i][j]`。</p><p id="b162">把散块元素逐个并入中间整块 [bl+1, br-1] 时，某个元素 v 当前累计次数为 `cur = (cnt[br-1][v] - cnt[bl][v]) + tmp[v]`。把它再加 1 次后，哪些 `cur` 会让答案 +1，哪些会让答案 -1？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b163">为防止 `cnt[tot][c]` 超过 128 MB，取块长 B = 450，则块数 tot &lt;= 223，`cnt[230][100005]` 仅占约 92 MB。</p><p id="b164">预处理：逐块累加前缀计数 `cnt[k][v]`；对每个左块 i 向右扫描，用临时桶统计偶次种数并填表 `f[i][j]`（出现次数从奇变偶答案 +1，从正偶变奇答案 -1）。</p><p id="b165">查询 [l, r]：若 `bl + 1 &gt;= br` 暴力扫 `[l, r]`；否则先令 `res = f[bl + 1][br - 1]`，再逐个扫描两散块中的元素 v：设当前已计入次数 `cur = cnt[br - 1][v] - cnt[bl][v] + tmp[v]`，若 `cur &gt; 0 &amp;&amp; cur % 2 == 0` 则新加一次变为奇数 `res--`，若 `cur % 2 == 1` 则新加一次变为正偶数 `res++`（cur == 0 变 1 不变），最后 `++tmp[v]`。扫完后逐个清零 `tmp[]`。总复杂度 O((n/B)·n + m·B)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b166">参考代码</div><pre id="b167"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXB = <span class="n">240</span>;
+
+<span class="k">int</span> n, c, m, B, tot;
+<span class="k">int</span> a[MAXN], bel[MAXN], L[MAXB], R[MAXB];
+<span class="k">int</span> cnt[MAXB][MAXN], f[MAXB][MAXB], tmp[MAXN];
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> bl = bel[l], br = bel[r];
+    <span class="k">if</span> (bl + <span class="n">1</span> &gt;= br) {
+        <span class="k">int</span> res = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+            <span class="k">int</span> v = a[i];
+            <span class="k">if</span> (tmp[v] &gt; <span class="n">0</span> &amp;&amp; (tmp[v] &amp; <span class="n">1</span>) == <span class="n">0</span>) --res;
+            <span class="k">else</span> <span class="k">if</span> (tmp[v] &amp; <span class="n">1</span>) ++res;
+            ++tmp[v];
+        }
+        <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) tmp[a[i]] = <span class="n">0</span>;
+        <span class="k">return</span> res;
+    }
+    <span class="k">int</span> res = f[bl + <span class="n">1</span>][br - <span class="n">1</span>];
+    <span class="k">auto</span> add_val = [&amp;](<span class="k">int</span> v) {
+        <span class="k">int</span> cur = cnt[br - <span class="n">1</span>][v] - cnt[bl][v] + tmp[v];
+        <span class="k">if</span> (cur &gt; <span class="n">0</span> &amp;&amp; (cur &amp; <span class="n">1</span>) == <span class="n">0</span>) --res;
+        <span class="k">else</span> <span class="k">if</span> (cur &amp; <span class="n">1</span>) ++res;
+        ++tmp[v];
+    };
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) <span class="f">add_val</span>(a[i]);
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) <span class="f">add_val</span>(a[i]);
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= R[bl]; ++i) tmp[a[i]] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = L[br]; i &lt;= r; ++i) tmp[a[i]] = <span class="n">0</span>;
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; c &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    B = <span class="k">max</span>(<span class="n">1</span>, <span class="k">min</span>(n, <span class="n">450</span>));
+    tot = (n + B - <span class="n">1</span>) / B;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+        L[k] = (k - <span class="n">1</span>) * B + <span class="n">1</span>;
+        R[k] = <span class="k">min</span>(n, k * B);
+        <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) bel[i] = k;
+        <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= c; ++v) cnt[k][v] = cnt[k - <span class="n">1</span>][v];
+        <span class="k">for</span> (<span class="k">int</span> i = L[k]; i &lt;= R[k]; ++i) ++cnt[k][a[i]];
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= tot; ++i) {
+        <span class="k">int</span> res = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = i; j &lt;= tot; ++j) {
+            <span class="k">for</span> (<span class="k">int</span> p = L[j]; p &lt;= R[j]; ++p) {
+                <span class="k">int</span> v = a[p];
+                <span class="k">if</span> (tmp[v] &gt; <span class="n">0</span> &amp;&amp; (tmp[v] &amp; <span class="n">1</span>) == <span class="n">0</span>) --res;
+                <span class="k">else</span> <span class="k">if</span> (tmp[v] &amp; <span class="n">1</span>) ++res;
+                ++tmp[v];
+            }
+            f[i][j] = res;
+        }
+        <span class="k">for</span> (<span class="k">int</span> p = L[i]; p &lt;= n; ++p) tmp[a[p]] = <span class="n">0</span>;
+    }
+
+    <span class="k">int</span> lastans = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> l0, r0;
+        <span class="k">cin</span> &gt;&gt; l0 &gt;&gt; r0;
+        <span class="k">int</span> l = (l0 + lastans) % n + <span class="n">1</span>;
+        <span class="k">int</span> r = (r0 + lastans) % n + <span class="n">1</span>;
+        <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+        lastans = <span class="f">query</span>(l, r);
+        <span class="k">cout</span> &lt;&lt; lastans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b168">关键片段拆解</div><table class="lines"><thead><tr><th id="b169">片段</th><th id="b170">作用</th></tr></thead><tbody><tr><td id="b171"><code>B = max(1, min(n, 450));</code></td><td id="b172">把块长略调大至 450，将块数压到 223 以内，既稳控 `cnt[240][100005]` 在 96 MB 以内，又兼顾预处理与查询速度。</td></tr><tr><td id="b173"><code>if (cur &gt; 0 &amp;&amp; (cur &amp; 1) == 0) --res; else if (cur &amp; 1) ++res;</code></td><td id="b174">用增量转移处理奇偶切换：0 变 1 不动，奇变正偶 +1，正偶变奇 -1，即使同一数字在散块中出现多次也完全精确。</td></tr></tbody></table><div class="box warn"><div class="t" id="b175">这题最容易错的地方</div><ul><li id="b176">忘记判断 `cur > 0` 会把「从 0 次变成 1 次」误判为「从偶数变成奇数」，导致答案凭空多减 1。</li><li id="b177">本题解密公式是 `(l0 + lastans) % n + 1`（没有 `- 1`），与 P4168 不同，读题时务必核对公式细节。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b178">延伸阅读 / 参考</div><ul><li id="b179">OI Wiki · 分块思想</li><li id="b180">hzwer 数列分块入门 1–9</li><li id="b181">《算法竞赛进阶指南》· 分块</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握数列分块的两大核心范式——「块内有序副本 + 懒标记」与「静态整块预处理 + 散块候选合并」，理解块长平衡与内存控制。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 数列分块基础：整块打标记与散块重构骨架</a><a class="rt-i lv1" href="#b26" data-t="b26">推导 · 为何整块加不破坏有序性，以及块内二分的块长调优</a><a class="rt-i lv1" href="#b37" data-t="b37">落地 · 教主的魔法：区间加与查询区间 &gt;= c 的元素个数</a><a class="rt-i lv1" href="#b61" data-t="b61">说明 · 静态块间预处理：整块查表 + 散块候选合并</a><a class="rt-i lv1" href="#b84" data-t="b84">推导 · 为何区间众数候选集只需「中间整块众数 ∪ 两散块」</a><a class="rt-i lv1" href="#b95" data-t="b95">落地 · 用法 · 静态在线区间众数：块间预处理 + 散块候选合并</a><a class="rt-i lv2" href="#b118" data-t="b118">数列分块最容易犯的 4 个错</a><a class="rt-i lv2" href="#b123" data-t="b123">自己动手复现</a><a class="rt-i lv1" href="#b126" data-t="b126">数学补给 · 根号平衡的均值不等式与块长调参</a><a class="rt-i lv2" href="#b130" data-t="b130">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b134" data-t="b134">挑战题 · [TJOI2009] 开关（区间翻转与计数）</a><a class="rt-i lv1" href="#b157" data-t="b157">挑战 2 · 作诗（在线区间出现正偶数次的元素种数）</a><a class="rt-i lv2" href="#b178" data-t="b178">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="113.html">← 113 整体二分</a><a href="115.html">115 带修莫队与回滚莫队 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

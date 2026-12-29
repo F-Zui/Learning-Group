@@ -1,509 +1,585 @@
 # -*- coding: utf-8 -*-
-"""第 12 节 · 结构体与多关键字排序"""
-import sys, os
+"""第 12 节 · 经典排序算法全解：快排、归并、堆排与基数排序"""
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dsl import *  # noqa
 
 SEC = []
 
-SEC.append(P("前 11 节里，一个数组只装一种东西：全是成绩，或全是坐标。可真实题目里，一个学生同时有学号、语文、数学、英语、总分，"
-             "而且要求<b>按总分排、总分相同看语文、还相同看学号</b>。裸数组排不动这种题——学号一个数组、总分一个数组，一排序就对不上号。"
-             "<b>结构体把多个字段打包成一个整体</b>，排序时整包一起搬，字段之间的对应关系才不会散。"))
+# 0. 本节概述
+SEC.append(P("竞赛中虽常用 <code>std::sort</code>，但拉开差距的题目考的是排序背后的<b>核心机制</b>：三路随机快排防退化与快速选择、归并排序顺手统计逆序对与 CDQ 分治、原地堆排序严格 O(1) 空间、256 进制基数排序绕开比较下界做到 O(n)。"))
+SEC.append(P("本节按四个主题依次闭环：先建立比较模型下界与 8 种排序选型框架并落地三路快排（P1177），再依次攻克归并排序与逆序对（P1908）、原地堆排序（P1177）以及 256 进制 LSD 基数排序（P1271）。"))
+SEC.append(Q("基于两两比较的排序下界是 Ω(n log n)；想要更快，必须利用值域或进制位信息（计数/基数排序）；想要在排序过程中顺带统计跨区间信息，必须手写归并分治。"))
 
-# ---------------------------------------------------------------- 新语法
-SEC.append(DERIVE(
-    "一个学生五个字段：排序时怎么不散架？",
-    [P("一个学生同时有学号、语文、数学、英语、总分。若把它们分别存进五个数组，<code>sort</code> 只搬得动其中一个，"
-       "排完总分，学号还在原地——整张表就对不上人了。"),
-     P("手写交换五个数组？漏搬一个就前功尽弃。需要的是一个新类型：把五个字段打成一个整体，排序时整包搬走。")],
-    [
-        ("先声明一个新类型",
-         [P("<code>struct</code> 后面跟名字、一对花括号、里面是普通变量声明，最后是一个<b>不能漏的分号</b>。"),
-          C("struct 名字 {\n    类型 字段1;\n    类型 字段2;\n};          // ← 这个分号不能漏", "struct 的标准形状")],
-         [P("漏掉那个分号，编译器会在<b>下一个函数</b>处报 <code>expected ';' before ...</code>，"
-            "报错行号离真正的坑差几十行——这是最常见的“看一眼就知道”的错误。")]),
-        ("字段就是普通变量声明",
-         [P("字段可以是 <code>int</code>、<code>double</code>、<code>string</code>，甚至数组；声明方式与你在函数里写局部变量完全一样。"
-            "名字习惯首字母大写：<code>Stu</code>、<code>Node</code>。"),
-          T(["组成部分", "含义 / 格式要求"], [
-              ["struct", "声明一个新类型。字段就是普通变量声明，可以是 <code>int</code>、<code>double</code>、<code>string</code>，甚至数组。"],
-              ["名字", "习惯首字母大写：<code>Stu</code>、<code>Node</code>。用法和 <code>int</code> 一样：<code>Stu a;</code>、<code>Stu s[305];</code>。"],
-              ["结尾 ;", "必须有。漏了会让后面几十行一起报 <code>expected ';'</code>，错误行号离真正的坑很远。"],
-          ])],
-         [P("<code>Stu s[305]</code> 一次开出 305 个学生，<code>s[i].id</code> 取第 i 个的学号；"
-            "每个元素都和 <code>int</code> 数组的元素一样按顺序排布。")]),
-        ("像 int 一样定义、赋值、访问",
-         [C(r'''struct Stu {
-    int id;
-    int sum;
-};                             // 分号不能漏
-
-int main() {
-    Stu a;                     // 像 int 一样定义变量
-    a.id = 1;  a.sum = 265;
-    Stu s[3];                  // s[0]、s[1]、s[2] 各是一个学生
-    s[1].sum = 244;
-    cout << a.id << " " << s[1].sum << "\n";
-}''', "示例")],
-         [P("这段输出 <code>1 244</code>。字段用点号访问，和结构体变量本身一样是普通左值——"
-            "可以读、可以写，也可以整个结构体赋值。但要注意：局部结构体变量<b>不会自动初始化</b>，"
-            "<code>Stu a;</code> 之后 <code>a.sum</code> 是随机值，读之前必须先写。")]),
+# ==========================================================================
+# 主题 1：比较排序下界、8 种排序选型与三路随机快排
+# ==========================================================================
+SEC.append(INTRO(
+    "排序算法全景与三路快速排序骨架",
+    what=[P("排序按信息来源分为<b>比较排序</b>（仅凭两两大小比较决定顺序，如快排、归并、堆排）和<b>非比较排序</b>（利用整数值域或进制位直接分桶，如计数、基数排序）。三路快排将区间划分为 <code>&lt; pivot</code>、<code>== pivot</code>、<code>&gt; pivot</code> 三段，彻底消除重复元素退化。")],
+    can=[L([
+        "依据数据规模、额外空间与稳定性要求，在 8 种经典排序中精准选型；",
+        "理解 <code>std::sort</code>（Introsort：快排 + 深度过深切堆排 + 小区间切插入）的工程设计；",
+        "用三路随机划分实现期望 O(n log n)、全相等数据 O(n) 的原地快速排序。",
+    ])],
+    frame=[
+        T(["算法", "平均时间", "最坏时间", "额外空间", "稳定性", "核心适用场景"], [
+            ["插入排序", "O(n^2)", "O(n^2)", "O(1)", "稳定", "n ≤ 32 小区间或基本有序数组"],
+            ["冒泡 / 选择", "O(n^2)", "O(n^2)", "O(1)", "冒泡稳 / 选择不稳", "教学理解，竞赛基本不用"],
+            ["希尔排序", "O(n^1.3)", "O(n^2)", "O(1)", "不稳定", "缩小增量插入，依赖步长序列"],
+            ["快速排序（三路随机）", "O(n log n)", "O(n log n) 期望", "O(log n)", "不稳定", "常数极小，原地划分与第 k 小"],
+            ["归并排序", "O(n log n)", "O(n log n)", "O(n)", "稳定", "稳定排序、逆序对、CDQ 分治"],
+            ["堆排序", "O(n log n)", "O(n log n)", "O(1)", "不稳定", "严格 O(1) 空间 + 最坏 O(n log n)"],
+            ["计数排序", "O(n + V)", "O(n + V)", "O(V)", "稳定", "值域 V ≤ 10^6 的整数排序"],
+            ["基数排序（LSD）", "O(d(n + B))", "O(d(n + B))", "O(n + B)", "稳定", "大数据整数排序、后缀数组"],
+        ]),
+        C(r'''// 三路划分循环不变量：[l, lt-1] < pivot，[lt, i-1] == pivot，[gt+1, r] > pivot
+int lt = l, i = l, gt = r;
+while (i <= gt) {
+    if (a[i] < pivot) swap(a[lt++], a[i++]);
+    else if (a[i] > pivot) swap(a[i], a[gt--]);
+    else ++i;
+}''', "荷兰国旗三路划分骨架"),
     ],
-    [P("<b>struct 名字 { 类型 字段; ... };</b> 就是一个新类型，用法和 <code>int</code> 完全平行——"
-       "定义变量、开数组、整体赋值、用点号访问字段。排序时它整包搬动，字段之间的对应关系不会散。"),
-     WARN("两条硬规矩", [
-         "结构体定义结尾的 <code>};</code> 分号不能漏，漏了会让后面几十行一起报 <code>expected ';'</code>。",
-         "局部结构体变量<b>不会自动初始化</b>：<code>Stu a;</code> 之后 <code>a.sum</code> 是随机值，读之前必须先写。",
-     ])],
-    cover="覆盖：struct 定义 / 字段 / 结构体数组 / 初始化",
+    cover="覆盖：8 种经典排序全景表 / Introsort / 三路快排骨架",
     think=[
-        ("把 <code>struct</code> 换成 <code>pair&lt;int,int&gt;</code>，两关键字排序怎么写？三关键字呢？什么时候该退回 struct？",
-         "<code>pair&lt;int,int&gt;</code> 两关键字直接 <code>sort(v.begin(), v.end())</code> 就是按 first、再按 second 升序；要混合方向就传 lambda："
-         "<code>[](const pair&lt;int,int&gt; &amp;a, const pair&lt;int,int&gt; &amp;b) { return a.first != b.first ? a.first &gt; b.first : a.second &lt; b.second; }</code>。"
-         "三关键字 pair 就不够了，得用 <code>tuple</code>（配 tie 比较）或者退回 struct。<br>"
-         "什么时候退回 struct：字段超过两个、字段有名字（id / sum / ch 比 first / second 好读）、要带 string 或数组字段、比较规则要在多处复用。"
-         "常见错路是硬用 pair 套 pair（<code>pair&lt;int, pair&lt;int,int&gt;&gt;</code>），可读性立刻崩掉。"),
+        ("堆排序和归并排序最坏都是 O(n log n)，为什么现实中快排平均更快？",
+         "结论：缓存局部性（Cache Locality）和元素比较交换次数决定了常数差距。理由：快排是顺序扫描连续内存，极度友好 CPU 缓存行；堆排序每次下沉都在下标 i 与 2i 之间大跨度跳跃，缓存未命中率高；归并排序需要频繁在原数组与辅助数组之间整段搬运。常见错路：只看大 O 符号，误认为同阶算法跑起来一样快。"),
     ],
 ))
 
-SEC.append(DIAG("matrix", cap="Stu 数组就是一张 6 行 × 4 列的表：sort 搬的是整行",
-    head_row=["语文", "数学", "英语", "总分"], head_col=["1", "2", "3", "4", "5", "6"],
-    rows=[["90", "67", "80", "237"],
-          ["87", "66", "91", "244"],
-          ["78", "89", "91", "258"],
-          ["88", "99", "77", "264"],
-          ["67", "89", "64", "220"],
-          ["78", "89", "98", "265"]],
-    hl=[(5, 3)],
-    note="行号就是学号（输入顺序）。学号 6 的 78 + 89 + 98 = 265，正是样例第一名；排序时这 4 个字段一起移动，id 不会和 sum 错位。"))
-
 SEC.append(DERIVE(
-    "排 a[0..n−1]：第二个参数到底写 a+n 还是 a+n−1？",
-    [P("要排一个数组，<code>sort</code> 却不要“长度”，要两个指针。多写一个 <code>-1</code>，最后一个元素就不参与排序，"
-       "症状是“答案总是差一名”的 WA，样例还可能刚好过。"),
-     P("另一个方向的困难：题目要降序。难道还得手写一个比较函数？")],
-    [
-        ("先看区间：左闭右开",
-         [P("<code>sort</code> 的第一个参数是首指针，第二个是<b>尾后指针</b>——最后一个元素的下一个位置。"
-            "所以排 <code>a[0..n−1]</code>，第二个参数写 <code>a + n</code>，正好不包含 <code>a[n]</code>。"),
-          C("sort(首指针, 尾后指针);              // 默认升序\nsort(首指针, 尾后指针, 比较器);      // 自定义顺序", "两种签名"),
-          T(["参数", "含义"], [
-              ["首指针", "第一个元素的地址：<code>a</code>。"],
-              ["尾后指针", "最后一个元素<b>下一个</b>位置的地址。排 a[0..n−1] 就写 <code>a + n</code>。"],
-              ["比较器", "省略时按 <code>&lt;</code> 升序；结构体数组必须自己传。"],
-              ["复杂度", "O(n log n)。n = 10⁶ 约 2×10⁷ 次比较，1 秒内跑完。"],
-          ])],
-         [P("<code>sort(a, a + 6)</code> 排 6 个；<code>sort(a, a + 6 - 1)</code> 只排 5 个，<code>a[5]</code> 原地不动。"
-            "1 下标数组写成 <code>sort(a + 1, a + n + 1)</code>，末尾是 <code>+ n + 1</code>，不是 <code>+ n</code>。")]),
-        ("看清三种常用形态",
-         [C(r'''int main() {
-    int a[6] = {5, 2, 8, 1, 9, 3};
-    sort(a, a + 6);                  // 排 a[0..5] → 1 2 3 5 8 9
-    sort(a, a + 3);                  // 只排前 3 个
-    sort(a, a + 6, greater<int>());  // 降序 → 9 8 5 3 2 1
-
-    int b[6] = {5, 2, 8, 1, 9, 3};
-    sort(b + 1, b + 6);              // 1 下标：排 b[1..5]，b[0] 不动
-}''', "同一份数据，四种区间")],
-         [P("<code>sort(a, a + 3)</code> 之后前三个变成 2 5 8，后三个仍是 1 9 3 的原顺序——"
-            "区间右端不包含在排序范围里，这件事每个用例都能看出来。")]),
-        ("要降序就用 greater<类型>()",
-         [P("<code>greater&lt;int&gt;</code> 是标准库自带的比较器，含义是“大的排在前面”。它是个<b>类型</b>，"
-            "而 <code>sort</code> 的第三个参数要一个<b>值</b>，所以末尾那对圆括号是在构造对象，不能漏。"),
-          C("sort(a, a + n, greater<类型>());", "签名"),
-          C(r'''int main() {
-    int a[5] = {3, 1, 4, 1, 5};
-    sort(a, a + 5, greater<int>());       // 5 4 3 1 1
-}''', "降序一行"),
-          T(["写法", "含义"], [
-              ["&lt;类型&gt;", "尖括号里写元素类型，必须和数组元素类型一致。"],
-              ["末尾 ()", "这对圆括号是“构造一个对象”。漏了就语法错误：<code>greater&lt;int&gt;</code> 只是类型，类型不能当值传。"],
-              ["等价", "<code>greater&lt;int&gt;()</code> 等价于 <code>[](int x, int y) { return x &gt; y; }</code>。"],
-          ])],
-         [P("<code>sort(a, a + 5, greater&lt;int&gt;)</code> 编译报错，提示 <code>expected primary-expression</code>；"
-            "补上 <code>()</code> 输出 5 4 3 1 1。同族的 <code>less&lt;int&gt;()</code> 就是 <code>&lt;</code>，"
-            "也正是 sort 省略比较器时的默认行为。")]),
-    ],
-    [P("<b>sort(首指针, 尾后指针)</b> 排左闭右开区间，默认升序；<b>sort(首, 尾后, greater&lt;类型&gt;())</b> 降序。"
-       "右端点写 <code>a + n</code>，写成 <code>a + n - 1</code> 就漏掉最后一个元素。"),
-     WARN("两个最常见的差一位", [
-         "<code>sort(a, a + n - 1)</code> 只排了 n−1 个，最后一个不参与——最常见的差一位。",
-         "1 下标数组写成 <code>sort(a + 1, a + n + 1)</code>，末尾是 <code>+ n + 1</code>，别抄成 <code>+ n</code>。",
-     ])],
-    cover="覆盖：sort 区间 / greater 降序 / 复杂度",
-))
-
-SEC.append(DERIVE(
-    "规则有三层：怎么告诉 sort 谁排前面？",
-    [P("奖学金按“总分降序 → 语文降序 → 学号升序”排。三个条件一起说才完整，可 <code>sort</code> 只会比较两个元素，"
-       "它需要你回答一个更小的问题：<b>a 和 b 两个人，谁该排在前面？</b>"),
-     P("回答这个问题的函数，返回值该是什么？哪些写法会让 <code>sort</code> 直接崩？只在一个地方用的规则，"
-       "还要专门起个全局函数名吗？")],
-    [
-        ("先定返回值：只回答“a 该不该在前”",
-         [P("比较器返回 <code>bool</code>：<code>true</code> 表示 a 排在 b 前面。它不是返回差值，也不是返回“谁更小”，"
-            "而是<b>优先级</b>。参数用 <code>const T &amp;</code>：按引用传、避免每个元素整包复制，"
-            "<code>const</code> 保证比较时不改数据。"),
-          C("bool cmp(const T &a, const T &b) {\n    return a.键 < b.键;      // 返回 true ⇒ a 排在 b 前面\n}", "比较器签名"),
-          T(["组成部分", "含义"], [
-              ["返回值", "<code>bool</code>，只回答“a 该不该排在 b 前面”，不是返回差值，也不是返回“a 更小”。"],
-              ["const T &amp;", "按引用传，避免每个元素被整包复制；<code>const</code> 保证比较时不改数据。"],
-              ["运算符", "只写严格不等 <code>&lt;</code> 或 <code>&gt;</code>，<b>绝不能写 <code>&lt;=</code>、<code>&gt;=</code></b>。"],
-              ["严格弱序", "<code>cmp(a,a)</code> 必须为 false；<code>cmp(a,b)</code> 与 <code>cmp(b,a)</code> 不能同时为 true；必须可传递。"],
-          ])],
-         [P("<code>cmpBig(a,b) { return a &gt; b; }</code> 让大的在前，是降序；换成 <code>a &lt; b</code> 就是升序。"
-            "同一个不等式，方向换一下就是另一个算法。")]),
-        ("再看严格弱序：为什么绝不能用 >=",
-         [P("<code>std::sort</code> 的分区循环只依赖三条假设：<code>cmp(a,a)</code> 为 false；<code>cmp(a,b)</code> 与 "
-            "<code>cmp(b,a)</code> 不同时为 true；可传递。写成 <code>&gt;=</code> 就破坏了第一条。"),
-          C(r'''bool cmpBig(int a, int b) { return a > b; }   // 降序：大的在前
-bool bad(int a, int b) { return a >= b; }     // cmp(a,a) 竟返回 true
-
-int main() {
-    int a[5] = {3, 1, 4, 1, 5};
-    sort(a, a + 5, cmpBig);                   // 5 4 3 1 1
-    sort(a, a + 5, bad);                      // 可能直接 RE
-}''', "同一份数据，两种比较器两种命运")],
-         [P("<code>bad(3, 3)</code> 返回 <code>true</code>——“等于 pivot 也算小”，分区指针停不下来，"
-            "会一路越过数组末尾写内存。症状是 <b>RE</b> 而不是编译错误；换成 <code>&gt;</code> 之后立刻恢复正常。")]),
-        ("不想另起名字：lambda 就地写",
-         [P("只在一个 <code>sort</code> 里用一次的规则，不必在全局占一个名字。lambda 直接写在第三个参数的位置："
-            "<code>[]</code> 是捕获列表（空表示不用外部变量，<code>[&amp;]</code> 表示按引用用外部变量），"
-            "后面跟参数列表与函数体，整个 lambda 写完再用 <code>);</code> 收尾。"),
-          C("sort(a, a + n, [](const T &x, const T &y) { return 条件; });", "lambda 的位置"),
-          T(["组成部分", "含义"], [
-              ["[]", "捕获列表：空表示不用外部变量；<code>[&amp;]</code> 表示按引用用外部变量。"],
-              ["(参数)", "和普通函数形参一样，写 <code>const T &amp;</code> 最省。"],
-              ["位置", "就地写在 <code>sort</code> 第三个参数处，不必在全局另起一个函数；整个 lambda 后用 <code>)</code> 和 <code>;</code> 收尾。"],
-          ]),
-          C(r'''struct Stu { int id, sum; };
-
-int main() {
-    Stu s[3] = {{1, 240}, {2, 265}, {3, 240}};
-    sort(s, s + 3, [](const Stu &x, const Stu &y) {
-        if (x.sum != y.sum) return x.sum > y.sum;   // 总分降序
-        return x.id < y.id;                         // 学号升序兜底
-    });
-}''', "带兜底的多关键字 lambda")],
-         [P("这段把 {1,240}、{2,265}、{3,240} 排成 265、240（学号 1）、240（学号 3）——"
-            "总分相同时靠第二行 <code>x.id &lt; y.id</code> 分出先后，这正是“严格弱序”在代码里的样子。")]),
-    ],
-    [P("<b>比较器是一个返回 bool 的函数</b>，回答“a 是否该排在 b 前面”；参数写 <code>const T &amp;</code>，"
-       "运算符只能用严格不等号。只在一个地方用的规则，用 lambda 就地写，不必另起名字。"),
-     WARN("两条不能碰的线", [
-         "只用 <code>&lt;</code> 或 <code>&gt;</code>；写 <code>&gt;=</code> 时 <code>cmp(a,a)</code> 返回 true，"
-         "<code>std::sort</code> 可能越界写内存，症状是 RE 或随机 WA。",
-         "lambda 里不能修改未被捕获的外部变量，编译会直接报错；只在一个排序里用的比较器，lambda 比全局函数更清楚。",
-     ])],
-    cover="覆盖：cmp 比较器 / 严格弱序 / lambda",
+    "比较排序为何无法突破 Ω(n log n)？如何破壁？",
+    [P("快排、归并、堆排都停在 O(n log n)，为什么不存在 O(n) 的通用比较排序？而基数排序又凭什么做到 O(n)？")],
+    [("决策树下界：比较排序的理论铁律",
+      [P("n 个互异元素有 n! 种排列。任何仅靠两两比较决定分支的排序算法都对应一棵二叉树（决策树），叶子数至少为 n!。高度为 h 的二叉树最多有 2<sup>h</sup> 个叶子，故 2<sup>h</sup> ≥ n!，由斯特林近似得 h ≥ log<sub>2</sub>(n!) = Ω(n log n)。")],
+      [P("验证：n = 3 时 3! = 6，2<sup>2</sup> = 4 &lt; 6 ≤ 8 = 2<sup>3</sup>，最坏至少需要 3 次比较。")]),
+     ("破壁思路：改用值域下标映射跳出二叉树模型",
+      [P("已知元素是范围有限的整数（如 0 ≤ a<sub>i</sub> &lt; 2<sup>32</sup>）时，直接把数值的 256 进制位当作桶下标，一次可分出 256 个分支而非 2 个，跳出比较决策树，复杂度降为 O(d · (n + B))。")],
+      [P("验证：对 10<sup>6</sup> 个 32 位无符号整数做 256 进制基数排序，只需 d = 4 趟计数入桶，总操作约 4 × 10<sup>6</sup> 次，通常快于 <code>std::sort</code>。")])],
+    [P("通用排序认准 <code>std::sort</code> / <code>std::stable_sort</code>；需防卡且省空间用三路随机快排或堆排；需统计跨区间信息用归并；海量整数排序选 256 进制基数排序。")],
+    cover="覆盖：Ω(n log n) 决策树下界 / 非比较排序破壁原理",
     think=[
-        ("两个人总分、语文都相同时，cmp 最后写 <code>a.id &lt; b.id;</code> 与写 <code>return false;</code> 有什么区别？后者破坏了哪条公理？",
-         "写 <code>a.id &lt; b.id</code>：这两人有了确定次序（学号小的在前），cmp(a,b) 与 cmp(b,a) 恰有一个为 true，任意两人都可比，结果可复现。"
-         "写 <code>return false</code>：两个方向都返回 false，等于宣布“这两人等价”——严格说它并不违反那三条公理（非自反、非对称、传递都还成立，等价类本身是合法的），"
-         "丢掉的是<b>全序</b>：他们不再有确定先后，而 sort 不稳定，最终顺序由实现和分区过程决定，同一份代码换个数据规模就可能变；"
-         "正文说“严格弱序被破坏”，指的后果就是这个不可复现。真正会破坏非自反的是写 <code>&gt;=</code>，那个会让 sort 越界，症状是 RE。<br>"
-         "常见错路是拿样例“恰好没变”来证明自己没问题。"),
-        ("只按总分排序、不加学号兜底时，两个 250 分的同学谁在前？这个答案由什么决定？为什么不能指望它？",
-         "不确定，谁在前由 sort 的实现决定：它不稳定，两个“等价”元素在分区、交换过程中谁先谁后没有保证，跟你输入的先后也没有必然关系。"
-         "所以这次跑 A 在前、下次数据量一变可能就 B 在前——不能指望，也不能拿样例“恰好对”当证据。<br>"
-         "常见错路是只写总分一个关键字就提交，本地样例又刚好没有并列，于是以为对了；正解是加一个唯一键兜底（学号或输入下标）。"),
+        ("为什么朴素二路快排在遇到「10 万个完全相同的数」时会退化成 O(n^2)？三路划分怎么解决？",
+         "结论：若二路划分把等于基准值 pivot 的元素全分到同一侧，每次区间只缩小 1，递归深度退化为 n 导致 TLE。理由：全相等数组无论怎么随机选 pivot，值都完全一样；三路划分把区间分成 (&lt; pivot) / (== pivot) / (&gt; pivot) 三段，等于段直接就位不再递归，全相等数据直接退化成 O(n)。常见错路：只加了随机选基准，以为就能防住所有退化数据。"),
     ],
 ))
 
-SEC.append(DERIVE(
-    "三个关键字不想写三层 if：有没有更笨但更稳的办法？",
-    [P("cmp 里写三层 <code>if</code> 能过，但关键字再多几层、优先级再调一次，这函数就没人看得懂了；"
-       "写反一个不等号，整题全错。"),
-     P("能不能让每一趟只比较一个键，把“优先级”交给排序的<b>顺序</b>去表达？这要求排序能保住上一趟的结果——"
-       "而 <code>sort</code> 恰好不保证这件事。")],
-    [
-        ("先要一个“稳定”的排序",
-         [P("<b>稳定</b>的意思是：比较器认为等价的两个元素，排序后仍按原来的先后排列。<code>sort</code> 不保证这一点，"
-            "<code>stable_sort</code> 保证。"),
-          C("stable_sort(首, 尾后, 比较器);     // 认为“相等”的元素保持原有先后", "签名"),
-          T(["性质", "含义"], [
-              ["稳定", "比较器认为等价的两个元素，排序后仍按原来的顺序排列；<code>sort</code> 不保证这一点。"],
-              ["用法", "多关键字：<b>从最次要的键排到最重要的键</b>，每趟都用 <code>stable_sort</code>。"],
-              ["代价", "多花 O(n) 内存，常数略大；n ≤ 10⁵ 完全够用。"],
-          ])],
-         [P("三个学生总分都是 240、输入顺序是 1、2、3。先用 <code>sort</code> 按学号排、再用 <code>stable_sort</code> "
-            "按总分排，输出仍是 1、2、3——上一趟的次序被完整保留了下来。")]),
-        ("从最次要的键排到最重要的键",
-         [P("先按学号（最次要、且唯一）排一趟，再按语文排，最后按总分排。每一趟都把上一趟的结果当作“相等的默认顺序”，"
-            "于是主要键相同的人，自动保持次要键的次序。"),
-          C(r'''// 假设已有例题里的 Stu s[] 与 n：目标 总分降序 → 语文降序 → 学号升序
-sort(s, s + n, [](const Stu &a, const Stu &b) { return a.id < b.id; });
-stable_sort(s, s + n, [](const Stu &a, const Stu &b) { return a.ch > b.ch; });
-stable_sort(s, s + n, [](const Stu &a, const Stu &b) { return a.sum > b.sum; });''', "三趟 stable_sort")],
-         [P("样例 6 个学生跑完三趟，输出与一次 cmp 的三层 if 逐字节相同——"
-            "两种写法的差别只在“哪种更不容易写反优先级”。")]),
-        ("反过来排就前功尽弃",
-         [P("如果先排主键（总分）、再排次键（语文），最后一趟会把总分相同的次序重新打乱，等于前面的工作全白做。"),
-          P("所以顺序只有一个方向：<b>最次要 → 最重要</b>。第一趟按唯一键（如学号）排时，用 <code>sort</code> 也不会错，"
-            "因为根本没有并列。")],
-         [P("把上面三行倒过来（先 sum、再 ch、最后 id），语文不同但总分相同的学生就会被学号顺序覆盖，"
-            "输出与题目要求不符。")]),
-    ],
-    [P("<b>stable_sort 保证等价元素保持原有先后</b>；多关键字排序就“从最次要的键排到最重要的键”，"
-       "每趟只写一个不等式。代价是多花 O(n) 内存序，n ≤ 10⁵ 完全够用。"),
-     WARN("顺序只有一个方向", [
-         "顺序必须从次要到主要。反过来先排主键，后面几趟会把主键重新打乱。",
-         "第一趟按唯一键（如学号）排，用 <code>sort</code> 也不会错，因为根本没有并列。",
-     ])],
-    cover="覆盖：stable_sort / 稳定排序 / 多关键字分层",
-    think=[
-        ("字段有 6 个关键字时，你写 6 层 if 还是逐层 stable_sort？两种写法各要多少次比较、几趟排序？",
-         "关键字少（2~3 个）时写多层 if 更划算：一次 sort 是 O(n log n) 次比较，每次最多 6 次字段比较，总计约 6·n log n 次字段访问。"
-         "关键字多、优先级容易写错时改用逐层 stable_sort：从最次要的键排到最重要的键，6 个键就是 6 趟，每趟 O(n log n) 次比较、每次只比一个字段，比较总次数同量级，"
-         "但要多花 O(n) 内存、常数乘 6。<br>所以选的依据不是“快”，而是“哪种更不容易把优先级写反”。"
-         "常见错路是先排主键再排次键——stable_sort 必须从次要到主要，反过来后面几趟会把主键重新打乱。"),
-        ("若题目要求“总分相同的人按<b>输入顺序</b>输出”，用 sort＋下标 与 stable_sort 哪个更短？哪个更不容易写错？",
-         "<code>stable_sort</code> 更短：<code>stable_sort(v.begin(), v.end(), [](const Stu &amp;a, const Stu &amp;b) { return a.sum &gt; b.sum; })</code> 一行，"
-         "等价元素自动保持输入顺序，结构体里不用加字段。sort 加下标也能做：存 idx，cmp 里写 <code>a.sum != b.sum ? a.sum &gt; b.sum : a.idx &lt; b.idx</code>，多一个字段、多一层判断。<br>"
-         "更不容易写错的是 stable_sort：不用想兜底、不用管方向，代价是多 O(n) 内存。"
-         "常见错路是用 <code>sort</code> 却以为它稳定——sort 不保证，等价元素的次序完全可能被打乱。"),
-    ],
-))
-
-
-# ---------------------------------------------------------------- 例题
 SEC.append(WALK(
-    "三个优先级，写成三层 if",
-    [P('例题 · 奖学金 · <a href="https://www.luogu.com.cn/problem/P1093" target="_blank" rel="noopener">洛谷 P1093</a> <span class="badge diff">普及-</span>'),
-     P("输入第一行一个整数 n，表示学生人数（n 不超过 300，且至少有 5 人）。"),
-     P("接下来 n 行，每行三个整数（0~100），依次是语文、数学、英语成绩。学生按输入顺序编号为 1 到 n。"),
-     P("按总分从高到低排序；总分相同按语文从高到低；语文也相同按学号从小到大。输出前 5 名，每行两个整数：学号、总分。"),
-     C("输入：\n6\n90 67 80\n87 66 91\n78 89 91\n88 99 77\n67 89 64\n78 89 98\n"
-       "输出：\n6 265\n4 264\n3 258\n2 244\n1 237", "样例")],
-    [
-        ("struct：五个字段打成一个包",
-         [C(r'''struct Stu {
-    int id;            // 原始下标：输入顺序就是学号，排序后靠它认人
-    int ch, ma, en;    // 语文、数学、英语
-    int sum;           // 总分：输入时就算好，别在 cmp 里反复加
-};''', "Stu")],
-         [P("5 个字段打成一个包。排序搬动的是整个 <code>Stu</code>，学号和总分的对应关系不会散。"
-            "<code>sum</code> 在输入时就算好：放进 <code>cmp</code> 里每次现算，一次排序要多做 O(n log n) 次加法。")]),
-        ("读入时记下原始下标、算好总分",
-         [C(r'''    int n;
-    cin >> n;
-    Stu s[305];
-    for (int i = 0; i < n; ++i) {
-        s[i].id = i + 1;                        // 先记下原始下标，排完序就找不回来了
-        cin >> s[i].ch >> s[i].ma >> s[i].en;
-        s[i].sum = s[i].ch + s[i].ma + s[i].en;
-    }''', "读入")],
-         [P("<code>s[i].id = i + 1;</code> 必须在排序<b>之前</b>把原始下标存进结构体。排完序 <code>s[k]</code> 是第 k 名，"
-            "只有 <code>id</code> 能告诉你他是谁。")]),
-        ("cmp：三层 if，第一个不同的键就定胜负",
-         [C(r'''// 返回 true 表示 a 应排在 b 前面
-bool cmp(const Stu &a, const Stu &b) {
-    if (a.sum != b.sum) return a.sum > b.sum;   // 第一关键字：总分降序
-    if (a.ch  != b.ch ) return a.ch  > b.ch;    // 第二关键字：语文降序
-    return a.id < b.id;                         // 第三关键字：学号升序
-}''', "三层比较")],
-         [P("<code>const Stu &amp;</code> 省下数百次结构体拷贝，也防止比较过程改坏数据。每一层都是“先判不同再比较”，"
-            "不能写成 <code>a.sum &gt;= b.sum</code>。最后一层不是顺便加的：学号唯一，它把平局彻底消掉，"
-            "少了它，总分语文都相同的人会互相“不小于”，严格弱序被破坏。")]),
-        ("排序 + 输出前 5 名",
-         [C(r'''    sort(s, s + n, cmp);                        // 左闭右开：覆盖 s[0] ~ s[n-1]
-
-    for (int i = 0; i < 5 && i < n; ++i)
-        cout << s[i].id << " " << s[i].sum << "\n";''', "排序与输出")],
-         [P("左闭右开 <code>[s+0, s+n)</code> 正好覆盖 <code>s[0]~s[n−1]</code>，写成 <code>s+n−1</code> 会漏掉最后一个。"
-            "输出用 <code>i &lt; 5 &amp;&amp; i &lt; n</code> 双保险：题目保证 n ≥ 5，但这样写不依赖题面。")]),
-        ("完整程序",
-         [C(r'''#include <bits/stdc++.h>
+    "随机化三路快速排序：把 O(n^2) 退化彻底堵死",
+    [P('例题 · 【模板】排序 · <a href="https://www.luogu.com.cn/problem/P1177" target="_blank" rel="noopener">洛谷 P1177</a> <span class="badge diff">普及-</span> —— 将 N（1 ≤ N ≤ 10<sup>5</sup>）个正整数（≤ 10<sup>9</sup>）升序输出，含大量重复元素与有序卡常测试点。'),
+     C("输入：\n5\n4 2 4 5 1\n\n输出：\n1 2 4 4 5", "样例")],
+    [("① 随机选基准 + 三路划分",
+      [P("用 <code>mt19937</code> 在 <code>[l, r]</code> 内等概率选 <code>pivot</code>，再用三指针 <code>lt / i / gt</code> 划分三段。"),
+       C(r'''mt19937 rng(20261228);
+int pivot = a[l + (int)(rng() % (r - l + 1))];
+int lt = l, i = l, gt = r;
+while (i <= gt) {
+    if (a[i] < pivot) swap(a[lt++], a[i++]);
+    else if (a[i] > pivot) swap(a[i], a[gt--]);
+    else ++i;
+}''', "随机基准与三路划分")],
+      [P("不用 <code>rand()</code> 是因 Windows 下 <code>RAND_MAX</code> 仅 32767；<code>a[i] &gt; pivot</code> 交换后 <code>i</code> 不能自增，因为从右端 <code>gt</code> 换来的元素尚未检查，而从 <code>lt</code> 换来的一定等于 pivot。")]),
+     ("② 完整程序（三路随机快排过 P1177）",
+      [P("划分后只递归 <code>[l, lt - 1]</code> 与 <code>[gt + 1, r]</code>，等于段直接归位。"),
+       C(r'''#include <bits/stdc++.h>
 using namespace std;
 
-struct Stu {
-    int id;            // 原始下标：输入顺序就是学号，排序后靠它认人
-    int ch, ma, en;    // 语文、数学、英语
-    int sum;           // 总分：输入时就算好，别在 cmp 里反复加
-};
+mt19937 rng(20261228);
 
-// 返回 true 表示 a 应排在 b 前面
-bool cmp(const Stu &a, const Stu &b) {
-    if (a.sum != b.sum) return a.sum > b.sum;   // 第一关键字：总分降序
-    if (a.ch  != b.ch ) return a.ch  > b.ch;    // 第二关键字：语文降序
-    return a.id < b.id;                         // 第三关键字：学号升序
+void quick_sort(vector<int>& a, int l, int r) {
+    if (l >= r) return;
+    int pivot = a[l + (int)(rng() % (r - l + 1))];
+    int lt = l, i = l, gt = r;
+    while (i <= gt) {
+        if (a[i] < pivot) swap(a[lt++], a[i++]);
+        else if (a[i] > pivot) swap(a[i], a[gt--]);
+        else ++i;
+    }
+    quick_sort(a, l, lt - 1);
+    quick_sort(a, gt + 1, r);
 }
 
 int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
     int n;
-    cin >> n;
-    Stu s[305];
+    if (!(cin >> n)) return 0;
+    vector<int> a(n);
+    for (int i = 0; i < n; ++i) cin >> a[i];
+    quick_sort(a, 0, n - 1);
     for (int i = 0; i < n; ++i) {
-        s[i].id = i + 1;                        // 先记下原始下标，排完序就找不回来了
-        cin >> s[i].ch >> s[i].ma >> s[i].en;
-        s[i].sum = s[i].ch + s[i].ma + s[i].en;
+        if (i) cout << ' ';
+        cout << a[i];
     }
-
-    sort(s, s + n, cmp);                        // 左闭右开：覆盖 s[0] ~ s[n-1]
-
-    for (int i = 0; i < 5 && i < n; ++i)
-        cout << s[i].id << " " << s[i].sum << "\n";
+    cout << '\n';
     return 0;
-}''', "完整代码")],
-         [P("这份程序可以直接提交，构建脚本会拿它做编译自检。样例输出 6 265 / 4 264 / 3 258 / 2 244 / 1 237。")]),
-    ],
-    [P("题型特征：一个对象有多个字段、排序规则一句话说不完——<code>struct</code> + <code>cmp</code>。"
-       "看到“总分相同看语文，语文相同看学号”就该条件反射式地写三层 <code>if</code>。"),
-     P("复杂度：一次 <code>sort</code>，O(n log n)；n = 300 时约 2.5×10³ 次比较，随便过。"),
-     L(["<b>坑</b>：cmp 里用 <code>&gt;=</code> 或 <code>&lt;=</code>，<code>cmp(a,a)</code> 返回 true，典型症状是 RE。",
-        "<b>坑</b>：只写总分一个关键字——测试点专挑“总分相同、语文不同”的构造。",
-        "<b>坑</b>：忘了在排序前记下 <code>id</code>，排完就找不回学号了。"])],
-    cover="覆盖：洛谷 P1093 / 结构体多关键字排序",
-    tags=["模型：struct + cmp", "O(n log n)", "坑：严格弱序 / 平局兜底"],
+}''', "完整代码（三路快排）")],
+      [P("期望时间 O(n log n)，全相等数据退化为 O(n)，递归栈深期望 O(log n)。样例 <code>[4,2,4,5,1]</code> 选 4 划分得 <code>[2,1 | 4,4 | 5]</code>。")])],
+    [P("竞赛用法：掌握三路划分后可顺势写出期望 O(n) 的快速选择（求第 k 小，只递归含目标位置的一侧）。坑点：绝不要把等于 pivot 的元素留在递归区间，也不要固定选端点。")],
+    cover="覆盖：洛谷 P1177 / 三路随机化快速排序",
+    tags=["模型：三路快排", "O(n log n) 期望", "坑：重复元素退化"],
     think=[
-        ("“结构体里存原始下标”这件事还能用在哪？（输出原名次、离散化、排序后映射回原数组、按原顺序输出答案）",
-         "至少四类：输出原名次（P1093 要输出学号，排序把顺序打乱后只有 id 能认人）；离散化时保留原值（原数组要被改写成编号，得先留一份）；"
-         "排序后映射回原数组（按原顺序输出排序结果，或把排名写回原位）；以及需要“稳定”语义又不想换函数时，用下标当第二关键字。<br>"
-         "凡是“排完序还要找回原来那个人或那个位置”的题，都要在下标被覆盖之前把它存进结构体。"
-         "常见错路是排完序才想“第 3 名是谁”，这时原始下标已经找不回来了。"),
+        ("三路划分中如果把 else if (a[i] > pivot) 分支错写成 swap(a[i++], a[gt--])，会出什么错？",
+         "结论：会漏检从右端换到位置 i 的元素，导致排序结果完全错误（WA）。理由：位置 gt 的元素处于未扫描区间 [i, gt] 内，它可能小于 pivot 甚至大于 pivot；若直接让 i++ 跳过它，就会把小于或大于 pivot 的值永久遗留在中间的等于段里。常见错路：对称照抄左侧 swap(a[lt++], a[i++])。"),
     ],
 ))
 
-SEC.append(DIAG("flow", cap="cmp(a, b) 的三层判定：哪一层先返回 true，谁就排前面", items=[
-    "sort 从 6 个学生里任取两个，调 cmp(a, b)",
-    {"q": "a.sum != b.sum？", "yes": "return a.sum > b.sum（总分高的在前，后两层不执行）", "no": "总分相同，下沉一层"},
-    {"q": "a.ch != b.ch？", "yes": "return a.ch > b.ch（语文高的在前）", "no": "语文也相同，只剩最后一层"},
-    {"c": "return a.id < b.id;", "t": "学号升序：学号唯一，任意两人必分胜负"},
-    {"q": "a、b 是同一个人（sum、ch、id 全相同）？", "yes": "三层“不相等”都不成立，返回 false → cmp(a,a) = false", "no": "前两层早已 return，走不到这里"},
-    "三条公理（非自反、非对称、传递）都成立 → 严格弱序，sort 行为可预测",
+# ==========================================================================
+# 主题 2：归并排序与逆序对统计
+# ==========================================================================
+SEC.append(INTRO(
+    "归并排序：稳定 O(n log n) 分治与跨区间统计",
+    what=[P("自顶向下二分把数组拆成 ⌈log<sub>2</sub> n⌉ 层，自底向上用双指针合并相邻两个有序半区，相等时优先取左侧以保持原有相对次序（稳定排序）。")],
+    can=[L([
+        "最坏严格 O(n log n) 且完全稳定，代价是 O(n) 全局辅助数组；",
+        "合并阶段 O(1) 顺手累加跨半区逆序对，无需离散化；也是二维偏序与 CDQ 分治的直接前身。",
+    ])],
+    frame=[
+        C(r'''void merge_sort(int l, int r) {
+    if (l >= r) return;
+    int mid = l + ((r - l) >> 1);
+    merge_sort(l, mid); merge_sort(mid + 1, r);
+    // 双指针合并 [l, mid] 与 [mid+1, r] 到全局 tmp[l..r]，再写回 a[l..r]
+}''', "归并分治最小骨架"),
+        DIAG("btree", cap="归并排序分治树：数组 [5, 2, 8, 1, 7, 3, 6, 4] 的拆分与归并",
+             root={
+                 "t": "[5, 2, 8, 1, 7, 3, 6, 4]",
+                 "kids": [
+                     {"t": "[5, 2, 8, 1]", "kids": [
+                         {"t": "[5, 2]", "kids": [{"t": "5"}, {"t": "2"}]},
+                         {"t": "[8, 1]", "kids": [{"t": "8"}, {"t": "1"}]},
+                     ]},
+                     {"t": "[7, 3, 6, 4]", "kids": [
+                         {"t": "[7, 3]", "kids": [{"t": "7"}, {"t": "3"}]},
+                         {"t": "[6, 4]", "kids": [{"t": "6"}, {"t": "4"}]},
+                     ]},
+                 ],
+             },
+             gap=24, row_h=82,
+             note="自顶向下二分拆成 log2(n) 层，每层自底向上双指针合并总耗时 O(n)，总时间严格 O(n log n)。"),
+    ],
+    cover="覆盖：归并分治树 / 稳定性 / 全局辅助数组",
+))
+
+SEC.append(WALK(
+    "用法 · 归并排序与逆序对统计（稳定 O(n log n)）",
+    [P('对应题目：<a href="https://www.luogu.com.cn/problem/P1908" target="_blank" rel="noopener">洛谷 P1908 逆序对</a> <span class="badge diff">普及/提高-</span> —— 求长为 n ≤ 5×10<sup>5</sup> 的整数序列（a<sub>i</sub> ≤ 10<sup>9</sup>）中满足 i &lt; j 且 a<sub>i</sub> &gt; a<sub>j</sub> 的逆序对总数。'),
+     C("输入：\n6\n5 4 2 6 3 1\n\n输出：\n11", "样例")],
+    [("① 双指针合并与跨半区逆序对累加",
+      [P("左右半区各自有序：若 <code>a[i] ≤ a[j]</code> 取左半；若 <code>a[i] &gt; a[j]</code>，则左半 <code>[i, mid]</code> 共 <code>mid - i + 1</code> 个数均严格大于 <code>a[j]</code>，一次性计入 <code>ans</code>。"),
+       C(r'''int i = l, j = mid + 1, k = l;
+while (i <= mid && j <= r) {
+    if (a[i] <= a[j]) tmp[k++] = a[i++];
+    else {
+        ans += (mid - i + 1);
+        tmp[k++] = a[j++];
+    }
+}
+while (i <= mid) tmp[k++] = a[i++];
+while (j <= r) tmp[k++] = a[j++];
+for (int p = l; p <= r; ++p) a[p] = tmp[p];''', "合并、统计与复用 tmp 写回")],
+      [P("相等时必须写 <code>a[i] &lt;= a[j]</code> 取左半，既保证稳定又不把相等元素算成逆序对；外层一次申请全局 <code>tmp</code> 避免递归内反复堆分配。")]),
+     ("② 完整程序（P1908）",
+      [P("逆序对上限 n(n-1)/2 ≈ 1.25×10<sup>11</sup>，计数器 <code>ans</code> 必须用 <code>long long</code>。"),
+       C(r'''#include <bits/stdc++.h>
+using namespace std;
+
+long long ans = 0;
+vector<int> a, tmp;
+
+void merge_sort(int l, int r) {
+    if (l >= r) return;
+    int mid = l + ((r - l) >> 1);
+    merge_sort(l, mid);
+    merge_sort(mid + 1, r);
+    int i = l, j = mid + 1, k = l;
+    while (i <= mid && j <= r) {
+        if (a[i] <= a[j]) tmp[k++] = a[i++];
+        else {
+            ans += (mid - i + 1);
+            tmp[k++] = a[j++];
+        }
+    }
+    while (i <= mid) tmp[k++] = a[i++];
+    while (j <= r) tmp[k++] = a[j++];
+    for (int p = l; p <= r; ++p) a[p] = tmp[p];
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    if (!(cin >> n)) return 0;
+    a.resize(n);
+    tmp.resize(n);
+    for (int i = 0; i < n; ++i) cin >> a[i];
+    merge_sort(0, n - 1);
+    cout << ans << '\n';
+    return 0;
+}''', "完整代码（P1908）")],
+      [P("严格 O(n log n) 时间、O(n) 空间。样例 <code>[5,4,2,6,3,1]</code> 左右各 3 对，合并贡献 3+2 对，共 11 对。")])],
+    [P("竞赛用法：归并分治不仅求逆序对，还是二维偏序与 CDQ 分治的直接前身。坑点：<code>ans</code> 开 <code>int</code> 必爆；比较漏等号会误计相等对。")],
+    cover="覆盖：归并排序 / 稳定性 / 逆序对 / 洛谷 P1908",
+    tags=["模型：归并分治", "O(n log n) 稳定", "坑：ans 需 long long"],
+    think=[
+        ("如果把归并条件改成 if (a[i] < a[j]) 优先取右半，除了稳定性被破坏，逆序对计数会错在哪？",
+         "结论：会把所有相等元素对 a[i] == a[j] 错误地计入逆序对，导致答案偏大 WA。理由：当 a[i] == a[j] 时代码会走进 else 分支，累加 mid - i + 1，不仅多算了 a[i] 本身与 a[j] 这一对，还把左半后面所有等于 a[j] 的元素都误算进去了。常见错路：只记得严格大于才是逆序对，却在 if 条件里少写了一个等号。"),
+    ],
+))
+
+# ==========================================================================
+# 主题 3：原地堆排序
+# ==========================================================================
+SEC.append(INTRO(
+    "原地堆排序：O(1) 额外空间的严格 O(n log n) 排序",
+    what=[P("用 0-based 数组表示完全二叉树构建大根堆：先从最后一个非叶节点自底向上线性建堆，再反复将堆顶最大值交换到数组末尾并缩小堆边界下沉修复。")],
+    can=[L([
+        "最坏严格 O(n log n) 不退化，且零递归栈深、严格 O(1) 额外空间；",
+        "是 <code>std::sort</code>（Introsort）防退化的兜底算法，也是手写二叉堆的基本功。",
+    ])],
+    frame=[
+        T(["0-based 完全二叉树关系", "下标公式"], [
+            ["节点 u 的左孩子", "<code>2 * u + 1</code>"],
+            ["节点 u 的右孩子", "<code>2 * u + 2</code>"],
+            ["最后一个非叶子节点", "<code>n / 2 - 1</code>（从它倒序到 0 执行下沉）"],
+        ]),
+        C(r'''for (int i = n / 2 - 1; i >= 0; --i) sift_down(a, n, i); // Floyd 线性建堆 O(n)
+for (int end = n - 1; end > 0; --end) {
+    swap(a[0], a[end]);                                    // 最大值归位到尾部
+    sift_down(a, end, 0);                                  // 堆边界缩至 end
+}''', "原地堆排序骨架"),
+    ],
+    cover="覆盖：0-based 完全二叉树 / 大根堆 / Floyd 线性建堆",
+))
+
+SEC.append(WALK(
+    "用法 · 堆排序（原地 O(1) 额外空间 + 严格 O(n log n)）",
+    [P('对应题目：<a href="https://www.luogu.com.cn/problem/P1177" target="_blank" rel="noopener">洛谷 P1177 【模板】排序</a> <span class="badge diff">普及-</span> —— 同题的原地 O(1) 额外空间堆排序实现，最坏时间严格 O(n log n)。'),
+     C("输入：\n5\n4 2 4 5 1\n\n输出：\n1 2 4 4 5", "样例")],
+    [("① 大根堆下沉 sift_down",
+      [P("每次挑选 <code>u</code> 与其左右孩子中的最大值；若孩子更大则交换并继续向下调整。"),
+       C(r'''void sift_down(vector<int>& a, int n, int u) {
+    while (true) {
+        int l = u * 2 + 1, r = l + 1, mx = u;
+        if (l < n && a[l] > a[mx]) mx = l;
+        if (r < n && a[r] > a[mx]) mx = r;
+        if (mx == u) break;
+        swap(a[u], a[mx]);
+        u = mx;
+    }
+}''', "大根堆下沉")],
+      [P("升序排序建大根堆而非小根堆，才能把最大值直接换到数组末尾 <code>a[end]</code> 就位，不占额外数组。")]),
+     ("② 完整程序（原地堆排序）",
+      [P("先自底向上 O(n) 建堆，再循环换顶并传入缩小的堆界 <code>end</code>。"),
+       C(r'''#include <bits/stdc++.h>
+using namespace std;
+
+void sift_down(vector<int>& a, int n, int u) {
+    while (true) {
+        int l = u * 2 + 1, r = l + 1, mx = u;
+        if (l < n && a[l] > a[mx]) mx = l;
+        if (r < n && a[r] > a[mx]) mx = r;
+        if (mx == u) break;
+        swap(a[u], a[mx]);
+        u = mx;
+    }
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    if (!(cin >> n)) return 0;
+    vector<int> a(n);
+    for (int i = 0; i < n; ++i) cin >> a[i];
+    for (int i = n / 2 - 1; i >= 0; --i) sift_down(a, n, i);
+    for (int end = n - 1; end > 0; --end) {
+        swap(a[0], a[end]);
+        sift_down(a, end, 0);
+    }
+    for (int i = 0; i < n; ++i) {
+        if (i) cout << ' ';
+        cout << a[i];
+    }
+    cout << '\n';
+    return 0;
+}''', "完整代码（原地堆排序）")],
+      [P("<code>sift_down</code> 第二参数必须传 <code>end</code> 而非 <code>n</code>，否则会把已排好的尾部重新搅乱。总时间严格 O(n log n)，额外空间 O(1)。")])],
+    [P("竞赛用法：内存极度受限且要求绝不退化时的首选；坑点是 0-based 与 1-based 父子下标公式切勿混写。")],
+    cover="覆盖：原地堆排序 / Floyd 线性建堆 / 洛谷 P1177",
+    tags=["模型：大根堆原地排序", "O(n log n) / O(1)空间", "坑：0/1下标混用"],
+))
+
+# ==========================================================================
+# 主题 4：计数排序与 256 进制 LSD 基数排序
+# ==========================================================================
+SEC.append(INTRO(
+    "计数排序与 256 进制 LSD 基数排序：O(n) 线性排序",
+    what=[P("小值域整数可直接按值计数入桶；对 32 位大整数，拆成 4 段 8 位（0..255），从低位到高位做 4 趟稳定的计数排序（LSD 基数排序），每趟靠前缀和定位、倒序写入保持低位顺序。")],
+    can=[L([
+        "突破比较排序 Ω(n log n) 下界，以 O(4 · (n + 256)) = O(n) 线性时间排序百万级整数；",
+        "位运算 <code>(x &gt;&gt; shift) &amp; 255</code> 替代取模，256 桶仅占 1 KB 常驻 L1 缓存；有符号数首尾各异或一次 <code>0x80000000u</code> 即可兼容。",
+    ])],
+    frame=[
+        C(r'''int cnt[256] = {0};
+for (unsigned int x : a) ++cnt[(x >> shift) & 255];
+for (int i = 1; i < 256; ++i) cnt[i] += cnt[i - 1];
+for (int i = n - 1; i >= 0; --i)
+    tmp[--cnt[(a[i] >> shift) & 255]] = a[i];   // 必须倒序写入保持稳定
+a.swap(tmp);''', "单趟 256 进制稳定入桶骨架"),
+        DIAG("compare", cap="四种核心手写排序选型对比",
+             left=("快排 / 堆排（不稳定、省空间）", [
+                 "三路随机快排：常数最小，平均 O(n log n)，递归栈 O(log n)",
+                 "原地堆排序：最坏严格 O(n log n)，额外空间严格 O(1)",
+                 "二者均为不稳定排序，相等元素相对次序可能改变",
+             ]),
+             right=("归并 / 基数（稳定、可拓展）", [
+                 "归并排序：严格 O(n log n)，顺带统计逆序对与 CDQ 分治",
+                 "256 进制基数排序：O(n) 线性时间，适合百万级整数排序",
+                 "二者均为稳定排序，代价是需要 O(n) 额外辅助数组",
+             ])),
+    ],
+    cover="覆盖：256 进制 LSD 基数排序 / 四种排序选型对比",
+))
+
+SEC.append(WALK(
+    "用法 · 计数排序与 256 进制基数排序（线性突破 O(n log n)）",
+    [P('对应题目：<a href="https://www.luogu.com.cn/problem/P1271" target="_blank" rel="noopener">洛谷 P1271 【深基9.例1】选举学生会</a> <span class="badge diff">普及-</span> —— 对最多 m ≤ 2×10<sup>6</sup> 张选票（编号 1..n）在线性时间升序输出；本卡给出通用 256 进制基数排序，10<sup>9</sup> 值域同样 O(n) 通过。'),
+     C("输入：\n5 10\n2 5 2 2 5 2 2 2 1 2\n\n输出：\n1 2 2 2 2 2 2 2 5 5", "样例")],
+    [("① 单趟计数前缀和与倒序稳定写入",
+      [P("统计 256 个桶频次并求前缀和得到每桶右边界，再<b>倒序遍历原数组</b>填入 <code>tmp</code>，最后交换指针。"),
+       C(r'''int cnt[256] = {0};
+for (unsigned int x : a) ++cnt[(x >> shift) & 255];
+for (int i = 1; i < 256; ++i) cnt[i] += cnt[i - 1];
+for (int i = n - 1; i >= 0; --i) {
+    unsigned int key = (a[i] >> shift) & 255;
+    tmp[--cnt[key]] = a[i];
+}
+a.swap(tmp);''', "单趟 LSD 计数入桶"),
+       DIAG("flow", cap="256 进制 LSD 基数排序执行流程", items=[
+           "设定 shift = 0（处理第 0~7 位），准备辅助数组 tmp[n]",
+           {"c": "++cnt[(x >> shift) & 255];", "t": "统计 256 个桶各自的元素个数"},
+           {"c": "cnt[i] += cnt[i - 1];", "t": "做前缀和，cnt[k] 变为桶 k 末尾的下一位置"},
+           {"c": "tmp[--cnt[key]] = a[i];", "t": "从后往前稳定填入 tmp，并交换 a 与 tmp"},
+           {"q": "shift 到达 32？", "yes": "4 趟全部完成，a 已有序", "no": "shift += 8，继续处理更高 8 位"},
+       ])],
+      [P("前缀和指向桶尾，倒序遍历才能把原数组靠后的元素留在桶尾，严格保持低位已排好的相对顺序。")]),
+     ("② 完整程序（P1271 通用基数排序）",
+      [P("固定 4 趟 8 位切分即可排完 32 位无符号整数，零比较线性通过。"),
+       C(r'''#include <bits/stdc++.h>
+using namespace std;
+
+void radix_sort(vector<unsigned int>& a) {
+    int n = (int)a.size();
+    vector<unsigned int> tmp(n);
+    for (int shift = 0; shift < 32; shift += 8) {
+        int cnt[256] = {0};
+        for (unsigned int x : a) ++cnt[(x >> shift) & 255];
+        for (int i = 1; i < 256; ++i) cnt[i] += cnt[i - 1];
+        for (int i = n - 1; i >= 0; --i) {
+            unsigned int key = (a[i] >> shift) & 255;
+            tmp[--cnt[key]] = a[i];
+        }
+        a.swap(tmp);
+    }
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n, m;
+    if (!(cin >> n >> m)) return 0;
+    vector<unsigned int> a(m);
+    for (int i = 0; i < m; ++i) cin >> a[i];
+    radix_sort(a);
+    for (int i = 0; i < m; ++i) {
+        if (i) cout << ' ';
+        cout << a[i];
+    }
+    cout << '\n';
+    return 0;
+}''', "完整代码（P1271 基数排序）")],
+      [P("时间 O(4 · (m + 256)) = O(m)，空间 O(m)。200 万数据实测显著快于 O(m log m) 比较排序。")])],
+    [P("竞赛用法：n 达 10<sup>6</sup> ~ 5×10<sup>6</sup> 且排序为瓶颈（如后缀数组倍增、海量整数排序）时的利器。坑点：内层写入忘了倒序会破坏稳定性；含负数须先异或 <code>0x80000000u</code> 翻转符号位。")],
+    cover="覆盖：计数排序 / 256 进制 LSD 基数排序 / 洛谷 P1271",
+    tags=["模型：LSD 基数排序", "O(n) 线性", "坑：必须倒序保持稳定"],
+    think=[
+        ("如果基数排序里某趟计数入桶不小心写成了正序遍历 for (int i = 0; i < n; ++i)，为什么排序结果会错？",
+         "结论：低位已经排好的顺序会被整段反转，最终输出彻底乱序（WA）。理由：前缀和 cnt[key] 是从桶尾往前填的，正序遍历会把原数组里排在前面（低位更小）的数填到桶尾（更大的下标），把低位更大的数填到桶头，破坏了 LSD 基数排序赖以成立的稳定性归纳假设。常见错路：只核对了桶大小对不对，忘了验证同桶内的前后相对顺序。"),
+    ],
+))
+
+# ==========================================================================
+# 收尾：易错 / 复现 / 数学 / 自测 / 挑战
+# ==========================================================================
+SEC.append(WARN("手写排序最容易犯的 4 个错", [
+    "<b>错 1（快排只随机不三路）：</b>在全相等或少量不同值的测试点上，二路快排即使随机选基准仍会退化成 O(n<sup>2</sup>) TLE。",
+    "<b>错 2（归并把 <code>&lt;=</code> 写成 <code>&lt;</code>）：</b>既破坏稳定性，又会把相等元素算进逆序对，造成 WA。",
+    "<b>错 3（逆序对计数器用 <code>int</code>）：</b>当 n = 5 × 10<sup>5</sup> 时逆序对最多约 1.25 × 10<sup>11</sup>，远超 <code>int</code> 上限 2.14 × 10<sup>9</sup>。",
+    "<b>错 4（基数排序有符号负数直接右移）：</b>负数的二进制补码符号位为 1，直接当无符号排会把负数全排到正数后面；必须先异或 <code>0x80000000u</code> 翻转符号位，排完再异或还原。",
 ]))
 
-SEC.append(DIAG("array", cap="P1093 样例：下标 0..5 是输入顺序，值是总分", cells=[
-    "237", "244", "258", "264", "220", "265"], idx=True, hl=[5],
-    marks={0: "1号", 1: "2号", 2: "3号", 3: "4号", 4: "5号", 5: "6号"},
-    note="sort 之后是 265(6号)、264(4号)、258(3号)、244(2号)、237(1号)；取前 5 名 → 6 265 / 4 264 / 3 258 / 2 244 / 1 237。"))
+SEC.append(REPRO(
+    "分别默写三路快排、归并排序、原地堆排序与 256 进制基数排序，用同一组随机数据（n = 200000，含全相等、正序、逆序、随机四类）对比四者耗时并与 <code>std::sort</code> 核对输出完全一致。",
+    "把归并排序中的 <code>a[i] &lt;= a[j]</code> 改成 <code>a[i] &lt; a[j]</code>，在样例 <code>[2, 2, 1]</code> 上观察逆序对结果如何从 2 错变成 3。",
+))
 
-SEC.append(DIAG("compare", cap="同一个排序规则的两种载体：一次 cmp 还是多趟 stable_sort",
-    left=("A：独立 cmp，排一次", [
-        "一次 O(n log n)：300 人约 2.5×10³ 次比较",
-        "逻辑集中在一处，能单独喂两组数据验算",
-        "三层 if 的优先级写错，整题就错"]),
-    right=("C：逐层 stable_sort，排 k 趟", [
-        "从最次要的键排到最重要的键：id → ch → sum",
-        "每趟只比一个字段，优先级几乎不可能写错",
-        "代价：排序 3 遍，常数乘 3，多花 O(n) 内存"]),
-    note="P1093 在 n ≤ 300 时两种写法都瞬间过，差别只在“哪种更不容易写反”。先算出这个量级，才敢选。"))
-
-SEC.append(DIAG("flow", cap="为什么写 >= 会 RE 而不是编译错误：sort 分区里指针停不下来", items=[
-    "sort 取一个 pivot，左右两个指针向中间走，靠 cmp 决定停不停",
-    {"q": "cmp(*p, pivot) 为真（还小，可以继续）？", "yes": "指针继续前进", "no": "停下，等另一侧交换"},
-    {"c": "bool bad(int a, int b) { return a >= b; }", "t": "写 >= 时 cmp(x, x) 也是 true —— 等于 pivot 的元素永远“还小”"},
-    "于是等于 pivot 的那一段没人停下，两个指针一路冲出数组两端",
-    {"q": "越过 a + n 了吗？", "yes": "越界写内存 → 段错误 RE，或随机 WA；编译器不会拦", "no": "正常分区，交换后继续"},
-    "改成严格 > ：cmp(x, x) 返回 false，指针一定停得住，分区必然收敛",
-]))
-
-SEC.append(WARN("这一节最容易犯的 5 个错", [
-    "cmp 里用 <code>&gt;=</code> 或 <code>&lt;=</code>。<code>cmp(a,a)</code> 返回 true，严格弱序被破坏，"
-    "洛谷上的典型症状是 <b>RE</b>（Segmentation fault，常挂在中段测试点），而不是提示你写错了。改成 <code>&gt;</code> 立刻通过。",
-    "漏写结构体定义结尾的 <code>};</code>，编译器在下一个函数处报 <code>expected ';' before ...</code>，报错行号和真正的坑差几十行。",
-    "<code>sort(s, s + n - 1, cmp)</code> 漏排最后一个元素：最大（或最小）的那个人永远上不去，表现为“答案总是差一名”的 WA。",
-    "<code>greater&lt;int&gt;</code> 少写末尾的圆括号。<code>sort(a, a+n, greater&lt;int&gt;)</code> 编译错误：类型不是表达式。",
-    "只写了总分一个关键字。测试点里专门有“总分相同、语文不同”的构造，单关键字版能过大部分点，剩下的 WA 很不明显——因为前几名常常恰好没并列。",
-]))
-
-SEC.append(REPRO("不看本页，把 P1093 敲一遍并提交。",
-                 "再做三组破坏性实验：① 把 cmp 里两个 <code>&gt;</code> 全改成 <code>&lt;</code>，看输出是否整体倒过来；"
-                 "② 把最后一层改成 <code>return false;</code>，构造三个总分都是 240 的学生，看输出顺序是否还受规则约束"
-                 "（它可能恰好没变——这正是未定义行为的可怕之处）；"
-                 "③ 故意写成 <code>return a.sum &gt;= b.sum;</code>，多交几次观察是否偶发 RE。",
-                 "改一改：把 cmp 换成等价的 lambda；再换成方案 C 的三趟 stable_sort，确认两种写法的输出逐字节相同。"))
-
-# ---------------------------------------------------------------- 数学补给
-M = MATH("全序、偏序与严格弱序", [
-    P("排序器要的数学条件很明确：给定任意两个元素，它得能判断“谁先”。"),
-    P("<b>全序</b>：任意两个元素都可比且无并列。按 总分＋语文＋学号 排完，任意两人次序唯一——这才是全序，"
-      "结果确定、可复现。<b>偏序</b>只保证可比的那部分有次序，允许并列。"),
-    P("<b>严格弱序</b>是 std::sort 的全部要求，翻成 cmp 就是三条公理："),
-    L(["非自反：<code>cmp(a, a)</code> 恒为 false —— 自己不能排在自己前面。",
-       "非对称：<code>cmp(a, b)</code> 为 true 时 <code>cmp(b, a)</code> 必须为 false。",
-       "传递性：<code>cmp(a, b)</code> 与 <code>cmp(b, c)</code> 为 true，则 <code>cmp(a, c)</code> 必须为 true。"]),
-    P("写 <code>&gt;=</code> 违反的是第一条。sort 分区里有一句“只要还小就继续前进”，"
-      "而“等于 pivot 也算小”会让它永远停不下来，指针冲出数组末尾——所以症状是 RE 而不是 WA。"),
-    P("<b>字典序</b>：把 k 个关键字看成 k 元组 (k₁, k₂, …, k_k)，从第一个分量开始比，遇到第一个不同分量就定胜负。"
-      "本节的 cmp 就是字典序的手写展开；<code>sort</code> 排 <code>pair</code>、<code>string</code> 用的也是它。"
-      "它一定是严格弱序，因为元组比较本身是全序；唯一例外是元组完全相等，此时 cmp 返回 false，正好满足非自反——"
-      "这就是<b>最后一层要留一个唯一键</b>的原因。"),
-    P("<b>稳定排序与基数排序</b>：对 k 个关键字，从最次要的键开始做 k 趟稳定排序，结果等价于一次多关键字排序。"
-      "归纳证明：第 i 趟结束时序列按“前 i 个次要键”有序；第 i+1 趟稳定，相等元素保留上一趟次序，"
-      "次要键信息被完整带过去。这就是 LSD 基数排序的正确性来源。"),
+M = MATH("Floyd 线性建堆 O(n) 证明与基数排序轮数权衡", [
+    P("为什么堆排序中自底向上建堆只需 O(n) 而不是 O(n log n)？在一棵有 n 个节点的完全二叉树里，高度为 h（从叶往上数，叶高度为 0）的节点最多有 ⌈n / 2<sup>h+1</sup>⌉ 个，每个节点最多下沉 h 层。因此总交换次数上界为 ∑<sub>h=1..⌊log n⌋</sub> h · (n / 2<sup>h+1</sup>) &lt; (n / 2) · ∑<sub>h=1..∞</sub> h / 2<sup>h</sup> = (n / 2) · 2 = n，严格线性 O(n)。"),
+    P("对于基数排序，设键总比特数为 W（如 32 位），每趟处理 b 位，则桶数 B = 2<sup>b</sup>，趟数 d = ⌈W / b⌉，总操作量约 d · (n + 2<sup>b</sup>)。取 b = 8（B = 256）时仅需 4 趟且计数数组仅 1 KB；若 n ≥ 10<sup>6</sup>，取 b = 11 或 b = 16（2 趟，桶占 256 KB）甚至还能进一步压低趟数。"),
 ])
 
 CHECK = [
-    "能默写 struct 定义 + 结构体数组读入，且不漏结尾的分号。",
-    "能解释为什么 <code>cmp(a, a)</code> 必须返回 false，以及违反后为什么是 RE 而不是编译错误。",
-    "能写出三关键字的 cmp，并说清每层“先判不同再比较”的意义。",
-    "知道 <code>sort(a, a + n)</code> 覆盖哪些元素，写成 <code>a + n - 1</code> 会怎样。",
-    "知道 <code>greater&lt;int&gt;()</code> 末尾那对括号为什么不能省。",
+    "能用决策树叶子数 ≥ n! 解释为什么任何比较排序都无法突破 Ω(n log n)。",
+    "能独立写出防卡的三路随机快排、稳定归并排序（带逆序对）、原地堆排序与 256 进制基数排序。",
+    "能根据题目规模、内存限制与稳定性需求，在 8 种经典排序中做出准确选型。",
 ]
 
-CHALLENGE = CH(
-    "生日", "P1104", "普及-", "https://www.luogu.com.cn/problem/P1104",
-    [P("有 n 个人，每人给出姓名和出生年、月、日，请按年龄从大到小输出他们的姓名。"),
-     P("如果两个人的生日完全相同，则后输入的那个人排在前面。"),
-     P("输入第一行一个整数 n（n ≤ 100），接下来 n 行，每行一个字符串和三个整数：姓名、年、月、日。输出 n 行，每行一个姓名。")],
-    hint=["年龄大就是出生早。先把“年龄从大到小”翻译成“日期从小到大”，比较方向就不会写反。",
-          "年、月、日是分层比较：年份不同时，月和日根本不用看。",
-          "“生日相同的后输入排前面”说明光有日期不够——把输入顺序也变成一个能比较的数字存起来。"],
-    idea=["结构体存 name、y、m、d、idx，idx 按输入顺序编号。",
-          "cmp：y 小的在前；y 相同比 m；m 相同比 d；三者全相同则 idx 大的在前。",
-          "idx 唯一，所以任意两人都有确定次序，cmp 永远不会对两个不同元素同时返回 false，严格弱序成立，sort 安全。",
-          "按排序后的顺序逐个输出 name。"],
+CH1 = CH(
+    "帮贡排序", "P1786", "普及-", "https://www.luogu.com.cn/problem/P1786",
+    [P("帮派中有 n（3 ≤ n ≤ 110）人，每人有姓名、原职位、帮贡、等级四个信息。职位从高到低依次为：帮主（1 人）、副帮主（2 人）、护法（2 人）、长老（4 人）、堂主（7 人）、精英（25 人）、帮众（不限）。"),
+     P("先固定帮主和副帮主（输入的前 3 人）职位不变，将剩余所有人按<b>帮贡降序、输入顺序升序</b>排序并依次分配护法、长老、堂主、精英、帮众新职位；随后将全体成员按<b>新职位从高到低、等级降序、输入顺序升序</b>排序，输出每人的姓名、新职位与等级。")],
+    sample="输入：\n9\nDrangonflyKang BangZhu 100000 66\nRenZaiJiangHu FuBangZhu 80000 60\nabsi2011 FuBangZhu 90000 60\nBingQiLingDeYanLei HuFa 89000 58\nLcey HuFa 30000 49\nBangYou3 ZhangLao 1000 1\nBangYou1 TangZhu 100 40\nBangYou2 JingYing 40000 10\nBangYou4 BangZhong 400 1\n\n输出：\nDrangonflyKang BangZhu 66\nRenZaiJiangHu FuBangZhu 60\nabsi2011 FuBangZhu 60\nBingQiLingDeYanLei HuFa 58\nBangYou2 HuFa 10\nLcey ZhangLao 49\nBangYou1 ZhangLao 40\nBangYou3 ZhangLao 1\nBangYou4 ZhangLao 1",
+    hint=[
+        "保留每个人的原始输入下标 id，作为两轮排序最后的兜底关键字，这样无论用 sort 还是 stable_sort 都绝对满足题目要求的稳定性。",
+        "只有下标 3..n-1 的成员参与第一轮帮贡排序和职位重分配，下标 0..2（1 帮主 + 2 副帮主）的职位固定不变，但全体 0..n-1 都要参与第二轮排序。",
+    ],
+    idea=[
+        "为每个成员记录 name, job, bg(帮贡), lv(等级), id(输入序号)，并为职位编写优先级映射函数 rank_of(job)。",
+        "第一轮只对 [3, n) 排序：帮贡降序，若相等则 id 升序；随后按排名 0..1 赋 HuFa、2..5 赋 ZhangLao、6..12 赋 TangZhu、13..37 赋 JingYing、38+ 赋 BangZhong。",
+        "第二轮对全体 [0, n) 排序：rank_of(job) 升序，其次等级 lv 降序，最后 id 升序。时间 O(n log n)。",
+    ],
     code=r'''#include <bits/stdc++.h>
 using namespace std;
 
-struct Per {
-    string name;
-    int y, m, d, idx;       // idx：输入顺序，用来打破生日相同的平局
+struct Member {
+    string name, job;
+    long long bg;
+    int lv, id;
 };
 
-bool cmp(const Per &a, const Per &b) {
-    if (a.y != b.y) return a.y < b.y;    // 出生早 = 年龄大
-    if (a.m != b.m) return a.m < b.m;
-    if (a.d != b.d) return a.d < b.d;
-    return a.idx > b.idx;                // 生日相同：后输入（idx 大）的排前面
+int job_rank(const string& s) {
+    if (s == "BangZhu") return 0;
+    if (s == "FuBangZhu") return 1;
+    if (s == "HuFa") return 2;
+    if (s == "ZhangLao") return 3;
+    if (s == "TangZhu") return 4;
+    if (s == "JingYing") return 5;
+    return 6;
 }
 
 int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
     int n;
-    cin >> n;
-    Per p[105];
+    if (!(cin >> n)) return 0;
+    vector<Member> a(n);
     for (int i = 0; i < n; ++i) {
-        cin >> p[i].name >> p[i].y >> p[i].m >> p[i].d;
-        p[i].idx = i;                    // 先记下原始顺序，排完序就找不回来了
+        cin >> a[i].name >> a[i].job >> a[i].bg >> a[i].lv;
+        a[i].id = i;
     }
-
-    sort(p, p + n, cmp);                 // 左闭右开
-
-    for (int i = 0; i < n; ++i) cout << p[i].name << "\n";
+    if (n > 3) {
+        sort(a.begin() + 3, a.end(), [](const Member& x, const Member& y) {
+            if (x.bg != y.bg) return x.bg > y.bg;
+            return x.id < y.id;
+        });
+        for (int i = 3; i < n; ++i) {
+            int k = i - 3;
+            if (k < 2) a[i].job = "HuFa";
+            else if (k < 6) a[i].job = "ZhangLao";
+            else if (k < 13) a[i].job = "TangZhu";
+            else if (k < 38) a[i].job = "JingYing";
+            else a[i].job = "BangZhong";
+        }
+    }
+    sort(a.begin(), a.end(), [](const Member& x, const Member& y) {
+        int rx = job_rank(x.job), ry = job_rank(y.job);
+        if (rx != ry) return rx < ry;
+        if (x.lv != y.lv) return x.lv > y.lv;
+        return x.id < y.id;
+    });
+    for (const auto& m : a) {
+        cout << m.name << ' ' << m.job << ' ' << m.lv << '\n';
+    }
     return 0;
 }''',
     explain=[
-        ("struct Per { string name; int y, m, d, idx; };", "姓名和日期放在一起，排序时整包搬，姓名不会和日期错位。"),
-        ("if (a.y != b.y) return a.y < b.y;", "年份小 = 出生早 = 年龄大，所以是 <code>&lt;</code>。顺着“年龄大”写成 <code>&gt;</code> 就整体反了。"),
-        ("if (a.m != b.m) return a.m < b.m;", "同年才比月；月小 = 同一年里出生更早。"),
-        ("return a.idx > b.idx;", "唯一键兜底：生日完全相同时，后输入的 idx 更大，要排前面，所以用 <code>&gt;</code>。"),
-        ("sort(p, p + n, cmp);", "覆盖 p[0..n−1]。cmp 对任意两个不同元素都有确定结论，不会出现“互相都不小于”。"),
+        ("a.begin() + 3, a.end()", "跳过前 3 位（1 名帮主 + 2 名副帮主），只对余下成员按帮贡重排"),
+        ("k < 2 / 6 / 13 / 38", "对应护法 2 人、长老 4 人、堂主 7 人、精英 25 人的前缀累计名额"),
+        ("return x.id < y.id", "显式加入原始序号作为末级关键字，彻底杜绝不稳定排序带来的次序漂移"),
     ],
-    pitfalls=["年份比较写成 <code>a.y &gt; b.y</code>（顺着“年龄大”的方向想），输出整个反了。",
-              "忘了 idx 这一层，收尾写 <code>return false;</code>。生日相同的两人次序不受控，且严格弱序被破坏，可能 RE。",
-              "用 <code>scanf(\"%s\", s.name)</code> 读 <code>string</code>——<code>string</code> 不是字符数组，会崩。"
-              "要么 <code>cin &gt;&gt;</code>，要么把字段改成 <code>char name[25]</code>。",
-              "结构体数组开成 <code>Per p[100]</code> 而 n 正好 100，越界写坏别的变量，症状时好时坏。"],
+    pitfalls=[
+        "忘记两轮排序中「同分按输入顺序」都指最原始的输入顺序 id，而不是第一轮排完后的新位置。",
+        "误把两位副帮主也放进第一轮排序，或者忘记第二轮里两位副帮主之间仍需按等级与原始序号排序。",
+    ],
+)
+
+CH2 = CH(
+    "[NOIP 2015 普及组] 推销员", "P2672", "普及/提高-", "https://www.luogu.com.cn/problem/P2672",
+    [P("一条单向街道入口在 0 处，沿途有 N（1 ≤ N ≤ 10<sup>5</sup>）户人家，第 i 户距入口距离为 S<sub>i</sub>（单调不降），向其推销的疲劳值为 A<sub>i</sub>。往返走动每单位距离消耗 2 点疲劳（去 1 回 1，即若最远走到 S<sub>max</sub>，走路总疲劳为 2 S<sub>max</sub>）。"),
+     P("对于每个 X = 1, 2, …, N，求出恰好向 X 户人家推销能获得的最大总疲劳值。")],
+    sample="输入：\n5\n1 2 2 4 5\n5 4 3 4 1\n\n输出：\n12\n17\n21\n24\n27",
+    hint=[
+        "总疲劳 = 选中的 X 个 A_i 之和 + 2 × max(选中住户的 S_i)。按推销疲劳 A_i 从大到小排序后，前 X 户已经拿到了最大的推销疲劳和。",
+        "想要比「直接选 A_i 最大的前 X 户」更优，唯一可能的方式是放弃其中 1 户（最优当然是放弃第 X 户），改选第 X+1..N 户中某个 2S_j + A_j 最大的更远住户。",
+    ],
+    idea=[
+        "将所有住户按 A_i 降序排序（下标 1..N）。预处理三个数组：",
+        "1. 前缀推销疲劳和 preA[i] = ∑_{k=1..i} A_k；",
+        "2. 前缀最大距离 preMaxS[i] = max_{k=1..i} S_k；",
+        "3. 后缀最大综合贡献 sufMax[i] = max_{k=i..N} (2 S_k + A_k)。",
+        "对每个 X，答案必为以下两种方案的较大值：直接选前 X 户 preA[X] + 2·preMaxS[X]，或选前 X-1 户再从 X..N 中挑最远综合贡献最大的 1 户 preA[X-1] + sufMax[X]。时间 O(N log N)。",
+    ],
+    code=r'''#include <bits/stdc++.h>
+using namespace std;
+
+struct Home {
+    long long s, a;
+};
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    if (!(cin >> n)) return 0;
+    vector<Home> h(n + 1);
+    for (int i = 1; i <= n; ++i) cin >> h[i].s;
+    for (int i = 1; i <= n; ++i) cin >> h[i].a;
+    sort(h.begin() + 1, h.end(), [](const Home& x, const Home& y) {
+        return x.a > y.a;
+    });
+    vector<long long> preA(n + 1, 0), preS(n + 1, 0), suf(n + 2, 0);
+    for (int i = 1; i <= n; ++i) {
+        preA[i] = preA[i - 1] + h[i].a;
+        preS[i] = max(preS[i - 1], h[i].s);
+    }
+    for (int i = n; i >= 1; --i) {
+        suf[i] = max(suf[i + 1], 2 * h[i].s + h[i].a);
+    }
+    for (int x = 1; x <= n; ++x) {
+        long long ans1 = preA[x] + 2 * preS[x];
+        long long ans2 = preA[x - 1] + suf[x];
+        cout << max(ans1, ans2) << '\n';
+    }
+    return 0;
+}''',
+    explain=[
+        ("sort(..., x.a > y.a)", "按推销疲劳值降序排列，使任意前 X 项拥有最大推销疲劳和"),
+        ("suf[i] = max(suf[i + 1], 2 * h[i].s + h[i].a)", "计算在后缀 [i, n] 中选一户当最远点能带来的最大总增量"),
+        ("max(preA[x] + 2 * preS[x], preA[x - 1] + suf[x])", "最多只需替换 1 户即可把最远距离拉满，其余 X-1 户必取 A 最大的前 X-1 户"),
+    ],
+    pitfalls=[
+        "以为需要换掉超过 1 户才能达到最优：其实确定最远住户后，其余 X-1 户不影响走路疲劳，必贪心取 A 最大的 X-1 户，因此替换不会超过 1 户。",
+        "疲劳值累加可能超过 int，必须全程使用 long long。",
+    ],
 )
 
 LESSONS = [LESSON(
-    12, "结构体与多关键字排序",
-    "用 struct 把多字段对象打包成可整体搬动的类型，用 cmp 把“总分 → 语文 → 学号”写成严格弱序，"
-    "并搞清 sort 的左闭右开、greater、stable_sort 与 lambda 的分工。",
-    60, ["struct", "sort", "cmp 严格弱序"], "普及-",
-    SEC, math=M, check=CHECK, challenge=CHALLENGE,
-    refs=["《算法竞赛进阶指南》0x05：排序与离散化",
-          "《算法竞赛试炼场：洛谷300题精析》排序章",
-          "洛谷 P1093、P1104 题解区的高赞写法"],
+    12, "经典排序算法全解：快排、归并、堆排与基数排序",
+    "从决策树 Ω(n log n) 下界出发，全面掌握三路随机快排、归并排序与逆序对、原地堆排序及 256 进制基数排序。",
+    70, ["快排", "归并排序", "堆排序", "基数排序"], "普及/提高-",
+    SEC, math=M, check=CHECK, challenge=CH1, challenge2=CH2,
+    refs=["OI Wiki · 排序简介", "《算法导论》第 6–8 章（堆排序、快速排序与线性时间排序）"],
 )]

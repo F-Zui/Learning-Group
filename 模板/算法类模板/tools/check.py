@@ -147,8 +147,8 @@ def check(path):
         elif not re.search(r'<a href="https?://', inner):
             errs.append("落地卡 %d 的 .walk-req 缺原题外链" % i)
         n = len(re.findall(r'<div class="walk-step"', inner))
-        if not 3 <= n <= 5:
-            errs.append("落地卡 %d 的 .walk-step 应为 3~5 步，实际 %d 步" % (i, n))
+        if not 2 <= n <= 5:
+            errs.append("落地卡 %d 的 .walk-step 应为 2~5 步，实际 %d 步" % (i, n))
         if 'class="walk-oi"' not in inner:
             errs.append("落地卡 %d 缺 .walk-oi（竞赛用法）" % i)
         else:

@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>树分治（二）：动态点分治（点分树） · 算竞教程</title>
+<meta name="description" content="掌握点分树的树高与 LCA 性质、双结构容斥消除同子树重复贡献，并灵活挂载树状数组、排序前缀和与可删堆解决动态树问题。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="79" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 79 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>79 · 树分治（二）：动态点分治（点分树）</h1><div class="sub" id="b0">掌握点分树的树高与 LCA 性质、双结构容斥消除同子树重复贡献，并灵活挂载树状数组、排序前缀和与可删堆解决动态树问题。</div><div class="meta"><span class="badge diff">省选</span><span>预计 85 分钟</span><span>点分树</span><span>动态点分治</span><span>容斥减重</span></div><p id="b1">上一节的静态点分治只能一次性离线统计整棵树；如果题目加入<b>单点权值修改、节点动态开关状态</b>，或者要求<b>强制在线回答多组距离邻域询问</b>，每次重跑点分治会直接 <code>O(qn log n)</code> 超时。<b>点分树（动态点分治）</b>把静态点分治的递归重心按父子关系固定下来，构成一棵树高严格 <code>O(log n)</code> 的辅助树，并在每个重心上挂载动态数据结构（树状数组、排序前缀和、可删堆），使单次修改与查询都能通过沿点分树向上跳 <code>O(log n)</code> 层在 <code>O(log<sup>2</sup> n)</code> 内完成。注：本节主例题使用树状数组维护前缀距离和，树状数组基础可先参阅第 95 节《树状数组》。</p><div class="quote" id="b2">核心跃迁：点分树树高严格 O(log n)，且原树任意两点的路径必经它们在点分树上的 LCA；每次跳祖先用「重心总贡献 − 同子树向上冗余贡献」做双结构容斥，即可动态维护全树邻域。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">点分树：把点分治递归过程固化成树高 O(log n) 的辅助树</b><span class="icover" id="b4">覆盖：点分树定义 / 黄金性质 / 双结构容斥骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">在静态点分治过程中，当前连通块重心为 <code>rt</code>，删去 <code>rt</code> 后对每个子连通块再分别找出新重心 <code>nxt</code>。将所有 <code>nxt</code> 的点分树父亲记为 <code>cfa[nxt] = rt</code>，这样得到的有根树称为<b>点分树</b>。</p><p id="b6">点分树彻底打乱了原树的父子形态，但保留了两条黄金性质：第一，点分树树高 <code>≤ ⌊log<sub>2</sub> n⌋ + 1</code>；第二，原树中任意两点 <code>u, v</code> 在点分树上的 LCA <code>w</code> 必然落在原树 <code>u–v</code> 简单路径上，从而 <code>dist(u, v) = dist(u, w) + dist(w, v)</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7"><b>带修改的树上距离邻域查询</b>：单点改权 + 在线查询与 <code>u</code> 距离 <code>≤ k</code> 的点权和，每次 <code>O(log<sup>2</sup> n)</code>；</li><li id="b8"><b>动态最远点对 / 动态带权重心</b>：在点分树每个节点挂载可删堆或子树距离和统计量，支持动态加减权与翻转状态；</li><li id="b9"><b>适用边界</b>：点分树仅支持静态树形态上的点权动态修改或在线查询，不支持动态加删树边。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">点分树双结构容斥修改与查询骨架</div><pre id="b11"><code><span class="c">// 沿点分树向上跳祖先修改 / 容斥查询</span>
+<span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> u, <span class="k">int</span> delta) {
+    bitSelf[u].<span class="f">add</span>(<span class="n">0</span>, delta);
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur], d = <span class="f">getDist</span>(u, p);
+        bitSelf[p].<span class="f">add</span>(d, delta);      <span class="c">// 贡献给祖先 p 的「子树到 p」结构</span>
+        bitFa[cur].<span class="f">add</span>(d, delta);      <span class="c">// 同步记入 cur 的「子树到 cfa[cur]」容斥结构</span>
+    }
+}
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> ans = bitSelf[u].<span class="f">ask</span>(k);
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur], d = <span class="f">getDist</span>(u, p);
+        <span class="k">if</span> (k - d &gt;= <span class="n">0</span>)
+            ans += bitSelf[p].<span class="f">ask</span>(k - d) - bitFa[cur].<span class="f">ask</span>(k - d);
+    }
+    <span class="k">return</span> ans;
+}</code></pre><table><thead><tr><th id="b12">核心结构</th><th id="b13">存储内容与下标定义</th></tr></thead><tbody><tr><td id="b14"><code>cfa[u]</code></td><td id="b15"><code>u</code> 在点分树上的父亲（总重心处为 <code>0</code>）</td></tr><tr><td id="b16"><code>bitSelf[p]</code></td><td id="b17">点分树中 <code>p</code> 子树内所有点到 <b><code>p</code></b> 的原树距离权值和</td></tr><tr><td id="b18"><code>bitFa[c]</code></td><td id="b19">点分树中 <code>c</code> 子树内所有点到 <b><code>cfa[c]</code></b> 的原树距离权值和（专用于容斥去重）</td></tr><tr><td id="b20"><code>getDist(u, v)</code></td><td id="b21">原树两点距离，强烈推荐用<b>欧拉序 + ST 表</b>做到 <code>O(1)</code> 查询</td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b22">由静态点分治重心递归关系生成的点分树（树高 ≤ ⌈log₂ n⌉）</figcaption><svg class="btree" viewBox="0 0 390 326" width="390" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M195.0 48.0 L99.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="73.0" text-anchor="middle">子块1</text><path class="bt-edge" d="M99.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M99.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M195.0 48.0 L291.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="252.0" y="73.0" text-anchor="middle">子块2</text><path class="bt-edge" d="M291.0 140.0 L243.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M291.0 140.0 L339.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="162.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="195.0" y="38.0" text-anchor="middle">总重心 4 (cfa=0, sz=7)</text><rect class="bt-box" x="66.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="130.0" text-anchor="middle">重心 2 (cfa=4, sz=3)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">1 (cfa=2, sz=1)</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">3 (cfa=2, sz=1)</text><rect class="bt-box" x="258.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="291.0" y="130.0" text-anchor="middle">重心 6 (cfa=4, sz=3)</text><rect class="bt-box" x="210.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="222.0" text-anchor="middle">5 (cfa=6, sz=1)</text><rect class="bt-box" x="306.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="339.0" y="222.0" text-anchor="middle">7 (cfa=6, sz=1)</text></svg><div class="dnote">每个点向上跳 cfa 最多 O(log n) 步；注意点分树中的边不一定是原树中的边</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b23"><div class="tq">点分树中相邻的父子节点 (cfa[u], u) 在原树上不一定有直接连边，因此求两点原树距离为什么不能直接在点分树上算？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：点分树只是把各层分治重心连起来，它彻底改变了树的拓扑结构与边权，绝不能拿点分树的深度差当原树距离，必须始终调用原树的 LCA（如欧拉序 ST 表）查询 dist(u, p)。理由：例如一条长为 7 的链 1-2-3-4-5-6-7，点分树中总重心 4 直接连向子重心 2，它们在点分树上距离为 1，在原树上距离却是 2。常见错路：图省事直接记录点分树上的距离或深度，导致所有跨层距离全部错位。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b24">点分树的关键推导：为什么双结构容斥不重不漏且总空间仅 O(n log n)</b><span class="dcover" id="b25">覆盖：点分树 LCA 性质 / 双结构容斥 / 空间证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b26">问题：原树所有点散布在各个分支里，为什么查询 <code>u</code> 的邻域只需沿点分树向上跳 <code>O(log n)</code> 个祖先？如何防止 <code>u</code> 所在分支里的点在祖先处被重复统计？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b27">① 路径分解唯一性：每个点 v 恰好在 w = LCA_点分树(u, v) 处被计入一次</span></div><p id="b28">对原树任意节点 <code>v</code>，设 <code>w</code> 是 <code>u</code> 和 <code>v</code> 在点分树上的最近公共祖先。在点分治删去 <code>w</code> 之前，<code>u</code> 与 <code>v</code> 仍在同一连通块中；删去 <code>w</code> 后二者落入不同子块，因此原树唯一路径 <code>u–v</code> 必然经过 <code>w</code>，故 <code>dist(u, v) = dist(u, w) + dist(w, v)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：只需枚举 <code>u</code> 在点分树上的所有祖先 <code>p</code>，统计所有满足 <code>LCA_点分树(u, v) = p</code> 且 <code>dist(v, p) ≤ k - dist(u, p)</code> 的点 <code>v</code>，即能覆盖全树每个点且绝无遗漏。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b30">② 双结构精准容斥：为什么 bitFa[c] 必须存到 cfa[c] 的距离</span></div><p id="b31">设 <code>cur</code> 是 <code>p</code> 在点分树中包含 <code>u</code> 的那个直接儿子。<code>bitSelf[p]</code> 包含了整个 <code>p</code> 子树（含 <code>cur</code> 子树）所有点到 <code>p</code> 的距离；而我们需要扣除的正是 <code>cur</code> 子树中所有点到 <code>p</code> 的距离（即到 <code>cfa[cur]</code> 的距离）！因此 <code>bitSelf[p].ask(k - d) - bitFa[cur].ask(k - d)</code> 恰好只剩下「<code>p</code> 子树中除 <code>cur</code> 分支以外的所有点」。</p><div class="dcheck"><b>验证 / 关键</b><p id="b32">验证：对于比 <code>w</code> 更浅的祖先 <code>p'</code>，<code>u</code> 与 <code>v</code> 同属 <code>p'</code> 的同一个点分树儿子 <code>c'</code>，<code>v</code> 在 <code>bitSelf[p']</code> 和 <code>bitFa[c']</code> 中以完全相同的距离 <code>dist(v, p')</code> 各出现一次，一加一减精确抵消为 0。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b33">③ 按连通块大小动态开 vector，总空间严格 O(n log n)</span></div><p id="b34">在连通块重心 <code>p</code> 处，设当前连通块点数为 <code>tot</code>，则块内任意点到 <code>p</code> 的距离不超过 <code>tot - 1</code>，到 <code>cfa[p]</code> 的距离不超过 <code>tot</code>。因此 <code>bitSelf[p]</code> 与 <code>bitFa[p]</code> 只需按 <code>tot + 2</code> 开 <code>vector</code>，全树总长度为 <code>Σ tot = O(n log n)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b35">验证：<code>n = 10<sup>5</sup></code> 时，<code>Σ tot ≈ 1.7×10<sup>6</sup></code>，两套 <code>int</code> 树状数组合计仅占约 14 MB 内存。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b36">结论：点分树以 <code>O(n log n)</code> 空间为每个重心维护「到自身」与「到点分树父亲」两套结构，配合 <code>O(1)</code> ST 表求原树距离，单次动态修改与查询严格 <code>O(log<sup>2</sup> n)</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b37"><div class="tq">第二套树状数组 bitFa[cur] 里存的到底是「cur 子树内的点到 cur 的距离」还是「到 cfa[cur] 的距离」？如果存成到 cur 的距离会怎样？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：必须存到父亲 cfa[cur] 的原树距离，绝不能存到 cur 自身的距离。理由：我们在祖先 p = cfa[cur] 处做减法 bitSelf[p].ask(k - d) - bitFa[cur].ask(k - d)，其中 d = dist(u, p)，被减项 bitSelf[p] 统计的是以 p 为中心的距离，减项 bitFa[cur] 必须也以 p 为中心度量同一批点，才能保证在任意阈值 k - d 下精确抵消 cur 子树里的每一个点。常见错路：在 bitFa[cur] 中误存 dist(x, cur)，导致减去的点集与多算的点集完全错位，查询结果严重偏大或变负。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b38">点分树落地：动态单点改权与距离邻域求和（震波）</b><span class="cover" id="b39">覆盖：洛谷 P6329 / 点分树双树状数组</span></div><div class="walk-req"><b>需求</b><p id="b40">例题 · 【模板】点分树 | 震波 · <a href="https://www.luogu.com.cn/problem/P6329" target="_blank" rel="noopener">洛谷 P6329</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n ≤ 10<sup>5</sup></code> 点的无权树及点权，<code>m ≤ 10<sup>5</sup></code> 次强制在线操作（输入 <code>x, y</code> 需先异或 <code>lastAns</code>）：<code>0 x k</code> 查询与 <code>x</code> 距离 <code>≤ k</code> 的点权和；<code>1 x y</code> 将点 <code>x</code> 权值<b>修改为</b> <code>y</code>。</p></div><div class="walk-step"><div class="ws-h" id="b41"><span class="ws-n">1</span> ① 欧拉序 O(1) 原树距离 + 点分树建树流程</div><div class="cap" id="b42">欧拉序 + ST 表 O(1) 计算无权树距离</div><pre id="b43"><code><span class="k">inline</span> <span class="k">int</span> <span class="f">getDist</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">int</span> l = firstPos[u], r = firstPos[v];
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">int</span> k = lg[r - l + <span class="n">1</span>];
+    <span class="k">int</span> lcaDep = <span class="k">min</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
+    <span class="k">return</span> dep[u] + dep[v] - <span class="n">2</span> * lcaDep;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b44">点分树建树与在线修改/查询全流程</figcaption><div class="dflow"><div class="dn">DFS 建欧拉序与 ST 表，支持 O(1) getDist(u, v)</div><div class="dar" aria-hidden="true"></div><div class="dn">静态点分治递归找重心，记录 cfa[nxt] = rt 并按 tot + 2 初始化 bitSelf/bitFa</div><div class="dar" aria-hidden="true"></div><div class="dn">初始对 1..n 调用 modify(i, val[i]) 载入初始点权</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>操作类型？</div><div class="darms"><span class="arm ok"><i>是</i>op=0: 沿 cfa 上跳累加 bitSelf[p](k-d) - bitFa[cur](k-d)</span><span class="arm no"><i>否</i>op=1: 算 delta = y - val[x]，沿 cfa 更新 bitSelf[p] 与 bitFa[cur]</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b45">点分树每次修改和查询都要调用 <code>O(log n)</code> 次 <code>getDist</code>，若用倍增 LCA 会把复杂度放大或常数翻倍，用欧拉序 ST 表求深度最小值可稳定做到 <code>O(1)</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b46"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b47">完整可编译代码（C++17 · 洛谷 P6329）</div><pre id="b48"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, m, val[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+
+<span class="c">// 欧拉序 + ST 表 O(1) 求原树距离</span>
+<span class="k">int</span> dep[MAXN], firstPos[MAXN], eulerCnt;
+<span class="k">int</span> st[<span class="n">19</span>][MAXN &lt;&lt; <span class="n">1</span>], lg[MAXN &lt;&lt; <span class="n">1</span>];
+
+<span class="k">void</span> <span class="f">dfsEuler</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    dep[u] = dep[f] + <span class="n">1</span>;
+    st[<span class="n">0</span>][++eulerCnt] = dep[u];
+    firstPos[u] = eulerCnt;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">dfsEuler</span>(v, u);
+        st[<span class="n">0</span>][++eulerCnt] = dep[u];
+    }
+}
+
+<span class="k">void</span> <span class="f">buildST</span>() {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= eulerCnt; ++i) lg[i] = lg[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; j) &lt;= eulerCnt; ++j)
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; j) - <span class="n">1</span> &lt;= eulerCnt; ++i)
+            st[j][i] = <span class="k">min</span>(st[j - <span class="n">1</span>][i], st[j - <span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (j - <span class="n">1</span>))]);
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">getDist</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">int</span> l = firstPos[u], r = firstPos[v];
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">int</span> k = lg[r - l + <span class="n">1</span>];
+    <span class="k">int</span> lcaDep = <span class="k">min</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
+    <span class="k">return</span> dep[u] + dep[v] - <span class="n">2</span> * lcaDep;
+}
+
+<span class="c">// 紧凑型动态大小树状数组（支持 0-based 距离下标，内部自动 +1）</span>
+<span class="k">struct</span> BIT {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; t;
+    <span class="k">void</span> <span class="f">init</span>(<span class="k">int</span> maxD) { t.<span class="f">assign</span>(maxD + <span class="n">2</span>, <span class="n">0</span>); }
+    <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> d, <span class="k">int</span> v) {
+        <span class="k">for</span> (<span class="k">int</span> i = d + <span class="n">1</span>; i &lt; (<span class="k">int</span>)t.<span class="k">size</span>(); i += i &amp; -i) t[i] += v;
+    }
+    <span class="k">int</span> <span class="f">ask</span>(<span class="k">int</span> d) <span class="k">const</span> {
+        <span class="k">if</span> (d &lt; <span class="n">0</span>) <span class="k">return</span> <span class="n">0</span>;
+        <span class="k">int</span> i = <span class="k">min</span>(d + <span class="n">1</span>, (<span class="k">int</span>)t.<span class="k">size</span>() - <span class="n">1</span>), res = <span class="n">0</span>;
+        <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= i &amp; -i) res += t[i];
+        <span class="k">return</span> res;
+    }
+} bitSelf[MAXN], bitFa[MAXN];
+
+<span class="k">bool</span> vis[MAXN];
+<span class="k">int</span> sz[MAXN], mxp[MAXN], cfa[MAXN], rt, bestMx;
+
+<span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>; mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) bestMx = mxp[u], rt = u;
+}
+
+<span class="k">void</span> <span class="f">buildCD</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    vis[u] = <span class="k">true</span>;
+    bitSelf[u].<span class="f">init</span>(tot);
+    bitFa[u].<span class="f">init</span>(tot);
+    <span class="f">getRoot</span>(u, <span class="n">0</span>, tot);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">int</span> subTot = sz[v];
+        bestMx = INF; rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, u, subTot);
+        cfa[rt] = u;
+        <span class="f">buildCD</span>(rt, subTot);
+    }
+}
+
+<span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> u, <span class="k">int</span> delta) {
+    bitSelf[u].<span class="f">add</span>(<span class="n">0</span>, delta);
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur];
+        <span class="k">int</span> d = <span class="f">getDist</span>(u, p);
+        bitSelf[p].<span class="f">add</span>(d, delta);
+        bitFa[cur].<span class="f">add</span>(d, delta);
+    }
+}
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> ans = bitSelf[u].<span class="f">ask</span>(k);
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur];
+        <span class="k">int</span> d = <span class="f">getDist</span>(u, p);
+        <span class="k">if</span> (k - d &gt;= <span class="n">0</span>) ans += bitSelf[p].<span class="f">ask</span>(k - d) - bitFa[cur].<span class="f">ask</span>(k - d);
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; val[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v); g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfsEuler</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">buildST</span>();
+    bestMx = INF;
+    <span class="f">getRoot</span>(<span class="n">1</span>, <span class="n">0</span>, n);
+    <span class="f">buildCD</span>(rt, n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="f">modify</span>(i, val[i]);
+    <span class="k">int</span> lastAns = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        x ^= lastAns;
+        y ^= lastAns;
+        <span class="k">if</span> (op == <span class="n">0</span>) {
+            lastAns = <span class="f">query</span>(x, y);
+            <span class="k">cout</span> &lt;&lt; lastAns &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">int</span> delta = y - val[x];
+            val[x] = y;
+            <span class="f">modify</span>(x, delta);
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b49">总时间复杂度 <code>O((n + m) log<sup>2</sup> n)</code>，空间 <code>O(n log n)</code>；注意树状数组内部把距离 <code>d</code> 整体加 1 以支持 <code>d = 0</code>，且查询上限截断为 <code>min(d + 1, t.size() - 1)</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b50">竞赛用法：<code>P6329</code> 是点分树最标准的双树状数组模板，务必牢记两点：操作 1 是「赋值改权」需先算差值 <code>y - val[x]</code>；查询距离可能大于局部连通块大小，树状数组查询必须对上界取 <code>min</code> 截断。</p><div class="tags" id="b51"><span>模型：动态距离邻域查询</span> <span>O((n+m) log² n)</span> <span>坑：赋值转增量与下标+1</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b52"><div class="tq">在 P6329 查询 bitSelf[p].ask(k - d) 时，如果 k - d 远大于当前重心 p 的连通块大小 tot，直接查树状数组会怎样？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：如果不把查询下标截断到树状数组实际长度 t.size() - 1，直接访问 t[k - d + 1] 会立刻数组越界 RE。理由：我们为了控制总空间在 O(n log n)，只给每个重心按其连通块点数 tot 开了大小为 tot + 2 的紧凑 vector；而询问参数 k 可以高达 n（例如 10^5），当 k - d 超过该连通块最大距离时，意味着该连通块内所有点都满足距离条件，只需把上限截断为 min(d + 1, t.size() - 1) 即可安全取到全部前缀和。常见错路：忘记取 min 截断导致 RE，或者给每个点开满大小 n 的数组直接 MLE。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b53">点分树的灵活挂载：排序前缀和与可删堆</b><span class="icover" id="b54">覆盖：点分树挂载有序表 / 动静点分治对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b55">点分树本身只提供「<code>O(log n)</code> 层树高 + <code>O(n log n)</code> 级重心子树拆分」的骨架；具体在每个重心上挂什么数据结构，完全取决于询问维度。</p><p id="b56">遇到<b>静态树 + 按点权区间 <code>[L, R]</code> 强制在线查询距离和</b>时，在每个重心挂两个按点权排序的 <code>vector</code>（分别存到自身和到点分树父亲的前缀距离和），查询时用 <code>lower_bound / upper_bound</code> 二分定位区间即可。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b57"><b>静态带权值限制的在线距离和查询</b>：预处理 <code>O(n log<sup>2</sup> n)</code>，单次在线询问 <code>O(log<sup>2</sup> n)</code>；</li><li id="b58"><b>动态树上最远黑点对（直径）</b>：在每个重心挂三层懒删除大根堆，实现 <code>O(log<sup>2</sup> n)</code> 单点翻转颜色与 <code>O(1)</code> 查询全局最远距离。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b59">点分树挂排序前缀和二分查询接口</div><pre id="b60"><code><span class="k">struct</span> Item { <span class="k">int</span> age; <span class="k">long</span> <span class="k">long</span> d, pre; };
+<span class="c">// 查询 vector 中 age ∈ [L, R] 的点数 cnt 与距离总和 sum</span>
+<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">long</span> <span class="k">long</span>&gt; <span class="f">rangeSum</span>(<span class="k">const</span> <span class="k">vector</span>&lt;Item&gt;&amp; v, <span class="k">int</span> L, <span class="k">int</span> R) {
+    <span class="k">auto</span> itL = <span class="k">lower_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), L, [](<span class="k">const</span> Item&amp; a, <span class="k">int</span> val){ <span class="k">return</span> a.age &lt; val; });
+    <span class="k">auto</span> itR = <span class="k">upper_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), R, [](<span class="k">int</span> val, <span class="k">const</span> Item&amp; a){ <span class="k">return</span> val &lt; a.age; });
+    <span class="k">int</span> l = (<span class="k">int</span>)(itL - v.<span class="k">begin</span>()), r = (<span class="k">int</span>)(itR - v.<span class="k">begin</span>());
+    <span class="k">if</span> (l &gt;= r) <span class="k">return</span> {<span class="n">0</span>, <span class="n">0</span>};
+    <span class="k">long</span> <span class="k">long</span> s = v[r - <span class="n">1</span>].pre - (l &gt; <span class="n">0</span> ? v[l - <span class="n">1</span>].pre : <span class="n">0</span>);
+    <span class="k">return</span> {r - l, s};
+}</code></pre><figure class="dia dia-compare"><figcaption id="b61">静态点分治 vs 点分树（动态点分治）适用边界对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">静态点分治</div><ul><li id="b62">一次性跑完，无需保存各层分治信息</li><li id="b63">空间仅 O(n) 或 O(n + V)</li><li id="b64">只能处理离线静态树询问</li><li id="b65">遇到强制在线或单点修改立刻失效</li></ul></div><div class="dcmp r"><div class="dcmp-h">点分树（动态点分治）</div><ul><li id="b66">固化重心树，每层结构长期驻留内存</li><li id="b67">空间 O(n log n)，需紧凑动态分配</li><li id="b68">支持单点改权、强制在线邻域/区间查询</li><li id="b69">需写双结构容斥（self - toFa）消除同子树重复</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b70">有序表点分树的关键推导：距离和拆分公式</b><span class="dcover" id="b71">覆盖：距离和拆分 / 双有序表容斥</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b72">问题：要求强制在线统计所有满足年龄 <code>age[v] ∈ [L, R]</code> 的节点 <code>v</code> 到查询点 <code>u</code> 的原树距离总和 <code>Σ dist(u, v)</code>，如何把 <code>dist(u, v)</code> 拆成可预处理的量？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b73">① 路径拆分成两段之和</span></div><p id="b74">对任意满足条件的点 <code>v</code>，令 <code>p = LCA_点分树(u, v)</code>，则 <code>dist(u, v) = dist(v, p) + dist(u, p)</code>。对所有归属祖先 <code>p</code> 的合法点 <code>v</code> 求和，得到 <code>Σ dist(v, p) + cnt × dist(u, p)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b75">验证：只需知道在 <code>p</code> 子树中（除去 <code>cur</code> 分支）满足 <code>age ∈ [L, R]</code> 的合法点数 <code>cnt</code> 与它们到 <code>p</code> 的距离总和 <code>sumD</code>，乘以 <code>dist(u, p)</code> 即可一次算出整批点的贡献。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b76">② 双有序表精确容斥</span></div><p id="b77">预处理建点分树时，在重心 <code>p</code> 处收集整个分治块内的 <code>(age[x], dist(x, p))</code> 存入 <code>selfV[p]</code>，并在 <code>cfa[p] ≠ 0</code> 时收集 <code>(age[x], dist(x, cfa[p]))</code> 存入 <code>faV[p]</code>，分别按 <code>age</code> 排序后做距离前缀和。查询时在 <code>p</code> 处累加 <code>(sSelf - sFa) + (cSelf - cFa) × dist(u, p)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b78">验证：所有 <code>selfV</code> 与 <code>faV</code> 的总元素数均等于 <code>Σ sz[p] = O(n log n)</code>，排序总耗时 <code>O(n log<sup>2</sup> n)</code>，单次在线询问做 <code>O(log n)</code> 次二分，总计 <code>O(log<sup>2</sup> n)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b79">结论：将 <code>dist(u, v)</code> 按点分树祖先拆分为「到祖先距离和 + 点数 × 询问点到祖先距离」，配合双排序前缀和即可 <code>O(log<sup>2</sup> n)</code> 在线回答区间距离和。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b80"><div class="tq">洛谷 P3241（开店）的树完全没有修改操作，为什么不直接做静态点分治，而要用点分树来建有序表？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为题目强制在线（每次询问的年龄区间 [L, R] 依赖上一次询问的答案 ans 解密），不能先把所有询问读完再跑一遍静态点分治。理由：若每次来一个在线询问就重新跑一次静态点分治，时间会爆炸到 O(Qn log n)；用点分树提前把所有重心的有序表建好留在内存里，每次在线解密出 (u, L, R) 后直接跳 O(log n) 层二分即可稳定在 O(log^2 n) 内作答。常见错路：没注意到输入带强制在线加密而试图把询问离线排序做静态分治。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b81">用法 · 点分树挂排序前缀和回答强制在线区间距离和</b><span class="cover" id="b82">覆盖：点分树有序前缀和 / 洛谷 P3241</span></div><div class="walk-req"><b>需求</b><p id="b83">对应题目：<a href="https://www.luogu.com.cn/problem/P3241" target="_blank" rel="noopener">洛谷 P3241 [HNOI2015] 开店</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n ≤ 1.5×10<sup>5</sup></code> 点的带权树，每个点有年龄 <code>age[i] &lt; A</code>。<code>Q ≤ 2×10<sup>5</sup></code> 次强制在线询问给定 <code>u, a, b</code>，令 <code>L = min((a+ans)%A, (b+ans)%A)</code>、<code>R = max((a+ans)%A, (b+ans)%A)</code>，求所有 <code>age[v] ∈ [L, R]</code> 的节点到 <code>u</code> 的距离总和。</p></div><div class="walk-step"><div class="ws-h" id="b84"><span class="ws-n">1</span> ① 建点分树时顺带收集两份有序前缀和</div><div class="cap" id="b85">点分树收集并构造排序前缀和</div><pre id="b86"><code><span class="k">void</span> <span class="f">collectVec</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">long</span> <span class="k">long</span> d, <span class="k">vector</span>&lt;Item&gt;&amp; vec) {
+    vec.<span class="k">push_back</span>({age[u], d, <span class="n">0</span>});
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u])
+        <span class="k">if</span> (v != f &amp;&amp; !vis[v]) <span class="f">collectVec</span>(v, u, d + w, vec);
+}
+<span class="k">void</span> <span class="f">finishVec</span>(<span class="k">vector</span>&lt;Item&gt;&amp; vec) {
+    <span class="k">sort</span>(vec.<span class="k">begin</span>(), vec.<span class="k">end</span>(), [](<span class="k">const</span> Item&amp; a, <span class="k">const</span> Item&amp; b){ <span class="k">return</span> a.age &lt; b.age; });
+    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span>&amp; it : vec) s += it.d, it.pre = s;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b87">注意在 <code>buildCD(rt, tot)</code> 中给儿子重心 <code>nxt</code> 收集 <code>faV[nxt]</code> 时，此时 <code>rt</code> 已经标了 <code>vis[rt] = true</code>，可直接从邻接点 <code>v</code> 以初始距离边权 <code>w</code> 出发遍历整个 <code>nxt</code> 所在子块，避免调用 LCA 更省时间。</p></div></div><div class="walk-step"><div class="ws-h" id="b88"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b89">完整可编译代码（C++17 · 洛谷 P3241）</div><pre id="b90"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">150005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, Q;
+<span class="k">long</span> <span class="k">long</span> A;
+<span class="k">int</span> age[MAXN];
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; g[MAXN];
+
+<span class="c">// 欧拉序 + ST 表 O(1) 求带权树距离</span>
+<span class="k">int</span> dep[MAXN], firstPos[MAXN], eulerCnt;
+<span class="k">long</span> <span class="k">long</span> disRoot[MAXN];
+<span class="k">int</span> st[<span class="n">19</span>][MAXN &lt;&lt; <span class="n">1</span>], lg[MAXN &lt;&lt; <span class="n">1</span>];
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">minDepNode</span>(<span class="k">int</span> a, <span class="k">int</span> b) { <span class="k">return</span> dep[a] &lt; dep[b] ? a : b; }
+
+<span class="k">void</span> <span class="f">dfsEuler</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    dep[u] = dep[f] + <span class="n">1</span>;
+    st[<span class="n">0</span>][++eulerCnt] = u;
+    firstPos[u] = eulerCnt;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        disRoot[v] = disRoot[u] + w;
+        <span class="f">dfsEuler</span>(v, u);
+        st[<span class="n">0</span>][++eulerCnt] = u;
+    }
+}
+
+<span class="k">void</span> <span class="f">buildST</span>() {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= eulerCnt; ++i) lg[i] = lg[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; j) &lt;= eulerCnt; ++j)
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; j) - <span class="n">1</span> &lt;= eulerCnt; ++i)
+            st[j][i] = <span class="f">minDepNode</span>(st[j - <span class="n">1</span>][i], st[j - <span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (j - <span class="n">1</span>))]);
+}
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">getDist</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">int</span> l = firstPos[u], r = firstPos[v];
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">int</span> k = lg[r - l + <span class="n">1</span>];
+    <span class="k">int</span> lca = <span class="f">minDepNode</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
+    <span class="k">return</span> disRoot[u] + disRoot[v] - <span class="n">2</span> * disRoot[lca];
+}
+
+<span class="k">struct</span> Item {
+    <span class="k">int</span> age;
+    <span class="k">long</span> <span class="k">long</span> d, pre;
+};
+<span class="k">vector</span>&lt;Item&gt; selfV[MAXN], faV[MAXN];
+<span class="k">bool</span> vis[MAXN];
+<span class="k">int</span> sz[MAXN], mxp[MAXN], cfa[MAXN], rt, bestMx;
+
+<span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>; mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) bestMx = mxp[u], rt = u;
+}
+
+<span class="k">void</span> <span class="f">collectVec</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">long</span> <span class="k">long</span> d, <span class="k">vector</span>&lt;Item&gt;&amp; vec) {
+    vec.<span class="k">push_back</span>({age[u], d, <span class="n">0</span>});
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">collectVec</span>(v, u, d + w, vec);
+    }
+}
+
+<span class="k">void</span> <span class="f">finishVec</span>(<span class="k">vector</span>&lt;Item&gt;&amp; vec) {
+    <span class="k">sort</span>(vec.<span class="k">begin</span>(), vec.<span class="k">end</span>(), [](<span class="k">const</span> Item&amp; a, <span class="k">const</span> Item&amp; b) { <span class="k">return</span> a.age &lt; b.age; });
+    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span>&amp; it : vec) {
+        s += it.d;
+        it.pre = s;
+    }
+}
+
+<span class="k">void</span> <span class="f">buildCD</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    vis[u] = <span class="k">true</span>;
+    <span class="f">collectVec</span>(u, <span class="n">0</span>, <span class="n">0</span>, selfV[u]);
+    <span class="f">finishVec</span>(selfV[u]);
+    <span class="f">getRoot</span>(u, <span class="n">0</span>, tot);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">int</span> subTot = sz[v];
+        bestMx = INF; rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, u, subTot);
+        <span class="k">int</span> nxt = rt;
+        cfa[nxt] = u;
+        <span class="f">collectVec</span>(v, u, w, faV[nxt]);
+        <span class="f">finishVec</span>(faV[nxt]);
+        <span class="f">buildCD</span>(nxt, subTot);
+    }
+}
+
+<span class="k">inline</span> <span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">long</span> <span class="k">long</span>&gt; <span class="f">rangeSum</span>(<span class="k">const</span> <span class="k">vector</span>&lt;Item&gt;&amp; v, <span class="k">int</span> L, <span class="k">int</span> R) {
+    <span class="k">auto</span> itL = <span class="k">lower_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), L, [](<span class="k">const</span> Item&amp; a, <span class="k">int</span> val) { <span class="k">return</span> a.age &lt; val; });
+    <span class="k">auto</span> itR = <span class="k">upper_bound</span>(v.<span class="k">begin</span>(), v.<span class="k">end</span>(), R, [](<span class="k">int</span> val, <span class="k">const</span> Item&amp; a) { <span class="k">return</span> val &lt; a.age; });
+    <span class="k">int</span> l = (<span class="k">int</span>)(itL - v.<span class="k">begin</span>()), r = (<span class="k">int</span>)(itR - v.<span class="k">begin</span>());
+    <span class="k">if</span> (l &gt;= r) <span class="k">return</span> {<span class="n">0</span>, <span class="n">0</span>};
+    <span class="k">long</span> <span class="k">long</span> s = v[r - <span class="n">1</span>].pre - (l &gt; <span class="n">0</span> ? v[l - <span class="n">1</span>].pre : <span class="n">0</span>);
+    <span class="k">return</span> {r - l, s};
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">int</span> L, <span class="k">int</span> R) {
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="f">rangeSum</span>(selfV[u], L, R).<span class="k">second</span>;
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur];
+        <span class="k">long</span> <span class="k">long</span> d = <span class="f">getDist</span>(u, p);
+        <span class="k">auto</span> [c1, s1] = <span class="f">rangeSum</span>(selfV[p], L, R);
+        <span class="k">auto</span> [c2, s2] = <span class="f">rangeSum</span>(faV[cur], L, R);
+        ans += (s1 - s2) + <span class="n">1LL</span> * (c1 - c2) * d;
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; Q &gt;&gt; A;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; age[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w}); g[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="f">dfsEuler</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">buildST</span>();
+    bestMx = INF;
+    <span class="f">getRoot</span>(<span class="n">1</span>, <span class="n">0</span>, n);
+    <span class="f">buildCD</span>(rt, n);
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">while</span> (Q--) {
+        <span class="k">int</span> u;
+        <span class="k">long</span> <span class="k">long</span> a, b;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; a &gt;&gt; b;
+        <span class="k">int</span> L = (<span class="k">int</span>)((a + ans) % A);
+        <span class="k">int</span> R = (<span class="k">int</span>)((b + ans) % A);
+        <span class="k">if</span> (L &gt; R) <span class="k">swap</span>(L, R);
+        ans = <span class="f">query</span>(u, L, R);
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b91">注意带权树欧拉序 ST 表需要存节点编号以找到 <code>lca</code>，再用 <code>disRoot[u] + disRoot[v] - 2 * disRoot[lca]</code> 计算原树带权距离，避免溢出必须全程 <code>long long</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b92">竞赛用法：凡看到「静态带权树 + 点权区间限制 + 强制在线距离和」，直接套用点分树 + 双排序前缀和模板；内存卡紧时可把 <code>Item</code> 中的 <code>d</code> 去掉，排序后原地做 <code>pre</code> 累加进一步省去三分之一空间。</p><div class="tags" id="b93"><span>模型：在线区间距离和</span> <span>O((n+Q) log² n)</span> <span>坑：带权 ST 表与 long long</span></div></div></div><div class="box warn"><div class="t" id="b94">这一节最容易犯的 4 个错</div><p id="b95"><b>错 1：bitFa[cur] 存成到 cur 的距离。</b> 必须存 <code>cur</code> 子树内所有点到点分树父亲 <code>cfa[cur]</code> 的原树距离，否则在父亲处做容斥减重全部错乱。</p><p id="b96"><b>错 2：点分树树状数组忘记处理距离 0 或上界截断。</b> 树状数组 <code>lowbit</code> 要求下标 <code>≥ 1</code>，必须整体 <code>+1</code>；查询时必须 <code>min(d + 1, size - 1)</code> 防止大 <code>k</code> 越界 RE。</p><p id="b97"><b>错 3：误用倍增 LCA 导致 TLE 或爆常数。</b> 动态点分治高频调用 <code>getDist</code>，强烈建议用欧拉序 ST 表 <code>O(1)</code> 查询；欧拉序长度是 <code>2n - 1</code>，ST 表数组第二维必须开 <code>MAXN &lt;&lt; 1</code>。</p><p id="b98"><b>错 4：忘记在 buildCD 中先校准 sz[v] 就开数组。</b> 找完重心 <code>rt</code> 后必须再跑一遍 <code>getRoot(rt, 0, tot)</code> 校准各儿子连通块准确点数 <code>sz[v]</code>，否则 <code>bitSelf</code> / <code>bitFa</code> 空间开小会 RE。</p></div><div class="reproduce"><div class="rt" id="b99">自己动手复现</div><p id="b100">关掉页面独立默写「欧拉序 O(1) ST 表 + 点分树建树 + 双树状数组容斥修改/查询」，并在随机 50 点树上与暴力 BFS 对拍 2000 次随机改权与距离邻域查询。</p><p id="b101">尝试把 bitFa[cur].add(d, delta) 注释掉，观察对拍第一组就爆出的重复计数反例，加深对双结构容斥的理解。</p></div><div class="mathcard"><div class="mt" id="b102">数学补给 · 数学补给：点分树时空复杂度与欧拉序 ST 表空间核算</div><p id="b103"><b>1. 空间上界证明</b>：设点分树中节点 <code>u</code> 对应的分治连通块点数为 <code>sz<sub>CD</sub>(u)</code>。每个原树节点只出现在它在点分树上的所有祖先（至多 <code>⌊log<sub>2</sub> n⌋ + 1</code> 个）的连通块内，因此 <code>Σ sz<sub>CD</sub>(u) ≤ n(⌊log<sub>2</sub> n⌋ + 1)</code>。无论是双树状数组还是双排序 <code>vector</code>，总元素量严格受此上界约束。</p><p id="b104"><b>2. 内存精确核算（以 n = 1.5×10<sup>5</sup> 计）</b>：欧拉序长度约 <code>3×10<sup>5</sup></code>，19 层 <code>int</code> ST 表约占 22.8 MB；点分树所有 <code>selfV</code> 与 <code>faV</code> 共约 <code>2 × 18 × 1.5×10<sup>5</sup> ≈ 5.4×10<sup>6</sup></code> 个节点，每节点 16~24 字节，约占 100 MB；若内存更紧可将 <code>Item</code> 拆为平行数组或去掉中间字段 <code>d</code>。</p></div><div class="box tip"><div class="t" id="b105">自测：能全部回答再进下一节</div><ul><li id="b106">能证明原树任意两点 u, v 的路径必经它们在点分树上的 LCA。</li><li id="b107">能不看代码默写点分树双结构容斥（bitSelf[p] - bitFa[cur]）并准确说清 bitFa[cur] 存的是到谁的距离。</li><li id="b108">能按题意在点分树节点上灵活替换数据结构（树状数组 / 排序前缀和 / 懒删除堆）。</li></ul></div><div class="challenge"><div class="ct" id="b109">挑战题 · [ZJOI2007] 捉迷藏（点分树维护动态最远黑点对）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b110">洛谷 P2056</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P2056" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b111">给定一棵 <code>n ≤ 10<sup>5</sup></code> 个节点的无权树，初始所有节点均为黑点（关灯）。共 <code>q ≤ 5×10<sup>5</sup></code> 次操作：<code>C x</code> 翻转节点 <code>x</code> 的黑白状态；<code>G</code> 询问当前最远的两个黑点之间的距离（若黑点数 <code>&lt; 2</code>：0 个输出 <code>-1</code>，1 个输出 <code>0</code>）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b112">最远距离是 max 运算，不能直接减法容斥，但可以用三层懒删除大根堆分别维护每个分支的最大值与全局最大「第一大 + 第二大」！</p><p id="b113">sub[u] 存 u 子树所有黑点到 cfa[u] 的距离；ch[u] 存每个儿子 v 的 sub[v].top()（若 u 自己是黑点还额外放入一个 0）；全局堆 ansHeap 存所有 ch[u].size() >= 2 处的最大值 + 次大值！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b114">封装支持插入、懒删除、查最大 top() 与查次大 top2() 的可删大根堆 Heap。</p><p id="b115">建好点分树并预处理 O(1) 欧拉序 ST 表距离；每个点 u 维护 sub[u]（本子树黑点到 cfa[u] 的距离）与 ch[u]（各点分树儿子的 sub 堆顶 + 自身黑点 0）。</p><p id="b116">每当 ch[u] 发生变动前，若 ch[u].size() >= 2 先从 ansHeap 删去旧的 top()+top2()，改完 ch[u] 后若 size() >= 2 再把新的 top()+top2() 插回 ansHeap。</p><p id="b117">翻转节点 x 状态时，先更新 ch[x] 中的 0，再沿 cfa 向上逐层更新 sub[cur] 与父节点 ch[p] 并联动刷新 ansHeap，单次 O(log^2 n)，查询 G 为 O(1)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b118">参考代码</div><pre id="b119"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">struct</span> Heap {
+    <span class="k">priority_queue</span>&lt;<span class="k">int</span>&gt; p, q;
+    <span class="k">int</span> sz = <span class="n">0</span>;
+    <span class="k">inline</span> <span class="k">void</span> <span class="f">push</span>(<span class="k">int</span> x) { p.<span class="f">push</span>(x); ++sz; }
+    <span class="k">inline</span> <span class="k">void</span> <span class="f">erase</span>(<span class="k">int</span> x) { q.<span class="f">push</span>(x); --sz; }
+    <span class="k">inline</span> <span class="k">void</span> <span class="f">clean</span>() {
+        <span class="k">while</span> (!q.<span class="k">empty</span>() &amp;&amp; p.<span class="f">top</span>() == q.<span class="f">top</span>()) { p.<span class="f">pop</span>(); q.<span class="f">pop</span>(); }
+    }
+    <span class="k">inline</span> <span class="k">int</span> <span class="k">size</span>() <span class="k">const</span> { <span class="k">return</span> sz; }
+    <span class="k">inline</span> <span class="k">int</span> <span class="f">top</span>() { <span class="f">clean</span>(); <span class="k">return</span> p.<span class="f">top</span>(); }
+    <span class="k">inline</span> <span class="k">int</span> <span class="f">top2</span>() {
+        <span class="k">int</span> a = <span class="f">top</span>(); p.<span class="f">pop</span>();
+        <span class="k">int</span> b = <span class="f">top</span>(); p.<span class="f">push</span>(a);
+        <span class="k">return</span> b;
+    }
+} sub[MAXN], ch[MAXN], ansHeap;
+
+<span class="k">int</span> n, Q, blackCnt;
+<span class="k">bool</span> isBlack[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+
+<span class="k">int</span> dep[MAXN], firstPos[MAXN], eulerCnt;
+<span class="k">int</span> st[<span class="n">19</span>][MAXN &lt;&lt; <span class="n">1</span>], lg[MAXN &lt;&lt; <span class="n">1</span>];
+
+<span class="k">void</span> <span class="f">dfsEuler</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    dep[u] = dep[f] + <span class="n">1</span>;
+    st[<span class="n">0</span>][++eulerCnt] = dep[u];
+    firstPos[u] = eulerCnt;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != f) {
+        <span class="f">dfsEuler</span>(v, u);
+        st[<span class="n">0</span>][++eulerCnt] = dep[u];
+    }
+}
+
+<span class="k">void</span> <span class="f">buildST</span>() {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= eulerCnt; ++i) lg[i] = lg[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; j) &lt;= eulerCnt; ++j)
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; j) - <span class="n">1</span> &lt;= eulerCnt; ++i)
+            st[j][i] = <span class="k">min</span>(st[j - <span class="n">1</span>][i], st[j - <span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (j - <span class="n">1</span>))]);
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">getDist</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">int</span> l = firstPos[u], r = firstPos[v];
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">int</span> k = lg[r - l + <span class="n">1</span>];
+    <span class="k">return</span> dep[u] + dep[v] - <span class="n">2</span> * <span class="k">min</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
+}
+
+<span class="k">bool</span> vis[MAXN];
+<span class="k">int</span> sz[MAXN], mxp[MAXN], cfa[MAXN], rt, bestMx;
+
+<span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>; mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != f &amp;&amp; !vis[v]) {
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) bestMx = mxp[u], rt = u;
+}
+
+<span class="k">void</span> <span class="f">buildCD</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    vis[u] = <span class="k">true</span>;
+    <span class="f">getRoot</span>(u, <span class="n">0</span>, tot);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (!vis[v]) {
+        <span class="k">int</span> subTot = sz[v];
+        bestMx = INF; rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, u, subTot);
+        cfa[rt] = u;
+        <span class="f">buildCD</span>(rt, subTot);
+    }
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">delAns</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (ch[u].<span class="k">size</span>() &gt;= <span class="n">2</span>) ansHeap.<span class="f">erase</span>(ch[u].<span class="f">top</span>() + ch[u].<span class="f">top2</span>());
+}
+<span class="k">inline</span> <span class="k">void</span> <span class="f">insAns</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (ch[u].<span class="k">size</span>() &gt;= <span class="n">2</span>) ansHeap.<span class="f">push</span>(ch[u].<span class="f">top</span>() + ch[u].<span class="f">top2</span>());
+}
+
+<span class="k">void</span> <span class="f">turnBlack</span>(<span class="k">int</span> u) {
+    ++blackCnt;
+    isBlack[u] = <span class="k">true</span>;
+    <span class="f">delAns</span>(u);
+    ch[u].<span class="f">push</span>(<span class="n">0</span>);
+    <span class="f">insAns</span>(u);
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur], d = <span class="f">getDist</span>(u, p);
+        <span class="f">delAns</span>(p);
+        <span class="k">if</span> (sub[cur].<span class="k">size</span>() &gt; <span class="n">0</span>) ch[p].<span class="f">erase</span>(sub[cur].<span class="f">top</span>());
+        sub[cur].<span class="f">push</span>(d);
+        ch[p].<span class="f">push</span>(sub[cur].<span class="f">top</span>());
+        <span class="f">insAns</span>(p);
+    }
+}
+
+<span class="k">void</span> <span class="f">turnWhite</span>(<span class="k">int</span> u) {
+    --blackCnt;
+    isBlack[u] = <span class="k">false</span>;
+    <span class="f">delAns</span>(u);
+    ch[u].<span class="f">erase</span>(<span class="n">0</span>);
+    <span class="f">insAns</span>(u);
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur], d = <span class="f">getDist</span>(u, p);
+        <span class="f">delAns</span>(p);
+        ch[p].<span class="f">erase</span>(sub[cur].<span class="f">top</span>());
+        sub[cur].<span class="f">erase</span>(d);
+        <span class="k">if</span> (sub[cur].<span class="k">size</span>() &gt; <span class="n">0</span>) ch[p].<span class="f">push</span>(sub[cur].<span class="f">top</span>());
+        <span class="f">insAns</span>(p);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v); g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfsEuler</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">buildST</span>();
+    bestMx = INF;
+    <span class="f">getRoot</span>(<span class="n">1</span>, <span class="n">0</span>, n);
+    <span class="f">buildCD</span>(rt, n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="f">turnBlack</span>(i);
+    <span class="k">cin</span> &gt;&gt; Q;
+    <span class="k">while</span> (Q--) {
+        <span class="k">char</span> op; <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="s">'G'</span>) {
+            <span class="k">if</span> (blackCnt == <span class="n">0</span>) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">if</span> (blackCnt == <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">cout</span> &lt;&lt; ansHeap.<span class="f">top</span>() &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">int</span> x; <span class="k">cin</span> &gt;&gt; x;
+            <span class="k">if</span> (isBlack[x]) <span class="f">turnWhite</span>(x);
+            <span class="k">else</span> <span class="f">turnBlack</span>(x);
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b120">关键片段拆解</div><table class="lines"><thead><tr><th id="b121">片段</th><th id="b122">作用</th></tr></thead><tbody><tr><td id="b123"><code>ch[u].push(0);</code></td><td id="b124">黑点 u 自身往 ch[u] 放 0，确保一端是重心 u 本身的路径能与子树最大距离拼成合法候选</td></tr><tr><td id="b125"><code>delAns(p); ... insAns(p);</code></td><td id="b126">修改 ch[p] 前必须先从全局 ansHeap 摘除旧值，改完再插回新值</td></tr></tbody></table><div class="box warn"><div class="t" id="b127">这题最容易错的地方</div><ul><li id="b128">忘记维护全局黑点总数 blackCnt，导致黑点 ≤ 1 个时访问空的 ansHeap 触发 RE。</li><li id="b129">修改 sub[cur] 前没判断 sub[cur].size() > 0 就直接调用 ch[p].erase(sub[cur].top())。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b130">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b131">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b132">挑战 2 · [ZJOI2015] 幻想乡战略游戏（点分树求动态带权重心）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b133">洛谷 P3345</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3345" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b134">给定一棵 <code>n ≤ 10<sup>5</sup></code> 个节点的带边权树（每个点度数 <code>≤ 20</code>），初始点权均为 0。共 <code>q ≤ 10<sup>5</sup></code> 次操作，每次将点 <code>u</code> 的点权增加 <code>e</code>（可为负，保证修改后点权非负），并询问选取一个最优补给站 <code>x</code> 使总代价 <code>Σ w[v] × dist(x, v)</code> 最小，输出该最小总代价。</p></div><div class="cap" id="b135">样例</div><div class="csample">输入：
+10 5
+1 2 1
+2 3 1
+2 4 1
+1 5 1
+2 6 1
+2 7 1
+5 8 1
+7 9 1
+1 10 1
+3 1
+2 1
+8 1
+3 1
+4 1
+
+输出：
+0
+1
+4
+5
+6</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b136">对于任意候选点 x，利用点分树维护的三个标量 sumW[u]（子树点权和）、sumD[u]（子树到 u 的带权距离和）、sumF[u]（子树到 cfa[u] 的带权距离和），可在 O(log n) 内精确算出全树到 x 的总代价 calc(x)！</p><p id="b137">树上带权距离和函数具有单峰凸性：从点分树总重心 root 出发，检查原树与 root 相邻的每个方向 v，若 calc(v) < calc(root)，则全局带权重心必然落在 v 所在子连通块中，直接跳到该子块的点分树重心 nxt 继续找！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b138">建点分树时，除了记录 cfa[nxt] = u，还把原树邻接点与对应子块重心的配对 (v, nxt) 存入 adjC[u]。</p><p id="b139">单点增量修改 modify(u, delta) 时，沿点分树向上累加 sumW[p]、sumD[p] += delta * dist(u, p) 与 sumF[cur] += delta * dist(u, p)，单次 O(log n)。</p><p id="b140">定义 calc(x)：沿点分树向上容斥累加 (sumD[p] - sumF[cur]) + (sumW[p] - sumW[cur]) * dist(x, p)，O(log n) 求出以任意节点 x 为补给站的总代价。</p><p id="b141">查询时从总重心 root 开始：遍历 (v, nxt) ∈ adjC[cur]，若 calc(v) < calc(cur) 则立刻转向 nxt；因度数 ≤ 20 且点分树深 O(log n)，单次定位全局带权重心耗时 O(20 log^2 n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b142">参考代码</div><pre id="b143"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, Q, rootCD;
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; g[MAXN];
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; adjC[MAXN];   <span class="c">// (原树邻接点 v, 对应子连通块点分树重心 nxt)</span>
+
+<span class="k">int</span> dep[MAXN], firstPos[MAXN], eulerCnt;
+<span class="k">long</span> <span class="k">long</span> disRoot[MAXN];
+<span class="k">int</span> st[<span class="n">19</span>][MAXN &lt;&lt; <span class="n">1</span>], lg[MAXN &lt;&lt; <span class="n">1</span>];
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">minDepNode</span>(<span class="k">int</span> a, <span class="k">int</span> b) { <span class="k">return</span> dep[a] &lt; dep[b] ? a : b; }
+
+<span class="k">void</span> <span class="f">dfsEuler</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    dep[u] = dep[f] + <span class="n">1</span>;
+    st[<span class="n">0</span>][++eulerCnt] = u;
+    firstPos[u] = eulerCnt;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) <span class="k">if</span> (v != f) {
+        disRoot[v] = disRoot[u] + w;
+        <span class="f">dfsEuler</span>(v, u);
+        st[<span class="n">0</span>][++eulerCnt] = u;
+    }
+}
+
+<span class="k">void</span> <span class="f">buildST</span>() {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= eulerCnt; ++i) lg[i] = lg[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; j) &lt;= eulerCnt; ++j)
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; j) - <span class="n">1</span> &lt;= eulerCnt; ++i)
+            st[j][i] = <span class="f">minDepNode</span>(st[j - <span class="n">1</span>][i], st[j - <span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (j - <span class="n">1</span>))]);
+}
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">getDist</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">int</span> l = firstPos[u], r = firstPos[v];
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">int</span> k = lg[r - l + <span class="n">1</span>];
+    <span class="k">int</span> lca = <span class="f">minDepNode</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
+    <span class="k">return</span> disRoot[u] + disRoot[v] - <span class="n">2</span> * disRoot[lca];
+}
+
+<span class="k">bool</span> vis[MAXN];
+<span class="k">int</span> sz[MAXN], mxp[MAXN], cfa[MAXN], rt, bestMx;
+<span class="k">long</span> <span class="k">long</span> sumW[MAXN], sumD[MAXN], sumF[MAXN];
+
+<span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>; mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) <span class="k">if</span> (v != f &amp;&amp; !vis[v]) {
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) bestMx = mxp[u], rt = u;
+}
+
+<span class="k">void</span> <span class="f">buildCD</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    vis[u] = <span class="k">true</span>;
+    <span class="f">getRoot</span>(u, <span class="n">0</span>, tot);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) <span class="k">if</span> (!vis[v]) {
+        <span class="k">int</span> subTot = sz[v];
+        bestMx = INF; rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, u, subTot);
+        <span class="k">int</span> nxt = rt;
+        cfa[nxt] = u;
+        adjC[u].<span class="k">push_back</span>({v, nxt});
+        <span class="f">buildCD</span>(nxt, subTot);
+    }
+}
+
+<span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> delta) {
+    sumW[u] += delta;
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur];
+        <span class="k">long</span> <span class="k">long</span> d = <span class="f">getDist</span>(u, p);
+        sumW[p] += delta;
+        sumD[p] += delta * d;
+        sumF[cur] += delta * d;
+    }
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">calc</span>(<span class="k">int</span> u) {
+    <span class="k">long</span> <span class="k">long</span> res = sumD[u];
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cfa[cur]; cur = cfa[cur]) {
+        <span class="k">int</span> p = cfa[cur];
+        <span class="k">long</span> <span class="k">long</span> d = <span class="f">getDist</span>(u, p);
+        res += (sumD[p] - sumF[cur]) + (sumW[p] - sumW[cur]) * d;
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">findBest</span>(<span class="k">int</span> u) {
+    <span class="k">long</span> <span class="k">long</span> curCost = <span class="f">calc</span>(u);
+    <span class="k">for</span> (<span class="k">auto</span> [v, nxt] : adjC[u]) {
+        <span class="k">if</span> (<span class="f">calc</span>(v) &lt; curCost) <span class="k">return</span> <span class="f">findBest</span>(nxt);
+    }
+    <span class="k">return</span> curCost;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; Q;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w}); g[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="f">dfsEuler</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">buildST</span>();
+    bestMx = INF;
+    <span class="f">getRoot</span>(<span class="n">1</span>, <span class="n">0</span>, n);
+    rootCD = rt;
+    <span class="f">buildCD</span>(rootCD, n);
+    <span class="k">while</span> (Q--) {
+        <span class="k">int</span> u;
+        <span class="k">long</span> <span class="k">long</span> e;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; e;
+        <span class="f">modify</span>(u, e);
+        <span class="k">cout</span> &lt;&lt; <span class="f">findBest</span>(rootCD) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b144">关键片段拆解</div><table class="lines"><thead><tr><th id="b145">片段</th><th id="b146">作用</th></tr></thead><tbody><tr><td id="b147"><code>adjC[u].push_back({v, nxt});</code></td><td id="b148">把原树邻接方向 v 与对应子块重心 nxt 绑定，实现探测原树方向、按点分树跳跃</td></tr><tr><td id="b149"><code>if (calc(v) &lt; curCost) return findBest(nxt);</code></td><td id="b150">利用树上带权距离和的严格凸性，一旦相邻方向更优即可锁定目标分支并折半缩小范围</td></tr></tbody></table><div class="box warn"><div class="t" id="b151">这题最容易错的地方</div><ul><li id="b152">错误地比较 calc(nxt) < calc(u) 而不是 calc(v) < calc(u)：若直接测子块重心 nxt，可能因为跨越过最优带权重心而导致 calc(nxt) >= calc(u) 误停。</li><li id="b153">sumW / sumD / sumF 与总代价必须全程用 long long，否则大边权与多次加权会溢出。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b154">延伸阅读 / 参考</div><ul><li id="b155">OI Wiki：点分树</li><li id="b156">《算法竞赛》动态点分治专题</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握点分树的树高与 LCA 性质、双结构容斥消除同子树重复贡献，并灵活挂载树状数组、排序前缀和与可删堆解决动态树问题。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 点分树：把点分治递归过程固化成树高 O(log n) 的辅助树</a><a class="rt-i lv1" href="#b24" data-t="b24">推导 · 点分树的关键推导：为什么双结构容斥不重不漏且总空间仅 O(n log n)</a><a class="rt-i lv1" href="#b38" data-t="b38">落地 · 点分树落地：动态单点改权与距离邻域求和（震波）</a><a class="rt-i lv1" href="#b53" data-t="b53">说明 · 点分树的灵活挂载：排序前缀和与可删堆</a><a class="rt-i lv1" href="#b70" data-t="b70">推导 · 有序表点分树的关键推导：距离和拆分公式</a><a class="rt-i lv1" href="#b81" data-t="b81">落地 · 用法 · 点分树挂排序前缀和回答强制在线区间距离和</a><a class="rt-i lv2" href="#b94" data-t="b94">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b99" data-t="b99">自己动手复现</a><a class="rt-i lv1" href="#b102" data-t="b102">数学补给 · 数学补给：点分树时空复杂度与欧拉序 ST 表空间核算</a><a class="rt-i lv2" href="#b105" data-t="b105">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b109" data-t="b109">挑战题 · [ZJOI2007] 捉迷藏（点分树维护动态最远黑点对）</a><a class="rt-i lv1" href="#b132" data-t="b132">挑战 2 · [ZJOI2015] 幻想乡战略游戏（点分树求动态带权重心）</a><a class="rt-i lv2" href="#b154" data-t="b154">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="78.html">← 78 树分治（一）：点分治与边分治</a><a href="80.html">80 Link-Cut Tree（LCT 动态树） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

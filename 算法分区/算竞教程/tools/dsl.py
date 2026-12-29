@@ -109,12 +109,35 @@ def DIAG(kind, cap="", **kw):
     return d
 
 
-# ------------------------------------------------------------------ 两种卡
+# ------------------------------------------------------------------ 三种卡
+def _wrap_blocks(xs):
+    if xs is None:
+        return []
+    if isinstance(xs, str):
+        return [P(xs)]
+    return [P(x) if isinstance(x, str) else x for x in xs]
+
+
+def INTRO(title, what, can, frame, cover="", think=None):
+    """基础说明卡：引入新概念/结构/算法前的三段定位。
+
+    what  : [blocks] 是什么（定义、底层本质与定位）
+    can   : [blocks] 能干什么（核心操作、复杂度、适用场景）
+    frame : [blocks] 基本框架（常用 API/参数表、最小骨架代码或概念图）
+    cover : 卡头右侧覆盖范围标签
+    think : 可选，概念边界追问 [(问题, 解析), ...]
+    """
+    return {"kind": "intro_card", "title": title,
+            "what": _wrap_blocks(what), "can": _wrap_blocks(can),
+            "frame": _wrap_blocks(frame), "cover": cover,
+            "think": think or []}
+
+
 def DERIVE(title, problem, steps, end, sub="需求 → 尝试 → 验证 → 定理", cover="", think=None):
-    """推导卡：定理 / 性质 / 结论之前的四段推导。
+    """推导卡（精简版）：定理 / 性质 / 结论之前的关键推导。
 
     problem : [blocks] 问题（现在遇到什么困难）
-    steps   : [(小标题, [blocks], [验证 blocks] 或 None), ...]  3~5 步
+    steps   : [(小标题, [blocks], [验证 blocks] 或 None), ...]  建议 2~3 步（允许 2~4 步）
     end     : [blocks] 落定理（"于是我们得到……"）
     cover   : 可选，卡头右侧写明覆盖范围，如 "覆盖：lowbit / 树状数组前缀和"
     """
@@ -124,10 +147,10 @@ def DERIVE(title, problem, steps, end, sub="需求 → 尝试 → 验证 → 定
 
 
 def WALK(title, req, steps, oi, cover="", tags=None, think=None):
-    """算法落地卡：定理之后的可执行拆解。
+    """算法落地卡（精简版）：紧接对应主题推导卡之后的可执行拆解。
 
-    req   : [blocks] 需求（具体输入 / 输出，能手算）
-    steps : [(小标题, [blocks], [为什么 blocks]), ...]  3~5 步，每步配代码
+    req   : [blocks] 需求（中文真题可省略大段题面，保留题号外链 + 难度 + 1~2 句核心约束与范围）
+    steps : [(小标题, [blocks], [为什么 blocks]), ...]  建议 2~4 步（兼容 2~5 步），末步保留完整代码
     oi    : [blocks] 竞赛用法（题型 / 复杂度 / 坑）
     tags  : 竞赛用法下的标签，如 ["模型：前缀和", "O(n log n)", "坑：long long"]
     """

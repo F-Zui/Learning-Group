@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""构建整站：渲染 60 节课 + 目录页 + 题解页 + 模拟赛。
+"""构建整站：渲染 162 节课 + 目录页 + 题解页 + 模拟赛。
 
 用法：
     python build.py            # 构建全部
@@ -55,16 +55,16 @@ def merge_meta(lesson, m):
 
 
 # ------------------------------------------------------------------ 目录页
-LEVEL_ORDER = ["入门", "入门+", "普及-", "普及/提高-", "普及+", "提高-/提高", "提高", "提高+", "省选"]
+LEVEL_ORDER = ["入门", "入门+", "普及-", "普及/提高-", "普及+", "提高-", "提高-/提高", "提高", "提高+", "提高+/省选-", "省选-", "省选"]
 
 
 def render_index(all_lessons, done_ids, extra_pages):
     from render import esc, esc_attr
     body = []
-    body.append("<h1>算竞教程 · 60 节重构版</h1>")
-    body.append('<div class="sub">按难度重新编排的算法竞赛课程：每节一个完整算法应用，'
-                '例题带完整代码拆解，节末一道挑战题；第 21 节起额外多一道<b>挑战 2</b>'
-                '（跨算法、难度更高）；每 4~5 节插入一次回顾训练。</div>')
+    body.append("<h1>算竞教程 · %d 节重构版</h1>" % len(all_lessons))
+    body.append('<div class="sub">按专题重新编排的算法竞赛课程：每节一个完整算法应用，'
+                '例题带完整代码拆解，节末一道挑战题；进阶节额外多一道<b>挑战 2</b>'
+                '（跨算法、难度更高）；第二十七组集中提供阶段回顾训练与限时模拟赛。</div>')
 
     body.append('<div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span>'
                 '<div class="bar"><i id="idxBar" style="width:0%"></i></div>'
@@ -79,12 +79,12 @@ def render_index(all_lessons, done_ids, extra_pages):
                 '</div>')
     body.append('<form id="srForm" class="sr-bar" autocomplete="off">'
                 '<input id="q" class="toc-search" type="search" '
-                'placeholder="输入关键词后按回车检索，如：前缀和 / lower_bound / 并查集">'
+                'placeholder="输入关键词或题号按回车检索（支持空格分词），如：前缀和 / Dinic / 主席树 / 斜率优化 / P3375">'
                 '<button type="submit" class="sr-go">检索</button>'
                 '<button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button>'
                 '</form>')
-    body.append('<div class="sr-tip">回车检索 · Esc 退出 · <b>标题命中排在前面</b>，'
-                '正文命中会显示所在节与上下文，点击直接跳到关键字位置</div>')
+    body.append('<div class="sr-tip">回车检索 · Esc 退出 · 支持空格多词检索、分组名与洛谷题号 · '
+                '<b>章节 / 标签 / 卡片命中排在前面</b>，正文命中显示所在节与上下文，点击直达关键字</div>')
     body.append('<div id="srWrap" class="sr-wrap" hidden></div>')
     body.append('<div id="tocWrap">')
 
@@ -101,9 +101,12 @@ def render_index(all_lessons, done_ids, extra_pages):
                 kind_tag = ' <span class="badge">回顾</span>'
             elif it.get("kind") == "mock":
                 kind_tag = ' <span class="badge">模拟赛</span>'
+            if it["id"] not in done_ids:
+                kind_tag += ' <span class="badge">待编写</span>'
             kw = " ".join([it["title"]] + list(it.get("tags", []))).lower()
+            has_ch2 = bool(it.get("challenge2")) if it["id"] in done_ids else True
             ch2 = ('<label title="完成挑战2 后 ⭐ 变 🌟"><input type="checkbox" data-role="ch2" '
-                   'data-id="%d">🌟</label>' % it["id"]) if it["id"] >= 21 else ""
+                   'data-id="%d">🌟</label>' % it["id"]) if has_ch2 else ""
             body.append('<div class="toc-item" data-id="%d" data-k="%s">'
                         '<a class="no" href="%s" style="min-width:34px">%02d</a>'
                         '<a class="nm" href="%s">%s%s%s</a>'
@@ -141,11 +144,11 @@ def render_index(all_lessons, done_ids, extra_pages):
                 '① 每节先看「新函数拆解」，看懂每个参数是什么；'
                 '② 跟着例题的思路读代码，读完后<strong>关掉页面自己敲一遍</strong>；'
                 '③ 做节末挑战题，先只看提示，卡住 20 分钟再看思路；'
-                '④ 第 21 节起的挑战 2 用来验证「真的会用」而不是「看懂了」；'
+                '④ 含挑战 2 的节用来验证「真的会用」而不是「看懂了」；'
                 '⑤ 做完回顾章再往下走，不要跳章。</div>')
 
     page = render.fmt_page(
-        title="目录", site=render.SITE, desc=esc_attr("60 节算法竞赛教程目录"),
+        title="目录", site=render.SITE, desc=esc_attr("%d 节算法竞赛教程目录" % len(all_lessons)),
         root="", lid="index", crumb="全部 %d 节" % len(all_lessons), mark="",
         total=len(all_lessons), body="".join(body),
         nav='<a class="disabled">已经在这一页了</a>')
@@ -165,10 +168,13 @@ def write_search_index(docs):
                 hidx[h] = len(heads)
                 heads.append(h)
             blocks.append([e["id"], hidx[h], e["t"]])
-        compact.append({
+        item = {
             "f": d["file"], "n": d.get("n", 0), "t": d["t"], "lv": d.get("lv", ""),
             "g": d.get("g", ""), "tg": d.get("tags", []), "hs": heads, "b": blocks,
-        })
+        }
+        if d.get("pids"):
+            item["p"] = d["pids"]
+        compact.append(item)
     path = os.path.join(OUT, "assets", "search-index.js")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -181,7 +187,7 @@ def write_search_index(docs):
 
 
 # ------------------------------------------------------------------ 主流程
-def build_course_json(metas, extras=None):
+def build_course_json(metas, extras=None, contents=None):
     """生成侧边栏用的目录数据。"""
     groups = []
     for a, b, gname in curriculum.GROUPS:
@@ -189,10 +195,15 @@ def build_course_json(metas, extras=None):
         for m in metas:
             if not (a <= m["id"] <= b):
                 continue
+            lid = m["id"]
+            if contents is not None and lid in contents:
+                has_ch2 = bool(contents[lid].get("challenge2"))
+            else:
+                has_ch2 = True
             items.append({
-                "id": m["id"], "title": m["title"], "file": m["file"],
+                "id": lid, "title": m["title"], "file": m["file"],
                 "level": m.get("level", ""), "kind": m.get("kind", "lesson"),
-                "star": bool(m.get("star")),
+                "star": bool(m.get("star")), "ch2": has_ch2,
             })
         if items:
             groups.append({"name": gname, "items": items})
@@ -211,9 +222,8 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(os.path.join(OUT, "sections"), exist_ok=True)
     metas = curriculum.all_lessons()
-    render.write_assets(OUT, build_course_json(metas))
-
     contents = load_lessons()
+    render.write_assets(OUT, build_course_json(metas, contents=contents))
 
     built = []
     search_docs = []
@@ -264,7 +274,7 @@ def main():
     write_search_index(search_docs)
     render_index(built, [m["id"] for m in built if m["id"] in contents], extras)
     # 题解页发现后再写一次 toc.js，让侧边栏也列出题解
-    render.write_assets(OUT, build_course_json(metas, extras))
+    render.write_assets(OUT, build_course_json(metas, extras, contents=contents))
     print("站点输出：", OUT)
 
 

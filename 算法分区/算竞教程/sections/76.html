@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>树链剖分：重链剖分与长链剖分 · 算竞教程</title>
+<meta name="description" content="掌握重链剖分将树上路径拆为 O(log n) 连续区间配合线段树维护，以及长链剖分实现 O(1) k 级祖先与 O(n) 深度树形 DP。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="76" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 76 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>76 · 树链剖分：重链剖分与长链剖分</h1><div class="sub" id="b0">掌握重链剖分将树上路径拆为 O(log n) 连续区间配合线段树维护，以及长链剖分实现 O(1) k 级祖先与 O(n) 深度树形 DP。</div><div class="meta"><span class="badge diff">提高+/省选-</span><span>预计 85 分钟</span><span>重链剖分</span><span>长链剖分</span><span>k级祖先</span></div><p id="b1">树上路径与子树带修改询问若每次暴力沿父指针爬树，单次就是 <code>O(n)</code>；求树上 <code>k</code> 级祖先用倍增也要 <code>O(log n)</code>。本节介绍两种核心的<b>树链剖分</b>技术：<b>重链剖分</b>（按子树大小选儿子，将树上任意路径拆成 <code>O(log n)</code> 段连续区间，配合线段树完成路径与子树修改/查询）与<b>长链剖分</b>（按子树最大深度选儿子，实现 <code>O(1)</code> 在线求 <code>k</code> 级祖先与 <code>O(n)</code> 优化深度相关树形 DP）。注：重链剖分维护区间需用到线段树（前置可参阅第 96 节《线段树》），长链剖分预处理跳表需用到倍增思想（参阅第 94 节）。</p><div class="quote" id="b2">核心跃迁：选重儿子让轻边每次使规模减半，路径拆段压到 O(log n)；选长儿子让总链长和等于 n，倍增跳半步后一步 O(1) 定位 k 级祖先。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">重链剖分：把树拍平成若干连续重链</b><span class="icover" id="b4">覆盖：重链剖分概念 / 能力 / 两遍 DFS 框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">对有根树中每个非叶节点 <code>u</code>，选取子树节点数 <code>sz[v]</code> 最大的儿子作为<b>重儿子</b> <code>son[u]</code>（并列任选其一），其余儿子称为<b>轻儿子</b>。</p><p id="b6">连接 <code>u</code> 与 <code>son[u]</code> 的边叫<b>重边</b>，连向轻儿子的边叫<b>轻边</b>。相邻重边连成的极长路径称为<b>重链</b>（单独的轻儿子自成一条长为 1 的重链），每条重链最浅的节点称为该链的<b>链顶</b> <code>top[u]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7"><b>路径修改 / 查询</b>：将树上任意路径 <code>u → v</code> 拆为 <code>O(log n)</code> 段 DFS 序连续区间，套线段树单次 <code>O(log<sup>2</sup> n)</code>；</li><li id="b8"><b>子树修改 / 查询</b>：子树 <code>u</code> 恰好对应单段连续区间 <code>[dfn[u], dfn[u] + sz[u] - 1]</code>，线段树单次 <code>O(log n)</code>；</li><li id="b9"><b>树剖求 LCA</b>：沿链顶交替上跳，预处理 <code>O(n)</code>、单次 <code>O(log n)</code>，空间仅为 <code>O(n)</code> 且常数极小；</li><li id="b10"><b>失效边界</b>：仅适用于静态树形态（不增删边）；若树结构动态变化需改用 LCT（见第 80 节）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b11">重链剖分两遍 DFS 核心骨架</div><pre id="b12"><code><span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f; dep[u] = dep[f] + <span class="n">1</span>; sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != f) {
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t; dfn[u] = ++timer; rnk[timer] = u;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);              <span class="c">// 必须优先遍历重儿子</span>
+    <span class="k">for</span> (<span class="k">int</span> v : g[u])
+        <span class="k">if</span> (v != fa[u] &amp;&amp; v != son[u]) <span class="f">dfs2</span>(v, v);
+}</code></pre><table><thead><tr><th id="b13">关键数组</th><th id="b14">含义与空间复杂度</th></tr></thead><tbody><tr><td id="b15"><code>fa[u], dep[u], sz[u]</code></td><td id="b16">父节点、深度、子树大小，<code>dfs1</code> 求出，均 <code>O(n)</code></td></tr><tr><td id="b17"><code>son[u]</code></td><td id="b18">重儿子编号（无重儿子为 <code>0</code>），<code>dfs1</code> 求出</td></tr><tr><td id="b19"><code>top[u]</code></td><td id="b20">所在重链的链顶节点，<code>dfs2</code> 求出</td></tr><tr><td id="b21"><code>dfn[u], rnk[id]</code></td><td id="b22">重儿子优先 DFS 序及其逆映射，线段树下标基于 <code>dfn[u]</code></td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b23">8 点树的重链剖分与重儿子优先 DFS 序（边标 H 为重边，L 为轻边）</figcaption><svg class="btree" viewBox="0 0 390 418" width="390" height="418" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M195.0 48.0 L99.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="73.0" text-anchor="middle">H</text><path class="bt-edge" d="M99.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="84.0" y="165.0" text-anchor="middle">H</text><path class="bt-edge" d="M51.0 232.0 L51.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="257.0" text-anchor="middle">H</text><path class="bt-edge" d="M99.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="165.0" text-anchor="middle">L</text><path class="bt-edge" d="M195.0 48.0 L291.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="252.0" y="73.0" text-anchor="middle">L</text><path class="bt-edge" d="M291.0 140.0 L243.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="276.0" y="165.0" text-anchor="middle">H</text><path class="bt-edge" d="M291.0 140.0 L339.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="324.0" y="165.0" text-anchor="middle">L</text><rect class="bt-box" x="162.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="195.0" y="38.0" text-anchor="middle">1 (top=1,dfn=1)</text><rect class="bt-box" x="66.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="130.0" text-anchor="middle">2 (top=1,dfn=2)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">4 (top=1,dfn=3)</text><rect class="bt-box" x="18.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="314.0" text-anchor="middle">7 (top=1,dfn=4)</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">5 (top=5,dfn=5)</text><rect class="bt-box" x="258.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="291.0" y="130.0" text-anchor="middle">3 (top=3,dfn=6)</text><rect class="bt-box" x="210.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="222.0" text-anchor="middle">6 (top=3,dfn=7)</text><rect class="bt-box" x="306.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="339.0" y="222.0" text-anchor="middle">8 (top=8,dfn=8)</text></svg><div class="dnote">重链 1-2-4-7 的 dfn 为连续的 1..4，重链 3-6 的 dfn 为连续的 6..7</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b24"><div class="tq">为什么 dfs2 必须先递归重儿子 son[u]，再遍历其余轻儿子？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：只有先走重儿子，同一条重链上所有节点的 DFS 序 dfn 才会严格连续递增。理由：dfs2 沿重边一路向下分配连续时间戳，直到链底才回溯处理挂在链上的轻子树，从而保证任意一段重链前缀 [dfn[top[u]], dfn[u]] 都是连续闭区间，可直接丢给线段树维护。常见错路：把 son[u] 和轻儿子放在同一个循环里按邻接表顺序递归，导致同一条重链的 dfn 支离破碎，线段树查询全部错位。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b25">重链剖分的关键推导：为什么路径一定只拆成 O(log n) 段</b><span class="dcover" id="b26">覆盖：轻边减半定理 / 跳链正确性</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b27">问题：一棵有 <code>n</code> 个点的树链条可能退化成各种不规则形态，凭什么断言任意两点 <code>u, v</code> 之间只跨过 <code>O(log n)</code> 条重链？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b28">① 轻边性质：每走一条轻边，子树大小至少减半</span></div><p id="b29">设 <code>v</code> 是 <code>u</code> 的轻儿子，根据重儿子定义必有 <code>sz[v] ≤ sz[son[u]]</code>，又因为两棵子树不相交，所以 <code>sz[u] ≥ 1 + sz[son[u]] + sz[v] &gt; 2 × sz[v]</code>，即 <code>sz[v] &lt; sz[u] / 2</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：在上图中，<code>sz[1] = 8</code>，轻儿子 <code>3</code> 满足 <code>sz[3] = 3 &lt; 8 / 2</code>；<code>sz[2] = 4</code>，轻儿子 <code>5</code> 满足 <code>sz[5] = 1 &lt; 4 / 2</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b31">② 链数上界与区间连续性</span></div><p id="b32">从任意节点向上走到根，每跨过一条轻边，所在子树规模至少翻倍，因此最多经过 <code>⌊log<sub>2</sub> n⌋</code> 条轻边；重链被轻边隔开，故至多经过 <code>⌊log<sub>2</sub> n⌋ + 1</code> 条重链。同理，任意子树 <code>u</code> 在 DFS 序中占据完整连续区间 <code>[dfn[u], dfn[u] + sz[u] - 1]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：当 <code>n = 10<sup>5</sup></code> 时，<code>⌊log<sub>2</sub> n⌋ = 16</code>，任意两点路径最多拆成约 33 段重链区间。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b34">③ 跳链规则：每次让链顶更深的一侧上跳</span></div><p id="b35">当 <code>top[u] != top[v]</code> 时，若 <code>dep[top[u]] &lt; dep[top[v]]</code> 则交换 <code>u, v</code>，处理区间 <code>[dfn[top[u]], dfn[u]]</code> 后令 <code>u = fa[top[u]]</code>。跳完后 <code>u, v</code> 落在同一重链，再处理 <code>[min(dfn[u], dfn[v]), max(dfn[u], dfn[v])]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">验证：不能按 <code>dep[u]</code> 较大上跳。例如 <code>u</code> 在浅链顶下方的深处、<code>v</code> 在一条链顶更深的短链上，若先跳 <code>u</code> 会直接跳过 <code>LCA(u, v)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b37">结论：重链剖分把静态树上任意路径拆解为 <code>O(log n)</code> 段连续区间，配合线段树实现路径修改/查询 <code>O(log<sup>2</sup> n)</code>、子树修改/查询 <code>O(log n)</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b38"><div class="tq">如果题目把权值放在树边上而不是节点上，树剖路径维护最后一步该如何调整？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：把每条边 (u, v) 的权值下放到深度更深的端点作为点权（根节点点权无意义），最后 u、v 落在同一条重链上且 dep[u] <= dep[v] 时，只操作区间 [dfn[u] + 1, dfn[v]] 而排除 LCA u 本身。理由：u 的点权代表的是 u 到 fa[u] 的边权，它位于 u 到 v 的路径之外，若包含 dfn[u] 就会多算一条无关父边。常见错路：忘记判断 u == v 时 [dfn[u] + 1, dfn[v]] 为空区间，直接传入线段树导致越界或死循环。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b39">重链剖分落地：路径与子树的区间加与区间和</b><span class="cover" id="b40">覆盖：洛谷 P3384 / 重链剖分 + 线段树</span></div><div class="walk-req"><b>需求</b><p id="b41">例题 · 【模板】重链剖分/树链剖分 · <a href="https://www.luogu.com.cn/problem/P3384" target="_blank" rel="noopener">洛谷 P3384</a> <span class="badge diff">提高+/省选-</span> —— 给定 <code>n</code> 点有根树（根为 <code>R</code>）及初始点权，<code>m</code> 次操作支持：路径点权加 <code>z</code>、路径点权和、子树点权加 <code>z</code>、子树点权和，结果对 <code>P</code> 取模（<code>n, m ≤ 10<sup>5</sup></code>）。</p></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">1</span> ① 跳链封装与执行流程</div><div class="cap" id="b43">跳链路径修改核心函数</div><pre id="b44"><code><span class="k">void</span> <span class="f">addPath</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> val) {
+    val %= MOD;
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        seg.<span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[u], val);
+        u = fa[top[u]];
+    }
+    <span class="k">if</span> (dep[u] &gt; dep[v]) <span class="k">swap</span>(u, v);
+    seg.<span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], dfn[v], val);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b45">重链剖分处理路径查询/修改的执行流程</figcaption><div class="dflow"><div class="dn">dfs1(R, 0) 求 fa, dep, sz, son</div><div class="dar" aria-hidden="true"></div><div class="dn">dfs2(R, R) 求 top, dfn, rnk 并按 rnk[i] 建线段树</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>top[u] != top[v] ？</div><div class="darms"><span class="arm ok"><i>是</i>令链顶更深者 u 上跳：操作 [dfn[top[u]], dfn[u]]，u = fa[top[u]]</span><span class="arm no"><i>否</i>已同链，退出循环</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>if (dep[u] &gt; dep[v]) swap(u, v);</code></div><div class="dt">操作最后一段 [dfn[u], dfn[v]]</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b46">同链收尾时 <code>dep[u] ≤ dep[v]</code> 等价于 <code>dfn[u] ≤ dfn[v]</code>，因此直接取 <code>[dfn[u], dfn[v]]</code> 即可保证左端点不大于右端点。</p></div></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b48">完整可编译代码（C++17 · 洛谷 P3384）</div><pre id="b49"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">int</span> n, m, root;
+<span class="k">long</span> <span class="k">long</span> MOD;
+<span class="k">long</span> <span class="k">long</span> initW[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+<span class="k">int</span> fa[MAXN], dep[MAXN], sz[MAXN], son[MAXN];
+<span class="k">int</span> top[MAXN], dfn[MAXN], rnk[MAXN], timer;
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f;
+    dep[u] = dep[f] + <span class="n">1</span>;
+    sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t;
+    dfn[u] = ++timer;
+    rnk[timer] = u;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == fa[u] || v == son[u]) <span class="k">continue</span>;
+        <span class="f">dfs2</span>(v, v);
+    }
+}
+
+<span class="k">struct</span> SegTree {
+    <span class="k">long</span> <span class="k">long</span> sum[MAXN &lt;&lt; <span class="n">2</span>], tag[MAXN &lt;&lt; <span class="n">2</span>];
+
+    <span class="k">void</span> <span class="f">build</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r) {
+        tag[p] = <span class="n">0</span>;
+        <span class="k">if</span> (l == r) {
+            sum[p] = initW[rnk[l]] % MOD;
+            <span class="k">return</span>;
+        }
+        <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="f">build</span>(p &lt;&lt; <span class="n">1</span>, l, mid);
+        <span class="f">build</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r);
+        sum[p] = (sum[p &lt;&lt; <span class="n">1</span>] + sum[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]) % MOD;
+    }
+
+    <span class="k">void</span> <span class="f">apply</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> v) {
+        sum[p] = (sum[p] + v * (r - l + <span class="n">1</span>)) % MOD;
+        tag[p] = (tag[p] + v) % MOD;
+    }
+
+    <span class="k">void</span> <span class="f">pushDown</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r) {
+        <span class="k">if</span> (!tag[p]) <span class="k">return</span>;
+        <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="f">apply</span>(p &lt;&lt; <span class="n">1</span>, l, mid, tag[p]);
+        <span class="f">apply</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, tag[p]);
+        tag[p] = <span class="n">0</span>;
+    }
+
+    <span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) {
+            <span class="f">apply</span>(p, l, r, v);
+            <span class="k">return</span>;
+        }
+        <span class="f">pushDown</span>(p, l, r);
+        <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (ql &lt;= mid) <span class="f">update</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, v);
+        <span class="k">if</span> (qr &gt; mid) <span class="f">update</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, v);
+        sum[p] = (sum[p &lt;&lt; <span class="n">1</span>] + sum[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]) % MOD;
+    }
+
+    <span class="k">long</span> <span class="k">long</span> <span class="f">query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> sum[p];
+        <span class="f">pushDown</span>(p, l, r);
+        <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">long</span> <span class="k">long</span> res = <span class="n">0</span>;
+        <span class="k">if</span> (ql &lt;= mid) res = (res + <span class="f">query</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr)) % MOD;
+        <span class="k">if</span> (qr &gt; mid) res = (res + <span class="f">query</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr)) % MOD;
+        <span class="k">return</span> res;
+    }
+} seg;
+
+<span class="k">void</span> <span class="f">addPath</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> val) {
+    val %= MOD;
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        seg.<span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[u], val);
+        u = fa[top[u]];
+    }
+    <span class="k">if</span> (dep[u] &gt; dep[v]) <span class="k">swap</span>(u, v);
+    seg.<span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], dfn[v], val);
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">askPath</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">0</span>;
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        res = (res + seg.<span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[u])) % MOD;
+        u = fa[top[u]];
+    }
+    <span class="k">if</span> (dep[u] &gt; dep[v]) <span class="k">swap</span>(u, v);
+    res = (res + seg.<span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], dfn[v])) % MOD;
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; root &gt;&gt; MOD;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; initW[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v);
+        g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs1</span>(root, <span class="n">0</span>);
+    <span class="f">dfs2</span>(root, root);
+    seg.<span class="f">build</span>(<span class="n">1</span>, <span class="n">1</span>, n);
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">long</span> <span class="k">long</span> z;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y &gt;&gt; z;
+            <span class="f">addPath</span>(x, y, z);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
+            <span class="k">cout</span> &lt;&lt; <span class="f">askPath</span>(x, y) &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">3</span>) {
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; z;
+            seg.<span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[x], dfn[x] + sz[x] - <span class="n">1</span>, z % MOD);
+        } <span class="k">else</span> {
+            <span class="k">cin</span> &gt;&gt; x;
+            <span class="k">cout</span> &lt;&lt; seg.<span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[x], dfn[x] + sz[x] - <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b50">总时间复杂度 <code>O(n + m log<sup>2</sup> n)</code>，空间 <code>O(n)</code>；注意建树叶子处读取的是 <code>initW[rnk[l]]</code> 而不是 <code>initW[l]</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b51">竞赛用法：凡看到静态树上的「路径改/查 + 子树改/查」，第一时间上重链剖分 + 线段树；若涉及区间翻转或区间合并（如颜色段数），注意跳链两侧合并的方向顺序。</p><div class="tags" id="b52"><span>模型：路径与子树维护</span> <span>O(m log² n)</span> <span>坑：rnk 映射与取模溢出</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b53"><div class="tq">在 P3384 中，建线段树时叶子节点为什么必须写 initW[rnk[l]] 而不是 initW[l]？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：线段树下标对应的是重儿子优先的 DFS 序编号，而非原树节点编号。理由：后续所有路径和子树查询传入的都是 [dfn[u], dfn[v]]，因此线段树位置 l 存的必须是满足 dfn[x] == l 的原节点 x 的点权，即 x = rnk[l]。常见错路：直接写 initW[l] 建树，在树呈链状且编号恰好等于 dfn 的小样例里能蒙混过关，一旦换根 R != 1 或出现分叉立即全盘 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b54">长链剖分：按深度剖分，解锁 O(1) k 级祖先与线性深度 DP</b><span class="icover" id="b55">覆盖：长链剖分概念 / 对比 / O(1) 查询框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b56">把重链剖分中「选子树大小最大的儿子」改为「选子树<b>最大深度</b> <code>mxdep[v]</code> 最大的儿子」，该儿子称为<b>长儿子</b>，由长儿子串起的极长路径称为<b>长链</b>，链长记为 <code>len[u] = mxdep[u] - dep[u] + 1</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b57"><b>在线 O(1) 求树上 k 级祖先</b>：<code>O(n log n)</code> 预处理倍增表与链顶上下延伸表，单次询问严格 <code>O(1)</code>；</li><li id="b58"><b>优化与深度下标相关的树形 DP</b>：长儿子通过指针平移 <code>O(1)</code> 继承 DP 数组，轻儿子暴力按链长合并，整棵树总时间由 <code>O(n<sup>2</sup>)</code> 降至 <code>O(n)</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b59">长链剖分 O(1) 求 k 级祖先核心框架</div><pre id="b60"><code><span class="c">// 预处理：每条长链链顶 t 向上存 len[t] 个祖先到 up[t]，向下存 len[t] 个链节点到 dn[t]</span>
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> x, <span class="k">int</span> k) {
+    <span class="k">if</span> (!k) <span class="k">return</span> x;
+    <span class="k">int</span> h = lg[k];                   <span class="c">// 2^h &lt;= k &lt; 2^(h+1)</span>
+    x = anc[h][x]; k -= (<span class="n">1</span> &lt;&lt; h);
+    <span class="k">int</span> d = dep[x] - dep[top[x]];
+    <span class="k">return</span> k &lt;= d ? dn[top[x]][d - k] : up[top[x]][k - d];
+}</code></pre><figure class="dia dia-compare"><figcaption id="b61">重链剖分 vs 长链剖分核心特性对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">重链剖分（按子树大小 sz）</div><ul><li id="b62">任意点到根最多 O(log n) 条轻边</li><li id="b63">擅长路径拆段维护 + 线段树</li><li id="b64">不保证某节点所在链长 ≥ 子树深度</li><li id="b65">经典应用：路径改查、树剖 LCA、DDP</li></ul></div><div class="dcmp r"><div class="dcmp-h">长链剖分（按子树最大深度 mxdep）</div><ul><li id="b66">所有长链长度之和 = n，但到根最多 O(√n) 条轻边</li><li id="b67">任意点向上跳 k 步后，所在长链长度 &gt; k</li><li id="b68">擅长 O(1) k 级祖先与深度下标树形 DP</li><li id="b69">不能用来做 O(log n) 路径拆段</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b70">长链剖分的关键推导：为什么跳一步 2^h 后必在链顶数组范围内</b><span class="dcover" id="b71">覆盖：长链长度引理 / 线性势能分析</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b72">问题：倍增求 <code>k</code> 级祖先需要按二进制位最多跳 <code>log<sub>2</sub> k</code> 次，如何把剩余跳跃压成 <code>O(1)</code>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b73">① 关键引理：任意点的 k 级祖先所在长链长度严格大于 k</span></div><p id="b74">设 <code>y</code> 是 <code>x</code> 的 <code>k</code> 级祖先。因为 <code>y</code> 的子树里至少包含深出 <code>k</code> 层的 <code>x</code>，所以 <code>y</code> 向下最深可达至少 <code>k</code> 条边，即 <code>y</code> 所在长链的总点数 <code>len[top[y]] ≥ k + 1 &gt; k</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b75">验证：若 <code>x</code> 深度为 10、跳 <code>k = 4</code> 步到 <code>y</code>（深度 6），<code>y</code> 往下至少能走到深度 10，长链至少含 5 个点。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b76">② 二进制最高位折半跳一步</span></div><p id="b77">取 <code>h = ⌊log<sub>2</sub> k⌋</code>，则 <code>2<sup>h</sup> ≤ k &lt; 2<sup>h+1</sup></code>，剩余步数 <code>r = k - 2<sup>h</sup> &lt; 2<sup>h</sup></code>。令 <code>x' = anc[h][x]</code>，由引理 ① 知 <code>x'</code> 所在长链长度 <code>len[top[x']] &gt; 2<sup>h</sup> &gt; r</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b78">验证：令 <code>d = dep[x'] - dep[top[x']]</code>。若 <code>r ≤ d</code>，目标在链顶下方第 <code>d - r</code> 步（必在 <code>dn[top[x']]</code> 内）；若 <code>r &gt; d</code>，目标在链顶上方第 <code>r - d</code> 步，而 <code>r - d ≤ r &lt; len[top[x']]</code>，必在 <code>up[top[x']]</code> 内。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b79">③ 空间与深度 DP 均摊结论</span></div><p id="b80">所有长链互不相交，故 <code>Σ len[t] = n</code>，所有 <code>up[t]</code> 与 <code>dn[t]</code> 预存总长度为 <code>2n</code>。同理，在按深度转移的树形 DP 中，长儿子直接指针偏移继承，每个轻儿子暴力合并的代价等于其链长，每条长链仅在链顶被合并一次，总耗时 <code>O(n)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b81">验证：预处理耗时瓶颈仅在倍增表 <code>O(n log n)</code>，空间 <code>O(n log n)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b82">结论：长链剖分 + 倍增最高位一步跳实现 <code>O(n log n)</code> 预处理、<code>O(1)</code> 在线回答树上 <code>k</code> 级祖先；指针继承实现 <code>O(n)</code> 深度树形 DP。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b83"><div class="tq">为什么长链剖分不能替代重链剖分去做树上路径线段树维护？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：长链剖分下，一个节点到根最多可能经过 O(√n) 条轻边，路径拆段数量会退化到根号级别。理由：构造一棵主链不断挂出长度依次为 1, 2, 3, ..., m 的侧枝的树，总点数约为 m(m+1)/2 = O(m^2)，从最深短枝爬到根必须跨越 O(m) = O(√n) 条轻边，套线段树单次操作退化为 O(√n log n)。常见错路：以为重链和长链只是换个排序关键字，误把长链剖分拿去做路径区间修改导致 TLE。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b84">用法 · 长链剖分 O(1) 树上 k 级祖先</b><span class="cover" id="b85">覆盖：长链剖分 O(1) k 级祖先 / 洛谷 P5903</span></div><div class="walk-req"><b>需求</b><p id="b86">对应题目：<a href="https://www.luogu.com.cn/problem/P5903" target="_blank" rel="noopener">洛谷 P5903 【模板】树上 K 级祖先</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n ≤ 5×10<sup>5</sup></code> 点的有根树与 <code>q ≤ 5×10<sup>6</sup></code> 次强制在线随机生成的 <code>k</code> 级祖先询问，要求 <code>O(1)</code> 单次回答并输出校验异或和。</p></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">1</span> ① 长链预处理与链顶上下表构建</div><div class="cap" id="b88">长链剖分与 up/dn 预存表</div><pre id="b89"><code><span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u) {
+    mxdep[u] = dep[u];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; <span class="n">20</span>; ++j) anc[j][u] = anc[j - <span class="n">1</span>][anc[j - <span class="n">1</span>][u]];
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        dep[v] = dep[u] + <span class="n">1</span>;
+        anc[<span class="n">0</span>][v] = u;
+        <span class="f">dfs1</span>(v);
+        <span class="k">if</span> (mxdep[v] &gt; mxdep[son[u]]) son[u] = v;
+    }
+    <span class="k">if</span> (son[u]) mxdep[u] = mxdep[son[u]];
+}
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t;
+    <span class="k">if</span> (u == t) {
+        <span class="k">int</span> len = mxdep[u] - dep[u] + <span class="n">1</span>;
+        up[u].<span class="f">reserve</span>(len); dn[u].<span class="f">reserve</span>(len);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>, x = u; i &lt; len &amp;&amp; x; ++i, x = anc[<span class="n">0</span>][x]) up[u].<span class="k">push_back</span>(x);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>, x = u; i &lt; len &amp;&amp; x; ++i, x = son[x]) dn[u].<span class="k">push_back</span>(x);
+    }
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != son[u]) <span class="f">dfs2</span>(v, v);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b90">只在链顶 <code>u == t</code> 时向祖先存 <code>len</code> 个点、沿长儿子存 <code>len</code> 个点，总内存严格 <code>≤ 2n</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b91"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b92">完整可编译代码（C++17 · 洛谷 P5903）</div><pre id="b93"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">500005</span>;
+
+<span class="k">int</span> n, q, root;
+<span class="k">unsigned</span> <span class="k">int</span> s;
+<span class="k">inline</span> <span class="k">unsigned</span> <span class="k">int</span> <span class="f">get</span>(<span class="k">unsigned</span> <span class="k">int</span> x) {
+    x ^= x &lt;&lt; <span class="n">13</span>;
+    x ^= x &gt;&gt; <span class="n">17</span>;
+    x ^= x &lt;&lt; <span class="n">5</span>;
+    <span class="k">return</span> s = x;
+}
+
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN], up[MAXN], dn[MAXN];
+<span class="k">int</span> dep[MAXN], mxdep[MAXN], son[MAXN], top[MAXN], lg[MAXN];
+<span class="k">int</span> anc[<span class="n">20</span>][MAXN];
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u) {
+    mxdep[u] = dep[u];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; <span class="n">20</span>; ++j) anc[j][u] = anc[j - <span class="n">1</span>][anc[j - <span class="n">1</span>][u]];
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        dep[v] = dep[u] + <span class="n">1</span>;
+        anc[<span class="n">0</span>][v] = u;
+        <span class="f">dfs1</span>(v);
+        <span class="k">if</span> (mxdep[v] &gt; mxdep[son[u]]) son[u] = v;
+    }
+    <span class="k">if</span> (son[u]) mxdep[u] = mxdep[son[u]];
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t;
+    <span class="k">if</span> (u == t) {
+        <span class="k">int</span> len = mxdep[u] - dep[u] + <span class="n">1</span>;
+        up[u].<span class="f">reserve</span>(len);
+        dn[u].<span class="f">reserve</span>(len);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>, x = u; i &lt; len &amp;&amp; x; ++i, x = anc[<span class="n">0</span>][x]) up[u].<span class="k">push_back</span>(x);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>, x = u; i &lt; len &amp;&amp; x; ++i, x = son[x]) dn[u].<span class="k">push_back</span>(x);
+    }
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v != son[u]) <span class="f">dfs2</span>(v, v);
+    }
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> x, <span class="k">int</span> k) {
+    <span class="k">if</span> (!k) <span class="k">return</span> x;
+    <span class="k">int</span> h = lg[k];
+    x = anc[h][x];
+    k -= (<span class="n">1</span> &lt;&lt; h);
+    <span class="k">int</span> d = dep[x] - dep[top[x]];
+    <span class="k">return</span> k &lt;= d ? dn[top[x]][d - k] : up[top[x]][k - d];
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; q &gt;&gt; s;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) lg[i] = lg[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> f;
+        <span class="k">cin</span> &gt;&gt; f;
+        <span class="k">if</span> (f == <span class="n">0</span>) root = i;
+        <span class="k">else</span> g[f].<span class="k">push_back</span>(i);
+    }
+    dep[root] = <span class="n">1</span>;
+    <span class="f">dfs1</span>(root);
+    <span class="f">dfs2</span>(root, root);
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">int</span> last = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) {
+        <span class="k">int</span> x = (<span class="k">int</span>)((<span class="f">get</span>(s) ^ last) % n) + <span class="n">1</span>;
+        <span class="k">int</span> k = (<span class="k">int</span>)((<span class="f">get</span>(s) ^ last) % dep[x]);
+        last = <span class="f">kth</span>(x, k);
+        ans ^= <span class="n">1LL</span> * i * last;
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b94">预处理 <code>O(n log n)</code>，<code>5×10<sup>6</sup></code> 次询问总耗时仅约 <code>0.2s</code>；注意 <code>k == 0</code> 需直接返回 <code>x</code>，否则 <code>lg[0]</code> 无意义。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b95">竞赛用法：询问次数达到 <code>10<sup>6</sup>~5×10<sup>6</sup></code> 级且需在线求 <code>k</code> 级祖先时，普通倍增会 TLE，必须使用长链剖分 <code>O(1)</code> 查询。</p><div class="tags" id="b96"><span>模型：O(1) k 级祖先</span> <span>O(n log n + q)</span> <span>坑：k=0 特判与 lg 预处理</span></div></div></div><div class="box warn"><div class="t" id="b97">这一节最容易犯的 4 个错</div><p id="b98"><b>错 1：线段树建树漏掉 rnk 反转映射。</b> 写 <code>sum[p] = initW[l]</code> 会直接按原编号建树，正确写法必须是 <code>initW[rnk[l]]</code>。</p><p id="b99"><b>错 2：跳链比 dep[u] 而不是 dep[top[u]]。</b> 必须比较链顶深度 <code>dep[top[u]] &lt; dep[top[v]]</code>，否则可能跳过最近公共祖先导致死循环或越界。</p><p id="b100"><b>错 3：带负权路径最大值查询把初值设成 0。</b> <code>askMax</code> 初值必须设为 <code>-INF</code>（如 <code>-1e18</code>），否则全负权路径会错输出 0。</p><p id="b101"><b>错 4：长链剖分忘判 k == 0 或数组空间越界。</b> <code>k == 0</code> 时 <code>lg[0]</code> 未定义必须直接返回 <code>x</code>；长链 DP 用指针池分配内存时，总池大小只需开 <code>MAXN</code>（每个点至多占用 1 格）。</p></div><div class="reproduce"><div class="rt" id="b102">自己动手复现</div><p id="b103">关掉页面独立默写重链剖分两遍 DFS（dfs1 + dfs2）与跳链函数，并用随机 20 点树与暴力跳父亲对拍 1000 组路径加、路径和、子树加操作。</p><p id="b104">尝试把 dfs2 中先递归 son[u] 的语句移到轻儿子循环后面，观察对拍立刻找出的最小反例，验证重链 DFS 序为何不再连续。</p></div><div class="mathcard"><div class="mt" id="b105">数学补给 · 数学补给：重链剖分势能与空间估算</div><p id="b106"><b>1. 重链条数精确上界</b>：设以 <code>u</code> 为根的子树大小为 <code>S</code>。若经过 <code>k</code> 条轻边到达叶子，则每条轻边下方子树大小严格小于父子树的一半，即 <code>1 ≤ S / 2<sup>k</sup></code>，解得 <code>k ≤ ⌊log<sub>2</sub> S⌋</code>。因此路径 <code>u → v</code> 跨过轻边至多 <code>2⌊log<sub>2</sub> n⌋</code> 条，拆成的连续区间数不超过 <code>2⌊log<sub>2</sub> n⌋ + 1</code>。</p><p id="b107"><b>2. 常数与空间估算</b>：<code>n = 10<sup>5</sup></code> 时，重链剖分 7 个 <code>int</code> 数组仅占约 2.8 MB，4 倍空间 <code>long long</code> 线段树（<code>sum + tag</code>）约占 6.4 MB；虽然路径查询理论复杂度为 <code>O(log<sup>2</sup> n)</code>，但树剖链数常数远小于上界，实测 <code>10<sup>5</sup></code> 规模下往往只需不到 100 ms。长链剖分 <code>n = 5×10<sup>5</sup></code> 时，20 层倍增表 <code>anc[20][5×10<sup>5</sup>]</code> 占约 40 MB，链顶数组总计约 4 MB，均稳在 128 MB 限制内。</p></div><div class="box tip"><div class="t" id="b108">自测：能全部回答再进下一节</div><ul><li id="b109">能不看代码默写出重链剖分的 dfs1、dfs2 与跳链路径修改/查询模板。</li><li id="b110">能清楚说明边权转点权时为什么最后一段要写成 [dfn[u] + 1, dfn[v]] 并特判 u == v。</li><li id="b111">能解释长链剖分 O(1) 求 k 级祖先的两步原理，并区分重链剖分与长链剖分的适用边界。</li></ul></div><div class="challenge"><div class="ct" id="b112">挑战题 · [ZJOI2008] 树的统计</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b113">洛谷 P2590</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2590" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b114">给定一棵 <code>n ≤ 3×10<sup>4</sup></code> 个节点的树及初始点权（权值绝对值 ≤ 30000，<b>可为负数</b>），共 <code>q ≤ 2×10<sup>5</sup></code> 次操作：<code>CHANGE u t</code> 将节点 <code>u</code> 权值改为 <code>t</code>；<code>QMAX u v</code> 查询路径 <code>u–v</code> 最大点权；<code>QSUM u v</code> 查询路径 <code>u–v</code> 点权和。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b115">这是单点修改 + 路径区间最大值/区间和的标准重链剖分模型，线段树甚至不需要懒标记。</p><p id="b116">注意题目点权可能是负数，查询路径最大值的初始变量千万不能设为 0！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b117">两遍 DFS 完成重链剖分，线段树同时维护区间和 sum 与区间最大值 mx，支持单点修改与区间查询。</p><p id="b118">QMAX 跳链时，把结果初值设为 -INF（例如 -10^9），每次用线段树返回的区间最大值更新 ans。</p><p id="b119">总时间复杂度 O(n + q log^2 n)，空间复杂度 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b120">参考代码</div><pre id="b121"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">30005</span>;
+<span class="k">const</span> <span class="k">int</span> NEG_INF = -<span class="n">1000000000</span>;
+
+<span class="k">int</span> n, q, w[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+<span class="k">int</span> fa[MAXN], dep[MAXN], sz[MAXN], son[MAXN];
+<span class="k">int</span> top[MAXN], dfn[MAXN], rnk[MAXN], timer;
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f; dep[u] = dep[f] + <span class="n">1</span>; sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != f) {
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t; dfn[u] = ++timer; rnk[timer] = u;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != fa[u] &amp;&amp; v != son[u]) <span class="f">dfs2</span>(v, v);
+}
+
+<span class="k">int</span> sum[MAXN &lt;&lt; <span class="n">2</span>], mx[MAXN &lt;&lt; <span class="n">2</span>];
+
+<span class="k">void</span> <span class="f">build</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l == r) {
+        sum[p] = mx[p] = w[rnk[l]];
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">build</span>(p &lt;&lt; <span class="n">1</span>, l, mid);
+    <span class="f">build</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r);
+    sum[p] = sum[p &lt;&lt; <span class="n">1</span>] + sum[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+    mx[p] = <span class="k">max</span>(mx[p &lt;&lt; <span class="n">1</span>], mx[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+}
+
+<span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> val) {
+    <span class="k">if</span> (l == r) {
+        sum[p] = mx[p] = val;
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">modify</span>(p &lt;&lt; <span class="n">1</span>, l, mid, pos, val);
+    <span class="k">else</span> <span class="f">modify</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, val);
+    sum[p] = sum[p &lt;&lt; <span class="n">1</span>] + sum[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+    mx[p] = <span class="k">max</span>(mx[p &lt;&lt; <span class="n">1</span>], mx[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+}
+
+<span class="k">int</span> <span class="f">queryMax</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> mx[p];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, res = NEG_INF;
+    <span class="k">if</span> (ql &lt;= mid) res = <span class="k">max</span>(res, <span class="f">queryMax</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr));
+    <span class="k">if</span> (qr &gt; mid) res = <span class="k">max</span>(res, <span class="f">queryMax</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr));
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">querySum</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> sum[p];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, res = <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= mid) res += <span class="f">querySum</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr);
+    <span class="k">if</span> (qr &gt; mid) res += <span class="f">querySum</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">pathMax</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">int</span> res = NEG_INF;
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        res = <span class="k">max</span>(res, <span class="f">queryMax</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[u]));
+        u = fa[top[u]];
+    }
+    <span class="k">if</span> (dep[u] &gt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">return</span> <span class="k">max</span>(res, <span class="f">queryMax</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], dfn[v]));
+}
+
+<span class="k">int</span> <span class="f">pathSum</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        res += <span class="f">querySum</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[u]);
+        u = fa[top[u]];
+    }
+    <span class="k">if</span> (dep[u] &gt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">return</span> res + <span class="f">querySum</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], dfn[v]);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v); g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; w[i];
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+    <span class="f">build</span>(<span class="n">1</span>, <span class="n">1</span>, n);
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">while</span> (q--) {
+        <span class="k">string</span> op; <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; u &gt;&gt; v;
+        <span class="k">if</span> (op == <span class="s">"CHANGE"</span>) <span class="f">modify</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], v);
+        <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"QMAX"</span>) <span class="k">cout</span> &lt;&lt; <span class="f">pathMax</span>(u, v) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="f">pathSum</span>(u, v) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b122">关键片段拆解</div><table class="lines"><thead><tr><th id="b123">片段</th><th id="b124">作用</th></tr></thead><tbody><tr><td id="b125"><code>const int NEG_INF = -1000000000;</code></td><td id="b126">保证全负权路径上的最大值查询不会被 0 覆盖</td></tr><tr><td id="b127"><code>modify(1, 1, n, dfn[u], v);</code></td><td id="b128">单点修改传入的是 dfn[u] 而非原编号 u</td></tr></tbody></table><div class="box warn"><div class="t" id="b129">这题最容易错的地方</div><ul><li id="b130">忘记负数权值导致 queryMax 或 pathMax 初值写 0 而 WA。</li><li id="b131">modify 时误传原节点编号 u 而非 dfn[u]。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b132">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b133">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b134">挑战 2 · Dominant Indices（长链剖分优化树形 DP）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b135">洛谷 CF1009F</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/CF1009F" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b136">【英文题简明中文题意】给定一棵 <code>n ≤ 10<sup>6</sup></code> 个节点的有根树（根为 1）。对每个节点 <code>u</code>，定义数组 <code>d(u, k)</code> 为 <code>u</code> 的子树中到 <code>u</code> 距离恰好为 <code>k</code> 的节点数（<code>k ≥ 0</code>）。对每个 <code>u = 1..n</code>，输出使 <code>d(u, k)</code> 最大的最小非负整数 <code>k</code>。</p></div><div class="cap" id="b137">样例</div><div class="csample">输入：
+4
+1 2
+2 3
+3 4
+
+输出：
+0
+0
+0
+0</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b138">设 f[u][k] 表示 u 子树内距离 u 为 k 的点数，转移方程为 f[u][k] = Σ f[v][k - 1]，只与深度下标有关！</p><p id="b139">对长儿子 son[u] 直接令指针 f[son[u]] = f[u] + 1 实现 O(1) 整体右移继承，其余轻儿子按各自链长暴力累加即可压到严格 O(n)。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b140">第一遍 DFS 求出每个节点的长链长度 len[u]（叶子为 1）与长儿子 son[u]。</p><p id="b141">开一个大小为 n 的全局内存池 buf 与当前分配指针 cur；每条长链只在链顶分配 len[top] 长度的连续空间，长儿子直接复用 f[son[u]] = f[u] + 1。</p><p id="b142">先递归长儿子继承答案 ans[u] = ans[son[u]] + 1（若该处出现次数仅为 1，则距离 0 的 1 个点下标更小，应改置 ans[u] = 0），再暴力合并各轻儿子的 DP 数组并同步更新 ans[u]。</p><p id="b143">每条长链仅在其链顶被暴力合并一次，总时间与空间复杂度均为严格的 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b144">参考代码</div><pre id="b145"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+
+<span class="k">int</span> n;
+<span class="k">int</span> head[MAXN], to[MAXN &lt;&lt; <span class="n">1</span>], nxt[MAXN &lt;&lt; <span class="n">1</span>], ecnt;
+<span class="k">int</span> len[MAXN], son[MAXN], ans[MAXN];
+<span class="k">int</span> buf[MAXN], *cur = buf, *f[MAXN];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt;
+}
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (v == fa) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        <span class="k">if</span> (len[v] &gt; len[son[u]]) son[u] = v;
+    }
+    len[u] = len[son[u]] + <span class="n">1</span>;
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
+    f[u][<span class="n">0</span>] = <span class="n">1</span>;
+    ans[u] = <span class="n">0</span>;
+    <span class="k">if</span> (son[u]) {
+        f[son[u]] = f[u] + <span class="n">1</span>;
+        <span class="f">dfs2</span>(son[u], u);
+        ans[u] = ans[son[u]] + <span class="n">1</span>;
+        <span class="k">if</span> (f[u][ans[u]] == <span class="n">1</span>) ans[u] = <span class="n">0</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (v == fa || v == son[u]) <span class="k">continue</span>;
+        f[v] = cur;
+        cur += len[v];
+        <span class="f">dfs2</span>(v, u);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; len[v]; ++i) {
+            f[u][i + <span class="n">1</span>] += f[v][i];
+            <span class="k">if</span> (f[u][i + <span class="n">1</span>] &gt; f[u][ans[u]] ||
+                (f[u][i + <span class="n">1</span>] == f[u][ans[u]] &amp;&amp; i + <span class="n">1</span> &lt; ans[u])) {
+                ans[u] = i + <span class="n">1</span>;
+            }
+        }
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="f">addEdge</span>(u, v); <span class="f">addEdge</span>(v, u);
+    }
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    f[<span class="n">1</span>] = cur;
+    cur += len[<span class="n">1</span>];
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b146">关键片段拆解</div><table class="lines"><thead><tr><th id="b147">片段</th><th id="b148">作用</th></tr></thead><tbody><tr><td id="b149"><code>f[son[u]] = f[u] + 1;</code></td><td id="b150">长儿子与父节点共享内存池且下标自然错开一位，实现 O(1) 平移继承</td></tr><tr><td id="b151"><code>if (f[u][ans[u]] == 1) ans[u] = 0;</code></td><td id="b152">继承长儿子后若最大频次仅为 1，与 f[u][0] = 1 并列，必须取更小深度 0</td></tr></tbody></table><div class="box warn"><div class="t" id="b153">这题最容易错的地方</div><ul><li id="b154">忘记 f[u][ans[u]] == 1 时把 ans[u] 重置为 0，链状树会全部输出错误深度。</li><li id="b155">n = 10^6 时使用 vector 邻接表可能略慢或超内存，链式前向星更稳妥。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b156">延伸阅读 / 参考</div><ul><li id="b157">OI Wiki：树链剖分（重链剖分 / 长链剖分）</li><li id="b158">《算法竞赛》树链剖分专题</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握重链剖分将树上路径拆为 O(log n) 连续区间配合线段树维护，以及长链剖分实现 O(1) k 级祖先与 O(n) 深度树形 DP。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 重链剖分：把树拍平成若干连续重链</a><a class="rt-i lv1" href="#b25" data-t="b25">推导 · 重链剖分的关键推导：为什么路径一定只拆成 O(log n) 段</a><a class="rt-i lv1" href="#b39" data-t="b39">落地 · 重链剖分落地：路径与子树的区间加与区间和</a><a class="rt-i lv1" href="#b54" data-t="b54">说明 · 长链剖分：按深度剖分，解锁 O(1) k 级祖先与线性深度 DP</a><a class="rt-i lv1" href="#b70" data-t="b70">推导 · 长链剖分的关键推导：为什么跳一步 2^h 后必在链顶数组范围内</a><a class="rt-i lv1" href="#b84" data-t="b84">落地 · 用法 · 长链剖分 O(1) 树上 k 级祖先</a><a class="rt-i lv2" href="#b97" data-t="b97">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b102" data-t="b102">自己动手复现</a><a class="rt-i lv1" href="#b105" data-t="b105">数学补给 · 数学补给：重链剖分势能与空间估算</a><a class="rt-i lv2" href="#b108" data-t="b108">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b112" data-t="b112">挑战题 · [ZJOI2008] 树的统计</a><a class="rt-i lv1" href="#b134" data-t="b134">挑战 2 · Dominant Indices（长链剖分优化树形 DP）</a><a class="rt-i lv2" href="#b156" data-t="b156">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="75.html">← 75 LCA 进阶与 Kruskal 重构树</a><a href="77.html">77 虚树 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

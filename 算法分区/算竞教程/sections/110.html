@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KD-Tree 与高维空间检索 · 算竞教程</title>
+<meta name="description" content="掌握 KD-Tree 的中位数/方差划分、包围盒剪枝、替罪羊式动态重构，以及最近邻/最远邻与半平面检索。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="110" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 110 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>110 · KD-Tree 与高维空间检索</h1><div class="sub" id="b0">掌握 KD-Tree 的中位数/方差划分、包围盒剪枝、替罪羊式动态重构，以及最近邻/最远邻与半平面检索。</div><div class="meta"><span class="badge diff">省选</span><span>预计 80 分钟</span><span>KD-Tree</span><span>最近邻</span><span>剪枝重构</span></div><p id="b1">在内存严苛（如 20 MB）的二维动态统计，或欧氏距离最近/最远邻、斜半平面统计等几何查询中，树套树要么空间直接 MLE，要么无法处理非轴对齐区域。<b>KD-Tree（k-Dimensional Tree）</b>以严格的 <code>O(n)</code> 线性空间解决高维空间检索。本节按三大主题依次展开：① <b>动态 KD-Tree 与替罪羊式重构</b>（20 MB 矩形求和）；② <b>最远邻估价剪枝与小根堆</b>（第 k 远点）；③ <b>最近邻/最远邻双估价同树查询</b>。</p><div class="quote" id="b2">KD-Tree 的核心价值不是比树套树更快，而是用严格的 O(n) 空间换取对任意几何区域（矩形、圆形、半平面）的通用包围盒剪枝能力。</div><figure class="dia dia-steps"><figcaption id="b3">KD-Tree 解决空间检索问题的四大支柱</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>按维度交替（或方差最大维）nth_element 找中位数划分</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>pushup 维护子树包围盒 [mnx, mxx] × [mny, mxy] 与点权和</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>查询时用包围盒做「全包含直接加 / 全相离或估价不如当前解直接剪」</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>动态插入引入替罪羊树式 α-失衡重构，维持树高 O(log n)</span></div></div></figure><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">KD-Tree（k 维二叉树）：O(n) 空间的高维几何划分树</b><span class="icover" id="b5">覆盖：KD-Tree 划分 / 包围盒结构与双概念图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">将 k 维点集组织为一棵二叉树：每层按当前维度（轮换 <code>x / y</code> 或选取方差最大维）用 <code>std::nth_element</code> 找中位数对半切分点集；每个点恰好对应树上 1 个节点，自底向上 <code>pushup</code> 维护子树最小包围盒（Bounding Box）<code>[mnx, mxx] × [mny, mxy]</code> 与点权和 <code>sum</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">空间严格 <code>O(n)</code>（<code>2×10⁵</code> 个二维点仅占约 10 MB），静态建树 <code>O(n log n)</code>；</li><li id="b8">二维矩形/半平面统计最坏 <code>O(√n)</code>（<code>k</code> 维为 <code>O(n^(1 - 1/k))</code>）；</li><li id="b9">配合第 106 节的<b>替罪羊树式 α-失衡重构</b>支持动态插点（均摊 <code>O(log² n)</code>）；配合估价函数支持最近/最远邻剪枝检索。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b10">核心字段 / 操作</th><th id="b11">作用与注意事项</th></tr></thead><tbody><tr><td id="b12"><code>x[u], y[u], val[u], sum[u]</code></td><td id="b13">节点坐标、单点权值与子树权值和</td></tr><tr><td id="b14"><code>mnx/mxx/mny/mxy[u]</code></td><td id="b15">子树最小包围盒 4 个极值，由 <code>pushup</code> 合并左右儿子更新</td></tr><tr><td id="b16"><code>dim[u]</code></td><td id="b17">当前节点切分维度（0 按 x / 1 按 y），建树用方差更大维切分更抗偏斜</td></tr><tr><td id="b18"><code>nth_element</code></td><td id="b19">线性 <code>O(S)</code> 划分中位数，绝不用 <code>sort</code> 凭空多一个 log</td></tr></tbody></table><figure class="dia dia-matrix"><figcaption id="b20">二维平面按 x(纵线) / y(横线) 交替切分示意（以 5 个点划分为例）</figcaption><div class="dmatrix" style="--cols:6"><div class="dmh"></div><div class="dmh">x=1</div><div class="dmh">x=2</div><div class="dmh">x=3</div><div class="dmh">x=4</div><div class="dmh">x=5</div><div class="dmh dmhc">y=4</div><div class="dmc empty"></div><div class="dmc">B(2,4)</div><div class="dmc">|</div><div class="dmc empty"></div><div class="dmc">E(5,4)</div><div class="dmh dmhc">y=3</div><div class="dmc">---</div><div class="dmc">---</div><div class="dmc hl">A(3,3)</div><div class="dmc">---</div><div class="dmc">---</div><div class="dmh dmhc">y=2</div><div class="dmc">C(1,2)</div><div class="dmc empty"></div><div class="dmc">|</div><div class="dmc">D(4,2)</div><div class="dmc empty"></div><div class="dmh dmhc">y=1</div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc">|</div><div class="dmc empty"></div><div class="dmc empty"></div></div><div class="dnote">根 A(3,3) 按 x=3 纵切；左半 {B,C} 与右半 {D,E} 在下一层各自按 y 横切。</div></figure><figure class="dia dia-btree"><figcaption id="b21">KD-Tree 每个节点存储自身点与整棵子树包围盒 bbox</figcaption><svg class="btree" viewBox="0 0 212 234" width="212" height="234" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M106.0 64.0 L53.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="88.5" y="81.0" text-anchor="middle">x&lt;=3</text><path class="bt-edge" d="M106.0 64.0 L159.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="141.5" y="81.0" text-anchor="middle">x&gt;=3</text><text class="bt-lab" x="106.0" y="8.0" text-anchor="middle">A(3,3)</text><rect class="bt-box" x="76.0" y="20.0" width="60.0" height="30.0" rx="4"/><rect class="bt-cell" x="81.0" y="23.0" width="24" height="24" rx="3"/><text class="bt-cv" x="93.0" y="40.0" text-anchor="middle">x:1..5</text><rect class="bt-cell" x="107.0" y="23.0" width="24" height="24" rx="3"/><text class="bt-cv" x="119.0" y="40.0" text-anchor="middle">y:2..4</text><text class="bt-lab" x="53.0" y="100.0" text-anchor="middle">B(2,4)</text><rect class="bt-box" x="23.0" y="112.0" width="60.0" height="30.0" rx="4"/><rect class="bt-cell" x="28.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="40.0" y="132.0" text-anchor="middle">x:1..2</text><rect class="bt-cell" x="54.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="66.0" y="132.0" text-anchor="middle">y:2..4</text><text class="bt-lab" x="159.0" y="100.0" text-anchor="middle">D(4,2)</text><rect class="bt-box" x="129.0" y="112.0" width="60.0" height="30.0" rx="4"/><rect class="bt-cell" x="134.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="146.0" y="132.0" text-anchor="middle">x:4..5</text><rect class="bt-cell" x="160.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="172.0" y="132.0" text-anchor="middle">y:2..4</text></svg><div class="dnote">查询 [4,5]×[1,5] 时，左子树包围盒 x∈[1,2] 直接相离剪枝，右子树 x∈[4,5] 全包含直接返回 sum。</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">KD-Tree 二维矩形查询为何是 O(√n)，且动态插入必须拍扁重构？</b><span class="dcover" id="b23">覆盖：O(√n) 主定理推导 / 替罪羊式动态重构分析</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：一维线段树查区间只需 <code>O(log n)</code>，为什么二维 KD-Tree 查矩形变成了 <code>O(√n)</code>？当平面动态插入新点时，为什么不能靠旋转维持平衡？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">第一步：矩形查询边界与 T(n) = 2T(n/4) + O(1) 主定理推导</span></div><p id="b26">矩形查询只需三支判断：① 包围盒全含直接返回 <code>sum[u]</code>；② 全相离直接返回 0；③ 仅当边界相交时递归左右儿子。在二维交替切分下，每向下 2 层（1 次 x 切 + 1 次 y 切）把平面分成 4 个子块，查询矩形的任意一条边最多同时穿过其中 2 个子块，故相交节点数满足 <code>T(n) = 2T(n/4) + O(1)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：由主定理 <code>log₄2 = 1/2</code>，解得 <code>T(n) = O(√n)</code>；推广到 <code>k</code> 维时即 <code>O(n^(1 - 1/k))</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">第二步：动态插入为何禁用旋转而改用替罪羊式拍扁重构</span></div><p id="b29">KD-Tree 每层的左右子树由特定坐标维切分决定，旋转会彻底破坏空间划分不变量。因此沿 <code>dim[u]</code> 插入新点后，回溯检查 <code>max(sz[ls], sz[rs]) &gt; α · sz[u]</code>（常取 <code>α = 0.725</code>），记录最高失衡点 <code>bad_ptr</code> 并一次性拍扁用 <code>nth_element</code> 按方差最大维重建。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：规模 S 的子树重建耗时 <code>O(S log S)</code>，至少需再插入 Ω(S) 个点才会再次失衡，单次插入均摊 <code>O(log² n)</code>，且每个点仅占 1 个节点，<code>2×10⁵</code> 点仅耗约 10 MB。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b31">结论：KD-Tree 以严格 <code>O(n)</code> 空间换取二维 <code>O(√n)</code> 通用几何剪枝，并借替罪羊式重构支持在线动态插点。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b32"><div class="tq">为什么在二维平面上矩形查询的递归式是 <code>T(n) = 2 T(n/4) + O(1)</code>，而不是像普通一维线段树那样 <code>O(log n)</code>？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为一维线段树的边界只有 2 个点，每层最多只有 2 个节点与边界相交；而二维查询矩形的边界是 4 条线段，一条竖直线在经过「按 x 切 + 按 y 切」两层划分成的 4 个象限中，必然同时穿过上下 2 个象限。理由：每次向下走两层，子树规模缩小为 <code>n / 4</code>，但相交需要继续递归的子问题个数翻倍为 2，展开递归树后叶子数为 <code>2^(log₄n) = √n</code>。常见错路：误以为 KD-Tree 查矩形也是 <code>O(log n)</code>，结果在 <code>n = 5×10⁵, q = 5×10⁵</code> 且不卡空间的纯二维数点题里弃用树状数组/CDQ 反而写了 KD-Tree 导致 TLE。</div></details></li><li id="b33"><div class="tq">动态插入的 KD-Tree 为什么用替罪羊树式拍扁重构（<code>alpha = 0.725</code>），而不是旋转或建二进制分组（根号重构）？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：KD-Tree 的左右子树受特定坐标轴切分约束，旋转会彻底破坏交替切分的几何划分，因此绝不能旋转；替罪羊树重构和二进制分组都是合法方案，其中替罪羊树把所有点维持在同一棵树里，空间查询只需查 1 棵树，常数通常更稳。理由：当某节点满足 <code>max(sz[ls], sz[rs]) &gt; alpha * sz[u]</code> 时，把整棵子树中序拍扁并用 <code>nth_element</code> 重建，因为重建一次耗时 <code>O(S log S)</code> 且至少需新增 <code>(alpha - 0.5) * S</code> 个点才会再次触发，单次插入均摊复杂度仅 <code>O(log² n)</code>。常见错路：忘记在动态插入时记录最高失衡节点指针 <code>bad_ptr</code>，导致每次失衡从底到顶连着重构好几层而 TLE。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b34">动态 KD-Tree 与替罪羊重构：20MB 空间下的在线二维矩形求和</b><span class="cover" id="b35">覆盖：动态 KD-Tree 与替罪羊重构 / 洛谷 P4148</span></div><div class="walk-req"><b>需求</b><p id="b36">对应题目：<a href="https://www.luogu.com.cn/problem/P4148" target="_blank" rel="noopener">洛谷 P4148 简单题</a> <span class="badge diff">省选/NOI-</span> —— <code>N × N</code>（<code>N ≤ 5×10⁵</code>）初始全 0 网格上最多 <code>2×10⁵</code> 次强制在线异或解密操作：单点加 <code>1 x y A</code> 与闭矩形求和 <code>2 x1 y1 x2 y2</code>，<b>内存限制 20 MB</b>。</p></div><div class="walk-step"><div class="ws-h" id="b37"><span class="ws-n">1</span> ① 方差选维 + nth_element 线性重建</div><p id="b38">数组按最大插入点数 <code>2×10⁵</code> 开（而非网格边长 <code>5×10⁵</code>），12 个 <code>int</code> 仅占 9.6 MB；重建时计算 <code>x, y</code> 方差，选方差更大维调用 <code>nth_element</code> 切分。</p><div class="cap" id="b39">方差选维 + nth_element 重建</div><pre id="b40"><code><span class="k">int</span> <span class="f">rebuild</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">double</span> ax = <span class="n">0</span>, ay = <span class="n">0</span>, vx = <span class="n">0</span>, vy = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) { ax += x[seq[i]]; ay += y[seq[i]]; }
+    <span class="k">int</span> cnt = r - l + <span class="n">1</span>;
+    ax /= cnt; ay /= cnt;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+        <span class="k">double</span> dx = x[seq[i]] - ax, dy = y[seq[i]] - ay;
+        vx += dx * dx; vy += dy * dy;
+    }
+    <span class="k">int</span> d = (vx &gt;= vy) ? <span class="n">0</span> : <span class="n">1</span>;
+    <span class="f">nth_element</span>(seq + l, seq + mid, seq + r + <span class="n">1</span>, [d](<span class="k">int</span> a, <span class="k">int</span> b) {
+        <span class="k">return</span> d == <span class="n">0</span> ? x[a] &lt; x[b] : y[a] &lt; y[b];
+    });
+    <span class="k">int</span> u = seq[mid]; dim[u] = d;
+    ls[u] = <span class="f">rebuild</span>(l, mid - <span class="n">1</span>); rs[u] = <span class="f">rebuild</span>(mid + <span class="n">1</span>, r);
+    <span class="f">pushup</span>(u);
+    <span class="k">return</span> u;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b41"><code>nth_element</code> 严格 <code>O(S)</code>，切忌误用 <code>std::sort</code> 让重建平白多出一个 log。</p></div></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">2</span> ② 失衡定位与包围盒矩形查询</div><p id="b43">插入重合坐标直接累加 <code>val[u]</code> 省节点，回溯记录最高失衡指针 <code>bad_ptr</code>；矩形查询先判相离返回 0，再判全包含返回 <code>sum[u]</code>。</p><div class="cap" id="b44">矩形包围盒全含/相离剪枝</div><pre id="b45"><code><span class="k">int</span> <span class="f">query_rect</span>(<span class="k">int</span> u, <span class="k">int</span> x1, <span class="k">int</span> y1, <span class="k">int</span> x2, <span class="k">int</span> y2) {
+    <span class="k">if</span> (!u || mxx[u] &lt; x1 || mnx[u] &gt; x2 || mxy[u] &lt; y1 || mny[u] &gt; y2)
+        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (x1 &lt;= mnx[u] &amp;&amp; mxx[u] &lt;= x2 &amp;&amp; y1 &lt;= mny[u] &amp;&amp; mxy[u] &lt;= y2)
+        <span class="k">return</span> sum[u];
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">if</span> (x1 &lt;= x[u] &amp;&amp; x[u] &lt;= x2 &amp;&amp; y1 &lt;= y[u] &amp;&amp; y[u] &lt;= y2) res += val[u];
+    <span class="k">return</span> res + <span class="f">query_rect</span>(ls[u], x1, y1, x2, y2)
+               + <span class="f">query_rect</span>(rs[u], x1, y1, x2, y2);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b46">动态 KD-Tree 插入重构与查询剪枝双轨流程图</figcaption><div class="dflow"><div class="dn">操作 1（插入点）：沿 dim[u] 下走，重合则累加 val，空位则新建节点</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>pushup(u); if (max(sz[ls[u]], sz[rs[u]]) &gt; 0.725 * sz[u]) bad = &amp;u;</code></div><div class="dt">回溯维护包围盒，记录最靠近根的失衡节点</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>bad != nullptr（触发失衡）？</div><div class="darms"><span class="arm ok"><i>是</i>DFS 拍扁 *bad 到 seq[]，按方差最大维 rebuild</span><span class="arm no"><i>否</i>保持平衡，插入完成</span></div><div class="dar" aria-hidden="true"></div><div class="dn">操作 2（矩形查）：相离返 0 / 全含返 sum[u] / 相交则判当前点并递归左右</div></div></figure><div class="ws-why"><b>为什么</b><p id="b47">相离判断用 4 个严格不等式，全包含判断用 4 个非严格不等式，空节点 <code>!u</code> 必须放在首位。</p></div></div><div class="walk-step"><div class="ws-h" id="b48"><span class="ws-n">3</span> ③ 完整可编译程序（内存 &lt; 12 MB）</div><p id="b49">完整代码实测仅占约 11 MB，满足 20 MB 苛刻空间限制。</p><div class="cap" id="b50">洛谷 P4148 完整代码</div><pre id="b51"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">double</span> ALPHA = <span class="n">0.725</span>;
+
+<span class="k">int</span> N, root, tot, fcnt;
+<span class="k">int</span> x[MAXN], y[MAXN], val[MAXN], sum[MAXN];
+<span class="k">int</span> mnx[MAXN], mxx[MAXN], mny[MAXN], mxy[MAXN];
+<span class="k">int</span> ls[MAXN], rs[MAXN], sz[MAXN], dim[MAXN], seq[MAXN];
+<span class="k">int</span> *bad_ptr;
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    sz[u] = sz[ls[u]] + sz[rs[u]] + <span class="n">1</span>;
+    sum[u] = sum[ls[u]] + sum[rs[u]] + val[u];
+    mnx[u] = mxx[u] = x[u];
+    mny[u] = mxy[u] = y[u];
+    <span class="k">if</span> (ls[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[ls[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[ls[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[ls[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[ls[u]]);
+    }
+    <span class="k">if</span> (rs[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[rs[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[rs[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[rs[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[rs[u]]);
+    }
+}
+
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    seq[++fcnt] = u;
+    <span class="f">flatten</span>(rs[u]);
+}
+
+<span class="k">int</span> <span class="f">rebuild</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">double</span> ax = <span class="n">0</span>, ay = <span class="n">0</span>, vx = <span class="n">0</span>, vy = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) { ax += x[seq[i]]; ay += y[seq[i]]; }
+    <span class="k">int</span> cnt = r - l + <span class="n">1</span>;
+    ax /= cnt; ay /= cnt;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+        <span class="k">double</span> dx = x[seq[i]] - ax, dy = y[seq[i]] - ay;
+        vx += dx * dx; vy += dy * dy;
+    }
+    <span class="k">int</span> d = (vx &gt;= vy) ? <span class="n">0</span> : <span class="n">1</span>;
+    <span class="f">nth_element</span>(seq + l, seq + mid, seq + r + <span class="n">1</span>, [d](<span class="k">int</span> a, <span class="k">int</span> b) {
+        <span class="k">return</span> d == <span class="n">0</span> ? x[a] &lt; x[b] : y[a] &lt; y[b];
+    });
+    <span class="k">int</span> u = seq[mid];
+    dim[u] = d;
+    ls[u] = <span class="f">rebuild</span>(l, mid - <span class="n">1</span>);
+    rs[u] = <span class="f">rebuild</span>(mid + <span class="n">1</span>, r);
+    <span class="f">pushup</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">insert_pt</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> px, <span class="k">int</span> py, <span class="k">int</span> pv, <span class="k">int</span> cur_d) {
+    <span class="k">if</span> (!u) {
+        u = ++tot;
+        x[u] = px; y[u] = py; val[u] = pv; dim[u] = cur_d;
+        ls[u] = rs[u] = <span class="n">0</span>;
+        <span class="f">pushup</span>(u);
+        <span class="k">return</span>;
+    }
+    <span class="k">if</span> (x[u] == px &amp;&amp; y[u] == py) {
+        val[u] += pv;
+        <span class="f">pushup</span>(u);
+        <span class="k">return</span>;
+    }
+    <span class="k">if</span> ((dim[u] == <span class="n">0</span> &amp;&amp; px &lt; x[u]) || (dim[u] == <span class="n">1</span> &amp;&amp; py &lt; y[u])) {
+        <span class="f">insert_pt</span>(ls[u], px, py, pv, dim[u] ^ <span class="n">1</span>);
+    } <span class="k">else</span> {
+        <span class="f">insert_pt</span>(rs[u], px, py, pv, dim[u] ^ <span class="n">1</span>);
+    }
+    <span class="f">pushup</span>(u);
+    <span class="k">if</span> (<span class="k">max</span>(sz[ls[u]], sz[rs[u]]) &gt; ALPHA * sz[u] + <span class="n">3</span>) {
+        bad_ptr = &amp;u;
+    }
+}
+
+<span class="k">int</span> <span class="f">query_rect</span>(<span class="k">int</span> u, <span class="k">int</span> x1, <span class="k">int</span> y1, <span class="k">int</span> x2, <span class="k">int</span> y2) {
+    <span class="k">if</span> (!u || mxx[u] &lt; x1 || mnx[u] &gt; x2 || mxy[u] &lt; y1 || mny[u] &gt; y2)
+        <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (x1 &lt;= mnx[u] &amp;&amp; mxx[u] &lt;= x2 &amp;&amp; y1 &lt;= mny[u] &amp;&amp; mxy[u] &lt;= y2)
+        <span class="k">return</span> sum[u];
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">if</span> (x1 &lt;= x[u] &amp;&amp; x[u] &lt;= x2 &amp;&amp; y1 &lt;= y[u] &amp;&amp; y[u] &lt;= y2) res += val[u];
+    res += <span class="f">query_rect</span>(ls[u], x1, y1, x2, y2);
+    res += <span class="f">query_rect</span>(rs[u], x1, y1, x2, y2);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; N)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> last_ans = <span class="n">0</span>, op;
+    <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; op &amp;&amp; op != <span class="n">3</span>) {
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> px, py, pv;
+            <span class="k">cin</span> &gt;&gt; px &gt;&gt; py &gt;&gt; pv;
+            px ^= last_ans; py ^= last_ans; pv ^= last_ans;
+            bad_ptr = <span class="k">nullptr</span>;
+            <span class="f">insert_pt</span>(root, px, py, pv, <span class="n">0</span>);
+            <span class="k">if</span> (bad_ptr) {
+                fcnt = <span class="n">0</span>;
+                <span class="f">flatten</span>(*bad_ptr);
+                *bad_ptr = <span class="f">rebuild</span>(<span class="n">1</span>, fcnt);
+            }
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">int</span> x1, y1, x2, y2;
+            <span class="k">cin</span> &gt;&gt; x1 &gt;&gt; y1 &gt;&gt; x2 &gt;&gt; y2;
+            x1 ^= last_ans; y1 ^= last_ans; x2 ^= last_ans; y2 ^= last_ans;
+            last_ans = <span class="f">query_rect</span>(root, x1, y1, x2, y2);
+            <span class="k">cout</span> &lt;&lt; last_ans &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b52">若权值和可能爆 32 位 <code>int</code>，仅需把 <code>sum[]</code> 改为 <code>long long</code>（仅增 0.8 MB）。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b53">竞赛用法：空间受限（20~64 MB）且强制在线的二维动态矩形求和/最值题，动态 KD-Tree 是唯一正解。</p><div class="tags" id="b54"><span>模型：动态KD-Tree</span> <span>O(q √n)</span> <span>坑：20MB精简空间</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b55"><div class="tq">在 P4148 中如果把数组大小错开成网格边长 <code>N = 5×10⁵</code> 而不是最大修改次数 <code>2×10⁵</code>，会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：全局数组体积直接膨胀 2.5 倍达到约 24 MB，超过题目 20 MB 内存限制并直接 MLE。理由：KD-Tree 是按「实际出现的点」动态建树的，空网格位置根本不占节点，全过程最多有 <code>2×10⁵</code> 次操作 1，所以树节点总数绝不会超过 <code>2×10⁵</code>，与网格边长 <code>N = 5×10⁵</code> 无关。常见错路：没看清题面中「网格大小 N」与「修改次数 Q」的区别，习惯性按 <code>MAXN = 500005</code> 开数组导致爆空间。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b56">KD-Tree 距离估价剪枝：min_dist_box 与 max_dist_box</b><span class="icover" id="b57">覆盖：KD-Tree 距离双估价函数 / 剪枝方向表</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b58">给定查询点 <code>(px, py)</code> 与子树包围盒 <code>[mnx, mxx] × [mny, mxy]</code>，可在 <code>O(1)</code> 内算出该子树任意点到查询点的<b>最小可能距离下界</b> <code>min_dist_box</code>（点在盒内对应维度差为 0）与<b>最大可能距离上界</b> <code>max_dist_box</code>（取两边界中较远端）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b59">配合优先队列（小根堆维护前 <code>k</code> 远、大根堆维护前 <code>k</code> 近）解决平面/高维最近邻、最远邻与第 <code>k</code> 远点对；</li><li id="b60"><b>启发式优先搜索：</b>先算左右子树估价，优先进入估价更优的一侧以尽快收紧全局阈值，回溯后再拿<b>最新阈值</b>判断是否剪掉另一侧；</li><li id="b61">去掉平方即直接适配曼哈顿距离，加一项 <code>dz * dz</code> 即适配三维欧氏距离。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b62">查询类型</th><th id="b63">估价函数与空树返回</th><th id="b64">剪枝条件（可跳过子树）</th></tr></thead><tbody><tr><td id="b65">最近邻 / 第 k 近</td><td id="b66"><code>min_dist_box</code>（空返 <code>+∞</code>）</td><td id="b67"><code>dl &gt;= best_min</code>（求第 k 近带 tie-break 用 <code>&gt;</code>）</td></tr><tr><td id="b68">最远邻 / 第 k 远</td><td id="b69"><code>max_dist_box</code>（空返 <code>-1</code>）</td><td id="b70"><code>dl &lt;= best_max</code>（相等距离比编号时用 <code>&lt;</code>）</td></tr></tbody></table><div class="cap" id="b71">最远邻上界与最近邻下界双估价骨架</div><pre id="b72"><code><span class="k">long</span> <span class="k">long</span> <span class="f">max_dist_box</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> px, <span class="k">long</span> <span class="k">long</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span> -<span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> dx = <span class="k">max</span>(<span class="f">llabs</span>(px - mnx[u]), <span class="f">llabs</span>(px - mxx[u]));
+    <span class="k">long</span> <span class="k">long</span> dy = <span class="k">max</span>(<span class="f">llabs</span>(py - mny[u]), <span class="f">llabs</span>(py - mxy[u]));
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+<span class="k">double</span> <span class="f">min_dist_box</span>(<span class="k">int</span> u, <span class="k">double</span> px, <span class="k">double</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span> <span class="n">1e30</span>;
+    <span class="k">double</span> dx = <span class="k">max</span>({<span class="n">0.0</span>, mnx[u] - px, px - mxx[u]});
+    <span class="k">double</span> dy = <span class="k">max</span>({<span class="n">0.0</span>, mny[u] - py, py - mxy[u]});
+    <span class="k">return</span> dx * dx + dy * dy;
+}</code></pre></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b73">用法 · 最远邻估价剪枝与小根堆：平面第 k 远点查询</b><span class="cover" id="b74">覆盖：最远邻剪枝与第 k 远点 / 洛谷 P2093</span></div><div class="walk-req"><b>需求</b><p id="b75">对应题目：<a href="https://www.luogu.com.cn/problem/P2093" target="_blank" rel="noopener">洛谷 P2093 [国家集训队] JZPFAR</a> <span class="badge diff">省选/NOI-</span> —— 平面 <code>n ≤ 10⁵</code> 个点（编号 <code>1..n</code>）与 <code>m ≤ 10⁴</code> 次询问：求距 <code>(px, py)</code> 欧氏距离第 <code>k</code>（<code>≤ 20</code>）远的点编号，距离相等时编号更小优先。</p></div><div class="walk-step"><div class="ws-h" id="b76"><span class="ws-n">1</span> ① 小根堆维护前 k 远 + 优先递归估价更大子树</div><p id="b77">小根堆顶维护「当前前 <code>k</code> 远中最弱者」（距离最小、同距编号最大）；先算左右子树上界 <code>dl, dr</code>，先搜更大侧，返回后<b>实时读取最新 <code>pq.top().d</code></b> 再决定是否搜另一侧（相等距离需保留 <code>&gt;=</code> 以防漏更小编号）。</p><div class="cap" id="b78">启发式优先搜更优子树</div><pre id="b79"><code><span class="k">long</span> <span class="k">long</span> dl = <span class="f">max_dist_box</span>(ls[u], px, py);
+<span class="k">long</span> <span class="k">long</span> dr = <span class="f">max_dist_box</span>(rs[u], px, py);
+<span class="k">if</span> (dl &gt; dr) {
+    <span class="k">if</span> (dl &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(ls[u], px, py);
+    <span class="k">if</span> (dr &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(rs[u], px, py);
+} <span class="k">else</span> {
+    <span class="k">if</span> (dr &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(rs[u], px, py);
+    <span class="k">if</span> (dl &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(ls[u], px, py);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b80">预填 <code>k</code> 个哨兵 <code>(-1, 10⁹)</code> 免去堆未满特判，<code>long long</code> 精确算距离平方防浮点误差。</p></div></div><div class="walk-step"><div class="ws-h" id="b81"><span class="ws-n">2</span> ② 完整可编译程序（P2093）</div><p id="b82">汇总静态中位数建树、上界估价与小根堆维护，完整代码如下。</p><div class="cap" id="b83">洛谷 P2093 完整代码</div><pre id="b84"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Pt {
+    <span class="k">long</span> <span class="k">long</span> x, y;
+    <span class="k">int</span> id;
+} p[MAXN];
+
+<span class="k">int</span> n, m, root;
+<span class="k">int</span> ls[MAXN], rs[MAXN];
+<span class="k">long</span> <span class="k">long</span> mnx[MAXN], mxx[MAXN], mny[MAXN], mxy[MAXN];
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    mnx[u] = mxx[u] = p[u].x;
+    mny[u] = mxy[u] = p[u].y;
+    <span class="k">if</span> (ls[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[ls[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[ls[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[ls[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[ls[u]]);
+    }
+    <span class="k">if</span> (rs[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[rs[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[rs[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[rs[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[rs[u]]);
+    }
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> d) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">nth_element</span>(p + l, p + mid, p + r + <span class="n">1</span>, [d](<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+        <span class="k">return</span> d == <span class="n">0</span> ? a.x &lt; b.x : a.y &lt; b.y;
+    });
+    ls[mid] = <span class="f">build</span>(l, mid - <span class="n">1</span>, d ^ <span class="n">1</span>);
+    rs[mid] = <span class="f">build</span>(mid + <span class="n">1</span>, r, d ^ <span class="n">1</span>);
+    <span class="f">pushup</span>(mid);
+    <span class="k">return</span> mid;
+}
+
+<span class="k">struct</span> Cand {
+    <span class="k">long</span> <span class="k">long</span> d;
+    <span class="k">int</span> id;
+    <span class="c">// 堆顶为「最弱元素」：距离越小越先弹；距离相等时编号越大越先弹</span>
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Cand &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (d != o.d) <span class="k">return</span> d &gt; o.d;
+        <span class="k">return</span> id &lt; o.id;
+    }
+};
+
+<span class="k">priority_queue</span>&lt;Cand&gt; pq;
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">sqr</span>(<span class="k">long</span> <span class="k">long</span> v) { <span class="k">return</span> v * v; }
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">max_dist_box</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> px, <span class="k">long</span> <span class="k">long</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span> -<span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> dx = <span class="k">max</span>(<span class="f">llabs</span>(px - mnx[u]), <span class="f">llabs</span>(px - mxx[u]));
+    <span class="k">long</span> <span class="k">long</span> dy = <span class="k">max</span>(<span class="f">llabs</span>(py - mny[u]), <span class="f">llabs</span>(py - mxy[u]));
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+
+<span class="k">void</span> <span class="f">query_kfar</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> px, <span class="k">long</span> <span class="k">long</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">long</span> <span class="k">long</span> cur = <span class="f">sqr</span>(px - p[u].x) + <span class="f">sqr</span>(py - p[u].y);
+    <span class="k">if</span> (cur &gt; pq.<span class="f">top</span>().d || (cur == pq.<span class="f">top</span>().d &amp;&amp; p[u].id &lt; pq.<span class="f">top</span>().id)) {
+        pq.<span class="f">pop</span>();
+        pq.<span class="f">push</span>({cur, p[u].id});
+    }
+    <span class="k">long</span> <span class="k">long</span> dl = <span class="f">max_dist_box</span>(ls[u], px, py);
+    <span class="k">long</span> <span class="k">long</span> dr = <span class="f">max_dist_box</span>(rs[u], px, py);
+    <span class="k">if</span> (dl &gt; dr) {
+        <span class="k">if</span> (dl &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(ls[u], px, py);
+        <span class="k">if</span> (dr &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(rs[u], px, py);
+    } <span class="k">else</span> {
+        <span class="k">if</span> (dr &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(rs[u], px, py);
+        <span class="k">if</span> (dl &gt;= pq.<span class="f">top</span>().d) <span class="f">query_kfar</span>(ls[u], px, py);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; p[i].x &gt;&gt; p[i].y;
+        p[i].id = i;
+    }
+    root = <span class="f">build</span>(<span class="n">1</span>, n, <span class="n">0</span>);
+    <span class="k">cin</span> &gt;&gt; m;
+    <span class="k">while</span> (m--) {
+        <span class="k">long</span> <span class="k">long</span> px, py;
+        <span class="k">int</span> k;
+        <span class="k">cin</span> &gt;&gt; px &gt;&gt; py &gt;&gt; k;
+        <span class="k">while</span> (!pq.<span class="k">empty</span>()) pq.<span class="f">pop</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) pq.<span class="f">push</span>({-<span class="n">1</span>, <span class="n">1000000000</span>});
+        <span class="f">query_kfar</span>(root, px, py);
+        <span class="k">cout</span> &lt;&lt; pq.<span class="f">top</span>().id &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85"><code>priority_queue</code> 默认是大根堆，要让最弱元素居于堆顶被优先淘汰，<code>operator&lt;</code> 需写成 <code>d &gt; o.d</code>、同距时 <code>id &lt; o.id</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b86">竞赛用法：高维第 k 近 / 第 k 远查询的标准四件套：静态 KD-Tree + 包围盒估价 + 优先搜更优分支 + 小/大根堆。</p><div class="tags" id="b87"><span>模型：最远邻剪枝</span> <span>估价函数+小根堆</span> <span>坑：相等距离tie-break</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b88"><div class="tq">在 P2093 中，如果把剪枝条件 <code>if (dl &gt;= pq.top().d)</code> 误写成严格大于 <code>if (dl &gt; pq.top().d)</code>，会在什么数据下出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：当多个点到查询点的距离完全相等时，写成严格大于会把编号更小的正确答案所在子树直接剪掉，导致 WA。理由：假设当前第 <code>k</code> 远候选是距离为 <code>10</code>、编号为 <code>5</code> 的点，而另一棵子树里存在距离同样为 <code>10</code>、但编号为 <code>2</code> 的点；此时该子树的最大可能距离恰好等于 <code>10</code>，若用 <code>&gt;</code> 就会直接跳过，错失编号更小的点 2。常见错路：只考虑距离不考虑题目第二关键字（编号最小），在共圆或网格对称点集上直接 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b89">用法 · 最近邻下界剪枝与最远邻上界剪枝：同树双查最近最远点对</b><span class="cover" id="b90">覆盖：最近/最远邻双估价 / 洛谷 P6247</span></div><div class="walk-req"><b>需求</b><p id="b91">对应题目：<a href="https://www.luogu.com.cn/problem/P6247" target="_blank" rel="noopener">洛谷 P6247 [SDOI2012] 最近最远点对</a> <span class="badge diff">提高+/省选-</span> —— 平面 <code>n ≤ 10⁵</code> 个实数坐标点，同树同时求任意两个不同点间的最小与最大欧氏距离（保留两位小数）。</p></div><div class="walk-step"><div class="ws-h" id="b92"><span class="ws-n">1</span> ① 按节点下标排除自身的最近邻搜索</div><p id="b93">查询点 <code>p[i]</code> 自身也在树中，更新答案前必须用 <code>if (u != cid)</code> 按节点下标排除自身，切忌用坐标判等（否则会漏掉重合点对的距离 0）。</p><div class="cap" id="b94">排除自身的最近邻搜索</div><pre id="b95"><code><span class="k">void</span> <span class="f">query_min</span>(<span class="k">int</span> u, <span class="k">int</span> cid, <span class="k">double</span> px, <span class="k">double</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (u != cid) {
+        <span class="k">double</span> d = (px - p[u].x) * (px - p[u].x) + (py - p[u].y) * (py - p[u].y);
+        <span class="k">if</span> (d &lt; ans_min) ans_min = d;
+    }
+    <span class="k">double</span> dl = <span class="f">min_dist_box</span>(ls[u], px, py), dr = <span class="f">min_dist_box</span>(rs[u], px, py);
+    <span class="k">if</span> (dl &lt; dr) {
+        <span class="k">if</span> (dl &lt; ans_min) <span class="f">query_min</span>(ls[u], cid, px, py);
+        <span class="k">if</span> (dr &lt; ans_min) <span class="f">query_min</span>(rs[u], cid, px, py);
+    } <span class="k">else</span> {
+        <span class="k">if</span> (dr &lt; ans_min) <span class="f">query_min</span>(rs[u], cid, px, py);
+        <span class="k">if</span> (dl &lt; ans_min) <span class="f">query_min</span>(ls[u], cid, px, py);
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b96">枚举所有点共享全局 <code>ans_min</code> / <code>ans_max</code>，越往后阈值越紧，剪枝率越高。</p></div></div><div class="walk-step"><div class="ws-h" id="b97"><span class="ws-n">2</span> ② 完整可编译程序（P6247）</div><p id="b98">一棵 KD-Tree 同时跑 <code>query_min</code> 与 <code>query_max</code>，最后开方输出。</p><div class="cap" id="b99">洛谷 P6247 完整代码</div><pre id="b100"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Pt { <span class="k">double</span> x, y; } p[MAXN];
+
+<span class="k">int</span> n, root;
+<span class="k">int</span> ls[MAXN], rs[MAXN];
+<span class="k">double</span> mnx[MAXN], mxx[MAXN], mny[MAXN], mxy[MAXN];
+<span class="k">double</span> ans_min = <span class="n">1e30</span>, ans_max = <span class="n">0.0</span>;
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    mnx[u] = mxx[u] = p[u].x;
+    mny[u] = mxy[u] = p[u].y;
+    <span class="k">if</span> (ls[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[ls[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[ls[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[ls[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[ls[u]]);
+    }
+    <span class="k">if</span> (rs[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[rs[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[rs[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[rs[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[rs[u]]);
+    }
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> d) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">nth_element</span>(p + l, p + mid, p + r + <span class="n">1</span>, [d](<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+        <span class="k">return</span> d == <span class="n">0</span> ? a.x &lt; b.x : a.y &lt; b.y;
+    });
+    ls[mid] = <span class="f">build</span>(l, mid - <span class="n">1</span>, d ^ <span class="n">1</span>);
+    rs[mid] = <span class="f">build</span>(mid + <span class="n">1</span>, r, d ^ <span class="n">1</span>);
+    <span class="f">pushup</span>(mid);
+    <span class="k">return</span> mid;
+}
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">min_dist_box</span>(<span class="k">int</span> u, <span class="k">double</span> px, <span class="k">double</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span> <span class="n">1e30</span>;
+    <span class="k">double</span> dx = <span class="k">max</span>({<span class="n">0.0</span>, mnx[u] - px, px - mxx[u]});
+    <span class="k">double</span> dy = <span class="k">max</span>({<span class="n">0.0</span>, mny[u] - py, py - mxy[u]});
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">max_dist_box</span>(<span class="k">int</span> u, <span class="k">double</span> px, <span class="k">double</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span> -<span class="n">1.0</span>;
+    <span class="k">double</span> dx = <span class="k">max</span>(<span class="f">fabs</span>(px - mnx[u]), <span class="f">fabs</span>(px - mxx[u]));
+    <span class="k">double</span> dy = <span class="k">max</span>(<span class="f">fabs</span>(py - mny[u]), <span class="f">fabs</span>(py - mxy[u]));
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+
+<span class="k">void</span> <span class="f">query_min</span>(<span class="k">int</span> u, <span class="k">int</span> cid, <span class="k">double</span> px, <span class="k">double</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (u != cid) {
+        <span class="k">double</span> d = (px - p[u].x) * (px - p[u].x) + (py - p[u].y) * (py - p[u].y);
+        <span class="k">if</span> (d &lt; ans_min) ans_min = d;
+    }
+    <span class="k">double</span> dl = <span class="f">min_dist_box</span>(ls[u], px, py);
+    <span class="k">double</span> dr = <span class="f">min_dist_box</span>(rs[u], px, py);
+    <span class="k">if</span> (dl &lt; dr) {
+        <span class="k">if</span> (dl &lt; ans_min) <span class="f">query_min</span>(ls[u], cid, px, py);
+        <span class="k">if</span> (dr &lt; ans_min) <span class="f">query_min</span>(rs[u], cid, px, py);
+    } <span class="k">else</span> {
+        <span class="k">if</span> (dr &lt; ans_min) <span class="f">query_min</span>(rs[u], cid, px, py);
+        <span class="k">if</span> (dl &lt; ans_min) <span class="f">query_min</span>(ls[u], cid, px, py);
+    }
+}
+
+<span class="k">void</span> <span class="f">query_max</span>(<span class="k">int</span> u, <span class="k">int</span> cid, <span class="k">double</span> px, <span class="k">double</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (u != cid) {
+        <span class="k">double</span> d = (px - p[u].x) * (px - p[u].x) + (py - p[u].y) * (py - p[u].y);
+        <span class="k">if</span> (d &gt; ans_max) ans_max = d;
+    }
+    <span class="k">double</span> dl = <span class="f">max_dist_box</span>(ls[u], px, py);
+    <span class="k">double</span> dr = <span class="f">max_dist_box</span>(rs[u], px, py);
+    <span class="k">if</span> (dl &gt; dr) {
+        <span class="k">if</span> (dl &gt; ans_max) <span class="f">query_max</span>(ls[u], cid, px, py);
+        <span class="k">if</span> (dr &gt; ans_max) <span class="f">query_max</span>(rs[u], cid, px, py);
+    } <span class="k">else</span> {
+        <span class="k">if</span> (dr &gt; ans_max) <span class="f">query_max</span>(rs[u], cid, px, py);
+        <span class="k">if</span> (dl &gt; ans_max) <span class="f">query_max</span>(ls[u], cid, px, py);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; p[i].x &gt;&gt; p[i].y;
+    root = <span class="f">build</span>(<span class="n">1</span>, n, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="f">query_min</span>(root, i, p[i].x, p[i].y);
+        <span class="f">query_max</span>(root, i, p[i].x, p[i].y);
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; <span class="k">sqrt</span>(ans_min) &lt;&lt; <span class="s">' '</span> &lt;&lt; <span class="k">sqrt</span>(ans_max) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b101">注意对抗性圆周点集可卡退化最近/最远邻剪枝；正式赛纯静态最远点对可用凸包+旋转卡壳保证严格 <code>O(n log n)</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b102">竞赛用法：<code>min_dist_box</code> 与 <code>max_dist_box</code> 只需改动距离公式即可无缝迁移至曼哈顿距离或高维欧氏距离。</p><div class="tags" id="b103"><span>模型：双估价剪枝</span> <span>min/max_dist_box</span> <span>坑：按编号排除自身</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b104"><div class="tq">如果把平面所有点都故意放在同一个以原点为圆心的大圆周上，再询问到原点的最近邻，KD-Tree 的估价剪枝为什么会失效？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为所有点到原点的真实距离都等于半径 <code>R</code>，几乎每个子树的包围盒都会被圆弧穿过，导致 <code>min_dist_box</code> 严格小于 <code>R</code>，无法剪枝而退化成遍历全树 <code>O(n)</code>。理由：包围盒是轴对齐矩形，圆心到与圆相交的矩形的最小距离总小于圆半径，因此估价下界始终达不到 <code>R</code>。常见错路：把 KD-Tree 最近邻当成最坏 <code>O(log n)</code> 的确定性算法，在卡 KD-Tree 的几何题中盲目套用而 TLE；对静态最近点对/最远点对，分治与旋转卡壳才具有最坏 <code>O(n log n)</code> 保障。</div></details></li></ol></div></div><figure class="dia dia-compare"><figcaption id="b105">KD-Tree vs 树套树 / CDQ 分治选型对照</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">优先用 KD-Tree</div><ul><li id="b106">内存卡得很死（如 20MB~64MB），要求严格 O(n) 空间</li><li id="b107">查询区域不是轴对齐矩形（如圆、半平面 ax+by&lt;c、最近/最远邻）</li><li id="b108">在线二维单点加 + 矩形统计且查询数较小（q ≤ 2e5）</li></ul></div><div class="dcmp r"><div class="dcmp-h">优先用树套树或 CDQ 分治</div><ul><li id="b109">离线二维/三维数点：CDQ 分治时间严格 O(n log² n) 且常数极小</li><li id="b110">要求最坏 O(log² n) 的强制在线静态/动态第 k 小</li><li id="b111">对抗性圆周点集最近/最远点对：改用平面分治或旋转卡壳</li></ul></div></div></figure><div class="box warn"><div class="t" id="b112">这一节最容易犯的 4 个错</div><p id="b113"><b>错 1（建树用 std::sort 代替 nth_element）：</b>每层做全排序会让建树退化到 <code>O(n log² n)</code>，且动态替罪羊重构的常数成倍放大；务必使用 <code>nth_element</code> 线性切分。</p><p id="b114"><b>错 2（坐标差平方溢出 int）：</b>二维坐标范围常见 <code>[0, 10⁹]</code>，差值平方高达 <code>2×10¹⁸</code>，必须把 <code>dx, dy</code> 转为 <code>long long</code> 后再相乘。</p><p id="b115"><b>错 3（两棵子树剪枝判断未实时读堆顶）：</b>先算完 <code>dl, dr</code> 并按优劣排序后，第二棵子树的剪枝条件一定要拿「第一棵子树递归返回后更新过的最新堆顶 / 最优解」比较，而不是提前把阈值存成局部变量。</p><p id="b116"><b>错 4（用坐标相等代替编号排除自身）：</b>查平面点对时若存在重合的亮点，按 <code>p[u].x == px &amp;&amp; p[u].y == py</code> 过滤会把合法的重合点对（距离 0）误当成自身排掉。</p></div><div class="reproduce"><div class="rt" id="b117">自己动手复现</div><p id="b118">独立默写静态建树 + <code>min_dist_box</code> + <code>max_dist_box</code>，生成 <code>n = 200</code> 的随机点集（刻意掺入重合点、共线点、共圆点）与 <code>O(n²)</code> 暴力核对 P2093 与 P6247 的全部输出。</p><p id="b119">把 P4148 中的重构阈值 <code>ALPHA</code> 分别设为 <code>0.6</code>、<code>0.725</code>、<code>0.95</code> 并在递增斜线插入点上计时，观察失衡阈值对重构次数与查询深度的权衡。</p></div><div class="mathcard"><div class="mt" id="b120">数学补给 · k 维 KD-Tree 区域查询复杂度证明</div><p id="b121">设 <code>k</code> 维空间中有 <code>n</code> 个点，按 <code>0, 1, …, k-1</code> 维度周期性轮换中位数切分。考虑查询超长方体的任意一个 <code>(k - 1)</code> 维边界超平面 <code>H</code>（例如二维中的一条水平或竖直线，三维中的一个平面）：</p><p id="b122">每向下经过 <code>k</code> 层，当前超矩形被正交切分成 <code>2^k</code> 个子块，每个子块包含约 <code>n / 2^k</code> 个点。其中垂直于 <code>H</code> 的那 1 次切分把 <code>H</code> 彻底隔离到单侧，其余 <code>k - 1</code> 次切分均可能被 <code>H</code> 穿过，因此 <code>H</code> 最多同时与 <code>2^(k - 1)</code> 个子块相交。</p><p id="b123">于是递归访问边界相交节点的次数满足递推式：<code>T(n) = 2^(k - 1) · T(n / 2^k) + O(1)</code>。根据主定理，<code>log_(2^k)(2^(k - 1)) = (k - 1) / k = 1 - 1 / k</code>，故最坏单次区域查询复杂度严格为 <code>O(n^(1 - 1/k))</code>。当 <code>k = 2</code> 时即 <code>O(√n)</code>；当 <code>k = 3</code> 时为 <code>O(n^(2/3))</code>。维度越高，<code>1 - 1/k</code> 越接近 1，这就是高维空间中的「维数灾难」。</p></div><div class="box tip"><div class="t" id="b124">自测：能全部回答再进下一节</div><ul><li id="b125">能推导二维 KD-Tree 矩形查询复杂度为 O(√n)，并推广到 k 维的 O(n^(1 - 1/k))。</li><li id="b126">能默写 nth_element 建树、pushup 维护包围盒与替罪羊式动态重构（P4148）。</li><li id="b127">能准确写出 min_dist_box 与 max_dist_box 两个估价函数，并用优先搜更优分支 + 实时阈值做剪枝。</li><li id="b128">能把任意线性不等式 ax + by < c 转化为包围盒 4 个角点的全包含 / 全排斥剪枝（挑战 2）。</li></ul></div><div class="challenge"><div class="ct" id="b129">挑战题 · [CQOI2016] K 远点对</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b130">洛谷 P4357</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4357" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b131">已知平面内 <code>n</code> 个整数点（<code>n ≤ 10⁵</code>，<code>0 ≤ x, y &lt; 2³¹</code>），求所有无序点对 <code>(i, j)</code>（<code>1 ≤ i &lt; j ≤ n</code>）之间欧氏距离平方的第 <code>k</code> 大值（<code>1 ≤ k ≤ 100</code>）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b132">如果把每个点都放进 KD-Tree 查询它的最远邻，每对无序点对 <code>(i, j)</code> 会被 <code>i</code> 查 <code>j</code> 和 <code>j</code> 查 <code>i</code> 各算恰好几次？</p><p id="b133">维护一个容量为 <code>2k</code> 的全局小根堆（初始填 <code>2k</code> 个 0），枚举所有点 <code>1..n</code> 用全局堆做最远邻剪枝，最后堆顶是什么？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b134">所有无序对 <code>(i &lt; j)</code> 的距离中第 <code>k</code> 大，恰好等于所有有序对 <code>(i != j)</code> 的距离中第 <code>2k</code> 大（每对无序点对恰好对应 <code>(i, j)</code> 和 <code>(j, i)</code> 两个相等的距离；因为 <code>k ≤ 100</code>，<code>2k ≤ 200</code> 极小）。</p><p id="b135">建立静态 KD-Tree（优先按方差大维划分以抗偏斜数据），初始化一个含 <code>2k</code> 个 <code>0</code> 的小根堆 <code>pq</code>。</p><p id="b136">枚举每个点 <code>i = 1..n</code> 在 KD-Tree 上做最远邻搜索：每次遇到节点 <code>u != i</code> 计算距离平方 <code>d</code>，若 <code>d &gt; pq.top()</code> 则弹出堆顶并压入 <code>d</code>；递归左右儿子前先算 <code>max_dist_box</code>，优先进大的一侧，只要 <code>dl &gt; pq.top()</code> 才进入（因为只求数值不求编号，相等可以直接剪掉！）。</p><p id="b137">全部点搜索结束后，小根堆顶 <code>pq.top()</code> 即为答案。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b138">参考代码</div><pre id="b139"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Pt { <span class="k">long</span> <span class="k">long</span> x, y; } p[MAXN];
+
+<span class="k">int</span> n, k, root;
+<span class="k">int</span> ls[MAXN], rs[MAXN];
+<span class="k">long</span> <span class="k">long</span> mnx[MAXN], mxx[MAXN], mny[MAXN], mxy[MAXN];
+<span class="k">priority_queue</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;, <span class="k">greater</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; pq;
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    mnx[u] = mxx[u] = p[u].x;
+    mny[u] = mxy[u] = p[u].y;
+    <span class="k">if</span> (ls[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[ls[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[ls[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[ls[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[ls[u]]);
+    }
+    <span class="k">if</span> (rs[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[rs[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[rs[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[rs[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[rs[u]]);
+    }
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">double</span> ax = <span class="n">0</span>, ay = <span class="n">0</span>, vx = <span class="n">0</span>, vy = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) { ax += p[i].x; ay += p[i].y; }
+    <span class="k">int</span> cnt = r - l + <span class="n">1</span>;
+    ax /= cnt; ay /= cnt;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+        <span class="k">double</span> dx = p[i].x - ax, dy = p[i].y - ay;
+        vx += dx * dx; vy += dy * dy;
+    }
+    <span class="k">int</span> d = (vx &gt;= vy) ? <span class="n">0</span> : <span class="n">1</span>;
+    <span class="f">nth_element</span>(p + l, p + mid, p + r + <span class="n">1</span>, [d](<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+        <span class="k">return</span> d == <span class="n">0</span> ? a.x &lt; b.x : a.y &lt; b.y;
+    });
+    ls[mid] = <span class="f">build</span>(l, mid - <span class="n">1</span>);
+    rs[mid] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="f">pushup</span>(mid);
+    <span class="k">return</span> mid;
+}
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">sqr</span>(<span class="k">long</span> <span class="k">long</span> v) { <span class="k">return</span> v * v; }
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">max_dist_box</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> px, <span class="k">long</span> <span class="k">long</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span> -<span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> dx = <span class="k">max</span>(<span class="f">llabs</span>(px - mnx[u]), <span class="f">llabs</span>(px - mxx[u]));
+    <span class="k">long</span> <span class="k">long</span> dy = <span class="k">max</span>(<span class="f">llabs</span>(py - mny[u]), <span class="f">llabs</span>(py - mxy[u]));
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+
+<span class="k">void</span> <span class="f">query_far</span>(<span class="k">int</span> u, <span class="k">int</span> cid, <span class="k">long</span> <span class="k">long</span> px, <span class="k">long</span> <span class="k">long</span> py) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (u != cid) {
+        <span class="k">long</span> <span class="k">long</span> d = <span class="f">sqr</span>(px - p[u].x) + <span class="f">sqr</span>(py - p[u].y);
+        <span class="k">if</span> (d &gt; pq.<span class="f">top</span>()) {
+            pq.<span class="f">pop</span>();
+            pq.<span class="f">push</span>(d);
+        }
+    }
+    <span class="k">long</span> <span class="k">long</span> dl = <span class="f">max_dist_box</span>(ls[u], px, py);
+    <span class="k">long</span> <span class="k">long</span> dr = <span class="f">max_dist_box</span>(rs[u], px, py);
+    <span class="k">if</span> (dl &gt; dr) {
+        <span class="k">if</span> (dl &gt; pq.<span class="f">top</span>()) <span class="f">query_far</span>(ls[u], cid, px, py);
+        <span class="k">if</span> (dr &gt; pq.<span class="f">top</span>()) <span class="f">query_far</span>(rs[u], cid, px, py);
+    } <span class="k">else</span> {
+        <span class="k">if</span> (dr &gt; pq.<span class="f">top</span>()) <span class="f">query_far</span>(rs[u], cid, px, py);
+        <span class="k">if</span> (dl &gt; pq.<span class="f">top</span>()) <span class="f">query_far</span>(ls[u], cid, px, py);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; p[i].x &gt;&gt; p[i].y;
+    root = <span class="f">build</span>(<span class="n">1</span>, n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">2</span> * k; ++i) pq.<span class="f">push</span>(<span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="f">query_far</span>(root, i, p[i].x, p[i].y);
+    }
+    <span class="k">cout</span> &lt;&lt; pq.<span class="f">top</span>() &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b140">关键片段拆解</div><table class="lines"><thead><tr><th id="b141">片段</th><th id="b142">作用</th></tr></thead><tbody><tr><td id="b143"><code>for (int i = 0; i &lt; 2 * k; ++i) pq.push(0);</code></td><td id="b144">全局小根堆维护前 2k 大有序点对，对应前 k 大无序点对</td></tr><tr><td id="b145"><code>if (dl &gt; pq.top())</code></td><td id="b146">本题只求第 k 大距离值，估价等于堆顶也无法把堆顶变得更大，直接严格大于剪枝</td></tr><tr><td id="b147"><code>int d = (vx &gt;= vy) ? 0 : 1;</code></td><td id="b148">按方差更大维切分，大幅提升退化长条点集上的剪枝效率</td></tr></tbody></table><div class="box warn"><div class="t" id="b149">这题最容易错的地方</div><ul><li id="b150">忘记把小根堆容量设为 <code>2 * k</code>（误设为 <code>k</code>），会把第 <code>⌈k/2⌉</code> 远点对输出成答案。</li><li id="b151">若所有点都在 <code>[0, 2³¹-1]</code>，单维差平方可达 <code>4.6×10¹⁸</code>，两维相加可达 <code>9.22×10¹⁸</code>，刚好贴着有符号 <code>long long</code> 上限；若数据卡满边界，可改用 <code>unsigned long long</code> 或 <code>__int128</code> 防溢出。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b152">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b153">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b154">挑战 2 · 巧克力王国（半平面线性约束求和）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b155">洛谷 P4475</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4475" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b156">有 <code>n</code> 块巧克力（<code>n, m ≤ 5×10⁴</code>），第 <code>i</code> 块有坐标 <code>(x[i], y[i])</code> 与美味度 <code>h[i]</code>（<code>|x|, |y|, h ≤ 10⁹</code>）。接下来有 <code>m</code> 位客人，每人给出参数 <code>a, b, c</code>（<code>|a|, |b|, |c| ≤ 10⁹</code>），求所有满足严格不等式 <code>a · x[i] + b · y[i] &lt; c</code> 的巧克力美味度总和。</p></div><div class="cap" id="b157">样例</div><div class="csample">输入：
+3 3
+1 2 5
+3 1 4
+2 2 1
+2 1 6
+1 3 5
+1 3 7
+
+输出：
+5
+0
+4</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b158">二元线性函数 <code>f(x, y) = a·x + b·y</code> 在一个矩形区域 <code>[mnx, mxx] × [mny, mxy]</code> 内的最大值和最小值一定出现在哪里？</p><p id="b159">把包围盒的 4 个顶点代入 <code>a·x + b·y &lt; c</code> 统计满足的角点数：如果 4 个角点全满足，整棵子树怎样？如果 0 个角点满足，整棵子树又怎样？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b160">线性函数 <code>f(x, y) = ax + by</code> 在凸多边形（特别是轴对齐矩形包围盒）上的极值必然在 4 个顶点处取到！</p><p id="b161">对 KD-Tree 的任意节点 <code>u</code>，把其包围盒的 4 个角点 <code>(mnx, mny), (mnx, mxy), (mxx, mny), (mxx, mxy)</code> 代入判断是否满足 <code>a·x + b·y &lt; c</code>，记满足个数为 <code>ok</code>（注意 <code>a·x + b·y</code> 需用 <code>long long</code>，因为可达 <code>2×10¹⁸</code>）：</p><p id="b162">① 若 <code>ok == 4</code>：由于矩形内任意点都是 4 个顶点的凸组合，整个包围盒所有点必全满足 <code>ax + by &lt; c</code>，直接 <code>return sum[u]</code>！</p><p id="b163">② 若 <code>ok == 0</code>：说明 4 个顶点均满足 <code>ax + by ≥ c</code>，整个包围盒内绝无任何点满足严格小于 <code>c</code>，直接 <code>return 0</code> 剪枝！</p><p id="b164">③ 若 <code>1 ≤ ok ≤ 3</code>：直线 <code>ax + by = c</code> 穿过包围盒，检验当前节点 <code>u</code> 自身并递归左右儿子。单次查询最坏 <code>O(√n)</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b165">参考代码</div><pre id="b166"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">50005</span>;
+
+<span class="k">struct</span> Choc {
+    <span class="k">long</span> <span class="k">long</span> x, y, h;
+} p[MAXN];
+
+<span class="k">int</span> n, m, root;
+<span class="k">int</span> ls[MAXN], rs[MAXN];
+<span class="k">long</span> <span class="k">long</span> mnx[MAXN], mxx[MAXN], mny[MAXN], mxy[MAXN], sum_h[MAXN];
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    mnx[u] = mxx[u] = p[u].x;
+    mny[u] = mxy[u] = p[u].y;
+    sum_h[u] = p[u].h;
+    <span class="k">if</span> (ls[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[ls[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[ls[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[ls[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[ls[u]]);
+        sum_h[u] += sum_h[ls[u]];
+    }
+    <span class="k">if</span> (rs[u]) {
+        mnx[u] = <span class="k">min</span>(mnx[u], mnx[rs[u]]);
+        mxx[u] = <span class="k">max</span>(mxx[u], mxx[rs[u]]);
+        mny[u] = <span class="k">min</span>(mny[u], mny[rs[u]]);
+        mxy[u] = <span class="k">max</span>(mxy[u], mxy[rs[u]]);
+        sum_h[u] += sum_h[rs[u]];
+    }
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> d) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">nth_element</span>(p + l, p + mid, p + r + <span class="n">1</span>, [d](<span class="k">const</span> Choc &amp;a, <span class="k">const</span> Choc &amp;b) {
+        <span class="k">return</span> d == <span class="n">0</span> ? a.x &lt; b.x : a.y &lt; b.y;
+    });
+    ls[mid] = <span class="f">build</span>(l, mid - <span class="n">1</span>, d ^ <span class="n">1</span>);
+    rs[mid] = <span class="f">build</span>(mid + <span class="n">1</span>, r, d ^ <span class="n">1</span>);
+    <span class="f">pushup</span>(mid);
+    <span class="k">return</span> mid;
+}
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">check_pt</span>(<span class="k">long</span> <span class="k">long</span> x, <span class="k">long</span> <span class="k">long</span> y, <span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> c) {
+    <span class="k">return</span> a * x + b * y &lt; c;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> c) {
+    <span class="k">if</span> (!u) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> ok = <span class="n">0</span>;
+    ok += <span class="f">check_pt</span>(mnx[u], mny[u], a, b, c);
+    ok += <span class="f">check_pt</span>(mnx[u], mxy[u], a, b, c);
+    ok += <span class="f">check_pt</span>(mxx[u], mny[u], a, b, c);
+    ok += <span class="f">check_pt</span>(mxx[u], mxy[u], a, b, c);
+    <span class="k">if</span> (ok == <span class="n">4</span>) <span class="k">return</span> sum_h[u];
+    <span class="k">if</span> (ok == <span class="n">0</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> res = <span class="f">check_pt</span>(p[u].x, p[u].y, a, b, c) ? p[u].h : <span class="n">0</span>;
+    res += <span class="f">query</span>(ls[u], a, b, c);
+    res += <span class="f">query</span>(rs[u], a, b, c);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; p[i].x &gt;&gt; p[i].y &gt;&gt; p[i].h;
+    root = <span class="f">build</span>(<span class="n">1</span>, n, <span class="n">0</span>);
+    <span class="k">while</span> (m--) {
+        <span class="k">long</span> <span class="k">long</span> a, b, c;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; c;
+        <span class="k">cout</span> &lt;&lt; <span class="f">query</span>(root, a, b, c) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b167">关键片段拆解</div><table class="lines"><thead><tr><th id="b168">片段</th><th id="b169">作用</th></tr></thead><tbody><tr><td id="b170"><code>int ok = 0; ok += check_pt(...);</code></td><td id="b171">利用线性函数在矩形 4 个顶点取极值的凸性，O(1) 判定整棵子树是全包含、全排斥还是被直线穿过</td></tr><tr><td id="b172"><code>if (ok == 4) return sum_h[u];</code></td><td id="b173">4 个角点全在半平面内时，直接打包返回子树美味度总和</td></tr><tr><td id="b174"><code>if (ok == 0) return 0;</code></td><td id="b175">4 个角点均满足 ax + by >= c 时，内部任意点必也 >= c，整棵子树直接剪枝</td></tr></tbody></table><div class="box warn"><div class="t" id="b176">这题最容易错的地方</div><ul><li id="b177"><code>a * x + b * y</code> 与美味度之和 <code>sum_h</code> 均可能超过 32 位 <code>int</code>，全部参数与求和变量必须开 <code>long long</code>。</li><li id="b178">本题要求严格小于 <code>&lt; c</code>；如果题目改成圆内统计 <code>(x - cx)² + (y - cy)² ≤ R²</code>，则只需用 <code>max_dist_box ≤ R²</code> 判全包含、<code>min_dist_box &gt; R²</code> 判全排斥，与本题思想完全相通！</li></ul></div></div></details></div><div class="box info"><div class="t" id="b179">延伸阅读 / 参考</div><ul><li id="b180">OI Wiki · K-D Tree</li><li id="b181">《算法竞赛进阶指南》</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握 KD-Tree 的中位数/方差划分、包围盒剪枝、替罪羊式动态重构，以及最近邻/最远邻与半平面检索。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · KD-Tree（k 维二叉树）：O(n) 空间的高维几何划分树</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · KD-Tree 二维矩形查询为何是 O(√n)，且动态插入必须拍扁重构？</a><a class="rt-i lv1" href="#b34" data-t="b34">落地 · 动态 KD-Tree 与替罪羊重构：20MB 空间下的在线二维矩形求和</a><a class="rt-i lv1" href="#b56" data-t="b56">说明 · KD-Tree 距离估价剪枝：min_dist_box 与 max_dist_box</a><a class="rt-i lv1" href="#b73" data-t="b73">落地 · 用法 · 最远邻估价剪枝与小根堆：平面第 k 远点查询</a><a class="rt-i lv1" href="#b89" data-t="b89">落地 · 用法 · 最近邻下界剪枝与最远邻上界剪枝：同树双查最近最远点对</a><a class="rt-i lv2" href="#b112" data-t="b112">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b117" data-t="b117">自己动手复现</a><a class="rt-i lv1" href="#b120" data-t="b120">数学补给 · k 维 KD-Tree 区域查询复杂度证明</a><a class="rt-i lv2" href="#b124" data-t="b124">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b129" data-t="b129">挑战题 · [CQOI2016] K 远点对</a><a class="rt-i lv1" href="#b154" data-t="b154">挑战 2 · 巧克力王国（半平面线性约束求和）</a><a class="rt-i lv2" href="#b179" data-t="b179">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="109.html">← 109 树套树与动态区间第 k 小</a><a href="111.html">111 分治与 CDQ 思想 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

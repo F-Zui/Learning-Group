@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>插头 DP · 算竞教程</title>
+<meta name="description" content="掌握轮廓线 m+1 条边的插头编码、0/1 多回路转移、四进制括号表示法与手写拉链哈希表，攻克单一哈密顿回路与广义铺砖问题。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="127" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 127 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>127 · 插头 DP</h1><div class="sub" id="b0">掌握轮廓线 m+1 条边的插头编码、0/1 多回路转移、四进制括号表示法与手写拉链哈希表，攻克单一哈密顿回路与广义铺砖问题。</div><div class="meta"><span class="badge diff">省选</span><span>预计 85 分钟</span><span>插头 DP</span><span>括号表示法</span><span>哈密顿回路</span></div><p id="b1">上一节的轮廓线 DP 记录的是「格子本身被占或未被占」，足以解决铺砖与选点，却无法处理网格上的<b>回路、路径与连通块</b>约束。本节引入<b>插头 DP（基于连通性的状态压缩 DP）</b>：把轮廓线状态从「格子」改为「穿过轮廓线的边（插头）」，先用二进制 0/1 插头完成多回路计数入门，再引入<b>括号表示法 + 手写哈希表</b>彻底解决单一哈密顿回路计数与最值问题。</p><div class="quote" id="b2">插头 DP 的本质是把平面图上的连通性压缩到轮廓线的 m+1 条边界边上；借助平面路径不相交性质，括号表示法能让连通块合并与闭环判定都在 O(m) 内完成。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">插头与 m+1 条轮廓线边：0/1 插头多回路入门</b><span class="icover" id="b4">覆盖：插头定义 / m+1 轮廓线编码 / 0/1 转移表</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">在网格回路问题中，每个必须经过的格子恰有 <b>2 条边</b>与相邻格子相连（度数为 2）。若把一条穿过轮廓线的连线端点称为一个<b>插头</b>，当逐格扫描到 <code>(i, j)</code> 时，轮廓线恰好横跨 <b><code>m + 1</code> 条边</b>：左侧 <code>j</code> 列向下的 <code>j</code> 条边、当前格正左侧的 <code>1</code> 条水平边（<b>左插头 L</b>，位置 <code>j</code>）、当前格正上方的 <code>1</code> 条竖直边（<b>上插头 U</b>，位置 <code>j+1</code>），以及右侧 <code>m - 1 - j</code> 条向下的边。处理完 <code>(i, j)</code> 后，位置 <code>j</code> 与 <code>j+1</code> 分别更新为当前格的<b>下插头 D</b> 与<b>右插头 R</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>多回路覆盖计数（不限制回路条数）</b>：不需要区分两个插头是否属于同一连通块，每条轮廓线边只需 <code>1 bit</code>（0 无插头 / 1 有插头），复杂度 <code>O(nm &middot; 2<sup>m+1</sup>)</code>；</li><li id="b7"><b>换行移位规则</b>：处理完第 <code>i</code> 行最后一列 <code>(i, m-1)</code> 后，位置 <code>m</code> 代表右边界外的插头，必须为 <code>0</code>；进入第 <code>i+1</code> 行前将合法掩码整体左移 1 格（<code>s &lt;&lt; 1</code>），让位置 <code>0</code> 自动补 0（左边界无插头）；</li><li id="b8"><b>边界</b>：0/1 插头无法区分「合并两条不同路径」还是「提前闭合出一条小环」，遇到单一哈密顿回路时必须升级为括号表示法。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">0/1 插头 DP 最小骨架</div><pre id="b10"><code><span class="c">// 0/1 插头多回路最小骨架（轮廓线共 m+1 位，位置 j 为左插头 L，j+1 为上插头 U）</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    <span class="c">// 换行：过滤掉行末右插头(第 m 位)非 0 的状态，再左移 1 位对齐下一行</span>
+    <span class="k">fill</span>(nxt.<span class="k">begin</span>(), nxt.<span class="k">end</span>(), <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> s = <span class="n">0</span>; s &lt; (<span class="n">1</span> &lt;&lt; m); ++s) nxt[s &lt;&lt; <span class="n">1</span>] = cur[s];
+    cur.<span class="k">swap</span>(nxt);
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+        <span class="k">fill</span>(nxt.<span class="k">begin</span>(), nxt.<span class="k">end</span>(), <span class="n">0</span>);
+        <span class="k">for</span> (<span class="k">int</span> s = <span class="n">0</span>; s &lt; (<span class="n">1</span> &lt;&lt; (m + <span class="n">1</span>)); ++s) {
+            <span class="k">if</span> (!cur[s]) <span class="k">continue</span>;
+            <span class="k">int</span> L = (s &gt;&gt; j) &amp; <span class="n">1</span>, U = (s &gt;&gt; (j + <span class="n">1</span>)) &amp; <span class="n">1</span>;
+            <span class="k">int</span> base = s &amp; ~(<span class="n">1</span> &lt;&lt; j) &amp; ~(<span class="n">1</span> &lt;&lt; (j + <span class="n">1</span>)); <span class="c">// 清空位置 j 与 j+1</span>
+            <span class="c">// 按 L, U 组合设置新下插头 D(位 j) 与右插头 R(位 j+1)</span>
+        }
+        cur.<span class="k">swap</span>(nxt);
+    }
+}</code></pre><table><thead><tr><th id="b11">(左插头 L, 上插头 U)</th><th id="b12">可通行格子的合法 (下插头 D, 右插头 R)</th><th id="b13">几何含义</th></tr></thead><tbody><tr><td id="b14">(0, 0)</td><td id="b15">(1, 1)</td><td id="b16">新建拐角，同时向下和向右伸出两个插头</td></tr><tr><td id="b17">(0, 1) 或 (1, 0)</td><td id="b18">(1, 0) 或 (0, 1)</td><td id="b19">承接唯一插头，选择直行或 90° 拐弯</td></tr><tr><td id="b20">(1, 1)</td><td id="b21">(0, 0)</td><td id="b22">把左、上两个插头在当前格内接通（合并或闭合）</td></tr></tbody></table><figure class="dia dia-matrix"><figcaption id="b23">3×3 网格处理到 (1, 1) 时的 m+1=4 条轮廓线插头位置</figcaption><div class="dmatrix" style="--cols:4"><div class="dmh"></div><div class="dmh">列 0</div><div class="dmh">列 1</div><div class="dmh">列 2</div><div class="dmh dmhc">行 0</div><div class="dmc">已决</div><div class="dmc">↓ 位2(U)</div><div class="dmc">↓ 位3</div><div class="dmh dmhc">行 1</div><div class="dmc">↓ 位0 | → 位1(L)</div><div class="dmc hl">当前(1,1)</div><div class="dmc">未决</div><div class="dmh dmhc">行 2</div><div class="dmc">未决</div><div class="dmc">未决</div><div class="dmc">未决</div></div><div class="dnote">处理完 (1,1) 后，位 1(L) 与位 2(U) 原地替换为 (1,1) 的下插头 D(位 1) 与右插头 R(位 2)</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b24"><div class="tq">轮廓线 DP 记录 m 个格子时换行不用移位，为什么插头 DP 记录 m+1 条边换行时必须左移 1 格？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为行末多出一条贴着棋盘最右边界的垂直短边，换行后该短边消失，下一行最左边界又凭空出现一条新的垂直短边。理由：处理完 (i, m-1) 时，位置 0..m-1 是第 i 行所有下插头，位置 m 是 (i, m-1) 的右插头（必须为 0）。切到 (i+1, 0) 时，位置 0 必须表示 (i+1, 0) 的左插头（恒为 0），而原先的 0..m-1 号下插头整体变成新行的 1..m 号上插头，因此必须整体左移 1 个槽位。常见错路：忘记移位导致第 0 列读到上一行第 0 列的下插头当成左插头。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b25">0/1 插头多回路落地：洛谷 P5074 Eat the Trees</b><span class="cover" id="b26">覆盖：洛谷 P5074 / 0/1 插头多回路计数</span></div><div class="walk-req"><b>需求</b><p id="b27">例题 · Eat the Trees · <a href="https://www.luogu.com.cn/problem/P5074" target="_blank" rel="noopener">洛谷 P5074</a> <span class="badge diff">提高+</span> —— 多组数据（共 <code>T</code> 组），每组给定 <code>n &times; m</code>（<code>1 &le; n, m &le; 12</code>）网格，<code>1</code> 表示必须经过的空地、<code>0</code> 表示障碍，求用<b>若干条互不相交的闭合回路</b>恰好覆盖全部空地的方案数（答案在 <code>long long</code> 范围内）。</p></div><div class="walk-step"><div class="ws-h" id="b28"><span class="ws-n">1</span> ① 障碍与空地的 0/1 插头转移</div><div class="cap" id="b29">0/1 插头核心转移</div><pre id="b30"><code><span class="k">int</span> L = (s &gt;&gt; j) &amp; <span class="n">1</span>, U = (s &gt;&gt; (j + <span class="n">1</span>)) &amp; <span class="n">1</span>;
+<span class="k">int</span> base = s &amp; ~(<span class="n">1</span> &lt;&lt; j) &amp; ~(<span class="n">1</span> &lt;&lt; (j + <span class="n">1</span>));
+<span class="k">if</span> (!a[i][j]) {
+    <span class="c">// 障碍格：只允许没有任何插头传入</span>
+    <span class="k">if</span> (!L &amp;&amp; !U) nxt[base] += val;
+} <span class="k">else</span> {
+    <span class="k">if</span> (!L &amp;&amp; !U) {
+        nxt[base | (<span class="n">1</span> &lt;&lt; j) | (<span class="n">1</span> &lt;&lt; (j + <span class="n">1</span>))] += val; <span class="c">// 新建 (D=1, R=1)</span>
+    } <span class="k">else</span> <span class="k">if</span> (L &amp;&amp; U) {
+        nxt[base] += val;                             <span class="c">// 合并/闭合 (D=0, R=0)</span>
+    } <span class="k">else</span> {
+        nxt[base | (<span class="n">1</span> &lt;&lt; j)] += val;                  <span class="c">// 向下延续 (D=1, R=0)</span>
+        nxt[base | (<span class="n">1</span> &lt;&lt; (j + <span class="n">1</span>))] += val;            <span class="c">// 向右延续 (D=0, R=1)</span>
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b31">当 <code>(i, j)</code> 处于最右列或最底行时，即使允许产生越界的 <code>R=1</code> 或 <code>D=1</code>，也会在换行过滤 <code>s &lt; (1 &lt;&lt; m)</code> 与最终只读取 <code>cur[0]</code> 时自动被筛掉，代码极简且无漏判。</p></div></div><div class="walk-step"><div class="ws-h" id="b32"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b33">完整可编译代码（C++17）</div><pre id="b34"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n, m;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+        <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(m));
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j)
+                <span class="k">cin</span> &gt;&gt; a[i][j];
+
+        <span class="k">int</span> states = <span class="n">1</span> &lt;&lt; (m + <span class="n">1</span>);
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">cur</span>(states, <span class="n">0</span>), <span class="f">nxt</span>(states, <span class="n">0</span>);
+        cur[<span class="n">0</span>] = <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">fill</span>(nxt.<span class="k">begin</span>(), nxt.<span class="k">end</span>(), <span class="n">0</span>);
+            <span class="k">for</span> (<span class="k">int</span> s = <span class="n">0</span>; s &lt; (<span class="n">1</span> &lt;&lt; m); ++s) nxt[s &lt;&lt; <span class="n">1</span>] = cur[s];
+            cur.<span class="k">swap</span>(nxt);
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+                <span class="k">fill</span>(nxt.<span class="k">begin</span>(), nxt.<span class="k">end</span>(), <span class="n">0</span>);
+                <span class="k">for</span> (<span class="k">int</span> s = <span class="n">0</span>; s &lt; states; ++s) {
+                    <span class="k">long</span> <span class="k">long</span> val = cur[s];
+                    <span class="k">if</span> (!val) <span class="k">continue</span>;
+                    <span class="k">int</span> L = (s &gt;&gt; j) &amp; <span class="n">1</span>;
+                    <span class="k">int</span> U = (s &gt;&gt; (j + <span class="n">1</span>)) &amp; <span class="n">1</span>;
+                    <span class="k">int</span> base = s &amp; ~(<span class="n">1</span> &lt;&lt; j) &amp; ~(<span class="n">1</span> &lt;&lt; (j + <span class="n">1</span>));
+                    <span class="k">if</span> (!a[i][j]) {
+                        <span class="k">if</span> (!L &amp;&amp; !U) nxt[base] += val;
+                    } <span class="k">else</span> {
+                        <span class="k">if</span> (!L &amp;&amp; !U) {
+                            nxt[base | (<span class="n">1</span> &lt;&lt; j) | (<span class="n">1</span> &lt;&lt; (j + <span class="n">1</span>))] += val;
+                        } <span class="k">else</span> <span class="k">if</span> (L &amp;&amp; U) {
+                            nxt[base] += val;
+                        } <span class="k">else</span> {
+                            nxt[base | (<span class="n">1</span> &lt;&lt; j)] += val;
+                            nxt[base | (<span class="n">1</span> &lt;&lt; (j + <span class="n">1</span>))] += val;
+                        }
+                    }
+                }
+                cur.<span class="k">swap</span>(nxt);
+            }
+        }
+        <span class="k">cout</span> &lt;&lt; cur[<span class="n">0</span>] &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b35">单组时间 <code>O(nm &middot; 2<sup>m+1</sup>)</code>，<code>n = m = 12</code> 时仅约 <code>144 &times; 8192 &approx; 1.18 &times; 10⁶</code> 次操作；最终所有插头都必须闭合，故答案在 <code>cur[0]</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b36">竞赛用法：若网格回路题允许任意条不相交回路（无「单一连通」限制），直接上 0/1 插头 DP，无需哈希表和括号匹配，20 行写完且跑得飞快。</p><div class="tags" id="b37"><span>模型：0/1 插头多回路</span> <span>O(nm·2^(m+1))</span> <span>坑：换行左移 1 位</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b38"><div class="tq">在 P5074 中，如果整张网格全是障碍（全是 0），上述代码输出多少？是否符合题意？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：输出 1，符合 0 条回路覆盖空集的组合定义。理由：初始 cur[0] = 1，每遇到障碍格 0 且 L = U = 0 时，转移 nxt[0] += cur[0] 原样保留，最终 cur[0] 仍为 1。而在下一节单一哈密顿回路（P5056）里，全障碍不存在任何回路，必须特判无非障碍格时输出 0。常见错路：在单回路题里直接读 cur[0] 而忘特判全障碍。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b39">括号表示法与手写哈希表：解决单一哈密顿回路</b><span class="icover" id="b40">覆盖：括号表示法原理 / 四进制接口 / 拉链哈希表</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b41">当题目要求所有空地连成<b>恰好一条</b>哈密顿回路时，我们必须在状态中区分「哪些插头属于同一条未闭合路径」，以防提前形成小环。由于路径画在二维平面网格上<b>互不相交</b>，轮廓线下方已连好的每一段路径都恰好有两个端点伸出轮廓线，且任意两段路径的端点绝不会交叉（不会出现 <code>A B A B</code>）——它们严格满足<b>合法括号序列</b>的嵌套结构！因此每条轮廓线边只需 3 种状态（四进制 2 bit）：<code>0</code> 无插头、<code>1</code> 左括号 <code>(</code>、<code>2</code> 右括号 <code>)</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b42"><b>单一哈密顿回路计数 / 最值</b>：只需记录四进制 2 bit/格的括号掩码，用 <code>uint32_t</code> 即可存下 <code>m &le; 15</code> 的状态；</li><li id="b43"><b>拉链哈希表稀疏压缩</b>：长度为 <code>m+1</code> 的合法括号插头状态总数不超过 Motzkin 数 <code>M<sub>m+1</sub></code>（<code>m=12</code> 时仅约 <code>2&times;10⁵</code>，远小于 <code>4¹³</code>），因此绝不开完整数组，而是用滚动哈希表只存可达状态；</li><li id="b44"><b>对比最小表示法</b>：括号表示法仅需 2 bit/格且合并时只修改一个配对括号，比最小表示法（3 bit/格 + 每次重编号）更快更短，是回路类插头 DP 的绝对首选。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b45">四进制读写与手写拉链哈希表</div><pre id="b46"><code><span class="c">// 四进制位操作与手写稀疏哈希表核心接口</span>
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get_p</span>(uint32_t s, <span class="k">int</span> pos) { <span class="k">return</span> (s &gt;&gt; (pos &lt;&lt; <span class="n">1</span>)) &amp; <span class="n">3</span>; }
+<span class="k">inline</span> uint32_t <span class="f">set_p</span>(uint32_t s, <span class="k">int</span> pos, <span class="k">int</span> v) {
+    <span class="k">return</span> (s &amp; ~(<span class="n">3u</span> &lt;&lt; (pos &lt;&lt; <span class="n">1</span>))) | (<span class="f">uint32_t</span>(v) &lt;&lt; (pos &lt;&lt; <span class="n">1</span>));
+}
+<span class="k">struct</span> HashMap {
+    <span class="k">static</span> <span class="k">const</span> <span class="k">int</span> MOD = <span class="n">300007</span>, MAXS = <span class="n">400005</span>;
+    <span class="k">int</span> head[MOD], nxt[MAXS], bkt[MAXS], cnt = <span class="n">0</span>;
+    uint32_t key[MAXS];
+    <span class="k">long</span> <span class="k">long</span> val[MAXS];
+    <span class="k">void</span> <span class="f">clear</span>() { <span class="k">while</span> (cnt) head[bkt[cnt]] = <span class="n">0</span>, --cnt; } <span class="c">// O(已用槽数)安全清零</span>
+    <span class="k">void</span> <span class="f">add</span>(uint32_t k, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">int</span> h = k % MOD;
+        <span class="k">for</span> (<span class="k">int</span> i = head[h]; i; i = nxt[i])
+            <span class="k">if</span> (key[i] == k) { val[i] += v; <span class="k">return</span>; }
+        key[++cnt] = k; val[cnt] = v; bkt[cnt] = h; nxt[cnt] = head[h]; head[h] = cnt;
+    }
+};</code></pre><figure class="dia dia-compare"><figcaption id="b47">连通性编码对比：最小表示法 vs 括号表示法</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">最小表示法（3 bit/格）</div><ul><li id="b48">同一连通块标相同最小正整数</li><li id="b49">每次合并需扫描全行重新规范化编号</li><li id="b50">适合任意非平面/多度连通块问题</li></ul></div><div class="dcmp r"><div class="dcmp-h">括号表示法（2 bit/格）</div><ul><li id="b51">0=空, 1=左括号(, 2=右括号)</li><li id="b52">合并仅需 O(m) 找配对括号翻转 1 位</li><li id="b53">回路/简单路径题代码更短、常数极优</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b54"><div class="tq">手写哈希表清空时，为什么建议写成 while (cnt) head[bkt[cnt]] = 0, --cnt; 而不是 memset(head, 0, sizeof(head))？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：避免前期稀疏格子被 O(MOD) 的清零拖慢甚至 TLE。理由：在 12×12 = 144 个格子中，前几十格可达状态往往只有几十到几千个，若每格都执行一次 30 万级别的 memset，总清零量将达 4.3×10⁷ 次。按已插入记录逐个还原 head[bkt[cnt]] = 0，总清零量严格等于全过程产生的有效状态数总和，且不受换行移位 key 影响。常见错路：图省事直接 memset 或用 unordered_map 导致大常数超时。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b55">括号插头 DP 的 7 类转移与「唯一闭环」判定</b><span class="dcover" id="b56">覆盖：括号插头 7 类转移 / 唯一闭环充要条件</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b57">问题：在括号表示法中，遇到左插头 <code>L</code> 与上插头 <code>U</code>（取值 <code>0, 1, 2</code>）共有 9 种组合。合并两个相同方向的括号时如何维护合法性？又如何保证全图最终只闭合出<b>恰好一条</b>哈密顿回路？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b58">① 合并与连接的四类核心情形（L ≠ 0 且 U ≠ 0）</span></div><p id="b59">把位置 <code>j, j+1</code> 清零记为 <code>base</code>，分类讨论 <code>(L, U)</code>：</p><ul><li id="b60"><b><code>(1, 1)</code>（两个左括号相接）</b>：它们代表两段独立路径的左端连在一起，两段合为一段，原先 <code>U</code> 向右匹配的那个 <code>)</code> 成为新路径的左端，因此向右扫描找到 <code>U</code> 的配对 <code>)</code> 并把它改为 <code>(</code>（即 <code>2 &rarr; 1</code>）；</li><li id="b61"><b><code>(2, 2)</code>（两个右括号相接）</b>：同理，向左扫描找到 <code>L</code> 的配对 <code>(</code> 并把它改为 <code>)</code>（即 <code>1 &rarr; 2</code>）；</li><li id="b62"><b><code>(2, 1)</code>（右括号接左括号）</b>：形如 <code>( ... )( ... )</code>，接通中间后外部括号天然匹配成 <code>( ...... )</code>，直接保留 <code>base</code>，无需改动任何其他位！</li><li id="b63"><b><code>(1, 2)</code>（左括号接右括号）</b>：<code>L</code> 和 <code>U</code> 恰好是一对匹配括号（同一条路径的两端），把它们接通就会<b>闭合出一个环</b>！</li></ul><div class="dcheck"><b>验证 / 关键</b><p id="b64">验证：设轮廓线为 <code>( ( ) )</code>，下标 <code>0,1</code> 为 <code>(1,1)</code> 合并，先清空 <code>0,1</code>，从位置 <code>2</code> 向右找第 1 个多余的 <code>)</code>（位置 <code>2</code>），将其改为 <code>(</code>，得到 <code>_ _ ( )</code>，依然是合法括号串。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b65">② 防止提前闭合小环的充要条件</span></div><p id="b66">什么时候允许执行 <code>(1, 2)</code> 闭环？当且仅当同时满足两个条件：① 当前格 <code>(i, j)</code> 是全图<b>最后一个非障碍格</b> <code>(ex, ey)</code>（在此之前闭环必有未经过的非障碍格）；② 清空 <code>L, U</code> 后的其余插头全为空（<code>base == 0</code>），确保轮廓线上没有残留其他未闭合路径。此时直接把方案数累加进全局 <code>ans</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b67">验证：若某方案在 <code>(ex, ey)</code> 之前出现 <code>(1, 2)</code>，它必形成不经过 <code>(ex, ey)</code> 的小环，直接丢弃即可保证所有计入 <code>ans</code> 的方案都是单一哈密顿回路。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b68">③ 其余单插头与无插头情形</span></div><p id="b69"><code>(0, 0)</code> 只能新建一对嵌套括号 <code>D = 1, R = 2</code>（要求下方与右侧均为非障碍格）；<code>(0, U)</code> 或 <code>(L, 0)</code> 原样保留括号类型，分别尝试向下或向右延伸。</p><div class="dcheck"><b>验证 / 关键</b><p id="b70">验证：因为我们只在目标相邻格存在且非障碍时才生成对应方向的插头，任何越界或撞墙的非法分支在生成前即被剪枝，行末第 <code>m</code> 槽自然恒为 <code>0</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b71">结论：括号表示法把平面连通性维护浓缩为 7 条确定性规则，只需在唯一闭环分支 <code>(1, 2)</code> 上检查「末格 <code>(ex, ey)</code> 且 <code>base == 0</code>」，即可精确统计单一哈密顿回路。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b72"><div class="tq">在 (1, 1) 合并时，为什么要从 j+2 开始向右找配对右括号并把深度初始化为 1，而不是找最近的第一个右括号？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为 U 右侧可能嵌套着其他完整的括号对，最近的右括号未必属于 U。理由：例如轮廓线片段为 L=(, U=(, (, ), )，如果直接把紧邻的第一个 ) 改成 (，会得到 _ _ ( ( )，括号序列非法；正确做法是以 depth = 1 从 j+2 向右扫，遇到 ( 使 depth++、遇到 ) 使 depth--，直到 depth 首次归零，那个位置才是 U 的真正配对端点。常见错路：只找第一个 ) 导致嵌套回路出现错位合并。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b73">插头 DP 标准模板：洛谷 P5056 【模板】插头 DP</b><span class="cover" id="b74">覆盖：洛谷 P5056 / 括号插头 DP 标准模板</span></div><div class="walk-req"><b>需求</b><p id="b75">例题 · 【模板】插头 DP · <a href="https://www.luogu.com.cn/problem/P5056" target="_blank" rel="noopener">洛谷 P5056</a> <span class="badge diff">省选</span> —— <code>n &times; m</code>（<code>2 &le; n, m &le; 12</code>）网格，<code>.</code> 为空地、<code>*</code> 为障碍，求经过所有空地的<b>单一哈密顿回路</b>方案数。</p></div><div class="walk-step"><div class="ws-h" id="b76"><span class="ws-n">1</span> ① 括号配对查找与 7 分支核心逻辑</div><div class="cap" id="b77">括号合并与闭环核心代码</div><pre id="b78"><code><span class="c">// 已知 L = get_p(s, j), U = get_p(s, j + 1)，base 为清零 j 与 j+1 后的掩码</span>
+<span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">1</span>) {
+    <span class="k">int</span> dep = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = j + <span class="n">2</span>; k &lt;= m; ++k) {
+        <span class="k">int</span> p = <span class="f">get_p</span>(s, k);
+        <span class="k">if</span> (p == <span class="n">1</span>) ++dep;
+        <span class="k">else</span> <span class="k">if</span> (p == <span class="n">2</span> &amp;&amp; --dep == <span class="n">0</span>) {
+            nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, k, <span class="n">1</span>), val);
+            <span class="k">break</span>;
+        }
+    }
+} <span class="k">else</span> <span class="k">if</span> (L == <span class="n">2</span> &amp;&amp; U == <span class="n">2</span>) {
+    <span class="k">int</span> dep = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = j - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k) {
+        <span class="k">int</span> p = <span class="f">get_p</span>(s, k);
+        <span class="k">if</span> (p == <span class="n">2</span>) ++dep;
+        <span class="k">else</span> <span class="k">if</span> (p == <span class="n">1</span> &amp;&amp; --dep == <span class="n">0</span>) {
+            nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, k, <span class="n">2</span>), val);
+            <span class="k">break</span>;
+        }
+    }
+} <span class="k">else</span> <span class="k">if</span> (L == <span class="n">2</span> &amp;&amp; U == <span class="n">1</span>) {
+    nxt-&gt;<span class="f">add</span>(base, val);
+} <span class="k">else</span> <span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">2</span>) {
+    <span class="k">if</span> (i == ex &amp;&amp; j == ey &amp;&amp; base == <span class="n">0</span>) ans += val;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b79">单格 (i, j) 括号插头 (L, U) 分类与闭环判定流程</figcaption><div class="dflow"><div class="dn">从当前哈希表取出状态 s 与方案数 val，提取 L(槽 j)、U(槽 j+1)</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>当前格是障碍 '*' ？</div><div class="darms"><span class="arm ok"><i>是</i>仅 L==0 &amp;&amp; U==0 时转移 base</span><span class="arm no"><i>否</i>进入空地分类</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>L 与 U 至少有一个为 0？</div><div class="darms"><span class="arm ok"><i>是</i>(0,0)建(1,2)；单插头向下/右延续</span><span class="arm no"><i>否</i>进入双插头合并</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>L == 1 且 U == 2（形成闭环）？</div><div class="darms"><span class="arm ok"><i>是</i>仅当 (i,j)==(ex,ey) 且 base==0 累加 ans</span><span class="arm no"><i>否</i>(1,1)右改(；(2,2)左改)；(2,1)直连</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b80">把四类双插头分支独立写清，代码可读性极高；因为每步仅扫描至多 <code>m &le; 12</code> 个槽位，括号配对耗时几乎为零。</p></div></div><div class="walk-step"><div class="ws-h" id="b81"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b82">完整可编译代码（C++17）</div><pre id="b83"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get_p</span>(uint32_t s, <span class="k">int</span> pos) { <span class="k">return</span> (s &gt;&gt; (pos &lt;&lt; <span class="n">1</span>)) &amp; <span class="n">3</span>; }
+<span class="k">inline</span> uint32_t <span class="f">set_p</span>(uint32_t s, <span class="k">int</span> pos, <span class="k">int</span> v) {
+    <span class="k">return</span> (s &amp; ~(<span class="n">3u</span> &lt;&lt; (pos &lt;&lt; <span class="n">1</span>))) | (<span class="f">uint32_t</span>(v) &lt;&lt; (pos &lt;&lt; <span class="n">1</span>));
+}
+
+<span class="k">struct</span> HashMap {
+    <span class="k">static</span> <span class="k">const</span> <span class="k">int</span> MOD = <span class="n">300007</span>, MAXS = <span class="n">400005</span>;
+    <span class="k">int</span> head[MOD], nxt[MAXS], bkt[MAXS], cnt = <span class="n">0</span>;
+    uint32_t key[MAXS];
+    <span class="k">long</span> <span class="k">long</span> val[MAXS];
+
+    <span class="k">void</span> <span class="f">clear</span>() {
+        <span class="k">while</span> (cnt) {
+            head[bkt[cnt]] = <span class="n">0</span>;
+            --cnt;
+        }
+    }
+    <span class="k">void</span> <span class="f">add</span>(uint32_t k, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">int</span> h = k % MOD;
+        <span class="k">for</span> (<span class="k">int</span> i = head[h]; i; i = nxt[i]) {
+            <span class="k">if</span> (key[i] == k) {
+                val[i] += v;
+                <span class="k">return</span>;
+            }
+        }
+        key[++cnt] = k;
+        val[cnt] = v;
+        bkt[cnt] = h;
+        nxt[cnt] = head[h];
+        head[h] = cnt;
+    }
+} hm[<span class="n">2</span>];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">string</span>&gt; <span class="f">g</span>(n);
+    <span class="k">int</span> ex = -<span class="n">1</span>, ey = -<span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">cin</span> &gt;&gt; g[i];
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+            <span class="k">if</span> (g[i][j] == <span class="s">'.'</span>) ex = i, ey = j;
+        }
+    }
+    <span class="k">if</span> (ex == -<span class="n">1</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">"\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    HashMap *cur = &amp;hm[<span class="n">0</span>], *nxt = &amp;hm[<span class="n">1</span>];
+    cur-&gt;<span class="f">add</span>(<span class="n">0</span>, <span class="n">1</span>);
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="c">// 换行：把所有状态的 2*(m+1) 位整体左移 2 bit（新行左边界插头补 0）</span>
+        <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">1</span>; idx &lt;= cur-&gt;cnt; ++idx) {
+            cur-&gt;key[idx] &lt;&lt;= <span class="n">2</span>;
+        }
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+            nxt-&gt;<span class="f">clear</span>();
+            <span class="k">bool</span> down_ok = (i + <span class="n">1</span> &lt; n &amp;&amp; g[i + <span class="n">1</span>][j] == <span class="s">'.'</span>);
+            <span class="k">bool</span> right_ok = (j + <span class="n">1</span> &lt; m &amp;&amp; g[i][j + <span class="n">1</span>] == <span class="s">'.'</span>);
+            <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">1</span>; idx &lt;= cur-&gt;cnt; ++idx) {
+                uint32_t s = cur-&gt;key[idx];
+                <span class="k">long</span> <span class="k">long</span> val = cur-&gt;val[idx];
+                <span class="k">int</span> L = <span class="f">get_p</span>(s, j), U = <span class="f">get_p</span>(s, j + <span class="n">1</span>);
+                uint32_t base = <span class="f">set_p</span>(<span class="f">set_p</span>(s, j, <span class="n">0</span>), j + <span class="n">1</span>, <span class="n">0</span>);
+
+                <span class="k">if</span> (g[i][j] == <span class="s">'*'</span>) {
+                    <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U == <span class="n">0</span>) nxt-&gt;<span class="f">add</span>(base, val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U == <span class="n">0</span>) {
+                    <span class="k">if</span> (down_ok &amp;&amp; right_ok) {
+                        nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(<span class="f">set_p</span>(base, j, <span class="n">1</span>), j + <span class="n">1</span>, <span class="n">2</span>), val);
+                    }
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U != <span class="n">0</span>) {
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j, U), val);
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, U), val);
+                } <span class="k">else</span> <span class="k">if</span> (L != <span class="n">0</span> &amp;&amp; U == <span class="n">0</span>) {
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j, L), val);
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, L), val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">1</span>) {
+                    <span class="k">int</span> dep = <span class="n">1</span>;
+                    <span class="k">for</span> (<span class="k">int</span> k = j + <span class="n">2</span>; k &lt;= m; ++k) {
+                        <span class="k">int</span> p = <span class="f">get_p</span>(s, k);
+                        <span class="k">if</span> (p == <span class="n">1</span>) ++dep;
+                        <span class="k">else</span> <span class="k">if</span> (p == <span class="n">2</span> &amp;&amp; --dep == <span class="n">0</span>) {
+                            nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, k, <span class="n">1</span>), val);
+                            <span class="k">break</span>;
+                        }
+                    }
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">2</span> &amp;&amp; U == <span class="n">2</span>) {
+                    <span class="k">int</span> dep = <span class="n">1</span>;
+                    <span class="k">for</span> (<span class="k">int</span> k = j - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k) {
+                        <span class="k">int</span> p = <span class="f">get_p</span>(s, k);
+                        <span class="k">if</span> (p == <span class="n">2</span>) ++dep;
+                        <span class="k">else</span> <span class="k">if</span> (p == <span class="n">1</span> &amp;&amp; --dep == <span class="n">0</span>) {
+                            nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, k, <span class="n">2</span>), val);
+                            <span class="k">break</span>;
+                        }
+                    }
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">2</span> &amp;&amp; U == <span class="n">1</span>) {
+                    nxt-&gt;<span class="f">add</span>(base, val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">2</span>) {
+                    <span class="k">if</span> (i == ex &amp;&amp; j == ey &amp;&amp; base == <span class="n">0</span>) ans += val;
+                }
+            }
+            <span class="k">swap</span>(cur, nxt);
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b84">通过 <code>bkt[cnt] = h</code> 记录插入时的原始桶号，换行原地执行 <code>cur-&gt;key[idx] &lt;&lt;= 2</code> 后，下一次 <code>cur-&gt;clear()</code> 依然能把当初用过的旧桶全部精准归零，既免去了换行重插开销，又彻底杜绝幽灵桶污染。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b85">竞赛用法：见到「小宽度网格 + 单一回路 / 简单路径 / L 型铺砖」，直接套四进制括号 + 拉链哈希表模板；换行原地左移 <code>key</code> 时务必配合 <code>bkt[]</code> 原始桶号清零，否则会引发隐蔽的幽灵桶污染。</p><div class="tags" id="b86"><span>模型：括号插头 DP</span> <span>O(nm·M_{m+1})</span> <span>坑：换行移位与 clear 桶一致</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b87"><div class="tq">刚才代码里如果直接原地执行 cur->key[idx] <<= 2，为什么下一次调用 cur->clear() 会导致幽灵桶污染？该如何根治？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：原地修改 key 会让 key[cnt] % MOD 与当初插入 head[h] 时的桶号 h 不一致，导致旧 head[h] 永远清不成 0，后续 add 会把新一格的状态串进旧链表里引发 WA 甚至死循环！理由：clear() 依赖 key[i] 与插入时完全一致才能擦除正确的 head 桶。根治方法有二：一是换行时把 s << 2 插入 nxt 再 swap(cur, nxt)，二是另外开一个 bucket[MAXS] 数组记录每次插入时的原始桶号 h，clear() 时直接 head[bucket[cnt]] = 0。常见错路：只测样例没暴露，遇到多行长链后哈希冲突立刻暴雷。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b88">这一节最容易犯的 4 个错</div><p id="b89"><b>错 1（原地左移 key 破坏哈希表 clear）：</b>若 <code>clear()</code> 用 <code>head[key[cnt] % MOD] = 0</code> 还原桶，则绝对禁止原地改 <code>key[idx] &lt;&lt;= 2</code>；必须额外记录 <code>bkt[cnt] = h</code> 或在换行时重新插入 <code>nxt</code> 表。</p><p id="b90"><b>错 2（提前闭合小环漏判末格）：</b>单一哈密顿回路的 <code>(1, 2)</code> 分支必须同时检查 <code>i == ex &amp;&amp; j == ey &amp;&amp; base == 0</code>；而在「不必经过所有格」的最值回路题（如 P3190）里，只需检查 <code>base == 0</code> 即可在任意格更新答案。</p><p id="b91"><b>错 3（四进制位宽算错或用有符号 int 移位溢出）：</b><code>m = 12</code> 时有 <code>13</code> 个插头，占 <code>26</code> bit；若 <code>m = 15</code> 占 <code>32</code> bit，有符号 <code>int</code> 左移会触发符号位溢出 UB，务必用 <code>uint32_t</code>（或 <code>uint64_t</code>）。</p><p id="b92"><b>错 4（障碍格未拦截非空插头）：</b>当 <code>(i, j)</code> 是障碍格时，只要 <code>L != 0</code> 或 <code>U != 0</code> 就必须直接丢弃该状态，绝不能把障碍格当成空地传递插头。</p></div><div class="reproduce"><div class="rt" id="b93">自己动手复现</div><p id="b94">独立默写拉链哈希表（带 <code>bkt[]</code> 安全清零）与 P5056 全部 7 个分支，用手算 <code>2 &times; 2</code>（答案 1）、<code>4 &times; 4</code>（答案 6）与带中心障碍的 <code>3 &times; 3</code>（答案 1）验证。</p><p id="b95">把 P5056 改成「必须经过所有非障碍格，但允许最多 2 个起点/终点的单一哈密顿路径」，思考需要增加哪一种独立插头状态 <code>3</code>。</p></div><div class="mathcard"><div class="mt" id="b96">数学补给 · 数学补给：Motzkin 数状态上界与哈希表内存估算</div><p id="b97"><b>可达状态上界（Motzkin 数）：</b>长度为 <code>L = m + 1</code> 的轮廓线上，每个位置填 <code>0</code>（空）、<code>1</code>（<code>(</code>）或 <code>2</code>（<code>)</code>），且忽略 <code>0</code> 后必须构成合法括号串，这种序列的总数正是组合数学中的 <b>Motzkin 数</b> <code>M<sub>L</sub></code>。当 <code>m = 12</code>（<code>L = 13</code>）时，<code>4¹³ &approx; 6.7 &times; 10⁷</code>，而实际 <code>M₁₃ = 218893</code>（且在单格内受奇偶性和边界约束，峰值可达状态通常不超过 <code>5 &times; 10⁴</code>），稀疏压缩让时间空间同时下降三个数量级。</p><p id="b98"><b>内存估算：</b>两张拉链哈希表，设 <code>MOD = 300007</code>、<code>MAXS = 300005</code>，每张表占用 <code>head(1.2MB) + nxt(1.2MB) + bkt(1.2MB) + key(1.2MB) + val(2.4MB) &approx; 7.2 MB</code>，两张表合计不足 <code>15 MB</code>。</p></div><div class="box tip"><div class="t" id="b99">自测：能全部回答再进下一节</div><ul><li id="b100">能准确说出处理 (i, j) 时轮廓线上 m+1 个槽位与左、上、下、右插头的对应下标。</li><li id="b101">能不查表默写出括号插头 (1,1)、(2,2)、(2,1)、(1,2) 四种双插头分支及 (1,2) 在必经全格 vs 可选格题里的不同判定条件。</li><li id="b102">能独立写出带 O(cnt) 安全清零的拉链哈希表，并避开原地改 key 污染桶号的隐蔽 bug。</li></ul></div><div class="challenge"><div class="ct" id="b103">挑战题 · [HNOI2007] 神奇游乐园</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b104">洛谷 P3190</span><span class="badge diff">省选-</span><a href="https://www.luogu.com.cn/problem/P3190" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b105">给定 <code>n &times; m</code>（<code>2 &le; n &le; 100, 2 &le; m &le; 6</code>）网格，每个格子有可正可负的整数满意度 <code>a[i][j]</code>。求一条不经过重复格子的<b>单一简单回路</b>（不必经过所有格子），使经过格子的满意度之和最大。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b106">相比 P5056 只有三处改动：① (0, 0) 允许跳过当前格不选（保持 base 且不加 a[i][j]）；② 哈希表把累加 += 改为取最大值 max；③ (1, 2) 只要满足 base == 0 就可以在任意格闭合更新 ans！</p><p id="b107">由于格子权值可能全为负数，ans 初值必须设为 -INF，且哈希表新插入状态需正确初始化。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b108">轮廓线宽 m <= 6，2*(m+1) <= 14 bit，合法状态极少（不足 200 个），用拉链哈希表存「轮廓线状态 -> 最大权值和」。</p><p id="b109">处理格 (i, j) 时：若 L == 0 && U == 0，既可以不经过该格（状态 base，权值不变），也可以在该格新建一对括号 (1, 2)（权值加 a[i][j]）。</p><p id="b110">其他分支只要经过当前格，权值都加 a[i][j]；当 L == 1 && U == 2 且 base == 0 时，立刻用 val + a[i][j] 更新全局最大回路权值 ans，因为允许剩余格子都不经过。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b111">参考代码</div><pre id="b112"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> NEG_INF = -<span class="n">1e9</span>;
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get_p</span>(uint32_t s, <span class="k">int</span> pos) { <span class="k">return</span> (s &gt;&gt; (pos &lt;&lt; <span class="n">1</span>)) &amp; <span class="n">3</span>; }
+<span class="k">inline</span> uint32_t <span class="f">set_p</span>(uint32_t s, <span class="k">int</span> pos, <span class="k">int</span> v) {
+    <span class="k">return</span> (s &amp; ~(<span class="n">3u</span> &lt;&lt; (pos &lt;&lt; <span class="n">1</span>))) | (<span class="f">uint32_t</span>(v) &lt;&lt; (pos &lt;&lt; <span class="n">1</span>));
+}
+
+<span class="k">struct</span> HashMap {
+    <span class="k">static</span> <span class="k">const</span> <span class="k">int</span> MOD = <span class="n">10007</span>, MAXS = <span class="n">20005</span>;
+    <span class="k">int</span> head[MOD], nxt[MAXS], bkt[MAXS], cnt = <span class="n">0</span>;
+    uint32_t key[MAXS];
+    <span class="k">int</span> val[MAXS];
+
+    <span class="k">void</span> <span class="f">clear</span>() {
+        <span class="k">while</span> (cnt) {
+            head[bkt[cnt]] = <span class="n">0</span>;
+            --cnt;
+        }
+    }
+    <span class="k">void</span> <span class="f">upd</span>(uint32_t k, <span class="k">int</span> v) {
+        <span class="k">int</span> h = k % MOD;
+        <span class="k">for</span> (<span class="k">int</span> i = head[h]; i; i = nxt[i]) {
+            <span class="k">if</span> (key[i] == k) {
+                <span class="k">if</span> (v &gt; val[i]) val[i] = v;
+                <span class="k">return</span>;
+            }
+        }
+        key[++cnt] = k;
+        val[cnt] = v;
+        bkt[cnt] = h;
+        nxt[cnt] = head[h];
+        head[h] = cnt;
+    }
+} hm[<span class="n">2</span>];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(m));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j)
+            <span class="k">cin</span> &gt;&gt; a[i][j];
+
+    HashMap *cur = &amp;hm[<span class="n">0</span>], *nxt = &amp;hm[<span class="n">1</span>];
+    cur-&gt;<span class="f">upd</span>(<span class="n">0</span>, <span class="n">0</span>);
+    <span class="k">int</span> ans = NEG_INF;
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">1</span>; idx &lt;= cur-&gt;cnt; ++idx) cur-&gt;key[idx] &lt;&lt;= <span class="n">2</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+            nxt-&gt;<span class="f">clear</span>();
+            <span class="k">bool</span> down_ok = (i + <span class="n">1</span> &lt; n);
+            <span class="k">bool</span> right_ok = (j + <span class="n">1</span> &lt; m);
+            <span class="k">int</span> w = a[i][j];
+            <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">1</span>; idx &lt;= cur-&gt;cnt; ++idx) {
+                uint32_t s = cur-&gt;key[idx];
+                <span class="k">int</span> val = cur-&gt;val[idx];
+                <span class="k">int</span> L = <span class="f">get_p</span>(s, j), U = <span class="f">get_p</span>(s, j + <span class="n">1</span>);
+                uint32_t base = <span class="f">set_p</span>(<span class="f">set_p</span>(s, j, <span class="n">0</span>), j + <span class="n">1</span>, <span class="n">0</span>);
+
+                <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U == <span class="n">0</span>) {
+                    nxt-&gt;<span class="f">upd</span>(base, val); <span class="c">// 允许跳过当前格</span>
+                    <span class="k">if</span> (down_ok &amp;&amp; right_ok) {
+                        nxt-&gt;<span class="f">upd</span>(<span class="f">set_p</span>(<span class="f">set_p</span>(base, j, <span class="n">1</span>), j + <span class="n">1</span>, <span class="n">2</span>), val + w);
+                    }
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U != <span class="n">0</span>) {
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">upd</span>(<span class="f">set_p</span>(base, j, U), val + w);
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">upd</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, U), val + w);
+                } <span class="k">else</span> <span class="k">if</span> (L != <span class="n">0</span> &amp;&amp; U == <span class="n">0</span>) {
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">upd</span>(<span class="f">set_p</span>(base, j, L), val + w);
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">upd</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, L), val + w);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">1</span>) {
+                    <span class="k">int</span> dep = <span class="n">1</span>;
+                    <span class="k">for</span> (<span class="k">int</span> k = j + <span class="n">2</span>; k &lt;= m; ++k) {
+                        <span class="k">int</span> p = <span class="f">get_p</span>(s, k);
+                        <span class="k">if</span> (p == <span class="n">1</span>) ++dep;
+                        <span class="k">else</span> <span class="k">if</span> (p == <span class="n">2</span> &amp;&amp; --dep == <span class="n">0</span>) {
+                            nxt-&gt;<span class="f">upd</span>(<span class="f">set_p</span>(base, k, <span class="n">1</span>), val + w);
+                            <span class="k">break</span>;
+                        }
+                    }
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">2</span> &amp;&amp; U == <span class="n">2</span>) {
+                    <span class="k">int</span> dep = <span class="n">1</span>;
+                    <span class="k">for</span> (<span class="k">int</span> k = j - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k) {
+                        <span class="k">int</span> p = <span class="f">get_p</span>(s, k);
+                        <span class="k">if</span> (p == <span class="n">2</span>) ++dep;
+                        <span class="k">else</span> <span class="k">if</span> (p == <span class="n">1</span> &amp;&amp; --dep == <span class="n">0</span>) {
+                            nxt-&gt;<span class="f">upd</span>(<span class="f">set_p</span>(base, k, <span class="n">2</span>), val + w);
+                            <span class="k">break</span>;
+                        }
+                    }
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">2</span> &amp;&amp; U == <span class="n">1</span>) {
+                    nxt-&gt;<span class="f">upd</span>(base, val + w);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">2</span>) {
+                    <span class="k">if</span> (base == <span class="n">0</span>) ans = <span class="k">max</span>(ans, val + w);
+                }
+            }
+            <span class="k">swap</span>(cur, nxt);
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b113">关键片段拆解</div><table class="lines"><thead><tr><th id="b114">片段</th><th id="b115">作用</th></tr></thead><tbody><tr><td id="b116"><code>nxt-&gt;upd(base, val);</code></td><td id="b117">当 L == 0 && U == 0 时新增「跳过当前格」分支，使回路可以只覆盖任意局部区域。</td></tr><tr><td id="b118"><code>if (base == 0) ans = max(ans, val + w);</code></td><td id="b119">只要其余所有插头都为空，就可以在任意格子闭合出完整单回路并更新答案，不再要求必须是最后一格。</td></tr></tbody></table><div class="box warn"><div class="t" id="b120">这题最容易错的地方</div><ul><li id="b121">不要把 ans 初始化为 0：当最优回路包含负权格导致总和为负时，初始化为 0 会输出错误的 0。</li><li id="b122">若在闭合 (1, 2) 时把状态 0 再次插回 nxt，会允许后续再开第二条回路，破坏「单一回路」约束！</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b123">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b124">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b125">挑战 2 · [SCOI2011] 地板</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b126">洛谷 P3272</span><span class="badge diff">省选</span><a href="https://www.luogu.com.cn/problem/P3272" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b127">给定 <code>r &times; c</code>（<code>r &times; c &le; 100</code>）网格，<code>_</code> 为空地、<code>*</code> 为柱子（障碍）。用若干块恰好拐一次 90° 弯的 <b>L 型瓷砖</b>（两臂长度均 &ge; 1）不重不漏铺满全部空地，输出方案数对 <code>20110520</code> 取模。</p></div><div class="cap" id="b128">样例</div><div class="csample">输入：
+2 2
+*_
+__
+
+输出：
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b129">r * c <= 100 意味着 min(r, c) <= 10！如果 r < c，先把矩阵转置，保证列数 c <= 10。</p><p id="b130">每块 L 型瓷砖由「一段直行 + 一次拐弯 + 一段直行」组成，且彼此独立无需维护连通块！用三进制插头表示：0 = 无插头，1 = 尚未拐弯的直插头，2 = 已经拐过弯的待终结插头。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b131">若 r < c 则转置网格使列数 c <= 10，四进制 2 bit/格存三进制插头（0 空、1 未拐弯、2 已拐弯），配合拉链哈希表。</p><p id="b132">对空地格 (i, j)，按 (L, U) 分类：
+- (0, 0)：可向下开 1、向右开 1，或直接在当前格拐弯开出 (D=2, R=2)；
+- (1, 0) / (0, 1)：可沿原方向继续输出 1，或在当前格拐弯向垂直方向输出 2；
+- (2, 0) / (0, 2)：可沿原方向继续输出 2，或在当前格终止该块瓷砖（输出 0, 0）；
+- (1, 1)：两条未拐弯臂在当前格汇合并拐弯，直接封口输出 (0, 0)！其余组合均非法。</p><p id="b133">所有格子扫描完毕后，输出状态 0 的方案数对 20110520 取模。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b134">参考代码</div><pre id="b135"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MOD_ANS = <span class="n">20110520</span>;
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get_p</span>(uint32_t s, <span class="k">int</span> pos) { <span class="k">return</span> (s &gt;&gt; (pos &lt;&lt; <span class="n">1</span>)) &amp; <span class="n">3</span>; }
+<span class="k">inline</span> uint32_t <span class="f">set_p</span>(uint32_t s, <span class="k">int</span> pos, <span class="k">int</span> v) {
+    <span class="k">return</span> (s &amp; ~(<span class="n">3u</span> &lt;&lt; (pos &lt;&lt; <span class="n">1</span>))) | (<span class="f">uint32_t</span>(v) &lt;&lt; (pos &lt;&lt; <span class="n">1</span>));
+}
+
+<span class="k">struct</span> HashMap {
+    <span class="k">static</span> <span class="k">const</span> <span class="k">int</span> MOD = <span class="n">200003</span>, MAXS = <span class="n">200005</span>;
+    <span class="k">int</span> head[MOD], nxt[MAXS], bkt[MAXS], cnt = <span class="n">0</span>;
+    uint32_t key[MAXS];
+    <span class="k">int</span> val[MAXS];
+
+    <span class="k">void</span> <span class="f">clear</span>() {
+        <span class="k">while</span> (cnt) {
+            head[bkt[cnt]] = <span class="n">0</span>;
+            --cnt;
+        }
+    }
+    <span class="k">void</span> <span class="f">add</span>(uint32_t k, <span class="k">int</span> v) {
+        <span class="k">int</span> h = k % MOD;
+        <span class="k">for</span> (<span class="k">int</span> i = head[h]; i; i = nxt[i]) {
+            <span class="k">if</span> (key[i] == k) {
+                val[i] += v;
+                <span class="k">if</span> (val[i] &gt;= MOD_ANS) val[i] -= MOD_ANS;
+                <span class="k">return</span>;
+            }
+        }
+        key[++cnt] = k;
+        val[cnt] = v;
+        bkt[cnt] = h;
+        nxt[cnt] = head[h];
+        head[h] = cnt;
+    }
+} hm[<span class="n">2</span>];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> r, c;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; r &gt;&gt; c)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">string</span>&gt; <span class="f">raw</span>(r);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; r; ++i) <span class="k">cin</span> &gt;&gt; raw[i];
+
+    <span class="k">vector</span>&lt;<span class="k">string</span>&gt; g;
+    <span class="k">if</span> (r &gt;= c) {
+        g = raw;
+    } <span class="k">else</span> {
+        g.<span class="f">assign</span>(c, <span class="k">string</span>(r, <span class="s">'*'</span>));
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; r; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; c; ++j)
+                g[j][i] = raw[i][j];
+        <span class="k">swap</span>(r, c);
+    }
+
+    HashMap *cur = &amp;hm[<span class="n">0</span>], *nxt = &amp;hm[<span class="n">1</span>];
+    cur-&gt;<span class="f">add</span>(<span class="n">0</span>, <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; r; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">1</span>; idx &lt;= cur-&gt;cnt; ++idx) cur-&gt;key[idx] &lt;&lt;= <span class="n">2</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; c; ++j) {
+            nxt-&gt;<span class="f">clear</span>();
+            <span class="k">bool</span> down_ok = (i + <span class="n">1</span> &lt; r &amp;&amp; g[i + <span class="n">1</span>][j] == <span class="s">'_'</span>);
+            <span class="k">bool</span> right_ok = (j + <span class="n">1</span> &lt; c &amp;&amp; g[i][j + <span class="n">1</span>] == <span class="s">'_'</span>);
+            <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">1</span>; idx &lt;= cur-&gt;cnt; ++idx) {
+                uint32_t s = cur-&gt;key[idx];
+                <span class="k">int</span> val = cur-&gt;val[idx];
+                <span class="k">int</span> L = <span class="f">get_p</span>(s, j), U = <span class="f">get_p</span>(s, j + <span class="n">1</span>);
+                uint32_t base = <span class="f">set_p</span>(<span class="f">set_p</span>(s, j, <span class="n">0</span>), j + <span class="n">1</span>, <span class="n">0</span>);
+
+                <span class="k">if</span> (g[i][j] == <span class="s">'*'</span>) {
+                    <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U == <span class="n">0</span>) nxt-&gt;<span class="f">add</span>(base, val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U == <span class="n">0</span>) {
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j, <span class="n">1</span>), val);
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, <span class="n">1</span>), val);
+                    <span class="k">if</span> (down_ok &amp;&amp; right_ok) {
+                        nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(<span class="f">set_p</span>(base, j, <span class="n">2</span>), j + <span class="n">1</span>, <span class="n">2</span>), val);
+                    }
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">0</span>) {
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, <span class="n">1</span>), val);
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j, <span class="n">2</span>), val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U == <span class="n">1</span>) {
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j, <span class="n">1</span>), val);
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, <span class="n">2</span>), val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">2</span> &amp;&amp; U == <span class="n">0</span>) {
+                    <span class="k">if</span> (right_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j + <span class="n">1</span>, <span class="n">2</span>), val);
+                    nxt-&gt;<span class="f">add</span>(base, val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">0</span> &amp;&amp; U == <span class="n">2</span>) {
+                    <span class="k">if</span> (down_ok) nxt-&gt;<span class="f">add</span>(<span class="f">set_p</span>(base, j, <span class="n">2</span>), val);
+                    nxt-&gt;<span class="f">add</span>(base, val);
+                } <span class="k">else</span> <span class="k">if</span> (L == <span class="n">1</span> &amp;&amp; U == <span class="n">1</span>) {
+                    nxt-&gt;<span class="f">add</span>(base, val);
+                }
+            }
+            <span class="k">swap</span>(cur, nxt);
+        }
+    }
+
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> idx = <span class="n">1</span>; idx &lt;= cur-&gt;cnt; ++idx) {
+        <span class="k">if</span> (cur-&gt;key[idx] == <span class="n">0</span>) {
+            ans = cur-&gt;val[idx];
+            <span class="k">break</span>;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b136">关键片段拆解</div><table class="lines"><thead><tr><th id="b137">片段</th><th id="b138">作用</th></tr></thead><tbody><tr><td id="b139"><code>if (r &lt; c) ... swap(r, c);</code></td><td id="b140">r × c <= 100 时把较短维转置为列数，确保列数不超过 10，否则 r = 1, c = 100 会直接超位宽。</td></tr><tr><td id="b141"><code>else if (L == 1 &amp;&amp; U == 1) nxt-&gt;add(base, val);</code></td><td id="b142">两条尚未拐弯的臂在此汇合，刚好在当前格完成唯一一次 90° 拐弯并结束一块 L 型砖。</td></tr></tbody></table><div class="box warn"><div class="t" id="b143">这题最容易错的地方</div><ul><li id="b144">忘记转置 r < c 的输入会在 c > 15 时直接触发 uint32_t 移位溢出。</li><li id="b145">L 型砖不允许直条（必须拐弯），因此状态 1 不能直接终结，只有状态 2（已拐弯）或 (1, 1) 汇合才能终结。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b146">延伸阅读 / 参考</div><ul><li id="b147">OI Wiki · 插头 DP</li><li id="b148">陈丹琦《基于连通性状态压缩的动态规划问题》</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握轮廓线 m+1 条边的插头编码、0/1 多回路转移、四进制括号表示法与手写拉链哈希表，攻克单一哈密顿回路与广义铺砖问题。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 插头与 m+1 条轮廓线边：0/1 插头多回路入门</a><a class="rt-i lv1" href="#b25" data-t="b25">落地 · 0/1 插头多回路落地：洛谷 P5074 Eat the Trees</a><a class="rt-i lv1" href="#b39" data-t="b39">说明 · 括号表示法与手写哈希表：解决单一哈密顿回路</a><a class="rt-i lv1" href="#b55" data-t="b55">推导 · 括号插头 DP 的 7 类转移与「唯一闭环」判定</a><a class="rt-i lv1" href="#b73" data-t="b73">落地 · 插头 DP 标准模板：洛谷 P5056 【模板】插头 DP</a><a class="rt-i lv2" href="#b88" data-t="b88">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b93" data-t="b93">自己动手复现</a><a class="rt-i lv1" href="#b96" data-t="b96">数学补给 · 数学补给：Motzkin 数状态上界与哈希表内存估算</a><a class="rt-i lv2" href="#b99" data-t="b99">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b103" data-t="b103">挑战题 · [HNOI2007] 神奇游乐园</a><a class="rt-i lv1" href="#b125" data-t="b125">挑战 2 · [SCOI2011] 地板</a><a class="rt-i lv2" href="#b146" data-t="b146">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="126.html">← 126 轮廓线 DP</a><a href="128.html">128 概率与期望 DP 进阶（含高斯消元解有环期望） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

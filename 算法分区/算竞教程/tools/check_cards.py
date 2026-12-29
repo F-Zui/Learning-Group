@@ -69,6 +69,19 @@ def has_full_program(card):
     return False
 
 
+def check_intro(card):
+    bad = []
+    if not card.get("what"):
+        bad.append("缺「是什么」段 (what)")
+    if not card.get("can"):
+        bad.append("缺「能干什么」段 (can)")
+    if not card.get("frame"):
+        bad.append("缺「基本框架」段 (frame)")
+    if not card.get("cover"):
+        bad.append("缺 cover（覆盖范围）")
+    return bad
+
+
 def check_derive(card):
     bad = []
     if not card.get("problem"):
@@ -105,8 +118,8 @@ def check_walk(card):
         if "badge diff" not in txt:
             bad.append("req 第一段没有难度徽标")
     steps = card.get("steps") or []
-    if not (3 <= len(steps) <= 5):
-        bad.append("步数为 %d，要求 3~5 步" % len(steps))
+    if not (2 <= len(steps) <= 5):
+        bad.append("步数为 %d，要求 2~5 步（新模板推荐 2~4 步）" % len(steps))
     for i, st in enumerate(steps, 1):
         if not isinstance(st, (tuple, list)) or len(st) < 2 or not st[0]:
             bad.append("第 %d 步格式不对（应为 (小标题, [blocks], [为什么])）" % i)
@@ -138,7 +151,7 @@ def collect(blocks):
     return out
 
 
-def check_lesson(lid):
+def check_lesson(lid, strict_intro=False):
     try:
         lesson = load_lesson(lid)
     except Exception as e:                                  # noqa: BLE001
@@ -147,12 +160,18 @@ def check_lesson(lid):
         return ["载入失败：LESSONS 里没有 id=%d" % lid]
 
     sections = lesson.get("sections") or []
+    intros = [b for b in collect(sections) if b.get("kind") == "intro_card"]
     derives = [b for b in collect(sections) if b.get("kind") == "derive"]
     walks = [b for b in collect(sections) if b.get("kind") == "walk"]
     funcs = [b for b in collect(sections) if b.get("kind") == "func"]
     examples = [b for b in collect(sections) if b.get("kind") == "example"]
 
     bad = []
+    if strict_intro and not intros:
+        bad.append("没有基础说明卡（INTRO）")
+    for i, ic in enumerate(intros, 1):
+        for msg in check_intro(ic):
+            bad.append("说明卡 %d「%s」：%s" % (i, ic.get("title", ""), msg))
     if not derives:
         bad.append("没有推导卡（DERIVE）")
     else:
@@ -186,9 +205,11 @@ def check_lesson(lid):
 
 
 def main():
-    ids = [int(x) for x in sys.argv[1:]]
+    args = sys.argv[1:]
+    strict_intro = "--strict-intro" in args
+    ids = [int(x) for x in args if not x.startswith("-")]
     if not ids:
-        ids = list(range(1, 61))
+        ids = [m["id"] for m in curriculum.all_lessons()]
 
     skipped, failed, passed = [], 0, 0
     for lid in ids:
@@ -199,7 +220,7 @@ def main():
         if kind in ("review", "mock"):
             skipped.append(lid)
             continue
-        bad = check_lesson(lid)
+        bad = check_lesson(lid, strict_intro=strict_intro)
         if bad:
             failed += 1
             print("[%02d] ✗" % lid)
@@ -208,10 +229,11 @@ def main():
         else:
             passed += 1
             lesson = load_lesson(lid)
+            ics = [b for b in lesson["sections"] if b.get("kind") == "intro_card"]
             ds = [b for b in lesson["sections"] if b.get("kind") == "derive"]
             ws = [b for b in lesson["sections"] if b.get("kind") == "walk"]
-            print("[%02d] ✓ %s ｜ 推导卡 %d ｜ 落地卡 %d "
-                  % (lid, lesson.get("title", ""), len(ds), len(ws)))
+            print("[%02d] ✓ %s ｜ 说明卡 %d ｜ 推导卡 %d ｜ 落地卡 %d "
+                  % (lid, lesson.get("title", ""), len(ics), len(ds), len(ws)))
 
     if skipped:
         print("跳过回顾章 / 模拟赛：%s" % " ".join("%02d" % i for i in skipped))

@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DP 优化（六）：WQS 二分（带权二分处理个数限制） · 算竞教程</title>
+<meta name="description" content="掌握带权二分消除个数/段数限制的几何本质、共线平局处理以及与 Kruskal、斜率优化、树形 DP 的经典联动。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="138" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 138 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>138 · DP 优化（六）：WQS 二分（带权二分处理个数限制）</h1><div class="sub" id="b0">掌握带权二分消除个数/段数限制的几何本质、共线平局处理以及与 Kruskal、斜率优化、树形 DP 的经典联动。</div><div class="meta"><span class="badge diff">省选</span><span>预计 85 分钟</span><span>WQS 二分</span><span>带权二分</span><span>凸性</span></div><p id="b1">许多最优化问题在去掉「恰好选 K 个 / 恰好分 K 段」的数量限制后，原本二维的 O(nK) DP 或受限图论问题会瞬间退化为极易求解的无限制模型。WQS 二分（带权二分 / Aliens Trick）利用最优答案关于个数 K 的凹凸性，通过二分每次选择的附加惩罚权把数量维度直接消掉。本节按「几何原理与共线边界处理 → WQS 二分嵌套斜率优化」两大主题展开。</p><div class="quote" id="b2">把「恰好选 K 个」放进拉格朗日惩罚项 mid 后，只需做无限制最优化并统计所选个数；还原答案时永远乘以目标 K，而不是本次切到的实际个数 cnt。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">WQS 二分（带权二分）：用切线斜率消掉「恰好选 K 个」的维度</b><span class="icover" id="b4">覆盖：WQS 二分定义 / 适用前提 / 切线框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">设 f(k) 表示「恰好选 k 个元素（或恰好分 k 段）」时的最优值。若点集 (k, f(k)) 构成凸壳（求最小为下凸，斜率 f(k+1) - f(k) 单调不减；求最大为上凸，斜率单调不增），则给每次选择附加一个统一的惩罚权 <code>mid</code>，去求解<b>无个数限制</b>的新问题 g(mid) = min<sub>x</sub>(f(x) + mid · x)（或求最大时 g(mid) = max<sub>x</sub>(f(x) - mid · x)），同时顺带记录取到最优时的选择个数 cnt。通过二分斜率 mid，使切点落到目标 K 所在的切线上，即可反推出 f(K)。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>直接降维</b>：把 O(nK) 的分段 / 背包 / 树形 DP 降至 O(n log V)，或把受限生成树降至 O(m log m + m α(n) log V)，其中 V 为单步边际收益的最大值域；</li><li id="b7"><b>严格前提与边界</b>：只有当 f(k) 关于 k 满足全局凸性（边际收益单调递减或边际代价单调递增）时才能使用 WQS 二分，否则切线无法触及凹陷处的点 (K, f(K))。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">WQS 二分基本框架</div><pre id="b9"><code><span class="c">// 下凸求最小 f(K) 的 WQS 二分标准骨架（给每次选择加权 +mid）</span>
+<span class="c">// check(mid) 返回 {最优带权总值 val, 达到最优时的最大选择数 cnt}</span>
+<span class="k">long</span> <span class="k">long</span> l = -V, r = V, ans = <span class="n">0</span>;
+<span class="k">while</span> (l &lt;= r) {
+    <span class="k">long</span> <span class="k">long</span> mid = l + ((r - l) &gt;&gt; <span class="n">1</span>);
+    <span class="k">auto</span> [val, cnt] = <span class="f">check</span>(mid);
+    <span class="k">if</span> (cnt &gt;= K) {            <span class="c">// mid 偏小（惩罚不够），导致选得太多或刚好够</span>
+        ans = val - mid * K;   <span class="c">// 必须减去 mid * K，而非 mid * cnt！</span>
+        l = mid + <span class="n">1</span>;
+    } <span class="k">else</span> {
+        r = mid - <span class="n">1</span>;
+    }
+}</code></pre><table><thead><tr><th id="b10">问题类型</th><th id="b11">附加权与还原公式（令 cnt 为平局时取最大个数）</th></tr></thead><tbody><tr><td id="b12">下凸求最小 f(K)</td><td id="b13">每次选择 +mid，cnt ≥ K 时记 ans = val - mid·K，l = mid + 1</td></tr><tr><td id="b14">上凸求最大 f(K)</td><td id="b15">每次选择 -mid，cnt ≥ K 时记 ans = val + mid·K，l = mid + 1</td></tr><tr><td id="b16">下凸求最小（平局取最小 cnt）</td><td id="b17">每次选择 +mid，cnt ≤ K 时记 ans = val - mid·K，r = mid - 1</td></tr><tr><td id="b18">整数值域二分步数</td><td id="b19">范围 [-V, V] 仅需约 log₂(2V) 次 check</td></tr></tbody></table><figure class="dia dia-array"><figcaption id="b20">下凸函数 f(k) 各点值与斜率 mid = 4 的切线截距示意（k = 2, 3 共线）</figcaption><div class="darr"><div class="dcell"><i>0</i><b>f(0)=20</b></div><div class="dcell"><i>1</i><b>f(1)=12</b></div><div class="dcell hl"><i>2</i><b>f(2)=8</b><u>切点左端</u></div><div class="dcell hl"><i>3</i><b>f(3)=4</b><u>切点右端</u></div><div class="dcell"><i>4</i><b>f(4)=6</b></div><div class="dcell"><i>5</i><b>f(5)=13</b></div></div><div class="dnote">加权 +4 后 f(k)+4k 依次为 20, 16, 16, 16, 22, 33；k=1,2,3 同取截距 16，故还原 f(2)=16-4×2=8 依然精确</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b21"><div class="tq">为什么在 WQS 二分还原最终答案时，必须写 val - mid * K，而不能写成 val - mid * cnt？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为当凸壳上存在多点共线时，切点可能落在与目标 K 同一条切线上的端点 cnt ≠ K，只有减 mid * K 才能得到横坐标 K 处的真实纵坐标。理由：设斜率为 -mid 的切线同时经过 (K, f(K)) 与 (cnt, f(cnt))，那么两点在该斜率下拥有完全相同的截距 val = f(K) + mid·K = f(cnt) + mid·cnt；若错误减去 mid·cnt，算出来的是 f(cnt) 而非题目要求的 f(K)。常见错路：只判 cnt == K 就直接 break，在共线数据上会导致二分找不到任何命中点而输出初值 0。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">几何推导与三点共线处理：为什么 cnt 可能永远跳不过目标 K</b><span class="dcover" id="b23">覆盖：切线截距 / 单调性证明 / 共线偏置定理</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：假设离散点 (1, 12)、(2, 8)、(3, 4) 共线（相邻斜率都是 -4）。如果目标 K = 2，二分整数斜率 mid 时可能出现 mid = 3 时 cnt = 3、mid = 5 时 cnt = 1、mid = 4 时又取决于平局规则——如何保证二分必能精准命中目标切线？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 截距与单调性的几何意义</span></div><p id="b26">对下凸函数 f(x)，给每次选择加上权值 mid，等价于用一条斜率为 -mid 的直线 y = -mid · x + b 自下而上平移，直到首次碰触凸壳。最低碰触点的截距即为 b = min<sub>x</sub>(f(x) + mid · x) = g(mid)。由于下凸壳的相邻边斜率单调递增，随着 mid 增大，直线斜率 -mid 变得更陡峭（更负），切点横坐标 x(mid) 必然单调不增。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：在上图 f = [20, 12, 8, 4, 6, 13] 中，斜率依次为 -8, -4, -4, +2, +7；当 mid = 1 时切点为 x = 3，mid = 4 时切点为区间 [1, 3]，mid = 6 时切点为 x = 1，单调不增。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 统一平局方向锁死共线段端点</span></div><p id="b29">当 mid 恰好等于某条共线段的负斜率时，整段 [x<sub>L</sub>, x<sub>R</sub>] 上的点都能取到相同的最小截距 g(mid)。此时必须人为规定平局规则：要么在权值相等时<b>尽量多选</b>（返回右端点 x<sub>R</sub>），要么<b>尽量少选</b>（返回左端点 x<sub>L</sub>）。若规定尽量多选，则对一切 mid ≤ -slope(K) 均有 cnt(mid) ≥ K，对一切 mid &gt; -slope(K) 均有 cnt(mid) &lt; K。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：目标 K = 2，规定平局多选时：mid = 4 返回 cnt = 3 ≥ 2，mid = 5 返回 cnt = 1 &lt; 2；二分找到满足 cnt ≥ 2 的最大 mid = 4，此时切线必穿过 (2, f(2))，还原得 16 - 4 × 2 = 8。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b31">结论：只要「平局偏置方向」与「二分收缩方向」严格配对（平局多选配 cnt ≥ K 抬高 mid；平局少选配 cnt ≤ K 压低 mid），整数二分总能唯一锁定过点 (K, f(K)) 的切线，完全免疫共线问题。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b32"><div class="tq">如果题目把条件从「恰好选 K 个」改成「至多选 K 个」，WQS 二分的二分范围和边界需要怎么调整？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：下凸求最小时只需把惩罚权 mid 的二分下界限制为 0（而非负值），上凸求最大同理把惩罚下界卡到 0。理由：当 mid = 0 时跑出来的无限制最优解就是全局极值点 x₀；若 x₀ ≤ K，说明不施加任何惩罚就已经合法且全局最优，无需强行多选或少选，此时二分停在 mid = 0 直接输出 g(0)；只有当 x₀ &gt; K 时才需要施加正惩罚 mid &gt; 0 把选择数压回 K。常见错路：仍把二分下界设为 -V，结果把原本选更少更优的方案强行凑够了 K 个。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b33">WQS 二分落地：恰好选 need 条白边的最小生成树</b><span class="cover" id="b34">覆盖：洛谷 P2619 / WQS 二分 + 归并 Kruskal</span></div><div class="walk-req"><b>需求</b><p id="b35">例题 · [国家集训队] Tree I · <a href="https://www.luogu.com.cn/problem/P2619" target="_blank" rel="noopener">洛谷 P2619</a> <span class="badge diff">提高+/省选-</span> —— 给定 V ≤ 5×10⁴ 个点、E ≤ 10⁵ 条边的无向连通带权图，边权 w ∈ [1, 100]，每条边染黑色或白色；求恰好包含 need 条白边的最小生成树权和（保证有解）。</p></div><div class="walk-step"><div class="ws-h" id="b36"><span class="ws-n">1</span> ① 白边加权与平局优先选白边</div><div class="cap" id="b37">预排序归并 Kruskal 检查函数</div><pre id="b38"><code><span class="c">// 预先把白边 wEdge、黑边 bEdge 分别按原边权升序排好</span>
+<span class="c">// check(mid) 时双指针归并，权值相等时优先取白边（对应平局取最大白边数）</span>
+<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt; <span class="f">check</span>(<span class="k">int</span> mid) {
+    <span class="f">iota</span>(fa, fa + V, <span class="n">0</span>);
+    <span class="k">int</span> i = <span class="n">0</span>, j = <span class="n">0</span>, used = <span class="n">0</span>, wcnt = <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+    <span class="k">while</span> (used &lt; V - <span class="n">1</span> &amp;&amp; (i &lt; (<span class="k">int</span>)wEdge.<span class="k">size</span>() || j &lt; (<span class="k">int</span>)bEdge.<span class="k">size</span>())) {
+        <span class="k">bool</span> pickW;
+        <span class="k">if</span> (j == (<span class="k">int</span>)bEdge.<span class="k">size</span>()) pickW = <span class="k">true</span>;
+        <span class="k">else</span> <span class="k">if</span> (i == (<span class="k">int</span>)wEdge.<span class="k">size</span>()) pickW = <span class="k">false</span>;
+        <span class="k">else</span> pickW = (wEdge[i].w + mid &lt;= bEdge[j].w); <span class="c">// &lt;= 保证平局优先白边</span>
+        <span class="k">const</span> Edge &amp;e = pickW ? wEdge[i++] : bEdge[j++];
+        <span class="k">int</span> fu = <span class="f">find_fa</span>(e.u), fv = <span class="f">find_fa</span>(e.v);
+        <span class="k">if</span> (fu != fv) {
+            fa[fu] = fv;
+            sum += e.w + (pickW ? mid : <span class="n">0</span>);
+            wcnt += pickW;
+            ++used;
+        }
+    }
+    <span class="k">return</span> {sum, wcnt};
+}</code></pre><figure class="dia dia-flow"><figcaption id="b39">P2619 WQS 二分 + 归并 Kruskal 执行流程</figcaption><div class="dflow"><div class="dn">读入图并将白边、黑边分离后各自排序</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>int mid = (l + r) &gt;&gt; 1;</code></div><div class="dt">在 [-105, 105] 内二分白边附加权</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>auto [sum, wcnt] = check(mid);</code></div><div class="dt">双指针归并跑 Kruskal（同权优先白边）</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>wcnt &gt;= need？</div><div class="darms"><span class="arm ok"><i>是</i>ans = sum - 1LL * mid * need; l = mid + 1</span><span class="arm no"><i>否</i>r = mid - 1</span></div><div class="dar" aria-hidden="true"></div><div class="dn">二分结束，输出 ans</div></div></figure><div class="ws-why"><b>为什么</b><p id="b40">把白边与黑边分开预排序，每次给所有白边同加 mid 不会改变白边内部的相对顺序，因此 check(mid) 只需 O(E) 归并而无需重复 O(E log E) 排序；比较符用 <code>&lt;=</code> 严格实现「同权优先选白边」。</p></div></div><div class="walk-step"><div class="ws-h" id="b41"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b42">完整可编译代码（C++17）</div><pre id="b43"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; };
+
+<span class="k">int</span> V, E, need;
+<span class="k">int</span> fa[<span class="n">50005</span>];
+<span class="k">vector</span>&lt;Edge&gt; wEdge, bEdge;
+
+<span class="k">int</span> <span class="f">find_fa</span>(<span class="k">int</span> x) {
+    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find_fa</span>(fa[x]);
+}
+
+<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt; <span class="f">check</span>(<span class="k">int</span> mid) {
+    <span class="f">iota</span>(fa, fa + V, <span class="n">0</span>);
+    <span class="k">int</span> i = <span class="n">0</span>, j = <span class="n">0</span>, used = <span class="n">0</span>, wcnt = <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+    <span class="k">while</span> (used &lt; V - <span class="n">1</span> &amp;&amp; (i &lt; (<span class="k">int</span>)wEdge.<span class="k">size</span>() || j &lt; (<span class="k">int</span>)bEdge.<span class="k">size</span>())) {
+        <span class="k">bool</span> pickW;
+        <span class="k">if</span> (j == (<span class="k">int</span>)bEdge.<span class="k">size</span>()) pickW = <span class="k">true</span>;
+        <span class="k">else</span> <span class="k">if</span> (i == (<span class="k">int</span>)wEdge.<span class="k">size</span>()) pickW = <span class="k">false</span>;
+        <span class="k">else</span> pickW = (wEdge[i].w + mid &lt;= bEdge[j].w);
+        <span class="k">const</span> Edge &amp;e = pickW ? wEdge[i++] : bEdge[j++];
+        <span class="k">int</span> fu = <span class="f">find_fa</span>(e.u), fv = <span class="f">find_fa</span>(e.v);
+        <span class="k">if</span> (fu != fv) {
+            fa[fu] = fv;
+            sum += e.w + (pickW ? mid : <span class="n">0</span>);
+            wcnt += pickW;
+            ++used;
+        }
+    }
+    <span class="k">return</span> {sum, wcnt};
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; V &gt;&gt; E &gt;&gt; need;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; E; ++i) {
+        <span class="k">int</span> u, v, w, col;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w &gt;&gt; col;
+        <span class="k">if</span> (col == <span class="n">0</span>) wEdge.<span class="k">push_back</span>({u, v, w});
+        <span class="k">else</span> bEdge.<span class="k">push_back</span>({u, v, w});
+    }
+    <span class="k">auto</span> cmp = [](<span class="k">const</span> Edge &amp;a, <span class="k">const</span> Edge &amp;b) { <span class="k">return</span> a.w &lt; b.w; };
+    <span class="k">sort</span>(wEdge.<span class="k">begin</span>(), wEdge.<span class="k">end</span>(), cmp);
+    <span class="k">sort</span>(bEdge.<span class="k">begin</span>(), bEdge.<span class="k">end</span>(), cmp);
+
+    <span class="k">int</span> l = -<span class="n">105</span>, r = <span class="n">105</span>;
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">while</span> (l &lt;= r) {
+        <span class="k">int</span> mid = l + ((r - l) &gt;&gt; <span class="n">1</span>);
+        <span class="k">auto</span> [sum, wcnt] = <span class="f">check</span>(mid);
+        <span class="k">if</span> (wcnt &gt;= need) {
+            ans = sum - <span class="n">1LL</span> * mid * need;
+            l = mid + <span class="n">1</span>;
+        } <span class="k">else</span> {
+            r = mid - <span class="n">1</span>;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b44">时间复杂度 O(E log E + E α(V) log W)，其中 W = 105 只需 8 次二分；注意本题点编号从 0 到 V - 1。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b45">竞赛用法：带颜色/度数数量约束的最小生成树是 WQS 二分最直观的图论模板；核心优化是按颜色拆分预排序，在 check 内双指针归并。</p><div class="tags" id="b46"><span>模型：带权二分生成树</span> <span>O(E log E + E log W)</span> <span>坑：负数下界与同权优先</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b47"><div class="tq">在 P2619 中，原图边权都是正整数 w ∈ [1, 100]，为什么二分附加权 mid 的区间必须包含负数 [-105, 105] 而不能设为 [0, 105]？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为题目要求「恰好」选 need 条白边，当原始最小生成树里白边数少于 need 时，必须给白边加上负数奖励（降低白边权）才能诱导 Kruskal 多选白边。理由：每条白边原权最多为 100，黑边原权最少为 1，极限情况下需要加 -100 甚至 -101 才能让所有白边严格排在黑边前面；若只二分 [0, 105]，只能减少白边不能增加白边，一旦无限制 MST 白边不足 need 就会直接错解。常见错路：把加权理解成只能收税不能发补贴，忘了负数 mid 对应奖励。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b48">WQS 二分 + 斜率优化：如何把二维分段 DP 压成 O(n log V)</b><span class="icover" id="b49">覆盖：WQS 二分嵌套斜率优化 / 共线平局配对</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b50">对于恰好分 m 段的序列 DP f(m, i) = min<sub>j&lt;i</sub>(f(m-1, j) + w(j, i))，当每段代价 w(j, i) 满足四边形不等式（从而 f(m, n) 关于段数 m 下凸）且可拆为斜率优化形式时，外层套 WQS 二分给每一段加上固定惩罚 <code>mid</code>，内层立即退化为一维无段数限制的斜率优化 DP：g(i) = min<sub>j&lt;i</sub>(g(j) + w(j, i) + mid)。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b51"><b>双层优化联动</b>：外层二分斜率 O(log V)，内层单调队列斜率优化 O(n)，总复杂度 O(n log V)，可轻松通过 n = 10⁵ 甚至 n = 5×10⁵ 的大规模分段题；</li><li id="b52"><b>共线安全法则</b>：斜率优化内层遇到共线决策点时，必须保证队列的弹头 / 弹尾比较符与外层 WQS 二分的偏置方向完全一致，避免在凸包上误删段数更少（或更多）的平局决策。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b53">共线安全的斜率优化弹头骨架</div><pre id="b54"><code><span class="c">// 兼顾段数平局的斜率优化核心策略（外层：平局取最少段数，cnt &lt;= m 时压低 mid）</span>
+<span class="c">// 1. 队尾弹栈用严格 &gt;（保留共线点，防止把段数更小的中间点误弹掉）</span>
+<span class="c">// 2. 队头弹出：仅当次优决策的 val 更小，或 val 相等且次优决策段数更小时才弹出</span>
+<span class="k">while</span> (hh &lt; tt) {
+    <span class="k">long</span> <span class="k">long</span> v1 = <span class="f">eval</span>(q[hh], i), v2 = <span class="f">eval</span>(q[hh + <span class="n">1</span>], i);
+    <span class="k">if</span> (v2 &lt; v1 || (v2 == v1 &amp;&amp; cnt[q[hh + <span class="n">1</span>]] &lt;= cnt[q[hh]])) ++hh;
+    <span class="k">else</span> <span class="k">break</span>;
+}</code></pre><figure class="dia dia-compare"><figcaption id="b55">WQS 二分内层平局策略的两种自洽配对</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">策略 A：平局取最少段数</div><ul><li id="b56">同 val 时选 cnt 更小的转移点</li><li id="b57">若 cnt[n] ≤ m，说明惩罚 mid 偏大或刚好</li><li id="b58">记录 ans = dp[n] - mid·m，令 r = mid - 1</li></ul></div><div class="dcmp r"><div class="dcmp-h">策略 B：平局取最多段数</div><ul><li id="b59">同 val 时选 cnt 更大的转移点</li><li id="b60">若 cnt[n] ≥ m，说明惩罚 mid 偏小或刚好</li><li id="b61">记录 ans = dp[n] - mid·m，令 l = mid + 1</li></ul></div></div></figure></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b62">用法 · WQS 二分 + 斜率优化：序列恰好分 m 段的最小代价</b><span class="cover" id="b63">覆盖：洛谷 P4983 / WQS 二分 + 斜率优化</span></div><div class="walk-req"><b>需求</b><p id="b64">对应题目：<a href="https://www.luogu.com.cn/problem/P4983" target="_blank" rel="noopener">洛谷 P4983 忘情</a> <span class="badge diff">省选-</span> —— 给定长度 n ≤ 10⁵ 的正整数序列 a（∑a<sub>i</sub> ≤ 10⁶）和段数 m ≤ n，将序列恰好分为 m 段，每段和为 S 时该段代价为 (S + 1)²，求最小总代价。</p></div><div class="walk-step"><div class="ws-h" id="b65"><span class="ws-n">1</span> ① 拆解斜率优化点坐标与 __int128 防溢</div><div class="cap" id="b66">斜率优化坐标与交叉乘</div><pre id="b67"><code><span class="c">// g[i] = min_{j &lt; i} (g[j] + (s[i] - s[j] + 1)^2 + mid)</span>
+<span class="c">// 展开：g[j] + s[j]^2 - 2*s[j] = 2*s[i]*s[j] + (g[i] - (s[i]+1)^2 - mid)</span>
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">X</span>(<span class="k">int</span> j) { <span class="k">return</span> s[j]; }
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">Y</span>(<span class="k">int</span> j) { <span class="k">return</span> dp[j] + s[j] * s[j] - <span class="n">2</span> * s[j]; }
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">eval</span>(<span class="k">int</span> j, <span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> mid) {
+    <span class="k">long</span> <span class="k">long</span> d = s[i] - s[j] + <span class="n">1</span>;
+    <span class="k">return</span> dp[j] + d * d + mid;
+}
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">bad_tail</span>(<span class="k">int</span> a, <span class="k">int</span> b, <span class="k">int</span> c) {
+    <span class="c">// 严格 &gt; 才弹 b，保留三点共线的中间点防止丢失更优段数</span>
+    <span class="k">return</span> (__int128)(<span class="f">Y</span>(b) - <span class="f">Y</span>(a)) * (<span class="f">X</span>(c) - <span class="f">X</span>(b))
+         &gt; (__int128)(<span class="f">Y</span>(c) - <span class="f">Y</span>(b)) * (<span class="f">X</span>(b) - <span class="f">X</span>(a));
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b68">由于 a<sub>i</sub> ≥ 1，横坐标 X(j) = s[j] 与查询斜率 2s[i] 均严格递增；Y(j) 可达 10¹² 级别，交叉乘可达 10¹⁸ 以上，必须转成 __int128 比较。</p></div></div><div class="walk-step"><div class="ws-h" id="b69"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b70">完整可编译代码（C++17）</div><pre id="b71"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">int</span> n, m, q[MAXN], cnt[MAXN];
+<span class="k">long</span> <span class="k">long</span> s[MAXN], dp[MAXN];
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">X</span>(<span class="k">int</span> j) { <span class="k">return</span> s[j]; }
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">Y</span>(<span class="k">int</span> j) { <span class="k">return</span> dp[j] + s[j] * s[j] - <span class="n">2</span> * s[j]; }
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">eval</span>(<span class="k">int</span> j, <span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> mid) {
+    <span class="k">long</span> <span class="k">long</span> d = s[i] - s[j] + <span class="n">1</span>;
+    <span class="k">return</span> dp[j] + d * d + mid;
+}
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">bad_tail</span>(<span class="k">int</span> a, <span class="k">int</span> b, <span class="k">int</span> c) {
+    <span class="k">return</span> (__int128)(<span class="f">Y</span>(b) - <span class="f">Y</span>(a)) * (<span class="f">X</span>(c) - <span class="f">X</span>(b))
+         &gt; (__int128)(<span class="f">Y</span>(c) - <span class="f">Y</span>(b)) * (<span class="f">X</span>(b) - <span class="f">X</span>(a));
+}
+
+<span class="k">void</span> <span class="f">check</span>(<span class="k">long</span> <span class="k">long</span> mid) {
+    <span class="k">int</span> hh = <span class="n">1</span>, tt = <span class="n">1</span>;
+    q[<span class="n">1</span>] = <span class="n">0</span>;
+    dp[<span class="n">0</span>] = <span class="n">0</span>;
+    cnt[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">while</span> (hh &lt; tt) {
+            <span class="k">long</span> <span class="k">long</span> v1 = <span class="f">eval</span>(q[hh], i, mid);
+            <span class="k">long</span> <span class="k">long</span> v2 = <span class="f">eval</span>(q[hh + <span class="n">1</span>], i, mid);
+            <span class="k">if</span> (v2 &lt; v1 || (v2 == v1 &amp;&amp; cnt[q[hh + <span class="n">1</span>]] &lt;= cnt[q[hh]])) ++hh;
+            <span class="k">else</span> <span class="k">break</span>;
+        }
+        <span class="k">int</span> j = q[hh];
+        dp[i] = <span class="f">eval</span>(j, i, mid);
+        cnt[i] = cnt[j] + <span class="n">1</span>;
+        <span class="k">while</span> (hh &lt; tt &amp;&amp; <span class="f">bad_tail</span>(q[tt - <span class="n">1</span>], q[tt], i)) --tt;
+        q[++tt] = i;
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> x;
+        <span class="k">cin</span> &gt;&gt; x;
+        s[i] = s[i - <span class="n">1</span>] + x;
+    }
+    <span class="k">long</span> <span class="k">long</span> l = <span class="n">0</span>, r = (s[n] + <span class="n">1</span>) * (s[n] + <span class="n">1</span>), ans = <span class="n">0</span>;
+    <span class="k">while</span> (l &lt;= r) {
+        <span class="k">long</span> <span class="k">long</span> mid = l + ((r - l) &gt;&gt; <span class="n">1</span>);
+        <span class="f">check</span>(mid);
+        <span class="k">if</span> (cnt[n] &lt;= m) {
+            ans = dp[n] - mid * m;
+            r = mid - <span class="n">1</span>;
+        } <span class="k">else</span> {
+            l = mid + <span class="n">1</span>;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b72">单次 check 耗时 O(n)，二分值域上界为 (∑a<sub>i</sub> + 1)² ≤ 10¹²，约 40 次迭代，总时间复杂度 O(n log V)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b73">竞赛用法：分段平方代价 + 恰好分 m 段是「WQS 二分 + 斜率优化」的标准组合拳；注意把每段拆成更多段时总代价单调递减，因此惩罚权 mid 非负，二分区间为 [0, (S+1)²]。</p><div class="tags" id="b74"><span>模型：WQS+斜率优化</span> <span>O(n log V)</span> <span>坑：共线弹尾与__int128</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b75"><div class="tq">在 P4983 的斜率优化内层中，如果习惯性地把队尾弹栈条件 bad_tail 写成 >=（把三点共线的中间点弹掉），在某些数据下会引发什么风险？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：可能会误删具有更小（或更大）段数的合法最优转移点，导致 cnt[n] 在共线斜率处出现异常跳变。理由：普通无限制斜率优化只关心转移值 val，三点共线时删掉中间点不影响最小值；但 WQS 二分还要求在 val 相等时严格取到最小（或最大）段数，如果共线三点中只有被弹掉的中间点拥有极值段数，弹尾用 >= 就会丢失它。保留共线点（用严格 >）并在队头直接按 (val, cnt) 比较则完全规避此坑。常见错路：直接照搬常规斜率优化模板，忽略了第二关键字 cnt 的平局要求。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b76">这一节最容易犯的 4 个错</div><p id="b77"><b>错 1（还原答案乘以 cnt 而非 K）：</b>写成 <code>ans = dp[n] - mid * cnt[n]</code>，遇到三点共线导致 <code>cnt[n] != K</code> 时直接算出错误的纵坐标，WA 掉共线测试点。</p><p id="b78"><b>错 2（平局偏置与二分方向相反）：</b>平局时取了最多段数却在 <code>cnt &lt;= K</code> 时更新答案，或把 <code>l = mid + 1</code> 与 <code>r = mid - 1</code> 写反，造成在共线段处丢失正确切线。</p><p id="b79"><b>错 3（二分值域开小或漏掉负半轴）：</b>只根据单个元素的范围而不是整条路径 / 整段的边际差来定二分上下界，或者忘了「恰好选 K 个」有时需要负惩罚（奖励）。</p><p id="b80"><b>错 4（忽略无解判定与防溢出）：</b>图论度限制问题（如最小度限制生成树）可能根本不存在度数恰好为 K 的生成树；分段平方类问题交叉乘与 <code>mid * m</code> 均容易超出 64 位整数范围。</p></div><div class="reproduce"><div class="rt" id="b81">自己动手复现</div><p id="b82">不看代码默写 P2619（带权二分 + 归并 Kruskal）与 P4983（带权二分 + 斜率优化），构造专门包含三点共线（例如所有元素相等的全 1 序列）的小数据与 O(nm) 暴力 DP 对拍。</p><p id="b83">把 P4983 里的平局策略从「最少段数 + cnt ≤ m 缩右界」改写成「最多段数 + cnt ≥ m 抬左界」，验证两套对称写法输出完全一致。</p></div><div class="mathcard"><div class="mt" id="b84">数学补给 · 数学补给：如何判定函数凹凸性与估算二分边界</div><p id="b85">竞赛中遇到「恰好选 K 个」时，判断 f(k) 是否具有凹凸性主要有三条路径：（1）<b>费用流建模法</b>：若原问题可转化为流量为 K 的最小费用流，因每次增广的最短路费用单调不减，f(k) 必然下凸；（2）<b>四边形不等式法</b>：序列分段问题中若区间代价 w(l, r) 满足四边形不等式，则 f(k, n) 关于段数 k 必然下凸；（3）<b>小数据打表验二阶差分</b>：用暴力跑出 k = 1..15 的 f(k)，检查 f(k+1) - f(k) 是否单调。</p><p id="b86">关于二分值域 [-V, V]：最优切线的斜率一定夹在首尾相邻差分之间，即 V = max<sub>k</sub> |f(k) - f(k-1)|。若代价均为整数，则所有凸壳边斜率均为整数，只需整数二分（无需实数二分与 eps 精度折腾），二分次数为 ⌈log₂(2V + 1)⌉，即便 V = 10¹² 也只需约 41 次迭代。</p></div><div class="box tip"><div class="t" id="b87">自测：能全部回答再进下一节</div><ul><li id="b88">能从几何切线截距角度解释 WQS 二分的工作原理，以及为什么还原答案永远用 target K。</li><li id="b89">能正确配对「平局取最少 / 最多」与「二分收右界 / 抬左界」，轻松通过全相等共线数据。</li><li id="b90">能将 WQS 二分与 Kruskal、斜率优化、树形 DP 灵活组合，并合理确定二分上下界。</li></ul></div><div class="challenge"><div class="ct" id="b91">挑战题 · [八省联考 2018] 林克卡特树</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b92">洛谷 P4383</span><span class="badge diff">省选</span><a href="https://www.luogu.com.cn/problem/P4383" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b93">给定一棵 n ≤ 3×10⁵ 个节点的无根树，边权 w<sub>i</sub> ∈ [-10⁶, 10⁶]，以及整数 k（0 ≤ k &lt; n）。你可以删去恰好 k 条边并重新连上 k 条权值为 0 的边（仍保持为一棵树），求新树直径的最大值。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b94">把最终直径上的 0 权新边删去，原树上剩下的部分是什么结构？等价于在原树上选多少条点不相交的简单路径？</p><p id="b95">选出 K = k + 1 条点不相交路径（单个点也算一条 0 权路径）的最大权和关于 K 上凸；给每条选出的路径附加惩罚 -mid 后，用 3 状态树形 DP 求解。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b96">新树直径上至多经过 k 条新连的 0 权边，等价于在原树中选出恰好 K = k + 1 条点不相交的简单路径（单个孤立点视为权值 0 的路径），使路径边权总和最大。</p><p id="b97">每多切分一次，边际最大增量单调不增（可由费用流模型证明上凸性），因此可套用 WQS 二分：每形成一条完整路径就扣除惩罚 mid，并统计路径数 cnt，平局时取最大路径数。</p><p id="b98">树形 DP 设 dp[u][0/1/2] 分别表示 u 未被路径使用、u 向子树伸出 1 条未封口半链、u 作为完整路径最高点（已扣除 mid 并计入 1 条）的最优 (val, cnt)。用迭代 BFS 序自底向上转移防递归爆栈，总复杂度 O(n log(∑|w|))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b99">参考代码</div><pre id="b100"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">300005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> NEG_INF = -(<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+
+<span class="k">struct</span> Node {
+    <span class="k">long</span> <span class="k">long</span> val;
+    <span class="k">int</span> cnt;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Node &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (val != o.val) <span class="k">return</span> val &lt; o.val;
+        <span class="k">return</span> cnt &lt; o.cnt; <span class="c">// 平局优先选路径数更多者</span>
+    }
+    Node <span class="k">operator</span>+(<span class="k">const</span> Node &amp;o) <span class="k">const</span> {
+        <span class="k">return</span> {val + o.val, cnt + o.cnt};
+    }
+};
+
+<span class="k">struct</span> Edge { <span class="k">int</span> to, w; };
+<span class="k">vector</span>&lt;Edge&gt; adj[MAXN];
+<span class="k">int</span> n, K, fa[MAXN], fw[MAXN], ord[MAXN];
+Node dp[MAXN][<span class="n">3</span>];
+
+Node <span class="f">check</span>(<span class="k">long</span> <span class="k">long</span> mid) {
+    <span class="k">for</span> (<span class="k">int</span> idx = n; idx &gt;= <span class="n">1</span>; --idx) {
+        <span class="k">int</span> u = ord[idx];
+        dp[u][<span class="n">0</span>] = {<span class="n">0</span>, <span class="n">0</span>};
+        dp[u][<span class="n">1</span>] = {NEG_INF, <span class="n">0</span>};
+        dp[u][<span class="n">2</span>] = {-mid, <span class="n">1</span>};
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;e : adj[u]) {
+            <span class="k">int</span> v = e.to;
+            <span class="k">if</span> (v == fa[u]) <span class="k">continue</span>;
+            Node f0 = <span class="k">max</span>(dp[v][<span class="n">0</span>], dp[v][<span class="n">2</span>]);
+            Node up_v = <span class="k">max</span>(dp[v][<span class="n">0</span>], dp[v][<span class="n">1</span>]) + Node{e.w, <span class="n">0</span>};
+            Node n0 = dp[u][<span class="n">0</span>] + f0;
+            Node n1 = <span class="k">max</span>(dp[u][<span class="n">1</span>] + f0, dp[u][<span class="n">0</span>] + up_v);
+            Node n2 = <span class="k">max</span>(dp[u][<span class="n">2</span>] + f0, dp[u][<span class="n">1</span>] + up_v + Node{-mid, <span class="n">1</span>});
+            dp[u][<span class="n">0</span>] = n0;
+            dp[u][<span class="n">1</span>] = n1;
+            dp[u][<span class="n">2</span>] = n2;
+        }
+        dp[u][<span class="n">2</span>] = <span class="k">max</span>(dp[u][<span class="n">2</span>], dp[u][<span class="n">1</span>] + Node{-mid, <span class="n">1</span>});
+    }
+    <span class="k">return</span> <span class="k">max</span>(dp[<span class="n">1</span>][<span class="n">0</span>], dp[<span class="n">1</span>][<span class="n">2</span>]);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; K;
+    ++K; <span class="c">// 删 k 条边等价于选 k + 1 条点不相交路径</span>
+    <span class="k">long</span> <span class="k">long</span> sumW = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        adj[u].<span class="k">push_back</span>({v, w});
+        adj[v].<span class="k">push_back</span>({u, w});
+        sumW += <span class="f">llabs</span>(w);
+    }
+    <span class="c">// 迭代生成拓扑序，避免链状树递归爆栈</span>
+    <span class="k">int</span> head = <span class="n">1</span>, tail = <span class="n">1</span>;
+    ord[<span class="n">1</span>] = <span class="n">1</span>;
+    fa[<span class="n">1</span>] = <span class="n">0</span>;
+    <span class="k">while</span> (head &lt;= tail) {
+        <span class="k">int</span> u = ord[head++];
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;e : adj[u]) {
+            <span class="k">if</span> (e.to == fa[u]) <span class="k">continue</span>;
+            fa[e.to] = u;
+            ord[++tail] = e.to;
+        }
+    }
+
+    <span class="k">long</span> <span class="k">long</span> l = -sumW, r = sumW, ans = <span class="n">0</span>;
+    <span class="k">while</span> (l &lt;= r) {
+        <span class="k">long</span> <span class="k">long</span> mid = l + ((r - l) &gt;&gt; <span class="n">1</span>);
+        Node res = <span class="f">check</span>(mid);
+        <span class="k">if</span> (res.cnt &gt;= K) {
+            ans = res.val + mid * K;
+            l = mid + <span class="n">1</span>;
+        } <span class="k">else</span> {
+            r = mid - <span class="n">1</span>;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b101">关键片段拆解</div><table class="lines"><thead><tr><th id="b102">片段</th><th id="b103">作用</th></tr></thead><tbody><tr><td id="b104"><code>dp[u][2] = max(dp[u][2], dp[u][1] + Node{-mid, 1})</code></td><td id="b105">从 u 向某棵子树伸出的单条半链也可以直接在 u 处封口，成为一条完整路径并计入惩罚 -mid。</td></tr><tr><td id="b106"><code>ans = res.val + mid * K</code></td><td id="b107">上凸求最大且每条路径扣除了 mid，因此还原真实总权时必须加回 mid * K。</td></tr></tbody></table><div class="box warn"><div class="t" id="b108">这题最容易错的地方</div><ul><li id="b109">不要漏掉 ++K：删 k 条边对应的是选 k + 1 条路径。</li><li id="b110">n = 3×10⁵ 在链状树上递归 DFS 极易爆栈，用数组队列生成 BFS 序倒序转移最稳妥。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b111">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b112">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b113">挑战 2 · 最小度限制生成树</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b114">洛谷 P5633</span><span class="badge diff">省选-</span><a href="https://www.luogu.com.cn/problem/P5633" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b115">给定 n ≤ 5×10⁴ 个点、m ≤ 5×10⁵ 条边的无向带权图（w ≤ 3×10⁴），以及指定节点 s 和整数 k。求节点 s 的度数恰好为 k 的最小生成树边权和；若不存在合法生成树，输出 Impossible。</p></div><div class="cap" id="b116">样例</div><div class="csample">输入：
+4 5 1 2
+1 2 1
+1 3 2
+1 4 3
+2 3 4
+3 4 5
+
+输出：
+7</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b117">把所有与 s 相连的边视为「白边」，其余边视为「黑边」，问题立即化归为哪道经典 WQS 二分题？</p><p id="b118">本题可能无解！需要检查哪三种无解情形（图不连通、连边总数不足、或者最小可达度数大于 k / 最大可达度数小于 k）？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b119">将与指定点 s 相连的所有边归入 sEdge，其余边归入 oEdge，分别按边权升序预排序。给每条 sEdge 附加惩罚权 mid 后双指针归并跑 Kruskal，与 P2619 同理。</p><p id="b120">先做无解特判：若 sEdge 数量不足 k 直接无解；其次在极小附加权（-INF_W，所有 sEdge 优先）下若连通边数不足 n - 1 或最大可达度数小于 k 则无解；在极大附加权（+INF_W，所有 sEdge 靠后）下若最小可达度数大于 k（说明去掉 s 后原图连通块数超过 k）也无解。</p><p id="b121">有解时在 [-30005, 30005] 内 WQS 二分，平局优先选 sEdge，cnt ≥ k 时记录 ans = sum - mid * k 并令 l = mid + 1，总复杂度 O(m log m + m α(n) log W)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b122">参考代码</div><pre id="b123"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; };
+
+<span class="k">int</span> n, m, S, K, fa[<span class="n">50005</span>];
+<span class="k">vector</span>&lt;Edge&gt; sEdge, oEdge;
+
+<span class="k">int</span> <span class="f">find_fa</span>(<span class="k">int</span> x) {
+    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find_fa</span>(fa[x]);
+}
+
+tuple&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>, <span class="k">int</span>&gt; <span class="f">check</span>(<span class="k">int</span> mid, <span class="k">bool</span> preferS) {
+    <span class="f">iota</span>(fa + <span class="n">1</span>, fa + n + <span class="n">1</span>, <span class="n">1</span>);
+    <span class="k">int</span> i = <span class="n">0</span>, j = <span class="n">0</span>, used = <span class="n">0</span>, scnt = <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+    <span class="k">while</span> (used &lt; n - <span class="n">1</span> &amp;&amp; (i &lt; (<span class="k">int</span>)sEdge.<span class="k">size</span>() || j &lt; (<span class="k">int</span>)oEdge.<span class="k">size</span>())) {
+        <span class="k">bool</span> pickS;
+        <span class="k">if</span> (j == (<span class="k">int</span>)oEdge.<span class="k">size</span>()) pickS = <span class="k">true</span>;
+        <span class="k">else</span> <span class="k">if</span> (i == (<span class="k">int</span>)sEdge.<span class="k">size</span>()) pickS = <span class="k">false</span>;
+        <span class="k">else</span> <span class="k">if</span> (preferS) pickS = (sEdge[i].w + mid &lt;= oEdge[j].w);
+        <span class="k">else</span> pickS = (sEdge[i].w + mid &lt; oEdge[j].w);
+        <span class="k">const</span> Edge &amp;e = pickS ? sEdge[i++] : oEdge[j++];
+        <span class="k">int</span> fu = <span class="f">find_fa</span>(e.u), fv = <span class="f">find_fa</span>(e.v);
+        <span class="k">if</span> (fu != fv) {
+            fa[fu] = fv;
+            sum += e.w + (pickS ? mid : <span class="n">0</span>);
+            scnt += pickS;
+            ++used;
+        }
+    }
+    <span class="k">return</span> {sum, scnt, used};
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; S &gt;&gt; K;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        <span class="k">if</span> (u == S || v == S) sEdge.<span class="k">push_back</span>({u, v, w});
+        <span class="k">else</span> oEdge.<span class="k">push_back</span>({u, v, w});
+    }
+    <span class="k">auto</span> cmp = [](<span class="k">const</span> Edge &amp;a, <span class="k">const</span> Edge &amp;b) { <span class="k">return</span> a.w &lt; b.w; };
+    <span class="k">sort</span>(sEdge.<span class="k">begin</span>(), sEdge.<span class="k">end</span>(), cmp);
+    <span class="k">sort</span>(oEdge.<span class="k">begin</span>(), oEdge.<span class="k">end</span>(), cmp);
+
+    <span class="k">const</span> <span class="k">int</span> LIM = <span class="n">30005</span>;
+    <span class="k">auto</span> [sMax, maxDeg, used1] = <span class="f">check</span>(-LIM, <span class="k">true</span>);
+    <span class="k">auto</span> [sMin, minDeg, used2] = <span class="f">check</span>(LIM, <span class="k">false</span>);
+    <span class="k">if</span> (used1 &lt; n - <span class="n">1</span> || K &lt; minDeg || K &gt; maxDeg) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"Impossible\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="k">int</span> l = -LIM, r = LIM;
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">while</span> (l &lt;= r) {
+        <span class="k">int</span> mid = l + ((r - l) &gt;&gt; <span class="n">1</span>);
+        <span class="k">auto</span> [sum, deg, used] = <span class="f">check</span>(mid, <span class="k">true</span>);
+        <span class="k">if</span> (deg &gt;= K) {
+            ans = sum - <span class="n">1LL</span> * mid * K;
+            l = mid + <span class="n">1</span>;
+        } <span class="k">else</span> {
+            r = mid - <span class="n">1</span>;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b124">关键片段拆解</div><table class="lines"><thead><tr><th id="b125">片段</th><th id="b126">作用</th></tr></thead><tbody><tr><td id="b127"><code>check(-LIM, true) 与 check(LIM, false)</code></td><td id="b128">分别求生成树中点 s 能达到的最大度数 maxDeg 与最小度数 minDeg，一并完成连通性与度数区间合法性校验。</td></tr><tr><td id="b129"><code>const int LIM = 30005</code></td><td id="b130">边权上限为 30000，取 30005 可保证所有 sEdge 在两端点严格领先或落后于任意 oEdge。</td></tr></tbody></table><div class="box warn"><div class="t" id="b131">这题最容易错的地方</div><ul><li id="b132">仅判断 sEdge.size() < K 不足以判无解：存在重边/环时最大可达度数可能小于边数，且去掉 s 后若连通块超过 K 个则最小度数大于 K。</li><li id="b133">m 高达 5×10⁵，若在每次 check 内部重新 std::sort 全部边会直接 TLE，必须提前分拆排序再双指针归并。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b134">延伸阅读 / 参考</div><ul><li id="b135">OI Wiki：WQS 二分</li><li id="b136">2016 年 IOI Aliens 题解与国家集训队论文</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握带权二分消除个数/段数限制的几何本质、共线平局处理以及与 Kruskal、斜率优化、树形 DP 的经典联动。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · WQS 二分（带权二分）：用切线斜率消掉「恰好选 K 个」的维度</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 几何推导与三点共线处理：为什么 cnt 可能永远跳不过目标 K</a><a class="rt-i lv1" href="#b33" data-t="b33">落地 · WQS 二分落地：恰好选 need 条白边的最小生成树</a><a class="rt-i lv1" href="#b48" data-t="b48">说明 · WQS 二分 + 斜率优化：如何把二维分段 DP 压成 O(n log V)</a><a class="rt-i lv1" href="#b62" data-t="b62">落地 · 用法 · WQS 二分 + 斜率优化：序列恰好分 m 段的最小代价</a><a class="rt-i lv2" href="#b76" data-t="b76">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b81" data-t="b81">自己动手复现</a><a class="rt-i lv1" href="#b84" data-t="b84">数学补给 · 数学补给：如何判定函数凹凸性与估算二分边界</a><a class="rt-i lv2" href="#b87" data-t="b87">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b91" data-t="b91">挑战题 · [八省联考 2018] 林克卡特树</a><a class="rt-i lv1" href="#b113" data-t="b113">挑战 2 · 最小度限制生成树</a><a class="rt-i lv2" href="#b134" data-t="b134">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="137.html">← 137 DP 优化（五）：决策单调性与四边形不等式优化</a><a href="139.html">139 经典组合博弈：Bash、Wythoff 与 Fibonacci →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """已做过的题目清单（来自用户洛谷做题记录截图）。
 
-凡是出现在这里的题号，第 21 节及之后的例题 / 挑战题 / 挑战2 都不能再用。
+凡是出现在这里的题号，含 challenge2 的进阶节（及后续待编写新节）的例题 / 挑战题 / 挑战2 都不能再用。
 """
 import glob
 import importlib
@@ -45,14 +45,16 @@ def lesson_problems(lesson):
 
 
 def main():
+    import curriculum
+    all_ids = [m["id"] for m in curriculum.all_lessons()]
     print("已做过的题号共 %d 个\n" % len(DONE))
-    for lid in range(21, 61):
+    for lid in all_ids:
         path = os.path.join(HERE, "lessons", "l%02d.py" % lid)
         if not os.path.exists(path):
             continue
         mod = importlib.import_module("lessons.l%02d" % lid)
         L = getattr(mod, "LESSONS", [None])[0]
-        if not L:
+        if not L or not L.get("challenge2"):
             continue
         hits = [(where, pid) for where, pid in lesson_problems(L) if pid in DONE]
         if hits:
@@ -61,7 +63,7 @@ def main():
                 print("     %-40s %s" % (where, pid))
     print("\n--- 全课程重复出现的题号（同一题在多节用到）---")
     seen = {}
-    for lid in range(1, 61):
+    for lid in all_ids:
         path = os.path.join(HERE, "lessons", "l%02d.py" % lid)
         if not os.path.exists(path):
             continue

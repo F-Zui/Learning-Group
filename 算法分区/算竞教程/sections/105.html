@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Splay 伸展树与文艺平衡树 · 算竞教程</title>
+<meta name="description" content="掌握 Splay 的同侧双旋（zig-zig）均摊机制与双哨兵区间提取，用同一套骨架完成文艺平衡树、权值查询、批量插删与动态字符串哈希。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="105" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 105 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>105 · Splay 伸展树与文艺平衡树</h1><div class="sub" id="b0">掌握 Splay 的同侧双旋（zig-zig）均摊机制与双哨兵区间提取，用同一套骨架完成文艺平衡树、权值查询、批量插删与动态字符串哈希。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 80 分钟</span><span>Splay</span><span>双旋</span><span>区间翻转</span></div><p id="b1">相比依赖随机优先级的 Treap，<b>Splay（伸展树）</b>不存随机值、高度或颜色，仅靠「双旋优先把访问节点转到根或指定祖先之下」即可保证严格均摊 O(log n)；同时天然维护父指针 <code>fa[]</code>，能从任意节点编号瞬间反查序列排名，也是动态树 LCT 的底层核心。</p><p id="b2">本节按主题串联三套高频落地：<b>序列 Splay（双哨兵文艺平衡树）</b>、<b>权值 Splay（±INF 哨兵统一删点与查询）</b>，以及<b>综合序列 Splay（批量插删、内存回收、双标记与最大子段和）</b>。</p><div class="quote" id="b3">Splay 不追求每一步都严格平衡，而是靠 zig-zig 同侧双旋在访问深链时把链长折半，用势能换来均摊 O(log n) 的全能序列操作。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">Splay 伸展树：维护父指针的均摊 O(log n) 平衡树</b><span class="icover" id="b5">覆盖：6 行 Splay 骨架 / 三类旋转对照 / 双哨兵区间映射</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">自适应二叉搜索树：维护左右儿子 <code>ch[u][0/1]</code> 与父指针 <code>fa[u]</code>，不存任何平衡标记，每次访问节点 x 后调用 <code>splay(x, goal)</code> 将其旋转至 <code>goal</code> 的直接儿子位置（<code>goal = 0</code> 即转到根）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">均摊 O(log n) 完成区间提取、翻转、插入、删除、赋值与聚合统计；</li><li id="b8">支持由已知节点编号 <code>pos[id]</code> 直接 <code>splay</code> 上爬求当前排名；</li><li id="b9">双哨兵套路 <code>splay(kth(l), 0); splay(kth(r + 2), root);</code> 把闭区间 <code>[l, r]</code> 完整隔离在 <code>ch[ch[root][1]][0]</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">6 行 Splay 伸展核心骨架</div><pre id="b11"><code><span class="k">inline</span> <span class="k">int</span> <span class="f">get</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x, <span class="k">int</span> goal = <span class="n">0</span>) {
+    <span class="k">while</span> (fa[x] != goal) {
+        <span class="k">int</span> y = fa[x], z = fa[y];
+        <span class="k">if</span> (z != goal) <span class="f">rotate</span>(<span class="f">get</span>(x) == <span class="f">get</span>(y) ? y : x); <span class="c">// 同侧先转父 y</span>
+        <span class="f">rotate</span>(x);
+    }
+    <span class="k">if</span> (!goal) root = x;
+}</code></pre><table><thead><tr><th id="b12">旋转类型</th><th id="b13">条件</th><th id="b14">执行序列</th><th id="b15">对链长的压缩效果</th></tr></thead><tbody><tr><td id="b16">zig（单旋）</td><td id="b17">fa[x] == goal</td><td id="b18">rotate(x)</td><td id="b19">收尾一步，常数次势能变化</td></tr><tr><td id="b20">zig-zig（同侧双旋）</td><td id="b21">get(x) == get(y)</td><td id="b22">rotate(y); rotate(x)</td><td id="b23">核心压链操作，势能项严格消去</td></tr><tr><td id="b24">zig-zag（异侧双旋）</td><td id="b25">get(x) != get(y)</td><td id="b26">rotate(x); rotate(x)</td><td id="b27">把折线摊平为左右两棵更平衡子树</td></tr></tbody></table><figure class="dia dia-array"><figcaption id="b28">加双哨兵后：原序列 [1, 2, 3, 4, 5] 翻转区间 [1, 4] 前后的位置映射</figcaption><div class="darr"><div class="dcell"><i>0</i><b>哨兵L</b><u>转到根(l)</u></div><div class="dcell hl"><i>1</i><b>4</b></div><div class="dcell hl"><i>2</i><b>3</b></div><div class="dcell hl"><i>3</i><b>2</b></div><div class="dcell hl"><i>4</i><b>1</b></div><div class="dcell"><i>5</i><b>5</b><u>转到右儿(r+2)</u></div><div class="dcell"><i>6</i><b>哨兵R</b></div></div><div class="dnote">原 [l, r]=[1, 4] 对应带哨兵下标 [2, 5]（1-based）；把第 1 个（哨兵L）转到根，第 6 个（值 5）转到根右儿，左子树恰好是 [1,2,3,4]，翻转后变为 [4,3,2,1]。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b29"><div class="tq">为什么在 Splay 里查完一个节点（如查找前驱、第 k 小或定位某个位置）后，也必须调用一次 splay(u, 0)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不 splay 只读查找会直接破坏均摊复杂度保证，导致 TLE。理由：Splay 允许树在某一时刻暂时很深，但前提是每次耗费 O(d) 时间走到深度 d 的节点时，必须顺手把它伸展到根把深链压扁，这样高昂的访问开销才能由势能下降来买单；如果只查不转，同一条深度 O(n) 的链就能被反复查询 m 次而毫无改善。常见错路：查询操作直接返回结果却忘了 splay，结果在链状测试点超时。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b30">为什么 Splay 必须区分同侧双旋（zig-zig）与异侧双旋（zig-zag）</b><span class="dcover" id="b31">覆盖：zig-zig 压链拓扑 / 势能均摊 O(log n)</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b32">问题：若每次访问 x 只做简单单旋（<code>while (fa[x] != goal) rotate(x)</code>），反复查长度为 n 的单链底端仍会退化为 O(n)。为何「同侧先转父 y」这一行差异就能保证均摊 O(log n)？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b33">第一步：同侧双旋的拓扑压链效应</span></div><p id="b34">当 x、y、z 三点共斜线（<code>get(x) == get(y)</code>）时，先 <code>rotate(y)</code> 把父节点提到祖父上方，再 <code>rotate(x)</code> 把 x 提至最顶。对一条深度为 d 的单链连续执行同侧双旋，沿途节点会被成对折向两侧，整条链深瞬间压缩至约 d / 2。</p><figure class="dia dia-btree"><figcaption id="b35">同侧双旋（zig-zig，先转 y 再转 x）前后的局部形态</figcaption><svg class="btree" viewBox="0 0 408 418" width="408" height="418" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="73.0" text-anchor="middle">L</text><path class="bt-edge" d="M204.0 48.0 L255.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="238.5" y="73.0" text-anchor="middle">R</text><path class="bt-edge" d="M255.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="213.0" y="165.0" text-anchor="middle">L</text><path class="bt-edge" d="M255.0 140.0 L306.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="289.5" y="165.0" text-anchor="middle">R</text><path class="bt-edge" d="M306.0 232.0 L255.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="289.5" y="257.0" text-anchor="middle">L</text><path class="bt-edge" d="M306.0 232.0 L357.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="340.5" y="257.0" text-anchor="middle">R</text><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">x(新根)</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">A</text><rect class="bt-box" x="222.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="130.0" text-anchor="middle">y(原父)</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">B</text><rect class="bt-box" x="273.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="222.0" text-anchor="middle">z(原祖)</text><rect class="bt-box" x="222.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="314.0" text-anchor="middle">C</text><rect class="bt-box" x="324.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="314.0" text-anchor="middle">D</text></svg><div class="dnote">原形态是 z-&gt;y-&gt;x 左偏三点共线（A,B 挂 x 两侧，C 挂 y 右，D 挂 z 右）；先转 y 把 y 提到 z 上方，再转 x 提到最顶，长链上连续双旋会使深度近似减半。</div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b36">验证：若跳过 <code>rotate(y)</code> 只连转 x，单链其余 n - 1 个节点只是整体下移一格，链长完全不缩短。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b37">第二步：势能函数 Φ = Σ log₂ s(u) 的望远镜消去</span></div><p id="b38">令 <code>r(u) = log₂ s(u)</code>，仅在同侧双旋时才能借助凹函数不等式推出单步均摊代价 <code>ΔΦ + 2 ≤ 3(r'(x) - r(x))</code>。将整条伸展路径相加，中间项裂项相消，总均摊代价严格 ≤ <code>3 log₂ n + 1 = O(log n)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b39">验证：m 次任意伸展操作总耗时严格 O((n + m) log n)，不依赖任何随机假设。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b40">结论：「同侧先转父 y、异侧连转 x」是 Splay 势能引理成立的充要核心，绝不可简化为纯单旋。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b41"><div class="tq">如果把 splay 里的 if (z != goal) rotate(get(x) == get(y) ? y : x); 删掉，只留 while (fa[x] != goal) rotate(x);，能构造出什么卡掉它的数据？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：很容易构造出 O(n^2) 的卡常/超时数据。理由：按 1, 2, ..., n 依次插入后，整棵树变成一条深度为 n 的左链；如果每次反复查询当前最深的叶子并只做单旋，单旋只会把该节点提上去而把原链其余 n-1 个节点整体下推一层，树高始终维持在 n 附近，m 次查询耗时 Θ(nm)。常见错路：以为只要转到根就能平衡，忽略了同侧双旋才是势能定理成立的必要条件。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b42">Splay 实现文艺平衡树：双哨兵提取任意区间 [l, r] 并翻转</b><span class="cover" id="b43">覆盖：洛谷 P3391 / Splay 双哨兵与区间提取</span></div><div class="walk-req"><b>需求</b><p id="b44">例题 · 【模板】文艺平衡树 · <a href="https://www.luogu.com.cn/problem/P3391" target="_blank" rel="noopener">洛谷 P3391</a> <span class="badge diff">提高+</span> —— 初始排列 1..n（n, m ≤ 10<sup>5</sup>），执行 m 次区间 [l, r] 翻转后输出最终序列。</p><div class="cap" id="b45">样例</div><pre id="b46"><code>输入：
+<span class="n">5</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">4</span>
+
+输出：
+<span class="n">4</span> <span class="n">3</span> <span class="n">2</span> <span class="n">1</span> <span class="n">5</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">1</span> ① 双哨兵设计与 O(n) 分治建树</div><p id="b48">在序列两端放入下标 1 与 n + 2 的哨兵（原第 i 位对应树中第 i + 1 位），用中点分治 <code>build(1, n + 2, 0)</code> 一次性建成严格平衡树。</p><div class="cap" id="b49">O(n) 分治建树</div><pre id="b50"><code><span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> f) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, u = ++tot;
+    fa[u] = f; val[u] = a[mid];
+    ch[u][<span class="n">0</span>] = <span class="f">build</span>(l, mid - <span class="n">1</span>, u);
+    ch[u][<span class="n">1</span>] = <span class="f">build</span>(mid + <span class="n">1</span>, r, u);
+    <span class="f">push_up</span>(u); <span class="k">return</span> u;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b51">左右哨兵消除了 l = 1 或 r = n 时的边界特判，分治建树比逐点插入更快且初始树高严格 ⌈log₂ n⌉。</p></div></div><div class="walk-step"><div class="ws-h" id="b52"><span class="ws-n">2</span> ② rotate 6 条边重连与区间提取流程</div><p id="b53"><code>rotate(x)</code> 改接 6 条指针时，对内侧儿子 <code>ch[x][k ^ 1]</code> 务必判非空再改 <code>fa[]</code>；每次操作由 <code>kth</code> 沿途 <code>push_down</code> 定位后伸展提取 <code>ch[y][0]</code>。</p><div class="cap" id="b54">Splay 旋转（必须判空再改 fa）</div><pre id="b55"><code><span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">get</span>(x);
+    <span class="k">if</span> (z) ch[z][<span class="f">get</span>(y)] = x;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y; fa[y] = x; fa[x] = z;
+    <span class="f">push_up</span>(y); <span class="f">push_up</span>(x);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b56">Splay 提取区间 [l, r] 并翻转的执行流程</figcaption><div class="dflow"><div class="dn">读入操作区间 [l, r]（1-based，哨兵在位置 1 与 n+2）</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>int x = kth(l), y = kth(r + 2);</code></div><div class="dt">沿途 push_down 找到原第 l-1 与 r+1 位置的节点</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>splay(x, 0); splay(y, x);</code></div><div class="dt">把 x 旋到根，把 y 旋到 x 的右儿子</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>rev[ch[y][0]] ^= 1;</code></div><div class="dt">此时 ch[y][0] 恰好是区间 [l, r]，直接打翻转标记</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b57">不判空直接写 <code>fa[0] = y</code> 会污染空节点 0 的父指针，引发后续 <code>while (fa[x] != 0)</code> 死循环。</p></div></div><div class="walk-step"><div class="ws-h" id="b58"><span class="ws-n">3</span> ③ 完整程序</div><p id="b59">中序遍历跳过值为 0 与 n + 1 的两哨兵即可输出答案，稳定通过洛谷 P3391：</p><div class="cap" id="b60">洛谷 P3391 · Splay 文艺平衡树完整代码</div><pre id="b61"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">int</span> ch[MAXN][<span class="n">2</span>], fa[MAXN], val[MAXN], sz[MAXN];
+<span class="k">bool</span> rev[MAXN];
+<span class="k">int</span> a[MAXN], root = <span class="n">0</span>, tot = <span class="n">0</span>, n, m;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    sz[u] = sz[ch[u][<span class="n">0</span>]] + sz[ch[u][<span class="n">1</span>]] + <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_down</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (rev[u]) {
+        <span class="k">swap</span>(ch[u][<span class="n">0</span>], ch[u][<span class="n">1</span>]);
+        <span class="k">if</span> (ch[u][<span class="n">0</span>]) rev[ch[u][<span class="n">0</span>]] ^= <span class="n">1</span>;
+        <span class="k">if</span> (ch[u][<span class="n">1</span>]) rev[ch[u][<span class="n">1</span>]] ^= <span class="n">1</span>;
+        rev[u] = <span class="k">false</span>;
+    }
+}
+
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">get</span>(x);
+    <span class="k">if</span> (z) ch[z][<span class="f">get</span>(y)] = x;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    fa[x] = z;
+    <span class="f">push_up</span>(y);
+    <span class="f">push_up</span>(x);
+}
+
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x, <span class="k">int</span> goal = <span class="n">0</span>) {
+    <span class="k">while</span> (fa[x] != goal) {
+        <span class="k">int</span> y = fa[x], z = fa[y];
+        <span class="k">if</span> (z != goal) <span class="f">rotate</span>(<span class="f">get</span>(x) == <span class="f">get</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+    <span class="k">if</span> (!goal) root = x;
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> f) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = ++tot;
+    fa[u] = f;
+    val[u] = a[mid];
+    ch[u][<span class="n">0</span>] = <span class="f">build</span>(l, mid - <span class="n">1</span>, u);
+    ch[u][<span class="n">1</span>] = <span class="f">build</span>(mid + <span class="n">1</span>, r, u);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (<span class="k">true</span>) {
+        <span class="f">push_down</span>(u);
+        <span class="k">int</span> lsz = sz[ch[u][<span class="n">0</span>]];
+        <span class="k">if</span> (k &lt;= lsz) u = ch[u][<span class="n">0</span>];
+        <span class="k">else</span> <span class="k">if</span> (k == lsz + <span class="n">1</span>) <span class="k">return</span> u;
+        <span class="k">else</span> { k -= lsz + <span class="n">1</span>; u = ch[u][<span class="n">1</span>]; }
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">vector</span>&lt;<span class="k">int</span>&gt; &amp;out) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">push_down</span>(u);
+    <span class="f">dfs</span>(ch[u][<span class="n">0</span>], out);
+    <span class="k">if</span> (val[u] &gt;= <span class="n">1</span> &amp;&amp; val[u] &lt;= n) out.<span class="k">push_back</span>(val[u]);
+    <span class="f">dfs</span>(ch[u][<span class="n">1</span>], out);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n + <span class="n">2</span>; ++i) a[i] = i - <span class="n">1</span>;
+    root = <span class="f">build</span>(<span class="n">1</span>, n + <span class="n">2</span>, <span class="n">0</span>);
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> l, r;
+        <span class="k">cin</span> &gt;&gt; l &gt;&gt; r;
+        <span class="k">int</span> x = <span class="f">kth</span>(l), y = <span class="f">kth</span>(r + <span class="n">2</span>);
+        <span class="f">splay</span>(x, <span class="n">0</span>);
+        <span class="f">splay</span>(y, x);
+        rev[ch[y][<span class="n">0</span>]] ^= <span class="n">1</span>;
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ans;
+    ans.<span class="f">reserve</span>(n);
+    <span class="f">dfs</span>(root, ans);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">if</span> (i) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+        <span class="k">cout</span> &lt;&lt; ans[i];
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b62"><code>kth(l)</code> 与 <code>kth(r + 2)</code> 已清干净两条根到点路径上的标记，<code>splay</code> 只重排路径节点不会引入脏标记；总时间均摊 O((n + m) log n)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b63">竞赛用法：<code>splay(kth(l), 0); splay(kth(r + 2), root);</code> 是序列 Splay 的万金油入口，可直接扩展到区间加、区间赋值、批量插删与哈希维护。</p><div class="tags" id="b64"><span>模型：序列 Splay</span> <span>均摊 O((n+m) log n)</span> <span>坑：空节点 fa[0] 被污染</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b65"><div class="tq">在 Splay 文艺平衡树中，执行完 rev[ch[y][0]] ^= 1 后，需要调用 push_up(y) 和 push_up(x) 吗？如果是区间加或区间赋值呢？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：纯区间翻转不需要再 push_up，但只要维护了区间和、前后缀最大子段和或区间最值，打完标记修改完子树信息后必须依次 push_up(y) 再 push_up(x)。理由：翻转只交换左右顺序而不改变子树大小 sz，所以仅维护 sz 时父节点信息不变；但如果是区间赋值或翻转改变了 lmax/rmax，ch[y][0] 的聚合值变了，若不立刻 push_up(y) 和 push_up(x)，根节点和 y 就会缓存旧的区间统计值。常见错路：把文艺平衡树的模板直接搬去维护区间和，忘了在打标记后 push_up(y) 和 push_up(x)。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b66">权值 Splay：±INF 双哨兵消除删除与边界特判</b><span class="icover" id="b67">覆盖：权值 Splay 接口表 / ±INF 哨兵偏移规则</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b68">以节点权值 <code>val</code> 满足 BST 序并附带重复计数 <code>cnt[u]</code> 的 Splay；初始化时预先插入 <code>-INF</code> 与 <code>+INF</code> 两个极值哨兵节点。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b69">确保任意合法查询值的前驱与后继必然存在，彻底消除空树与极值边界讨论；</li><li id="b70">将删点统一为「前驱转根、后继转右儿、直接摘除 <code>ch[nxt][0]</code>」的无分支写法；</li><li id="b71">均摊 O(log n) 支持 6 种普通平衡树动态操作。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b72">核心接口</th><th id="b73">实现要点与哨兵偏移</th></tr></thead><tbody><tr><td id="b74">find_val(v)</td><td id="b75">沿 BST 走到最接近 v 的节点并 splay 到根</td></tr><tr><td id="b76">neighbor(v, d)</td><td id="b77">d=0 前驱 / d=1 后继；沿反方向走到底后务必 splay(u, 0)</td></tr><tr><td id="b78">erase_val(v)</td><td id="b79">splay(pre, 0); splay(nxt, pre); 删或减 cnt[ch[nxt][0]]</td></tr><tr><td id="b80">get_rank(v)</td><td id="b81">前驱 pre 转根后返回 sz[ch[pre][0]] + cnt[pre]（哨兵与 +1 抵消）</td></tr><tr><td id="b82">get_kth(k)</td><td id="b83">外部传参 k + 1 跳过左哨兵 -INF，命中后 splay(u, 0)</td></tr></tbody></table></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b84">用法 · 权值 Splay：用哨兵 ±INF 统一普通平衡树的前驱、后继与删点</b><span class="cover" id="b85">覆盖：权值 Splay 与 ±INF 哨兵 / 洛谷 P3369</span></div><div class="walk-req"><b>需求</b><p id="b86">对应题目：<a href="https://www.luogu.com.cn/problem/P3369" target="_blank" rel="noopener">洛谷 P3369 【模板】普通平衡树</a> <span class="badge diff">提高+</span> —— 以权值 Splay（带 <code>cnt</code> 与 ±INF 哨兵）支持 n ≤ 10<sup>5</sup> 次插删、排名、第 k 小与前驱后继。</p><div class="cap" id="b87">样例</div><pre id="b88"><code>输入：
+<span class="n">10</span>
+<span class="n">1</span> <span class="n">106465</span>
+<span class="n">4</span> <span class="n">1</span>
+<span class="n">1</span> <span class="n">317721</span>
+<span class="n">1</span> <span class="n">460929</span>
+<span class="n">1</span> <span class="n">644985</span>
+<span class="n">1</span> <span class="n">84185</span>
+<span class="n">1</span> <span class="n">89851</span>
+<span class="n">6</span> <span class="n">81968</span>
+<span class="n">1</span> <span class="n">492737</span>
+<span class="n">5</span> <span class="n">493598</span>
+
+输出：
+<span class="n">106465</span>
+<span class="n">84185</span>
+<span class="n">492737</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b89"><span class="ws-n">1</span> ① find_val 与前驱/后继查询 neighbor</div><p id="b90">先 <code>find_val(v)</code> 把最接近 v 的节点转到根；若根已满足严格小于/大于 v 则直接返回，否则从对应子树一路往反方向走到底并 <code>splay(u, 0)</code>。</p><div class="cap" id="b91">权值定位与前驱后继</div><pre id="b92"><code><span class="k">void</span> <span class="f">find_val</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (ch[u][v &gt; val[u]] &amp;&amp; val[u] != v) u = ch[u][v &gt; val[u]];
+    <span class="f">splay</span>(u, <span class="n">0</span>);
+}
+<span class="k">int</span> <span class="f">neighbor</span>(<span class="k">int</span> v, <span class="k">int</span> d) { <span class="c">// d=0 前驱, d=1 后继</span>
+    <span class="f">find_val</span>(v);
+    <span class="k">if</span> ((val[root] &lt; v &amp;&amp; d == <span class="n">0</span>) || (val[root] &gt; v &amp;&amp; d == <span class="n">1</span>)) <span class="k">return</span> root;
+    <span class="k">int</span> u = ch[root][d];
+    <span class="k">while</span> (ch[u][d ^ <span class="n">1</span>]) u = ch[u][d ^ <span class="n">1</span>];
+    <span class="f">splay</span>(u, <span class="n">0</span>);
+    <span class="k">return</span> u;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b93"><code>while (ch[u][d ^ 1])</code> 可能走过深链，终点补一次 <code>splay(u, 0)</code> 才能保证均摊 O(log n)。</p></div></div><div class="walk-step"><div class="ws-h" id="b94"><span class="ws-n">2</span> ② 前驱转根、后继转右儿极简删点</div><p id="b95">定位前驱 <code>pre</code> 与后继 <code>nxt</code> 后执行 <code>splay(pre, 0); splay(nxt, pre);</code>，此时 <code>ch[nxt][0]</code> 唯一对应值为 v 的节点，减 <code>cnt</code> 或置 0 即可。</p><div class="cap" id="b96">无分类讨论的 Splay 删除</div><pre id="b97"><code><span class="k">void</span> <span class="f">erase_val</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> pre = <span class="f">neighbor</span>(v, <span class="n">0</span>), nxt = <span class="f">neighbor</span>(v, <span class="n">1</span>);
+    <span class="f">splay</span>(pre, <span class="n">0</span>); <span class="f">splay</span>(nxt, pre);
+    <span class="k">int</span> del = ch[nxt][<span class="n">0</span>];
+    <span class="k">if</span> (cnt[del] &gt; <span class="n">1</span>) { --cnt[del]; <span class="f">splay</span>(del, <span class="n">0</span>); }
+    <span class="k">else</span> { ch[nxt][<span class="n">0</span>] = <span class="n">0</span>; <span class="f">push_up</span>(nxt); <span class="f">push_up</span>(pre); }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b98">预先插入 <code>±INF</code> 后，任意合法值 v 的前驱和后继必然存在，删点压缩到 8 行。</p></div></div><div class="walk-step"><div class="ws-h" id="b99"><span class="ws-n">3</span> ③ 完整程序</div><p id="b100">可直接提交洛谷 P3369 的权值 Splay 完整 C++17 代码：</p><div class="cap" id="b101">洛谷 P3369 · 权值 Splay 完整代码</div><pre id="b102"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
+
+<span class="k">int</span> ch[MAXN][<span class="n">2</span>], fa[MAXN], val[MAXN], cnt[MAXN], sz[MAXN];
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    sz[u] = sz[ch[u][<span class="n">0</span>]] + sz[ch[u][<span class="n">1</span>]] + cnt[u];
+}
+
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">get</span>(x);
+    <span class="k">if</span> (z) ch[z][<span class="f">get</span>(y)] = x;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    fa[x] = z;
+    <span class="f">push_up</span>(y);
+    <span class="f">push_up</span>(x);
+}
+
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x, <span class="k">int</span> goal = <span class="n">0</span>) {
+    <span class="k">while</span> (fa[x] != goal) {
+        <span class="k">int</span> y = fa[x], z = fa[y];
+        <span class="k">if</span> (z != goal) <span class="f">rotate</span>(<span class="f">get</span>(x) == <span class="f">get</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+    <span class="k">if</span> (!goal) root = x;
+}
+
+<span class="k">void</span> <span class="f">insert_val</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = root, f = <span class="n">0</span>;
+    <span class="k">while</span> (u &amp;&amp; val[u] != v) {
+        f = u;
+        u = ch[u][v &gt; val[u]];
+    }
+    <span class="k">if</span> (u) {
+        ++cnt[u];
+    } <span class="k">else</span> {
+        u = ++tot;
+        <span class="k">if</span> (f) ch[f][v &gt; val[f]] = u;
+        fa[u] = f;
+        val[u] = v;
+        cnt[u] = sz[u] = <span class="n">1</span>;
+    }
+    <span class="f">splay</span>(u, <span class="n">0</span>);
+}
+
+<span class="k">void</span> <span class="f">find_val</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (ch[u][v &gt; val[u]] &amp;&amp; val[u] != v) u = ch[u][v &gt; val[u]];
+    <span class="f">splay</span>(u, <span class="n">0</span>);
+}
+
+<span class="k">int</span> <span class="f">neighbor</span>(<span class="k">int</span> v, <span class="k">int</span> d) {
+    <span class="f">find_val</span>(v);
+    <span class="k">if</span> ((val[root] &lt; v &amp;&amp; d == <span class="n">0</span>) || (val[root] &gt; v &amp;&amp; d == <span class="n">1</span>)) <span class="k">return</span> root;
+    <span class="k">int</span> u = ch[root][d];
+    <span class="k">while</span> (ch[u][d ^ <span class="n">1</span>]) u = ch[u][d ^ <span class="n">1</span>];
+    <span class="f">splay</span>(u, <span class="n">0</span>);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">erase_val</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> pre = <span class="f">neighbor</span>(v, <span class="n">0</span>);
+    <span class="k">int</span> nxt = <span class="f">neighbor</span>(v, <span class="n">1</span>);
+    <span class="f">splay</span>(pre, <span class="n">0</span>);
+    <span class="f">splay</span>(nxt, pre);
+    <span class="k">int</span> del = ch[nxt][<span class="n">0</span>];
+    <span class="k">if</span> (cnt[del] &gt; <span class="n">1</span>) {
+        --cnt[del];
+        <span class="f">splay</span>(del, <span class="n">0</span>);
+    } <span class="k">else</span> {
+        ch[nxt][<span class="n">0</span>] = <span class="n">0</span>;
+        <span class="f">push_up</span>(nxt);
+        <span class="f">push_up</span>(pre);
+    }
+}
+
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> pre = <span class="f">neighbor</span>(v, <span class="n">0</span>);
+    <span class="f">splay</span>(pre, <span class="n">0</span>);
+    <span class="c">// 左子树全小于 pre，加上 pre 自身（含左哨兵 -INF），正好减去左哨兵的 1</span>
+    <span class="k">return</span> sz[ch[pre][<span class="n">0</span>]] + cnt[pre];
+}
+
+<span class="k">int</span> <span class="f">get_kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (<span class="k">true</span>) {
+        <span class="k">int</span> lsz = sz[ch[u][<span class="n">0</span>]];
+        <span class="k">if</span> (k &lt;= lsz) u = ch[u][<span class="n">0</span>];
+        <span class="k">else</span> <span class="k">if</span> (k &lt;= lsz + cnt[u]) { <span class="f">splay</span>(u, <span class="n">0</span>); <span class="k">return</span> val[u]; }
+        <span class="k">else</span> { k -= lsz + cnt[u]; u = ch[u][<span class="n">1</span>]; }
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="f">insert_val</span>(-INF);
+    <span class="f">insert_val</span>(INF);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">while</span> (n--) {
+        <span class="k">int</span> opt, x;
+        <span class="k">cin</span> &gt;&gt; opt &gt;&gt; x;
+        <span class="k">if</span> (opt == <span class="n">1</span>) <span class="f">insert_val</span>(x);
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">2</span>) <span class="f">erase_val</span>(x);
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">3</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_rank</span>(x) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">4</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_kth</span>(x + <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">5</span>) <span class="k">cout</span> &lt;&lt; val[<span class="f">neighbor</span>(x, <span class="n">0</span>)] &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">6</span>) <span class="k">cout</span> &lt;&lt; val[<span class="f">neighbor</span>(x, <span class="n">1</span>)] &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b103">通过前驱 <code>pre</code> 计算排名即使 x 不在树中也完全正确；第 k 小务必传入 <code>k + 1</code> 跳过左哨兵 <code>-INF</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b104">竞赛用法：哨兵法让权值 Splay 删点零分类讨论，适合需要同时维护父指针或将权值与启发式合并结合的场景。</p><div class="tags" id="b105"><span>模型：权值 Splay</span> <span>均摊 O(n log n)</span> <span>坑：忘跳左哨兵 k+1</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b106"><div class="tq">权值 Splay 在 get_rank(x) 时，如果不走 neighbor(x, 0)，而是先 find_val(x) 再返回 sz[ch[root][0]]，会在什么情况下出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：当 x 不在平衡树中时，直接 find_val(x) 返回 sz[ch[root][0]] 可能多算或少算 1。理由：若 x 不在树中，find_val(x) 最终停在离 x 最近的叶子节点 u，u 的权值可能小于 x（此时 u 本身也应该算进比 x 小的集合），也可能大于 x（此时不算）。常见错路：只考虑 x 一定在树中的情况，一遇到允许查询不存在元素排名的题目（如 P6136）立刻 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b107">序列 Splay 进阶：垃圾回收池、双标记交互与最大子段和</b><span class="icover" id="b108">覆盖：双哨兵坐标表 / 内存回收 / 双标记优先级</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b109">在双哨兵序列 Splay 上扩展区间四元组（<code>sum / lmax / rmax / tmax</code>）、双懒标记（赋值 <code>has_same</code> 优先于翻转 <code>rev</code>）以及废弃节点回收栈 <code>rubbish[]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b110">在 5×10<sup>5</sup> 静态节点池内扛住累计 4×10<sup>6</sup> 次批量插删（删子树时递归回收编号）；</li><li id="b111">均摊 O(log n) 支持区间批量插入/删除、统一赋值、翻转、求和与全局非空最大子段和；</li><li id="b112">批量插入 <code>cnt</code> 个数先 <code>build</code> 成小树再一次性挂载，单次仅 O(cnt + log n)。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b113">操作与标记规则</th><th id="b114">精确写法与避坑要点</th></tr></thead><tbody><tr><td id="b115">INSERT pos cnt</td><td id="b116">提取 kth(pos + 1) 与 kth(pos + 2)，将 build(1, cnt, y) 挂入 ch[y][0]</td></tr><tr><td id="b117">区间 [pos, pos+cnt-1]</td><td id="b118">提取 kth(pos) 与 kth(pos + cnt + 1)（含左哨兵偏移），目标即 ch[y][0]</td></tr><tr><td id="b119">赋值 vs 翻转</td><td id="b120">apply_same 直接清 rev = false；apply_rev 互换 ch[0/1] 与 lmax/rmax</td></tr><tr><td id="b121">非空最大子段和</td><td id="b122">tmax[0] = -INF 且两哨兵 val = -INF，防全负数序列误选空节点或哨兵</td></tr></tbody></table></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b123">用法 · Splay 综合序列维护：批量插删、内存回收、赋值翻转与最大子段和</b><span class="cover" id="b124">覆盖：Splay 批量插删与多标记维护 / 洛谷 P2042</span></div><div class="walk-req"><b>需求</b><p id="b125">对应题目：<a href="https://www.luogu.com.cn/problem/P2042" target="_blank" rel="noopener">洛谷 P2042 [NOI2005] 维护数列</a> <span class="badge diff">省选/NOI-</span> —— 任意时刻 ≤ 5×10<sup>5</sup> 个数（累计插入 ≤ 4×10<sup>6</sup>），支持批量插入、删除、区间赋值、区间翻转、区间求和与全局非空最大子段和。</p><div class="cap" id="b126">样例</div><pre id="b127"><code>输入：
+<span class="n">9</span> <span class="n">8</span>
+<span class="n">2</span> -<span class="n">6</span> <span class="n">3</span> <span class="n">5</span> <span class="n">1</span> -<span class="n">5</span> -<span class="n">3</span> <span class="n">6</span> <span class="n">3</span>
+GET-SUM <span class="n">5</span> <span class="n">4</span>
+MAX-SUM
+INSERT <span class="n">8</span> <span class="n">3</span> -<span class="n">5</span> <span class="n">7</span> <span class="n">2</span>
+DELETE <span class="n">12</span> <span class="n">1</span>
+MAKE-SAME <span class="n">3</span> <span class="n">3</span> <span class="n">2</span>
+REVERSE <span class="n">3</span> <span class="n">6</span>
+GET-SUM <span class="n">5</span> <span class="n">4</span>
+MAX-SUM
+
+输出：
+-<span class="n">1</span>
+<span class="n">10</span>
+<span class="n">1</span>
+<span class="n">10</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b128"><span class="ws-n">1</span> ① 区间四元组 push_up 与 0 号空节点初始化</div><p id="b129"><code>lmax/rmax</code> 允许取 0（可空），<code>tmax</code> 必须非空；程序开局置 <code>tmax[0] = -INF</code> 且两端哨兵 <code>val = -INF</code>，确保全负数序列不误选 0 或哨兵。</p><div class="cap" id="b130">最大子段和上推（push_up）</div><pre id="b131"><code><span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> l = ch[u][<span class="n">0</span>], r = ch[u][<span class="n">1</span>];
+    sz[u] = sz[l] + sz[r] + <span class="n">1</span>;
+    sum[u] = sum[l] + sum[r] + val[u];
+    lmax[u] = <span class="k">max</span>(lmax[l], sum[l] + val[u] + lmax[r]);
+    rmax[u] = <span class="k">max</span>(rmax[r], sum[r] + val[u] + rmax[l]);
+    tmax[u] = <span class="k">max</span>({tmax[l], tmax[r], rmax[l] + val[u] + lmax[r]});
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b132">跨越根 u 的子段 <code>rmax[l] + val[u] + lmax[r]</code> 已强行包含 <code>val[u]</code>，故左右缀允许为空（取 0），而整段 <code>tmax</code> 严格非空。</p></div></div><div class="walk-step"><div class="ws-h" id="b133"><span class="ws-n">2</span> ② 赋值优先于翻转的双标记与回收栈</div><p id="b134">统一赋值为 c 后整段相同，<code>apply_same</code> 直接清除 <code>rev</code>（负数时 <code>tmax = c</code>）；<code>apply_rev</code> 同步互换左右儿子与 <code>lmax/rmax</code>；删除子树时递归压入 <code>rubbish</code> 复用。</p><div class="cap" id="b135">双标记与子树节点回收</div><pre id="b136"><code><span class="k">void</span> <span class="f">apply_same</span>(<span class="k">int</span> u, <span class="k">int</span> c) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    val[u] = same_v[u] = c; has_same[u] = <span class="k">true</span>; rev[u] = <span class="k">false</span>;
+    sum[u] = c * sz[u]; lmax[u] = rmax[u] = <span class="k">max</span>(<span class="n">0</span>, sum[u]);
+    tmax[u] = (c &gt;= <span class="n">0</span> ? sum[u] : c);
+}
+<span class="k">void</span> <span class="f">apply_rev</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u || has_same[u]) <span class="k">return</span>;
+    <span class="k">swap</span>(ch[u][<span class="n">0</span>], ch[u][<span class="n">1</span>]); <span class="k">swap</span>(lmax[u], rmax[u]); rev[u] ^= <span class="n">1</span>;
+}
+<span class="k">void</span> <span class="f">recycle</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">recycle</span>(ch[u][<span class="n">0</span>]); <span class="f">recycle</span>(ch[u][<span class="n">1</span>]); rubbish[++rtop] = u;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b137">全负数 c 的非空最大子段只能选单个元素 c，故 <code>tmax[u] = (c &gt;= 0 ? sum[u] : c)</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b138"><span class="ws-n">3</span> ③ 完整程序</div><p id="b139">完整通过洛谷 P2042 的 C++17 代码（每次修改 <code>ch[y][0]</code> 后务必 <code>push_up(y); push_up(x);</code>）：</p><div class="cap" id="b140">洛谷 P2042 · Splay 维护数列完整代码</div><pre id="b141"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">500005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1000000000</span>;
+
+<span class="k">int</span> ch[MAXN][<span class="n">2</span>], fa[MAXN], val[MAXN], sz[MAXN];
+<span class="k">int</span> sum[MAXN], lmax[MAXN], rmax[MAXN], tmax[MAXN], same_v[MAXN];
+<span class="k">bool</span> rev[MAXN], has_same[MAXN];
+<span class="k">int</span> rubbish[MAXN], rtop = <span class="n">0</span>, ncnt = <span class="n">0</span>, root = <span class="n">0</span>;
+<span class="k">int</span> buf[MAXN];
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = rtop ? rubbish[rtop--] : ++ncnt;
+    ch[u][<span class="n">0</span>] = ch[u][<span class="n">1</span>] = fa[u] = <span class="n">0</span>;
+    val[u] = sum[u] = tmax[u] = v;
+    lmax[u] = rmax[u] = <span class="k">max</span>(<span class="n">0</span>, v);
+    sz[u] = <span class="n">1</span>;
+    rev[u] = has_same[u] = <span class="k">false</span>;
+    same_v[u] = <span class="n">0</span>;
+    <span class="k">return</span> u;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> l = ch[u][<span class="n">0</span>], r = ch[u][<span class="n">1</span>];
+    sz[u] = sz[l] + sz[r] + <span class="n">1</span>;
+    sum[u] = sum[l] + sum[r] + val[u];
+    lmax[u] = <span class="k">max</span>(lmax[l], sum[l] + val[u] + lmax[r]);
+    rmax[u] = <span class="k">max</span>(rmax[r], sum[r] + val[u] + rmax[l]);
+    tmax[u] = <span class="k">max</span>({tmax[l], tmax[r], rmax[l] + val[u] + lmax[r]});
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_same</span>(<span class="k">int</span> u, <span class="k">int</span> c) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    val[u] = same_v[u] = c;
+    has_same[u] = <span class="k">true</span>;
+    rev[u] = <span class="k">false</span>;
+    sum[u] = c * sz[u];
+    lmax[u] = rmax[u] = <span class="k">max</span>(<span class="n">0</span>, sum[u]);
+    tmax[u] = (c &gt;= <span class="n">0</span> ? sum[u] : c);
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_rev</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u || has_same[u]) <span class="k">return</span>;
+    <span class="k">swap</span>(ch[u][<span class="n">0</span>], ch[u][<span class="n">1</span>]);
+    <span class="k">swap</span>(lmax[u], rmax[u]);
+    rev[u] ^= <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_down</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (has_same[u]) {
+        <span class="f">apply_same</span>(ch[u][<span class="n">0</span>], same_v[u]);
+        <span class="f">apply_same</span>(ch[u][<span class="n">1</span>], same_v[u]);
+        has_same[u] = <span class="k">false</span>;
+    }
+    <span class="k">if</span> (rev[u]) {
+        <span class="f">apply_rev</span>(ch[u][<span class="n">0</span>]);
+        <span class="f">apply_rev</span>(ch[u][<span class="n">1</span>]);
+        rev[u] = <span class="k">false</span>;
+    }
+}
+
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">get</span>(x);
+    <span class="k">if</span> (z) ch[z][<span class="f">get</span>(y)] = x;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    fa[x] = z;
+    <span class="f">push_up</span>(y);
+    <span class="f">push_up</span>(x);
+}
+
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x, <span class="k">int</span> goal = <span class="n">0</span>) {
+    <span class="k">while</span> (fa[x] != goal) {
+        <span class="k">int</span> y = fa[x], z = fa[y];
+        <span class="k">if</span> (z != goal) <span class="f">rotate</span>(<span class="f">get</span>(x) == <span class="f">get</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+    <span class="k">if</span> (!goal) root = x;
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (<span class="k">true</span>) {
+        <span class="f">push_down</span>(u);
+        <span class="k">int</span> lsz = sz[ch[u][<span class="n">0</span>]];
+        <span class="k">if</span> (k &lt;= lsz) u = ch[u][<span class="n">0</span>];
+        <span class="k">else</span> <span class="k">if</span> (k == lsz + <span class="n">1</span>) <span class="k">return</span> u;
+        <span class="k">else</span> { k -= lsz + <span class="n">1</span>; u = ch[u][<span class="n">1</span>]; }
+    }
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> f) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = <span class="f">new_node</span>(buf[mid]);
+    fa[u] = f;
+    ch[u][<span class="n">0</span>] = <span class="f">build</span>(l, mid - <span class="n">1</span>, u);
+    ch[u][<span class="n">1</span>] = <span class="f">build</span>(mid + <span class="n">1</span>, r, u);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">recycle</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">recycle</span>(ch[u][<span class="n">0</span>]);
+    <span class="f">recycle</span>(ch[u][<span class="n">1</span>]);
+    rubbish[++rtop] = u;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    tmax[<span class="n">0</span>] = -INF;
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    buf[<span class="n">1</span>] = -INF;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; buf[i + <span class="n">1</span>];
+    buf[n + <span class="n">2</span>] = -INF;
+    root = <span class="f">build</span>(<span class="n">1</span>, n + <span class="n">2</span>, <span class="n">0</span>);
+
+    <span class="k">string</span> op;
+    <span class="k">while</span> (m--) {
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="s">"INSERT"</span>) {
+            <span class="k">int</span> pos, cnt;
+            <span class="k">cin</span> &gt;&gt; pos &gt;&gt; cnt;
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= cnt; ++i) <span class="k">cin</span> &gt;&gt; buf[i];
+            <span class="k">int</span> x = <span class="f">kth</span>(pos + <span class="n">1</span>), y = <span class="f">kth</span>(pos + <span class="n">2</span>);
+            <span class="f">splay</span>(x, <span class="n">0</span>);
+            <span class="f">splay</span>(y, x);
+            ch[y][<span class="n">0</span>] = <span class="f">build</span>(<span class="n">1</span>, cnt, y);
+            <span class="f">push_up</span>(y);
+            <span class="f">push_up</span>(x);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"DELETE"</span>) {
+            <span class="k">int</span> pos, cnt;
+            <span class="k">cin</span> &gt;&gt; pos &gt;&gt; cnt;
+            <span class="k">int</span> x = <span class="f">kth</span>(pos), y = <span class="f">kth</span>(pos + cnt + <span class="n">1</span>);
+            <span class="f">splay</span>(x, <span class="n">0</span>);
+            <span class="f">splay</span>(y, x);
+            <span class="f">recycle</span>(ch[y][<span class="n">0</span>]);
+            ch[y][<span class="n">0</span>] = <span class="n">0</span>;
+            <span class="f">push_up</span>(y);
+            <span class="f">push_up</span>(x);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"MAKE-SAME"</span>) {
+            <span class="k">int</span> pos, cnt, c;
+            <span class="k">cin</span> &gt;&gt; pos &gt;&gt; cnt &gt;&gt; c;
+            <span class="k">int</span> x = <span class="f">kth</span>(pos), y = <span class="f">kth</span>(pos + cnt + <span class="n">1</span>);
+            <span class="f">splay</span>(x, <span class="n">0</span>);
+            <span class="f">splay</span>(y, x);
+            <span class="f">apply_same</span>(ch[y][<span class="n">0</span>], c);
+            <span class="f">push_up</span>(y);
+            <span class="f">push_up</span>(x);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"REVERSE"</span>) {
+            <span class="k">int</span> pos, cnt;
+            <span class="k">cin</span> &gt;&gt; pos &gt;&gt; cnt;
+            <span class="k">int</span> x = <span class="f">kth</span>(pos), y = <span class="f">kth</span>(pos + cnt + <span class="n">1</span>);
+            <span class="f">splay</span>(x, <span class="n">0</span>);
+            <span class="f">splay</span>(y, x);
+            <span class="f">apply_rev</span>(ch[y][<span class="n">0</span>]);
+            <span class="f">push_up</span>(y);
+            <span class="f">push_up</span>(x);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"GET-SUM"</span>) {
+            <span class="k">int</span> pos, cnt;
+            <span class="k">cin</span> &gt;&gt; pos &gt;&gt; cnt;
+            <span class="k">int</span> x = <span class="f">kth</span>(pos), y = <span class="f">kth</span>(pos + cnt + <span class="n">1</span>);
+            <span class="f">splay</span>(x, <span class="n">0</span>);
+            <span class="f">splay</span>(y, x);
+            <span class="k">cout</span> &lt;&lt; sum[ch[y][<span class="n">0</span>]] &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"MAX-SUM"</span>) {
+            <span class="k">cout</span> &lt;&lt; tmax[root] &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b142">因两哨兵值为 <code>-INF = -10^9</code> 且合法元素满足 |a_i| ≤ 1000，直接读 <code>tmax[root]</code> 绝不会选入哨兵。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b143">竞赛用法：这道题集中检验双哨兵偏移、批量 <code>build</code>、回收栈、赋值/翻转优先级与 <code>push_up(y); push_up(x);</code>，是序列平衡树的终极练手模板。</p><div class="tags" id="b144"><span>模型：序列 Splay 综合</span> <span>均摊 O((n+m) log n)</span> <span>坑：哨兵与内存回收</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b145"><div class="tq">在维护数列里，如果把哨兵节点的 val 设为 0 而不是 -INF，MAX-SUM 会出现什么致命错误？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：当整个合法序列全是负数时，MAX-SUM 会错误地选中哨兵节点从而输出 0。理由：哨兵节点也是树中真实存在的节点，push_up 会把哨兵的 val 纳入 tmax[root] 的候选；题目要求最大子段和必须是非空子段，全负数序列的正确答案应是最大负数。常见错路：习惯性把哨兵 val 置 0，在全负数的边界测试点 WA；另一种等价防错法是查 MAX-SUM 前先 splay(kth(1), 0) 与 splay(kth(sz[root]), root) 再读 tmax[ch[y][0]]。</div></details></li></ol></div></div><figure class="dia dia-compare"><figcaption id="b146">Splay 同侧双旋（zig-zig）vs 纯单旋（move-to-root）</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">纯单旋（while (fa[x]) rotate(x)）</div><ul><li id="b147">把目标点一步步提上根，但长链整体下移一层</li><li id="b148">访问单链底端后树高几乎不缩短</li><li id="b149">反复查深叶可构造出 Θ(nm) 卡超时数据</li></ul></div><div class="dcmp r"><div class="dcmp-h">Splay 双旋（同侧先转父 y，异侧转 x）</div><ul><li id="b150">每两步把链上相邻节点成对折向两侧</li><li id="b151">单次访问把深度 d 的单链压缩到约 d / 2</li><li id="b152">由 Access Lemma 保证严格均摊 O(log n)</li></ul></div></div></figure><div class="box warn"><div class="t" id="b153">写 Splay 最容易犯的 4 个错</div><p id="b154"><b>错 1：<code>rotate</code> 里忘记对 <code>ch[x][k ^ 1]</code> 判空就改 <code>fa[]</code>。</b> 一旦写坏 <code>fa[0]</code>，后续循环 <code>while (fa[x] != 0)</code> 立刻死循环或越界。</p><p id="b155"><b>错 2：把同侧双旋写反或漏掉。</b> 必须是 <code>get(x) == get(y) ? y : x</code>，先转父节点再转自己；若只写单旋会在链状数据下被卡成 O(n^2)。</p><p id="b156"><b>错 3：修改 <code>ch[y][0]</code> 后漏掉 <code>push_up(y); push_up(x);</code>。</b> 只要进行了插入、删除、赋值或翻转（且维护了非对称信息如 <code>lmax</code> / <code>rmax</code> / <code>hash</code>），都必须自下而上依次更新 y 和 x。</p><p id="b157"><b>错 4：从任意给定节点 <code>pos[id]</code> 直接 <code>splay</code> 时忘了先自顶向下 <code>push_down</code>。</b> 带有翻转等懒标记的树若不是从根 <code>kth</code> 走下来，必须先把 u 到根的路径压栈并自顶向下依次 <code>push_down</code>，才能开始 <code>splay</code>。</p></div><div class="reproduce"><div class="rt" id="b158">自己动手复现</div><p id="b159">关闭参考代码，手写 Splay 的 <code>rotate</code> 与 <code>splay</code> 并在纸上画出 <code>k = 0</code> 和 <code>k = 1</code> 两种方向的 6 条边变化，确认零笔误。</p><p id="b160">用小数据（n = 8, m = 20）把 P2042 的 Splay 代码与 O(nm) 的 <code>vector</code> 暴力模拟对拍 2000 组，重点覆盖全负数、<code>cnt = 0</code> 与连续赋值后翻转。</p></div><div class="mathcard"><div class="mt" id="b161">数学补给 · Splay 势能分析（Access Lemma）核心思路</div><p id="b162">定义每个节点 u 的子树大小为 s(u)，秩（rank）为 r(u) = log_2 s(u)，整棵树的势能函数为 Φ = Σ_{u} r(u)。任意时刻，因为 1 ≤ s(u) ≤ n，有 0 ≤ Φ ≤ n log_2 n。</p><p id="b163">Sleator-Tarjan 伸展引理（Access Lemma）证明了每一次局部旋转步骤的均摊代价（实际旋转次数 + 势能变化 ΔΦ）均满足上界：zig 步至多 1 + 3(r'(x) - r(x))；zig-zig 与 zig-zag 步至多 3(r'(x) - r(x))。其中 zig-zig 的关键一步利用了凹函数不等式 log_2 a + log_2 b ≤ 2 log_2((a + b) / 2) = 2 log_2(a + b) - 2，多出来的常数 -2 恰好抵消了两次旋转的实际耗时！</p><p id="b164">把整次 <code>splay(x, 0)</code> 沿途所有步骤相加，中间项 <code>r'(x) - r(x)</code> 裂项相消，总均摊代价 ≤ 3(r(root) - r(x)) + 1 ≤ 3 log_2 n + 1 = O(log n)。因此任意连续 m 次操作的总时间严格为 O((n + m) log n)。</p></div><div class="box tip"><div class="t" id="b165">自测：能全部回答再进下一节</div><ul><li id="b166">能徒手画出 rotate(x) 的 6 条指针重连，并准确说明为何必须对 ch[x][k^1] 判空。</li><li id="b167">能解释为何同侧双旋（先转父）能把单链深度压半，以及只查不 splay 为何会退化。</li><li id="b168">能熟练用双哨兵把任意区间 [l, r] 提取到 ch[ch[root][1]][0]，完成翻转、插入、删除与最大子段和。</li></ul></div><div class="challenge"><div class="ct" id="b169">挑战题 · [ZJOI2006] 书架</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b170">洛谷 P2596</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P2596" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b171">书架上自顶向下叠着 n ≤ 80000 本编号为 1..n 的书，支持 m ≤ 80000 次操作：<code>Top S</code> 把编号 S 的书放到最顶；<code>Bottom S</code> 放到最底；<code>Insert S T</code>（T ∈ {-1, 0, 1}）把编号 S 的书向上/不动/向下移动一位；<code>Ask S</code> 查询 S 上面有多少本书；<code>Query S</code> 查询从上往下第 S 本书的编号。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b172">这是 Splay 父指针 <code>fa[]</code> 发挥威力的代表作：用数组 <code>pos[id]</code> 直接记录编号为 <code>id</code> 的书在 Splay 中的节点编号。</p><p id="b173">查 <code>Ask S</code> 只需 <code>splay(pos[S], 0)</code>，左子树大小（减去左哨兵 1）就是答案！而把一本书挪到新位置，就是先按排名把这本书从原处摘下来，再插回目标位置。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b174">建立带左右两哨兵的序列 Splay，并维护 <code>pos[id]</code> 记录书号 <code>id</code> 对应的树节点下标（书的编号与节点下标绑定后，旋转永远不会改变 <code>pos[id]</code>）。</p><p id="b175">查询一本书当前排名：<code>splay(pos[S], 0)</code>，其在原序列中的 1-based 排名为 <code>rk = sz[ch[root][0]]</code>（因为最左侧有 1 个哨兵），故上面有 <code>rk - 1</code> 本书。</p><p id="b176"><code>Top S</code> / <code>Bottom S</code>：先通过 <code>splay(pos[S], 0)</code> 算出排名 <code>rk</code>；用 <code>splay(kth(rk), 0); splay(kth(rk + 2), root);</code> 把书 S 对应的单节点摘下来，再插到位置 1 之后（最顶）或位置 n 之后（最底）。</p><p id="b177"><code>Insert S T</code>（T = ±1）：找到当前排名 <code>rk</code>，只需将第 <code>rk</code> 本书与第 <code>rk + T</code> 本书的 <code>val</code> 互换并同步交换 <code>pos[]</code> 映射即可，连树结构都不用改！</p><p id="b178">时间复杂度均摊 O((n + m) log n)，空间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b179">参考代码</div><pre id="b180"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">80005</span>;
+
+<span class="k">int</span> ch[MAXN][<span class="n">2</span>], fa[MAXN], val[MAXN], sz[MAXN], pos[MAXN];
+<span class="k">int</span> a[MAXN], root = <span class="n">0</span>, tot = <span class="n">0</span>, n, m;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    sz[u] = sz[ch[u][<span class="n">0</span>]] + sz[ch[u][<span class="n">1</span>]] + <span class="n">1</span>;
+}
+
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">get</span>(x);
+    <span class="k">if</span> (z) ch[z][<span class="f">get</span>(y)] = x;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    fa[x] = z;
+    <span class="f">push_up</span>(y);
+    <span class="f">push_up</span>(x);
+}
+
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x, <span class="k">int</span> goal = <span class="n">0</span>) {
+    <span class="k">while</span> (fa[x] != goal) {
+        <span class="k">int</span> y = fa[x], z = fa[y];
+        <span class="k">if</span> (z != goal) <span class="f">rotate</span>(<span class="f">get</span>(x) == <span class="f">get</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+    <span class="k">if</span> (!goal) root = x;
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> f) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = ++tot;
+    fa[u] = f;
+    val[u] = a[mid];
+    <span class="k">if</span> (val[u] &gt;= <span class="n">1</span> &amp;&amp; val[u] &lt;= n) pos[val[u]] = u;
+    ch[u][<span class="n">0</span>] = <span class="f">build</span>(l, mid - <span class="n">1</span>, u);
+    ch[u][<span class="n">1</span>] = <span class="f">build</span>(mid + <span class="n">1</span>, r, u);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (<span class="k">true</span>) {
+        <span class="k">int</span> lsz = sz[ch[u][<span class="n">0</span>]];
+        <span class="k">if</span> (k &lt;= lsz) u = ch[u][<span class="n">0</span>];
+        <span class="k">else</span> <span class="k">if</span> (k == lsz + <span class="n">1</span>) <span class="k">return</span> u;
+        <span class="k">else</span> { k -= lsz + <span class="n">1</span>; u = ch[u][<span class="n">1</span>]; }
+    }
+}
+
+<span class="k">void</span> <span class="f">move_book</span>(<span class="k">int</span> s, <span class="k">int</span> target_rank) {
+    <span class="k">int</span> u = pos[s];
+    <span class="f">splay</span>(u, <span class="n">0</span>);
+    <span class="k">int</span> rk = sz[ch[u][<span class="n">0</span>]]; <span class="c">// 1-based rank in 1..n (due to left sentinel)</span>
+    <span class="k">if</span> (rk == target_rank) <span class="k">return</span>;
+    <span class="c">// 摘出位置 rk 的节点 u</span>
+    <span class="k">int</span> x = <span class="f">kth</span>(rk), y = <span class="f">kth</span>(rk + <span class="n">2</span>);
+    <span class="f">splay</span>(x, <span class="n">0</span>);
+    <span class="f">splay</span>(y, x);
+    ch[y][<span class="n">0</span>] = <span class="n">0</span>;
+    fa[u] = <span class="n">0</span>;
+    <span class="f">push_up</span>(y);
+    <span class="f">push_up</span>(x);
+    <span class="c">// 插回目标位置 target_rank（此时树中有 n+1 个节点含双哨兵）</span>
+    x = <span class="f">kth</span>(target_rank);
+    y = <span class="f">kth</span>(target_rank + <span class="n">1</span>);
+    <span class="f">splay</span>(x, <span class="n">0</span>);
+    <span class="f">splay</span>(y, x);
+    ch[y][<span class="n">0</span>] = u;
+    fa[u] = y;
+    <span class="f">push_up</span>(y);
+    <span class="f">push_up</span>(x);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    a[<span class="n">1</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i + <span class="n">1</span>];
+    a[n + <span class="n">2</span>] = <span class="n">0</span>;
+    root = <span class="f">build</span>(<span class="n">1</span>, n + <span class="n">2</span>, <span class="n">0</span>);
+
+    <span class="k">string</span> op;
+    <span class="k">while</span> (m--) {
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">int</span> s;
+        <span class="k">cin</span> &gt;&gt; s;
+        <span class="k">if</span> (op == <span class="s">"Top"</span>) {
+            <span class="f">move_book</span>(s, <span class="n">1</span>);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"Bottom"</span>) {
+            <span class="f">move_book</span>(s, n);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"Insert"</span>) {
+            <span class="k">int</span> t;
+            <span class="k">cin</span> &gt;&gt; t;
+            <span class="k">if</span> (t == <span class="n">0</span>) <span class="k">continue</span>;
+            <span class="k">int</span> u = pos[s];
+            <span class="f">splay</span>(u, <span class="n">0</span>);
+            <span class="k">int</span> rk = sz[ch[u][<span class="n">0</span>]];
+            <span class="k">int</span> v = <span class="f">kth</span>(rk + <span class="n">1</span> + t); <span class="c">// 带哨兵的下标为 rk + 1，相邻为 rk + 1 + t</span>
+            <span class="k">swap</span>(val[u], val[v]);
+            pos[val[u]] = u;
+            pos[val[v]] = v;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"Ask"</span>) {
+            <span class="k">int</span> u = pos[s];
+            <span class="f">splay</span>(u, <span class="n">0</span>);
+            <span class="k">cout</span> &lt;&lt; sz[ch[u][<span class="n">0</span>]] - <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"Query"</span>) {
+            <span class="k">int</span> u = <span class="f">kth</span>(s + <span class="n">1</span>);
+            <span class="f">splay</span>(u, <span class="n">0</span>);
+            <span class="k">cout</span> &lt;&lt; val[u] &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b181">关键片段拆解</div><table class="lines"><thead><tr><th id="b182">片段</th><th id="b183">作用</th></tr></thead><tbody><tr><td id="b184"><code>splay(u, 0); int rk = sz[ch[u][0]];</code></td><td id="b185">带 1 个左哨兵时，左子树大小恰好等于书 u 在原序列中的 1-based 排名，上方书本数则为 rk - 1。</td></tr><tr><td id="b186"><code>swap(val[u], val[v]); pos[val[u]] = u; pos[val[v]] = v;</code></td><td id="b187">相邻交换只需互换两节点存储的书号并同步更新 pos 映射，既省代码又无指针风险。</td></tr><tr><td id="b188"><code>int u = kth(s + 1); splay(u, 0);</code></td><td id="b189">查询后顺手 splay(u, 0)，确保均摊 O(log n) 复杂度成立。</td></tr></tbody></table><div class="box warn"><div class="t" id="b190">这题最容易错的地方</div><ul><li id="b191">带左哨兵后混淆 1-based 排名与带哨兵下标：原序列第 rk 本书在树中的下标是 rk + 1，它的前驱是 kth(rk)、后继是 kth(rk + 2)。</li><li id="b192">交换相邻两本书的 val 后忘记同步更新 pos[] 数组，导致后续对这两本书的操作定位到错误节点。</li><li id="b193">把书摘出来之后忘记清零 fa[u] 或在插回时忘记 push_up(y) 与 push_up(x)。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b194">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b195">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b196">挑战 2 · [JSOI2008] 火星人</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b197">洛谷 P4036</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P4036" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b198">给定一个初始仅含小写字母的字符串（长度 ≤ 10^5），支持 m ≤ 1.5×10^5 次在线操作：<code>Q x y</code> 查询从位置 x 与位置 y 开始的两个后缀的最长公共前缀（LCP）长度；<code>R x d</code> 把第 x 个字符修改为 d；<code>I x d</code> 在第 x 个字符后面插入字符 d（x = 0 表示插在最开头）。</p></div><div class="cap" id="b199">样例</div><div class="csample">输入：
+madamimadam
+7
+Q 1 7
+Q 4 8
+Q 10 11
+R 3 a
+Q 1 7
+I 10 a
+Q 2 11
+
+输出：
+5
+1
+0
+2
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b200">静态字符串求两后缀 LCP 可以用「二分答案 + 字符串哈希」在 O(log n) 内完成；动态插入/修改字符只需把维护哈希的数组换成 Splay！</p><p id="b201">在 Splay 的每个节点维护子树对应子串的多项式哈希 <code>h[u]</code>，合并公式为 <code>h[u] = h[l] * B^{sz[r]+1} + val[u] * B^{sz[r]} + h[r]</code>。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b202">预处理自然溢出 64 位无符号整数（<code>unsigned long long</code>）的进制幂 <code>pw[i] = BASE^i</code>（取 <code>BASE = 131</code> 或 <code>13331</code>）。</p><p id="b203">用带左右双哨兵的 Splay 维护当前动态字符串，节点上推 <code>h[u]</code>。</p><p id="b204">封装 <code>get_hash(l, len)</code>：把 <code>kth(l)</code> 旋到根、<code>kth(l + len + 1)</code> 旋到根右儿，直接读取 <code>h[ch[y][0]]</code> 即可得到子串 [l, l + len - 1] 的哈希值。</p><p id="b205">处理 <code>Q x y</code>：二分 LCP 长度 <code>mid ∈ [0, cur_len - max(x, y) + 1]</code>，检验 <code>get_hash(x, mid) == get_hash(y, mid)</code>。</p><p id="b206">时间复杂度：单次修改/插入均摊 O(log n)，单次 LCP 查询 O(log^2 n)，总复杂度 O(m log^2 n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b207">参考代码</div><pre id="b208"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">using</span> ull = <span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span>;
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">260005</span>;
+<span class="k">const</span> ull BASE = <span class="n">131</span>;
+
+<span class="k">int</span> ch[MAXN][<span class="n">2</span>], fa[MAXN], sz[MAXN];
+ull val[MAXN], h[MAXN], pw[MAXN];
+<span class="k">char</span> init_s[MAXN];
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>, cur_len = <span class="n">0</span>;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">get</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> l = ch[u][<span class="n">0</span>], r = ch[u][<span class="n">1</span>];
+    sz[u] = sz[l] + sz[r] + <span class="n">1</span>;
+    h[u] = h[l] * pw[sz[r] + <span class="n">1</span>] + val[u] * pw[sz[r]] + h[r];
+}
+
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">get</span>(x);
+    <span class="k">if</span> (z) ch[z][<span class="f">get</span>(y)] = x;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    fa[x] = z;
+    <span class="f">push_up</span>(y);
+    <span class="f">push_up</span>(x);
+}
+
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x, <span class="k">int</span> goal = <span class="n">0</span>) {
+    <span class="k">while</span> (fa[x] != goal) {
+        <span class="k">int</span> y = fa[x], z = fa[y];
+        <span class="k">if</span> (z != goal) <span class="f">rotate</span>(<span class="f">get</span>(x) == <span class="f">get</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+    <span class="k">if</span> (!goal) root = x;
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> f) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = ++tot;
+    fa[u] = f;
+    val[u] = (ull)(init_s[mid] - <span class="s">'a'</span> + <span class="n">1</span>);
+    ch[u][<span class="n">0</span>] = <span class="f">build</span>(l, mid - <span class="n">1</span>, u);
+    ch[u][<span class="n">1</span>] = <span class="f">build</span>(mid + <span class="n">1</span>, r, u);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (<span class="k">true</span>) {
+        <span class="k">int</span> lsz = sz[ch[u][<span class="n">0</span>]];
+        <span class="k">if</span> (k &lt;= lsz) u = ch[u][<span class="n">0</span>];
+        <span class="k">else</span> <span class="k">if</span> (k == lsz + <span class="n">1</span>) <span class="k">return</span> u;
+        <span class="k">else</span> { k -= lsz + <span class="n">1</span>; u = ch[u][<span class="n">1</span>]; }
+    }
+}
+
+ull <span class="f">get_hash</span>(<span class="k">int</span> l, <span class="k">int</span> len) {
+    <span class="k">int</span> x = <span class="f">kth</span>(l), y = <span class="f">kth</span>(l + len + <span class="n">1</span>);
+    <span class="f">splay</span>(x, <span class="n">0</span>);
+    <span class="f">splay</span>(y, x);
+    <span class="k">return</span> h[ch[y][<span class="n">0</span>]];
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">string</span> s;
+    <span class="k">cin</span> &gt;&gt; s;
+    cur_len = (<span class="k">int</span>)s.<span class="k">size</span>();
+    pw[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; MAXN; ++i) pw[i] = pw[i - <span class="n">1</span>] * BASE;
+
+    init_s[<span class="n">1</span>] = <span class="s">'a'</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= cur_len; ++i) init_s[i + <span class="n">1</span>] = s[i - <span class="n">1</span>];
+    init_s[cur_len + <span class="n">2</span>] = <span class="s">'a'</span>;
+    root = <span class="f">build</span>(<span class="n">1</span>, cur_len + <span class="n">2</span>, <span class="n">0</span>);
+
+    <span class="k">int</span> m;
+    <span class="k">cin</span> &gt;&gt; m;
+    <span class="k">while</span> (m--) {
+        <span class="k">char</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="s">'Q'</span>) {
+            <span class="k">int</span> x, y;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
+            <span class="k">int</span> lo = <span class="n">0</span>, hi = cur_len - <span class="k">max</span>(x, y) + <span class="n">1</span>;
+            <span class="k">while</span> (lo &lt; hi) {
+                <span class="k">int</span> mid = (lo + hi + <span class="n">1</span>) &gt;&gt; <span class="n">1</span>;
+                <span class="k">if</span> (<span class="f">get_hash</span>(x, mid) == <span class="f">get_hash</span>(y, mid)) lo = mid;
+                <span class="k">else</span> hi = mid - <span class="n">1</span>;
+            }
+            <span class="k">cout</span> &lt;&lt; lo &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'R'</span>) {
+            <span class="k">int</span> x;
+            <span class="k">char</span> d;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; d;
+            <span class="k">int</span> u = <span class="f">kth</span>(x + <span class="n">1</span>);
+            <span class="f">splay</span>(u, <span class="n">0</span>);
+            val[u] = (ull)(d - <span class="s">'a'</span> + <span class="n">1</span>);
+            <span class="f">push_up</span>(u);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'I'</span>) {
+            <span class="k">int</span> x;
+            <span class="k">char</span> d;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; d;
+            <span class="k">int</span> u = <span class="f">kth</span>(x + <span class="n">1</span>), v = <span class="f">kth</span>(x + <span class="n">2</span>);
+            <span class="f">splay</span>(u, <span class="n">0</span>);
+            <span class="f">splay</span>(v, u);
+            <span class="k">int</span> nd = ++tot;
+            val[nd] = (ull)(d - <span class="s">'a'</span> + <span class="n">1</span>);
+            fa[nd] = v;
+            ch[v][<span class="n">0</span>] = nd;
+            <span class="f">push_up</span>(nd);
+            <span class="f">push_up</span>(v);
+            <span class="f">push_up</span>(u);
+            ++cur_len;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b209">关键片段拆解</div><table class="lines"><thead><tr><th id="b210">片段</th><th id="b211">作用</th></tr></thead><tbody><tr><td id="b212"><code>h[u] = h[l] * pw[sz[r] + 1] + val[u] * pw[sz[r]] + h[r];</code></td><td id="b213">把左子树、当前字符、右子树按顺序拼成完整子串的多项式哈希。</td></tr><tr><td id="b214"><code>int lo = 0, hi = cur_len - max(x, y) + 1;</code></td><td id="b215">注意插入操作会增加 cur_len，二分上界必须用动态维护的 cur_len，不能用初始长度。</td></tr><tr><td id="b216"><code>int u = kth(x + 1), v = kth(x + 2);</code></td><td id="b217">因为最左有 1 个哨兵，在第 x 个字符后插入即插入在树中第 x+1 与 x+2 个节点之间，对 x=0 同样成立。</td></tr></tbody></table><div class="box warn"><div class="t" id="b218">这题最容易错的地方</div><ul><li id="b219">数组空间 MAXN 只开了 10^5，忽略了最多会有 1.5×10^5 次插入导致总长度达到 2.5×10^5。</li><li id="b220">哈希合并时把 pw[sz[r] + 1] 错写成 pw[sz[l] + 1]（高位应由右侧长度决定）。</li><li id="b221">修改 R 或插入 I 忘记把改动后的节点 push_up 回根，导致后续哈希查询全部失效。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b222">延伸阅读 / 参考</div><ul><li id="b223">OI Wiki · Splay</li><li id="b224">Daniel Sleator & Robert Tarjan, Self-Adjusting Binary Search Trees (1985)</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握 Splay 的同侧双旋（zig-zig）均摊机制与双哨兵区间提取，用同一套骨架完成文艺平衡树、权值查询、批量插删与动态字符串哈希。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · Splay 伸展树：维护父指针的均摊 O(log n) 平衡树</a><a class="rt-i lv1" href="#b30" data-t="b30">推导 · 为什么 Splay 必须区分同侧双旋（zig-zig）与异侧双旋（zig-zag）</a><a class="rt-i lv1" href="#b42" data-t="b42">落地 · Splay 实现文艺平衡树：双哨兵提取任意区间 [l, r] 并翻转</a><a class="rt-i lv1" href="#b66" data-t="b66">说明 · 权值 Splay：±INF 双哨兵消除删除与边界特判</a><a class="rt-i lv1" href="#b84" data-t="b84">落地 · 用法 · 权值 Splay：用哨兵 ±INF 统一普通平衡树的前驱、后继与删点</a><a class="rt-i lv1" href="#b107" data-t="b107">说明 · 序列 Splay 进阶：垃圾回收池、双标记交互与最大子段和</a><a class="rt-i lv1" href="#b123" data-t="b123">落地 · 用法 · Splay 综合序列维护：批量插删、内存回收、赋值翻转与最大子段和</a><a class="rt-i lv2" href="#b153" data-t="b153">写 Splay 最容易犯的 4 个错</a><a class="rt-i lv2" href="#b158" data-t="b158">自己动手复现</a><a class="rt-i lv1" href="#b161" data-t="b161">数学补给 · Splay 势能分析（Access Lemma）核心思路</a><a class="rt-i lv2" href="#b165" data-t="b165">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b169" data-t="b169">挑战题 · [ZJOI2006] 书架</a><a class="rt-i lv1" href="#b196" data-t="b196">挑战 2 · [JSOI2008] 火星人</a><a class="rt-i lv2" href="#b222" data-t="b222">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="104.html">← 104 有旋 Treap 与 FHQ-Treap（无旋 Treap）</a><a href="106.html">106 替罪羊树与经典平衡树家族对比 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DP 优化（五）：决策单调性与四边形不等式优化 · 算竞教程</title>
+<meta name="description" content="系统掌握四边形不等式判定、分治优化、在线 1D/1D 二分队列及二维区间/分层 O(n²) 压维，解决无法直接斜率优化的凸代价 DP。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="137" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 137 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>137 · DP 优化（五）：决策单调性与四边形不等式优化</h1><div class="sub" id="b0">系统掌握四边形不等式判定、分治优化、在线 1D/1D 二分队列及二维区间/分层 O(n²) 压维，解决无法直接斜率优化的凸代价 DP。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 85 分钟</span><span>决策单调性</span><span>四边形不等式</span><span>分治优化</span></div><p id="b1">当动态规划的转移代价函数不拆成一次项与乘积项（因此无法直接套用斜率优化）时，若最优转移点随状态编号单调不降，仍可借助决策单调性将复杂度降一维。本节按「分治优化（离线 / 分层型）→ 二分队列（在线 1D/1D）→ 二维四边形不等式（区间 / 分层压维）」三个主题依次展开。</p><div class="quote" id="b2">先打表验证最优决策点是否单调，再依据「转移是否依赖本层状态」在分治与二分队列之间二选一；二维区间或分层问题可直接用上下界夹逼压到 O(n²)。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">决策单调性与四边形不等式：最优转移点为何单调不降</b><span class="icover" id="b4">覆盖：决策单调性 / 四边形不等式 / 分治框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">对转移方程 f(i) = min<sub>j&lt;i</sub>(g(j) + w(j, i))，记使右侧取到最优值的下标为最优决策点 p(i)（有多个最优时统一取最左或最右）。若对任意 i₁ &lt; i₂ 均有 p(i₁) ≤ p(i₂)，则称该 DP 具有<b>决策单调性</b>。判断代价函数 w(j, i) 是否满足决策单调性的经典充分条件是<b>四边形不等式</b>：对任意 a ≤ b ≤ c ≤ d，最小化问题满足 w(a, c) + w(b, d) ≤ w(a, d) + w(b, c)（即「交叉 ≤ 包含」）；最大化问题将不等号反向为「交叉 ≥ 包含」。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>离线 / 分层型 2D/1D 分治优化</b>：当转移方程右侧的 g(j) 与当前层待求的 f(i) 无关（如分层 DP 的上一层或静态数组）时，分治函数 <code>solve(l, r, L, R)</code> 可将 O(n²) 的单层转移压缩到 O(n log n)；</li><li id="b7"><b>适用边界</b>：分治法要求求区间中点 mid 的最优决策时，候选区间 [L, R] 内的所有 g(j) 已全部就绪，因此不能直接处理依赖本层已算状态的在线 1D/1D 转移。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">分治优化基本框架</div><pre id="b9"><code><span class="c">// 分治优化最小骨架：求 f[l..r]，已知它们的最优决策都在 [L, R] 内</span>
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> L, <span class="k">int</span> R) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, best = L;
+    <span class="k">long</span> <span class="k">long</span> best_val = INF;
+    <span class="k">for</span> (<span class="k">int</span> j = L; j &lt;= <span class="k">min</span>(R, mid - <span class="n">1</span>); ++j) {
+        <span class="k">long</span> <span class="k">long</span> v = g[j] + <span class="f">w</span>(j, mid);
+        <span class="k">if</span> (v &lt; best_val) best_val = v, best = j;
+    }
+    f[mid] = best_val;
+    <span class="f">solve</span>(l, mid - <span class="n">1</span>, L, best);
+    <span class="f">solve</span>(mid + <span class="n">1</span>, r, best, R);
+}</code></pre><table><thead><tr><th id="b10">关键概念 / 方法</th><th id="b11">判定条件与复杂度</th></tr></thead><tbody><tr><td id="b12">四边形不等式（求最小）</td><td id="b13">a ≤ b ≤ c ≤ d 时 w(a,c)+w(b,d) ≤ w(a,d)+w(b,c)</td></tr><tr><td id="b14">四边形不等式（求最大）</td><td id="b15">a ≤ b ≤ c ≤ d 时 w(a,c)+w(b,d) ≥ w(a,d)+w(b,c)</td></tr><tr><td id="b16">分治优化 solve(l,r,L,R)</td><td id="b17">g(j) 已就绪时单层 O(n log n)，总空间 O(n)</td></tr><tr><td id="b18">打表验单调</td><td id="b19">小数据 n=20 暴力输出 p[i]，检查是否单调不降</td></tr></tbody></table><figure class="dia dia-matrix"><figcaption id="b20">代价矩阵 w(j, i) = (i - j)² 与最优决策点 p(i) 单调表（行 j 为决策，列 i 为状态）</figcaption><div class="dmatrix" style="--cols:6"><div class="dmh"></div><div class="dmh">i=1</div><div class="dmh">i=2</div><div class="dmh">i=3</div><div class="dmh">i=4</div><div class="dmh">i=5</div><div class="dmh dmhc">j=0</div><div class="dmc hl">1</div><div class="dmc">4</div><div class="dmc">9</div><div class="dmc">16</div><div class="dmc">25</div><div class="dmh dmhc">j=1</div><div class="dmc empty"></div><div class="dmc hl">1</div><div class="dmc hl">4</div><div class="dmc">9</div><div class="dmc">16</div><div class="dmh dmhc">j=2</div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc">1</div><div class="dmc hl">4</div><div class="dmc">9</div><div class="dmh dmhc">j=3</div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc">1</div><div class="dmc hl">4</div><div class="dmh dmhc">j=4</div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc">1</div></div><div class="dnote">任意取 a=0, b=1, c=2, d=3：交叉 w(0,2)+w(1,3)=4+4=8 ≤ 包含 w(0,3)+w(1,2)=9+1=10，最优决策随 i 单调右移</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b21"><div class="tq">赛场上遇到一道转移代价复杂的 DP，如何快速判断它是否满足决策单调性，最大化问题的不等号怎么改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：先写 10 行暴力打表输出每个状态的最优决策点 p(i)，若全部单调不降再做代数验证。理由：不少代价函数（含绝对值、开方或高次幂）直接手推不等式较慢，打表能秒排错路；最大化问题中只需将四边形不等式改为 w(a,c)+w(b,d) ≥ w(a,d)+w(b,c)（即交叉大于等于包含），若代价为上凸函数则通常满足。常见错路：只测一组递增样例就下结论，应随机生成含正负波动的数据反复验证。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">四边形不等式推导：为何交叉小于包含必然推出决策单调性</b><span class="dcover" id="b23">覆盖：四边形不等式证明 / 差分判别 / 分治复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：朴素转移 f(i) = min<sub>j&lt;i</sub>(g(j) + w(j, i)) 枚举所有 j 需要 O(n²)。为什么只要代价函数 w 满足四边形不等式，就能保证 p(i₁) ≤ p(i₂) 从而把枚举区间切半？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 反证法锁死决策顺序</span></div><p id="b26">以最小化问题为例，设存在 i₁ &lt; i₂ 但其最优决策点满足 p₂ = p(i₂) &lt; p(i₁) = p₁。因 p₁ 是 i₁ 的最优决策，且在平局时统一取最左，有 g(p₁) + w(p₁, i₁) &lt; g(p₂) + w(p₂, i₁)；因 p₂ 是 i₂ 的最优决策，有 g(p₂) + w(p₂, i₂) ≤ g(p₁) + w(p₁, i₂)。两式左右相加并消去 g(p₁) + g(p₂)，得到 w(p₁, i₁) + w(p₂, i₂) &lt; w(p₂, i₁) + w(p₁, i₂)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：注意到 p₂ &lt; p₁ ≤ i₁ &lt; i₂，令 a = p₂, b = p₁, c = i₁, d = i₂，上式恰为「包含 &lt; 交叉」，与四边形不等式 w(a,c)+w(b,d) ≤ w(a,d)+w(b,c) 直接矛盾，故必有 p(i₁) ≤ p(i₂)。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 差分等价判别法</span></div><p id="b29">实际证明一个函数 w(j, i) 是否满足四边形不等式，不必枚举四个变量：只需检验对任意 j &lt; i，二阶差分 w(j, i+1) + w(j+1, i) ≤ w(j, i) + w(j+1, i+1) 是否恒成立；将其累加即可还原任意 a ≤ b ≤ c ≤ d 的一般形式。对于连续可导函数 w(j, i) = φ(i - j)，这等价于 φ''(x) ≥ 0（求最小需下凸，求最大需上凸）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：取 φ(x) = √x，φ'(x) = 1/(2√x) &gt; 0，φ''(x) = -1/(4x^(3/2)) &lt; 0 为严格上凸函数，因此满足最大化版本的四边形不等式。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b31">③ 分治树的复杂度收口</span></div><p id="b32">递归调用 <code>solve(l, mid-1, L, best)</code> 与 <code>solve(mid+1, r, best, R)</code> 时，同一递归深度上的决策区间 [L, best] 与 [best, R] 仅在端点 best 处重叠 1 个位置。深度 d 最多有 2<sup>d</sup> 个节点，每个节点的决策区间长度之和不超过 n + 2<sup>d</sup> = O(n)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：由于区间长度每次折半，树高严格不超过 ⌈log₂ n⌉ + 1，因此单层总枚举次数严格为 O(n log n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b34">结论：凡满足四边形不等式且右侧不依赖本层状态的 DP，分治优化均可在 O(n log n) 内求出整层答案，代码不足 15 行。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b35"><div class="tq">为什么分治函数 solve(l, r, L, R) 不能直接用来优化形如 f[i] = min(f[j] + w(j, i)) 的同层在线 1D/1D 转移？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为递归顺序破坏了状态计算的拓扑依赖。理由：分治法必须先计算区间中点 mid 的 f[mid]，再去计算左半区间 [l, mid-1]；但计算 f[mid] 时可能需要用到来自左半区间（j ∈ [l, mid-1]）的 f[j]，此时那些 f[j] 尚未算出来，导致读到未初始化的旧值。常见错路：强行把分治套在在线 1D/1D 上，应改用本节主题 2 的二分队列法，或用 CDQ 分治结合决策单调性处理。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b36">分治优化落地：正反两遍求解最大高度增量</b><span class="cover" id="b37">覆盖：洛谷 P3515 / 分治优化决策单调性</span></div><div class="walk-req"><b>需求</b><p id="b38">例题 · [POI 2011] Lightning Conductor · <a href="https://www.luogu.com.cn/problem/P3515" target="_blank" rel="noopener">洛谷 P3515</a> <span class="badge diff">省选-</span> —— 给定长度 n ≤ 5×10⁵ 的非负整数序列 a，对每个 i 求最小非负整数 p<sub>i</sub>，使得对任意 1 ≤ j ≤ n 均有 a<sub>j</sub> ≤ a<sub>i</sub> + p<sub>i</sub> - √|i - j|。</p></div><div class="walk-step"><div class="ws-h" id="b39"><span class="ws-n">1</span> ① 拆绝对值与分治主函数</div><div class="cap" id="b40">核心分治转移</div><pre id="b41"><code><span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> L, <span class="k">int</span> R, <span class="k">double</span> *res) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, best = L;
+    <span class="k">double</span> mx = -<span class="n">1e18</span>;
+    <span class="k">int</span> hi = <span class="k">min</span>(mid, R);
+    <span class="k">for</span> (<span class="k">int</span> j = L; j &lt;= hi; ++j) {
+        <span class="k">double</span> v = a[j] + sq[mid - j];
+        <span class="k">if</span> (v &gt; mx) mx = v, best = j;
+    }
+    res[mid] = mx;
+    <span class="f">solve</span>(l, mid - <span class="n">1</span>, L, best, res);
+    <span class="f">solve</span>(mid + <span class="n">1</span>, r, best, R, res);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b42">P3515 正反两遍分治优化执行流程</figcaption><div class="dflow"><div class="dn">读入序列 a[1..n]，预处理 sq[d] = sqrt(d)</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>solve(1, n, 1, n, f1);</code></div><div class="dt">第一遍：处理所有 j ≤ i 的贡献</div></div><div class="dar" aria-hidden="true"></div><div class="dn">翻转序列 a[1..n] 为反序，再执行 solve(1, n, 1, n, f2)</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>汇总 max(f1[i], f2[n+1-i]) 是否小于 a[i]？</div><div class="darms"><span class="arm ok"><i>是</i>p[i] = 0</span><span class="arm no"><i>否</i>p[i] = ceil(mx - 1e-9) - a[i]</span></div><div class="dar" aria-hidden="true"></div><div class="dn">逐行输出 p[1..n]</div></div></figure><div class="ws-why"><b>为什么</b><p id="b43">将不等式移项得 p<sub>i</sub> = ⌈max<sub>j</sub>(a<sub>j</sub> + √|i - j|)⌉ - a<sub>i</sub>；按 j ≤ i 与 j ≥ i 拆成两遍后，绝对值消失，φ(d) = √d 严格上凸满足最大化决策单调性，且右侧只含静态数组 a[j]，完美契合分治。</p></div></div><div class="walk-step"><div class="ws-h" id="b44"><span class="ws-n">2</span> ② 预处理平方根与向上取整精度保护</div><div class="cap" id="b45">防浮点误差与常数优化</div><pre id="b46"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) sq[i] = <span class="k">sqrt</span>((<span class="k">double</span>)i);
+<span class="c">// ... 正反两遍分治完成后：</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">double</span> mx = <span class="k">max</span>(f1[i], f2[n + <span class="n">1</span> - i]);
+    <span class="k">long</span> <span class="k">long</span> ans = (<span class="k">long</span> <span class="k">long</span>)<span class="f">ceil</span>(mx - <span class="n">1e</span>-<span class="n">9</span>) - a[i];
+    <span class="k">if</span> (ans &lt; <span class="n">0</span>) ans = <span class="n">0</span>;
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b47">循环内部直接调用 sqrt 会触发上千万次浮点开方导致卡常；预处理 sq[] 后变为数组寻址，减去 1e-9 再 ceil 可防止整数结果在浮点下变成 x.0000000001 而被多进 1。</p></div></div><div class="walk-step"><div class="ws-h" id="b48"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b49">完整可编译代码（C++17）</div><pre id="b50"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">500005</span>;
+<span class="k">int</span> n;
+<span class="k">long</span> <span class="k">long</span> a[MAXN];
+<span class="k">double</span> sq[MAXN], f1[MAXN], f2[MAXN];
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> L, <span class="k">int</span> R, <span class="k">double</span> *res) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, best = L;
+    <span class="k">double</span> mx = -<span class="n">1e18</span>;
+    <span class="k">int</span> hi = <span class="k">min</span>(mid, R);
+    <span class="k">for</span> (<span class="k">int</span> j = L; j &lt;= hi; ++j) {
+        <span class="k">double</span> v = a[j] + sq[mid - j];
+        <span class="k">if</span> (v &gt; mx) {
+            mx = v;
+            best = j;
+        }
+    }
+    res[mid] = mx;
+    <span class="f">solve</span>(l, mid - <span class="n">1</span>, L, best, res);
+    <span class="f">solve</span>(mid + <span class="n">1</span>, r, best, R, res);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) sq[i] = <span class="k">sqrt</span>((<span class="k">double</span>)i);
+    <span class="f">solve</span>(<span class="n">1</span>, n, <span class="n">1</span>, n, f1);
+    <span class="k">reverse</span>(a + <span class="n">1</span>, a + n + <span class="n">1</span>);
+    <span class="f">solve</span>(<span class="n">1</span>, n, <span class="n">1</span>, n, f2);
+    <span class="k">reverse</span>(a + <span class="n">1</span>, a + n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">double</span> mx = <span class="k">max</span>(f1[i], f2[n + <span class="n">1</span> - i]);
+        <span class="k">long</span> <span class="k">long</span> ans = (<span class="k">long</span> <span class="k">long</span>)<span class="f">ceil</span>(mx - <span class="n">1e</span>-<span class="n">9</span>) - a[i];
+        <span class="k">if</span> (ans &lt; <span class="n">0</span>) ans = <span class="n">0</span>;
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b51">总时间复杂度 O(n log n)，空间复杂度 O(n)；翻转序列后记得再翻转回来（或单独存原数组），避免最后减 a[i] 减到倒序元素。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b52">竞赛用法：只要发现状态转移右侧只依赖静态数组或上一层 DP 且代价呈凸性，直接上正反分治；高危坑是忘记把循环上界卡到 min(mid, R) 以及浮点向上取整未处理极小舍入误差。</p><div class="tags" id="b53"><span>模型：离线分治决策单调性</span> <span>O(n log n)</span> <span>坑：ceil精度与min(mid,R)</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b54"><div class="tq">如果在 P3515 的 solve 函数中把枚举上界 min(mid, R) 漏写、直接循环到 R，会发生什么问题？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：既会数组负下标越界导致 RE/WA，还会破坏第一遍仅统计 j ≤ i 的单侧假设。理由：当 j &gt; mid 时，mid - j 为负数，访问 sq[mid - j] 直接越界读取垃圾内存或崩溃；即便改成 sq[abs(mid - j)]，把两侧混在同一遍里也会破坏函数单调性——|i - j| 在 j = i 处折返，不再满足单调的四边形不等式。常见错路：以为绝对值函数整体都满足决策单调性而试图一遍分治做完。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b55">二分队列（单调栈 + 二分拐点）：应对同层依赖的在线 1D/1D 转移</b><span class="icover" id="b56">覆盖：二分队列概念 / 四步框架 / 双法选型</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b57">对于在线 1D/1D 转移 f(i) = min<sub>j&lt;i</sub>(f(j) + w(j, i))，必须按 i = 1, 2, …, n 逐个算出 f(i) 后再将其作为新决策加入候选集合。由于决策单调性保证每个决策点 j 在未来状态 [i+1, n] 上统治一段连续区间，我们可以用队列按顺序维护若干三元组 <code>(p, l, r)</code>，表示状态 x ∈ [l, r] 当前的最优决策点都是 p。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b58"><b>在线 O(n log n) 维护</b>：每算出一个 f(i)，先从队头 O(1) 取出统治 i 的最优决策，再从队尾整段弹出被 i 完全压制的旧三元组，最后在最后一个未弹出的三元组内二分出 i 反超旧决策的分界点 pos；</li><li id="b59"><b>与分治法的分工</b>：分治法只能处理离线 / 分层转移但代码极短且支持莫队指针维护代价；二分队列可处理同层在线转移，但要求给定任意 (j, i) 能在 O(1) 内算出 w(j, i)。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b60">二分队列四步骨架</div><pre id="b61"><code><span class="k">struct</span> Seg { <span class="k">int</span> p, l, r; };  <span class="c">// 状态区间 [l, r] 的当前最优决策是 p</span>
+Seg q[MAXN];
+<span class="k">int</span> hh = <span class="n">1</span>, tt = <span class="n">0</span>;
+<span class="c">// 1. 队头推进：找到包含 i 的三元组，用 q[hh].p 更新 dp[i]</span>
+<span class="c">// 2. 清理队头过期前缀，使队内区间全部满足 l &gt;= i + 1</span>
+<span class="c">// 3. 队尾弹区间：若在 q[tt].l 处新决策 i 已不劣于 q[tt].p，则整段弹掉</span>
+<span class="c">// 4. 若队列非空，在 [q[tt].l, q[tt].r] 内二分第一个 i 不劣于 q[tt].p 的位置 pos</span>
+<span class="c">//    把 q[tt].r 改为 pos - 1，并压入 {i, pos, n}</span></code></pre><figure class="dia dia-compare"><figcaption id="b62">分治法 vs 二分队列法选型对照</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">分治优化 solve(l, r, L, R)</div><ul><li id="b63">要求右侧不依赖本层 dp 值（离线 / 分层）</li><li id="b64">允许代价 w(j, i) 无法 O(1) 算，可配莫队指针</li><li id="b65">代码约 12 行，常数小、不易写错边界</li></ul></div><div class="dcmp r"><div class="dcmp-h">二分队列维护 (p, l, r)</div><ul><li id="b66">支持同层在线依赖 f[i] = min(f[j] + w(j, i))</li><li id="b67">要求能 O(1) 计算任意一对 (j, i) 的转移值</li><li id="b68">需仔细维护队头收缩、队尾弹段与二分边界</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b69">二分队列的正确性与均摊复杂度：为什么三元组区间始终有序不重叠</b><span class="dcover" id="b70">覆盖：超越点唯一性 / 二分队列复杂度证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b71">问题：新决策 i 加入后，会不会在队列中间某处胜过旧决策、却在更后面又输回去，导致需要把统治区间拆成很多碎片？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b72">① 超越点唯一性（单调交叉）</span></div><p id="b73">考虑任意两个旧/新决策 j₁ &lt; j₂，定义二者在状态 x ≥ j₂ 处的差值函数 Δ(x) = (f(j₂) + w(j₂, x)) - (f(j₁) + w(j₁, x))。对任意 x₁ &lt; x₂，由四边形不等式 w(j₁, x₁) + w(j₂, x₂) ≤ w(j₁, x₂) + w(j₂, x₁)，移项即得 Δ(x₂) ≤ Δ(x₁)。也就是说 Δ(x) 关于 x 单调不增。</p><div class="dcheck"><b>验证 / 关键</b><p id="b74">验证：单调不增函数最多只跨过零点一次，因此 j₂ 一旦在某个位置 pos 反超 j₁，它在整个后缀 [pos, n] 上都将一直不劣于 j₁，永远不会退回成碎片区间。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b75">② 均摊 O(n log n) 复杂度证明</span></div><p id="b76">每个决策 i 只会被压入队尾 1 次，且每个被压入的三元组至多在队头过期 1 次或在队尾被整段弹出 1 次，因此队头推进和队尾 <code>while</code> 弹出的总次数均摊 O(1)。每步只对停止弹出的那一个队尾区间做一次二分查找，耗时 O(log n)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b77">验证：n 步累加总弹出次数 ≤ n，总二分次数 ≤ n，总时间复杂度严格为 O(n log n)，空间复杂度 O(n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b78">结论：四边形不等式保证后加入的决策只能接管一个后缀区间，因此队列中所有三元组区间始终首尾相接、覆盖完整的剩余后缀 [i+1, n]。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b79">用法 · 二分队列落地：长诗排版与高精度浮点数防溢出</b><span class="cover" id="b80">覆盖：洛谷 P1912 / 二分队列在线 1D/1D</span></div><div class="walk-req"><b>需求</b><p id="b81">对应题目：<a href="https://www.luogu.com.cn/problem/P1912" target="_blank" rel="noopener">洛谷 P1912 [NOI2009] 诗人小G</a> <span class="badge diff">省选-</span> —— 多组数据（T ≤ 5），给定 n ≤ 10⁵ 句诗长度 a<sub>i</sub>、标准行长 L 与幂次 P ≤ 10；将诗分为若干连续行，每行代价为 |行内字符总长 + 空格数 - L|<sup>P</sup>，求最小总代价（超过 10¹⁸ 则输出 Too hard to arrange）并输出一种合法排版方案。</p></div><div class="walk-step"><div class="ws-h" id="b82"><span class="ws-n">1</span> ① 前缀和化简与 long double 防溢出</div><div class="cap" id="b83">转移代价与快速幂</div><pre id="b84"><code><span class="k">long</span> <span class="k">double</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">double</span> a, <span class="k">int</span> b) {
+    <span class="k">long</span> <span class="k">double</span> res = <span class="n">1</span>;
+    <span class="k">while</span> (b) {
+        <span class="k">if</span> (b &amp; <span class="n">1</span>) res *= a;
+        a *= a;
+        b &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> res;
+}
+<span class="k">long</span> <span class="k">double</span> <span class="f">calc</span>(<span class="k">int</span> j, <span class="k">int</span> i) {
+    <span class="k">long</span> <span class="k">double</span> d = <span class="f">fabsl</span>((<span class="k">long</span> <span class="k">double</span>)(s[i] - s[j] - <span class="n">1</span> - L));
+    <span class="k">return</span> dp[j] + <span class="f">qpow</span>(d, P);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">令 s[i] = ∑(len(str[k]) + 1) 把每句末尾的空格打包进长度，则区间 (j, i] 的实际行长为 s[i] - s[j] - 1；由于 P ≤ 10 时单行代价可达 (3×10⁶)¹⁰，用 long long 和 double 均会溢出，必须使用 long double。</p></div></div><div class="walk-step"><div class="ws-h" id="b86"><span class="ws-n">2</span> ② 二分队列核心更新与队头收缩</div><div class="cap" id="b87">二分队列主循环</div><pre id="b88"><code><span class="k">int</span> hh = <span class="n">1</span>, tt = <span class="n">1</span>;
+q[<span class="n">1</span>] = {<span class="n">0</span>, <span class="n">1</span>, n};
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">while</span> (hh &lt;= tt &amp;&amp; q[hh].r &lt; i) ++hh;
+    dp[i] = <span class="f">calc</span>(q[hh].p, i);
+    pre[i] = q[hh].p;
+    <span class="k">if</span> (i == n) <span class="k">break</span>;
+    <span class="k">if</span> (q[hh].l &lt;= i) q[hh].l = i + <span class="n">1</span>;
+    <span class="k">if</span> (q[hh].l &gt; q[hh].r) ++hh;
+    <span class="k">if</span> (hh &gt; tt) { q[++tt] = {i, i + <span class="n">1</span>, n}; <span class="k">continue</span>; }
+    <span class="k">if</span> (<span class="f">calc</span>(i, n) &gt;= <span class="f">calc</span>(q[tt].p, n)) <span class="k">continue</span>;
+    <span class="k">while</span> (hh &lt;= tt &amp;&amp; <span class="f">calc</span>(i, q[tt].l) &lt;= <span class="f">calc</span>(q[tt].p, q[tt].l)) --tt;
+    <span class="k">if</span> (hh &gt; tt) {
+        q[++tt] = {i, i + <span class="n">1</span>, n};
+    } <span class="k">else</span> {
+        <span class="k">int</span> lo = q[tt].l, hi = q[tt].r, pos = n + <span class="n">1</span>;
+        <span class="k">while</span> (lo &lt;= hi) {
+            <span class="k">int</span> mid = (lo + hi) &gt;&gt; <span class="n">1</span>;
+            <span class="k">if</span> (<span class="f">calc</span>(i, mid) &lt;= <span class="f">calc</span>(q[tt].p, mid)) pos = mid, hi = mid - <span class="n">1</span>;
+            <span class="k">else</span> lo = mid + <span class="n">1</span>;
+        }
+        q[tt].r = pos - <span class="n">1</span>;
+        q[++tt] = {i, pos, n};
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b89">先将队头左边界推进到 i + 1，保证队列内所有区间都严格位于未来位置；再先判 calc(i, n) 过滤掉完全无用的决策，避免二分越界。</p></div></div><div class="walk-step"><div class="ws-h" id="b90"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b91">完整可编译代码（C++17）</div><pre id="b92"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">double</span> LIMIT = <span class="n">1e18L</span>;
+
+<span class="k">struct</span> Seg { <span class="k">int</span> p, l, r; } q[MAXN];
+<span class="k">int</span> n, P, pre[MAXN];
+<span class="k">long</span> <span class="k">long</span> L, s[MAXN];
+<span class="k">long</span> <span class="k">double</span> dp[MAXN];
+<span class="k">string</span> poem[MAXN];
+
+<span class="k">long</span> <span class="k">double</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">double</span> a, <span class="k">int</span> b) {
+    <span class="k">long</span> <span class="k">double</span> res = <span class="n">1</span>;
+    <span class="k">while</span> (b) {
+        <span class="k">if</span> (b &amp; <span class="n">1</span>) res *= a;
+        a *= a;
+        b &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">long</span> <span class="k">double</span> <span class="f">calc</span>(<span class="k">int</span> j, <span class="k">int</span> i) {
+    <span class="k">long</span> <span class="k">double</span> d = <span class="f">fabsl</span>((<span class="k">long</span> <span class="k">double</span>)(s[i] - s[j] - <span class="n">1</span> - L));
+    <span class="k">return</span> dp[j] + <span class="f">qpow</span>(d, P);
+}
+
+<span class="k">void</span> <span class="f">solve_case</span>() {
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; L &gt;&gt; P;
+    s[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; poem[i];
+        s[i] = s[i - <span class="n">1</span>] + (<span class="k">long</span> <span class="k">long</span>)poem[i].<span class="k">size</span>() + <span class="n">1</span>;
+    }
+    <span class="k">int</span> hh = <span class="n">1</span>, tt = <span class="n">1</span>;
+    q[<span class="n">1</span>] = {<span class="n">0</span>, <span class="n">1</span>, n};
+    dp[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">while</span> (hh &lt;= tt &amp;&amp; q[hh].r &lt; i) ++hh;
+        dp[i] = <span class="f">calc</span>(q[hh].p, i);
+        pre[i] = q[hh].p;
+        <span class="k">if</span> (i == n) <span class="k">break</span>;
+        <span class="k">if</span> (q[hh].l &lt;= i) q[hh].l = i + <span class="n">1</span>;
+        <span class="k">if</span> (q[hh].l &gt; q[hh].r) ++hh;
+        <span class="k">if</span> (hh &gt; tt) {
+            q[++tt] = {i, i + <span class="n">1</span>, n};
+            <span class="k">continue</span>;
+        }
+        <span class="k">if</span> (<span class="f">calc</span>(i, n) &gt;= <span class="f">calc</span>(q[tt].p, n)) <span class="k">continue</span>;
+        <span class="k">while</span> (hh &lt;= tt &amp;&amp; <span class="f">calc</span>(i, q[tt].l) &lt;= <span class="f">calc</span>(q[tt].p, q[tt].l)) --tt;
+        <span class="k">if</span> (hh &gt; tt) {
+            q[++tt] = {i, i + <span class="n">1</span>, n};
+        } <span class="k">else</span> {
+            <span class="k">int</span> lo = q[tt].l, hi = q[tt].r, pos = n + <span class="n">1</span>;
+            <span class="k">while</span> (lo &lt;= hi) {
+                <span class="k">int</span> mid = (lo + hi) &gt;&gt; <span class="n">1</span>;
+                <span class="k">if</span> (<span class="f">calc</span>(i, mid) &lt;= <span class="f">calc</span>(q[tt].p, mid)) pos = mid, hi = mid - <span class="n">1</span>;
+                <span class="k">else</span> lo = mid + <span class="n">1</span>;
+            }
+            q[tt].r = pos - <span class="n">1</span>;
+            q[++tt] = {i, pos, n};
+        }
+    }
+    <span class="k">if</span> (dp[n] &gt; LIMIT) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"Too hard to arrange\n"</span>;
+    } <span class="k">else</span> {
+        <span class="k">cout</span> &lt;&lt; (<span class="k">long</span> <span class="k">long</span>)(dp[n] + <span class="n">0.5L</span>) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; lines;
+        <span class="k">for</span> (<span class="k">int</span> cur = n; cur &gt; <span class="n">0</span>; cur = pre[cur]) {
+            lines.<span class="k">push_back</span>({pre[cur] + <span class="n">1</span>, cur});
+        }
+        <span class="k">reverse</span>(lines.<span class="k">begin</span>(), lines.<span class="k">end</span>());
+        <span class="k">for</span> (<span class="k">auto</span> [l, r] : lines) {
+            <span class="k">for</span> (<span class="k">int</span> k = l; k &lt;= r; ++k) {
+                <span class="k">if</span> (k &gt; l) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+                <span class="k">cout</span> &lt;&lt; poem[k];
+            }
+            <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">"--------------------\n"</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) <span class="f">solve_case</span>();
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b93">单组复杂度 O(n log n)，空间 O(n)；输出整数结果时加 0.5L 四舍五入转 long long，避免精确整数因浮点微小偏差被截断减 1。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b94">竞赛用法：凡看到高次幂 |S_i - S_j - C|^P 或无法展开为一次项的在线 1D/1D 分段 DP，直接用二分队列；注意防溢出选 long double，且每组末尾固定输出 20 个短横线。</p><div class="tags" id="b95"><span>模型：在线1D/1D二分队列</span> <span>O(n log n)</span> <span>坑：long double防爆与方案还原</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b96"><div class="tq">在 P1912 中，题目保证合法答案不超过 10¹⁸，为什么仍然不能用 long long 甚至普通 double 来计算 calc(j, i)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为虽然最终最优解可能 ≤ 10¹⁸，但二分队列比较过程中会出现把整首诗硬塞进一行的极端候选状态，中间值会直接爆掉 long long 和 double。理由：n ≤ 10⁵、单句长 30 时总长可达 3×10⁶，当 P = 10 时 (3×10⁶)¹⁰ ≈ 5.9×10⁶⁴，long long 早在 9×10¹⁸ 溢出成负数，而 double 只有 53 位有效数字，在 10¹⁸ 附近精度仅到百位会导致取整 WA；80 位扩展精度的 long double 指数可达 10⁴⁹³² 且有效位达 64 位，足以在 10¹⁸ 内精确到个位。常见错路：用 long long 算快速幂再和 10¹⁸ 取 min，导致大代价全部被截平而破坏决策单调性。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b97">二维四边形不等式：把 O(n³) 区间 DP 与 O(kn²) 分层 DP 压到 O(n²)</b><span class="icover" id="b98">覆盖：区间型与分层型四边形不等式 O(n²) 模板</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b99">在二维 DP 中，若代价函数 w(l, r) 同时满足<b>四边形不等式</b>与<b>区间包含单调性</b>（即对任意 a ≤ b ≤ c ≤ d 有 w(b, c) ≤ w(a, d)），则最优转移点具备双向夹逼性质：区间 DP f(l, r) = min<sub>l≤k&lt;r</sub>(f(l, k) + f(k+1, r)) + w(l, r) 满足 <b>p(l, r-1) ≤ p(l, r) ≤ p(l+1, r)</b>；分层 DP f(k, i) = min<sub>j&lt;i</sub>(f(k-1, j) + w(j+1, i)) 满足 <b>p(k-1, i) ≤ p(k, i) ≤ p(k, i+1)</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b100"><b>区间 DP 压维</b>：按区间长度 len 从小到大转移时，p(l, r-1) 与 p(l+1, r) 均已在 len-1 层算好，总复杂度从 O(n³) 降至 O(n²)；</li><li id="b101"><b>分层 DP 压维</b>：外层按段数 k 从小到大、内层按位置 i <b>从大到小倒序枚举</b>，即可同时读到上一层的 p(k-1, i) 与本层已算好的 p(k, i+1)，复杂度从 O(kn²) 降至 O(n²)，比 O(kn log n) 分治更快且免去递归。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b102">两类二维四边形不等式压维模板</div><pre id="b103"><code><span class="c">// 1) 区间 DP 四边形不等式骨架（按 len 递增）</span>
+<span class="k">for</span> (<span class="k">int</span> len = <span class="n">2</span>; len &lt;= n; ++len)
+    <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l + len - <span class="n">1</span> &lt;= n; ++l) {
+        <span class="k">int</span> r = l + len - <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> k = p[l][r - <span class="n">1</span>]; k &lt;= p[l + <span class="n">1</span>][r]; ++k)
+            <span class="k">if</span> (f[l][k] + f[k + <span class="n">1</span>][r] + <span class="f">w</span>(l, r) &lt; f[l][r])
+                f[l][r] = f[l][k] + f[k + <span class="n">1</span>][r] + <span class="f">w</span>(l, r), p[l][r] = k;
+    }
+
+<span class="c">// 2) 分层 DP 四边形不等式骨架（k 正序，i 必须倒序！）</span>
+<span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= K; ++k) {
+    p[k][n + <span class="n">1</span>] = n - <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = n; i &gt;= k; --i) {
+        <span class="k">int</span> L = p[k - <span class="n">1</span>][i], R = <span class="k">min</span>(i - <span class="n">1</span>, p[k][i + <span class="n">1</span>]);
+        <span class="k">for</span> (<span class="k">int</span> j = L; j &lt;= R; ++j)
+            <span class="k">if</span> (f[k - <span class="n">1</span>][j] + <span class="f">w</span>(j + <span class="n">1</span>, i) &lt; f[k][i])
+                f[k][i] = f[k - <span class="n">1</span>][j] + <span class="f">w</span>(j + <span class="n">1</span>, i), p[k][i] = j;
+    }
+}</code></pre></div></div><div class="box warn"><div class="t" id="b104">这一节最容易犯的 4 个错</div><p id="b105"><b>错 1（在线 DP 误套分治）：</b>把 f[i] 依赖同层 f[j] 的 1D/1D 转移写进分治函数 solve，导致计算 f[mid] 时左半边 f[j] 还没算完，直接 WA。</p><p id="b106"><b>错 2（最大化与最小化不等号搞反）：</b>求最大时要求代价上凸（交叉 ≥ 包含），二分队列里判断新决策反超的条件也必须从 ≤ 改成 ≥，漏改一处即整题崩盘。</p><p id="b107"><b>错 3（分层压维内层写正序）：</b>在分层四边形不等式 <code>p[k-1][i] ≤ p[k][i] ≤ p[k][i+1]</code> 中把 i 写成从 1 到 n 正序枚举，导致读到未赋值的 <code>p[k][i+1] = 0</code>，循环根本不执行。</p><p id="b108"><b>错 4（平局决策不统一与浮点截断）：</b>打表和推导都假设最优值相等时统一取最左（或最右）决策点；另外如 P1912 的大指数代价若截断取 min(v, 1e18) 会把凸函数削成水平线，破坏单调性。</p></div><div class="reproduce"><div class="rt" id="b109">自己动手复现</div><p id="b110">合上页面，分别默写「分治优化 solve(l, r, L, R)」「二分队列维护 (p, l, r)」「分层四边形不等式倒序循环」三份模板，各用 n = 30 的随机数据与 O(n²) 暴力 DP 对拍 1000 组。</p><p id="b111">刻意把 P1912 中 <code>calc(i, n) >= calc(q[tt].p, n)</code> 的前置剪枝删掉，或在分层模板中把 i 改为正序，观察对拍报出的最小反例。</p></div><div class="mathcard"><div class="mt" id="b112">数学补给 · 数学补给：二维四边形不等式 O(n²) 裂项求和与复杂度对比</div><p id="b113">对于区间 DP，固定区间长度 d = r - l，所有该长度区间的决策枚举次数之和为 ∑<sub>l=1</sub><sup>n-d</sup> (p(l+1, l+d) - p(l, l+d-1) + 1)。将相邻两项展开后会发生完美裂项相消，首尾相减不超过 p(n-d+1, n) - p(1, d) + (n - d) ≤ 2n。对 d = 1, 2, …, n-1 求和，总操作次数严格 ≤ 2n² = O(n²)。</p><p id="b114">对于分层 DP，沿副对角线方向（固定差值 i - k）将 p(k, i+1) - p(k-1, i) + 1 累加，同样裂项相消为 O(n)，总共有 n + K 条斜线，因此总时间复杂度严格为 O(n(n + K)) = O(n²)。在空间上，分层 DP 只需保留当前层与上一层的 dp 与 p 数组，内存占用约 4 × 3000 × 8 B ≈ 0.1 MB（若预处理完整代价矩阵 w[n][n] 则占 3000² × 4 B ≈ 36 MB）。</p></div><div class="box tip"><div class="t" id="b115">自测：能全部回答再进下一节</div><ul><li id="b116">能分清分治优化、二分队列和二维四边形不等式各自的适用方程形式与复杂度。</li><li id="b117">能独立写出四边形不等式推出决策单调性的反证法证明，并会用打表快速验题。</li><li id="b118">能在不看模板的情况下默写 P3515 分治、P1912 二分队列以及分层 DP 倒序枚举框架。</li></ul></div><div class="challenge"><div class="ct" id="b119">挑战题 · [IOI 2000] 邮局 加强版</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b120">洛谷 P4767</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P4767" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b121">一条直线上有 V ≤ 3000 个村庄（坐标 a<sub>i</sub> ≤ 10⁴），需要在其中建 P ≤ 300 个邮局（P ≤ V），使每个村庄到最近邮局的距离之和最小。输出最小总距离和。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b122">一个邮局负责一段连续村庄 [l, r] 时，建在哪里总距离最小？怎样在 O(V²) 内预处理出所有区间的最小代价 w(l, r)？</p><p id="b123">设 f[k][i] 为前 i 个村庄建 k 个邮局的最小代价，验证 w(l, r) 是否满足四边形不等式，利用 p[k-1][i] ≤ p[k][i] ≤ p[k][i+1] 把 O(PV²) 压到 O(V²)。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b124">首先将村庄坐标升序排序。一段连续村庄 [l, r] 由单个邮局覆盖时，由中位数定理知邮局建在 a[(l+r)/2] 最优，递推式 w[l][r] = w[l][r-1] + a[r] - a[(l+r)/2] 可 O(V²) 预处理全部区间代价。</p><p id="b125">w[l][r] 满足四边形不等式，故分层 DP f[k][i] = min(f[k-1][j] + w[j+1][i]) 的最优决策满足 p[k-1][i] ≤ p[k][i] ≤ p[k][i+1]。</p><p id="b126">外层正序枚举 k = 1..P，内层倒序枚举 i = V..k（令边界 p[k][V+1] = V - 1），即可 O(V²) 求解。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b127">参考代码</div><pre id="b128"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">3005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXP = <span class="n">305</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
+
+<span class="k">int</span> V, P, a[MAXV];
+<span class="k">int</span> w[MAXV][MAXV], dp[MAXP][MAXV], opt[MAXP][MAXV];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; V &gt;&gt; P;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= V; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="k">sort</span>(a + <span class="n">1</span>, a + V + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> l = <span class="n">1</span>; l &lt;= V; ++l) {
+        w[l][l] = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> r = l + <span class="n">1</span>; r &lt;= V; ++r) {
+            w[l][r] = w[l][r - <span class="n">1</span>] + a[r] - a[(l + r) &gt;&gt; <span class="n">1</span>];
+        }
+    }
+    <span class="k">memset</span>(dp, <span class="n">0x3f</span>, <span class="k">sizeof</span>(dp));
+    dp[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= P; ++k) {
+        opt[k][V + <span class="n">1</span>] = V - <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = V; i &gt;= k; --i) {
+            <span class="k">int</span> L = opt[k - <span class="n">1</span>][i];
+            <span class="k">int</span> R = <span class="k">min</span>(i - <span class="n">1</span>, opt[k][i + <span class="n">1</span>]);
+            <span class="k">for</span> (<span class="k">int</span> j = L; j &lt;= R; ++j) {
+                <span class="k">int</span> val = dp[k - <span class="n">1</span>][j] + w[j + <span class="n">1</span>][i];
+                <span class="k">if</span> (val &lt; dp[k][i]) {
+                    dp[k][i] = val;
+                    opt[k][i] = j;
+                }
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; dp[P][V] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b129">关键片段拆解</div><table class="lines"><thead><tr><th id="b130">片段</th><th id="b131">作用</th></tr></thead><tbody><tr><td id="b132"><code>w[l][r] = w[l][r-1] + a[r] - a[(l+r)&gt;&gt;1]</code></td><td id="b133">向区间右端加入 a[r] 时，无论区间奇偶，新增总距离恒等于 a[r] 与新中位数的差。</td></tr><tr><td id="b134"><code>opt[k][V + 1] = V - 1; for (int i = V; i &gt;= k; --i)</code></td><td id="b135">倒序枚举 i 保证查询上界 opt[k][i + 1] 时该值已计算完成。</td></tr></tbody></table><div class="box warn"><div class="t" id="b136">这题最容易错的地方</div><ul><li id="b137">输入数据未保证村庄坐标有序，必须先 sort(a + 1, a + V + 1)。</li><li id="b138">内层 i 必须倒序，且上界要与 i - 1 取 min，防止 j ≥ i 访问非法区间 w[j+1][i]。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b139">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b140">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b141">挑战 2 · Yet Another Minimization Problem</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b142">洛谷 CF868F</span><span class="badge diff">省选-</span><a href="https://www.luogu.com.cn/problem/CF868F" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b143">给定长度 n ≤ 10⁵ 的正整数序列 a（1 ≤ a<sub>i</sub> ≤ n）和段数 k ≤ 20。把序列恰好划分为 k 个非空连续子段，一个子段的代价定义为段内满足 x &lt; y 且 a<sub>x</sub> = a<sub>y</sub> 的无序对数量。求最小总代价。</p></div><div class="cap" id="b144">样例</div><div class="csample">输入：
+7 3
+1 1 3 3 3 2 1
+
+输出：
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b145">区间相同元素对数 w(l, r) 无法 O(1) 直接套公式算，但在相邻区间移动端点时能否 O(1) 增减维护？</p><p id="b146">验证 w(l, r) 满足四边形不等式后，考虑把决策单调性分治与全局双指针 [curL, curR] 结合，估算整棵分治树上双指针的总移动次数。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b147">区间相等元素对数 w(l, r) = ∑ C(cnt[v], 2) 满足四边形不等式（扩大左右端同时加入相同元素产生的交叉增量非负），因此分层 DP dp[t][i] = min(dp[t-1][j] + w(j+1, i)) 具有决策单调性。</p><p id="b148">虽然 w(j+1, i) 不能 O(1) 公式求值，但可维护全局莫队式双指针 [curL, curR] 与桶数组 cnt[]，支持端点单步 O(1) 扩缩更新 curCost。</p><p id="b149">在分治函数 solve(l, r, L, R) 的每一层递归中，查询区间 [j+1, mid] 的左右端点均单调平滑移动，单层指针总移动步数为 O(n)，k 层总时间复杂度 O(kn log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b150">参考代码</div><pre id="b151"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+
+<span class="k">int</span> n, K, a[MAXN], cnt[MAXN];
+<span class="k">long</span> <span class="k">long</span> dp[MAXN], ndp[MAXN], curCost = <span class="n">0</span>;
+<span class="k">int</span> curL = <span class="n">1</span>, curR = <span class="n">0</span>;
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add_val</span>(<span class="k">int</span> x) {
+    curCost += cnt[x];
+    ++cnt[x];
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">del_val</span>(<span class="k">int</span> x) {
+    --cnt[x];
+    curCost -= cnt[x];
+}
+
+<span class="k">void</span> <span class="f">move_to</span>(<span class="k">int</span> L, <span class="k">int</span> R) {
+    <span class="k">while</span> (curL &gt; L) <span class="f">add_val</span>(a[--curL]);
+    <span class="k">while</span> (curR &lt; R) <span class="f">add_val</span>(a[++curR]);
+    <span class="k">while</span> (curL &lt; L) <span class="f">del_val</span>(a[curL++]);
+    <span class="k">while</span> (curR &gt; R) <span class="f">del_val</span>(a[curR--]);
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> L, <span class="k">int</span> R) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> hi = <span class="k">min</span>(R, mid - <span class="n">1</span>);
+    <span class="k">int</span> best = L;
+    <span class="k">long</span> <span class="k">long</span> best_val = INF;
+    <span class="k">for</span> (<span class="k">int</span> j = L; j &lt;= hi; ++j) {
+        <span class="f">move_to</span>(j + <span class="n">1</span>, mid);
+        <span class="k">long</span> <span class="k">long</span> v = dp[j] + curCost;
+        <span class="k">if</span> (v &lt; best_val) {
+            best_val = v;
+            best = j;
+        }
+    }
+    ndp[mid] = best_val;
+    <span class="f">solve</span>(l, mid - <span class="n">1</span>, L, best);
+    <span class="f">solve</span>(mid + <span class="n">1</span>, r, best, R);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; K;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) dp[i] = INF;
+    dp[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> t = <span class="n">1</span>; t &lt;= K; ++t) {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) ndp[i] = INF;
+        <span class="f">solve</span>(t, n, t - <span class="n">1</span>, n - <span class="n">1</span>);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) dp[i] = ndp[i];
+    }
+    <span class="k">cout</span> &lt;&lt; dp[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b152">关键片段拆解</div><table class="lines"><thead><tr><th id="b153">片段</th><th id="b154">作用</th></tr></thead><tbody><tr><td id="b155"><code>move_to 先扩后缩</code></td><td id="b156">必须先执行扩张（--curL、++curR）再执行收缩（curL++、curR--），防止 curL > curR 时某元素计数减成负数。</td></tr><tr><td id="b157"><code>solve(t, n, t - 1, n - 1)</code></td><td id="b158">第 t 段至少从下标 t 开始结束，上一层的合法断点 j 至少为 t - 1，避免出现空段。</td></tr></tbody></table><div class="box warn"><div class="t" id="b159">这题最容易错的地方</div><ul><li id="b160">区间代价可达 C(10⁵, 2) ≈ 5×10⁹，dp、ndp 与 curCost 必须全部使用 long long。</li><li id="b161">莫队指针 move_to 若把收缩写在扩张前面，在区间跳到完全不交的位置时会把 cnt 减成负值，导致 curCost 错乱。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b162">延伸阅读 / 参考</div><ul><li id="b163">OI Wiki：四边形不等式优化</li><li id="b164">《算法竞赛进阶指南》动态规划优化章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">系统掌握四边形不等式判定、分治优化、在线 1D/1D 二分队列及二维区间/分层 O(n²) 压维，解决无法直接斜率优化的凸代价 DP。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 决策单调性与四边形不等式：最优转移点为何单调不降</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 四边形不等式推导：为何交叉小于包含必然推出决策单调性</a><a class="rt-i lv1" href="#b36" data-t="b36">落地 · 分治优化落地：正反两遍求解最大高度增量</a><a class="rt-i lv1" href="#b55" data-t="b55">说明 · 二分队列（单调栈 + 二分拐点）：应对同层依赖的在线 1D/1D 转移</a><a class="rt-i lv1" href="#b69" data-t="b69">推导 · 二分队列的正确性与均摊复杂度：为什么三元组区间始终有序不重叠</a><a class="rt-i lv1" href="#b79" data-t="b79">落地 · 用法 · 二分队列落地：长诗排版与高精度浮点数防溢出</a><a class="rt-i lv1" href="#b97" data-t="b97">说明 · 二维四边形不等式：把 O(n³) 区间 DP 与 O(kn²) 分层 DP 压到 O(n²)</a><a class="rt-i lv2" href="#b104" data-t="b104">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b109" data-t="b109">自己动手复现</a><a class="rt-i lv1" href="#b112" data-t="b112">数学补给 · 数学补给：二维四边形不等式 O(n²) 裂项求和与复杂度对比</a><a class="rt-i lv2" href="#b115" data-t="b115">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b119" data-t="b119">挑战题 · [IOI 2000] 邮局 加强版</a><a class="rt-i lv1" href="#b141" data-t="b141">挑战 2 · Yet Another Minimization Problem</a><a class="rt-i lv2" href="#b162" data-t="b162">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="136.html">← 136 DP 优化（四）：斜率优化进阶（二分、CDQ 与李超线段树）</a><a href="138.html">138 DP 优化（六）：WQS 二分（带权二分处理个数限制） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

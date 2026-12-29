@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BFS：一层一层地扩散 · 算竞教程</title>
-<meta name="description" content="从“能不能走到”升级到“最少几步”：用队列把距离相同的点攒成一批处理，一次遍历拿到无权图上的所有最短路。掌握三条铁律（队列、入队即标记、dis 初值 −1），再把它推到多源与任意状态上。">
+<title>启发式搜索：A* 与 IDA* · 算竞教程</title>
+<meta name="description" content="掌握估价函数可采纳性原理，熟练运用 A* 求解有向图 k 短路与状态搜索，运用 IDA* 以 O(d) 空间攻克高维棋盘与序列还原。">
 <link rel="stylesheet" href="../assets/style.css">
 <script>(function () { try { var t = localStorage.getItem('ac.theme');
 if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
@@ -13,262 +13,331 @@ document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
   <a href="../index.html">← 目录</a>
   <span class="spacer"></span>
   <span id="pageMark" class="page-mark"></span>
-  <span>第 26 / 60 节</span>
+  <span>第 26 / 162 节</span>
   <span class="spacer"></span>
-  <a href="../index.html">全部 60 节</a>
+  <a href="../index.html">全部 162 节</a>
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>26 · BFS：一层一层地扩散</h1><div class="sub">从“能不能走到”升级到“最少几步”：用队列把距离相同的点攒成一批处理，一次遍历拿到无权图上的所有最短路。掌握三条铁律（队列、入队即标记、dis 初值 −1），再把它推到多源与任意状态上。</div><div class="meta"><span class="badge diff">普及/提高-</span><span>预计 65 分钟</span><span>BFS</span><span>最短路</span><span>多源 BFS</span></div><p id="b0">第 24 节的 DFS 回答的是“能不能走到”。这一节回答“最少几步”。两个问法只差一个字，算法完全不同：DFS 一次沿一条路走到黑，要比较“最少”就得把所有路径长度都试一遍，棋盘上路径数是指数级的；BFS 换一种走法，把距离相同的点攒成一批一起处理，谁先被算出来，谁的答案就是最短的。</p><div class="quote" id="b1">BFS 只做一件事：把距离为 k 的点全部处理完，再处理距离为 k+1 的点。队列的先进先出，就是这个顺序的物理实现。</div><table><thead><tr><th id="b2"></th><th id="b3">DFS</th><th id="b4">BFS</th></tr></thead><tbody><tr><td id="b5">数据结构</td><td id="b6">栈（递归调用）</td><td id="b7">队列 queue</td></tr><tr><td id="b8">访问顺序</td><td id="b9">一条路走到底，退回来再换</td><td id="b10">按距离一圈一圈往外扩</td></tr><tr><td id="b11">第一次到某点</td><td id="b12">不一定是最短路</td><td id="b13">一定是最短路（边权全为 1 时）</td></tr><tr><td id="b14">擅长</td><td id="b15">连通性、枚举所有方案、回溯</td><td id="b16">无权最短路、最少步数、扩散类问题</td></tr><tr><td id="b17">复杂度</td><td id="b18">O(V + E)</td><td id="b19">O(V + E)</td></tr></tbody></table><ul><li id="b20"><b>队列</b>：先进先出。近的点排在前面，这就是“分层”。</li><li id="b21"><b>入队即标记</b>：<code>q.push(v)</code> 的下一句（甚至同一句）就写 <code>dis[v] = dis[u] + 1</code>。等出队才标记，同一个点会被好几个前驱各塞一次。</li><li id="b22"><b>dis 初值 −1</b>：−1 同时表示“没到过”。初值用 0 的话，源点（距离 0）和没访问的点分不清。</li></ul><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b23">queue：让“近的点”自动排在前面</b><span class="dcover">覆盖：queue / push / front / pop / empty / 先进先出</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">上一节的 DFS 用递归（本质是栈）往下钻，一条路走到黑，退回来再换。可这一节要回答的是“最少几步”，必须按距离从近到远处理：先把距离 1 的看完，再看距离 2 的。</p><p id="b25">手上有数组、有栈，可两者都不合适：数组要靠自己维护头尾指针，栈是后进先出、正好反着来。我们需要一个容器，能做到“谁先进来谁先出去”，这样先被标记的点就一定离源点更近。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">队列只有四个动作：进队尾、看队首、删队首、判空</span></div><p id="b26">把元素放进队尾用 <code>push</code>，看队首用 <code>front</code>，删队首用 <code>pop</code>，判空用 <code>empty</code>。先进先出：先 push 的排在前面，先被取出来。</p><div class="cap" id="b27">先进先出</div><pre id="b28"><code><span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-q.<span class="f">push</span>(<span class="n">1</span>); q.<span class="f">push</span>(<span class="n">2</span>); q.<span class="f">push</span>(<span class="n">3</span>);      <span class="c">// 从队尾进</span>
-
-<span class="k">while</span> (!q.<span class="k">empty</span>()) {
-    <span class="k">int</span> u = q.<span class="f">front</span>();                <span class="c">// ① 先取队首</span>
-    q.<span class="f">pop</span>();                          <span class="c">// ② 再删掉它</span>
-    <span class="k">cout</span> &lt;&lt; u &lt;&lt; <span class="s">" "</span>;                 <span class="c">// 输出 1 2 3：先进先出</span>
-}</code></pre><p id="b29">BFS 里“分层”就是靠这个顺序白送的：源点距离 0 先进，它扩出来的邻居距离 1 排在后面，等距离 0 的全部处理完，才轮到距离 1 的。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">队列里存的类型由尖括号决定：<code>queue&lt;int&gt;</code>、<code>queue&lt;pair&lt;int,int&gt;&gt;</code>、结构体都可以。数据类型换了，四个动作一个都不变。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">front 与 pop 必须成对，而且顺序不能反</span></div><p id="b31"><code>front()</code> 只看不删，要用的值必须先取出来存进变量；<code>pop()</code> 只删不给。所以标准写法永远是“先取、再删”两句。</p><div class="cap" id="b32">两句缺一不可</div><pre id="b33"><code><span class="k">int</span> u = q.<span class="f">front</span>();   <span class="c">// ① 先取</span>
-q.<span class="f">pop</span>();             <span class="c">// ② 再删</span></code></pre><p id="b34">顺序反了就是“删完再取”，取到的是下一个元素——队列里的元素会被整批错位。</p><div class="dcheck"><b>验证 / 关键</b><p id="b35"><code>int u = q.pop();</code> 编译不过：pop() 的返回类型是 void。</p><p id="b36">空队列上取 front / pop 是未定义行为，本地可能返回垃圾，线上直接 RE。所以取之前必须 <code>while (!q.empty())</code> 守住。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">queue 的边界：没有 clear、不能下标</span></div><p id="b37">queue 不是数组，不能 <code>q[i]</code>；也没有 <code>clear()</code>。多测要清空就重新声明一个，或者 <code>while (!q.empty()) q.pop();</code> 一个个弹。</p><table><thead><tr><th id="b38">组成</th><th id="b39">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b40">queue&lt;int&gt; q;</td><td id="b41">声明一个放 int 的队列。尖括号里可以是任何类型：pair、结构体、string。</td></tr><tr><td id="b42">q.push(v)</td><td id="b43">把 v 放到队尾。返回 void。</td></tr><tr><td id="b44">q.front()</td><td id="b45">只看队首，不删除。要用的值必须先取出来存进变量。</td></tr><tr><td id="b46">q.pop()</td><td id="b47">删除队首。<b>它不返回被删的元素</b>，所以 front 和 pop 必须成对写，顺序不能反。</td></tr><tr><td id="b48">q.empty()</td><td id="b49">队列空返回 true。取 front 之前必须确认它不空。</td></tr><tr><td id="b50">q.size()</td><td id="b51">当前元素个数。</td></tr><tr><td id="b52">没有 clear、不能下标</td><td id="b53">queue 不支持 <code>q.clear()</code>，也不支持 <code>q[i]</code>。多测要清空就重新声明一个，或者 <code>while (!q.empty()) q.pop();</code>。</td></tr></tbody></table><div class="box warn"><div class="t" id="b54">注意</div><p id="b55"><code>int u = q.pop();</code> 编译不过：pop() 的返回类型是 void。</p><p id="b56">空队列上取 front / pop 是未定义行为，本地可能返回垃圾，线上直接 RE。</p></div><div class="dcheck"><b>验证 / 关键</b><p id="b57">把上面那段示例跑一遍，输出是 1 2 3——入队顺序就是出队顺序。若把 push 和 pop 弄反、或者用了 <code>stack</code>，输出就变成 3 2 1，BFS 立刻退化成 DFS。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b58">于是我们得到：<b>queue = 先进先出</b>，四个动作 <code>push / front / pop / empty</code> 就够用。它把“按距离分层”这件事交给了数据结构本身：先入队的先被处理，BFS 的顺序就不用人来维护。</p><p id="b59">三条纪律记住：front 与 pop 成对、顺序不能反；取 front 前先判空；没有 clear、不能下标。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b60"><div class="tq">把“马走日”换成“只能上下左右走”：没有障碍时，BFS 算出来的答案正好等于曼哈顿距离 |Δx| + |Δy|。那么这题还需要 BFS 吗？如果棋盘上加了若干不能通过的格子，直接套公式还成立吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">不需要 BFS：没有障碍时最短步数就是 |Δx| + |Δy|，O(1) 算，BFS 只是把同一个公式重复验证很多遍。加了障碍公式立刻失效——最短路径可能被迫“往回走”（绕凹形墙），步数等于曼哈顿距离加上两倍的绕行量，而“该绕多远”没有任何闭式能表达，只能 BFS。常见错路：先算曼哈顿距离，再检查“那条直线上的格子是不是都是空地”，是就输出公式值——反例很好造（墙斜着放，直线全通但两条单调路线都被挡），而且这种错只在特定数据上 WA。</div></details></li><li id="b61"><div class="tq">如果边权只有 1 和 2 两种，BFS 还成立吗？上面断言 1 的归纳坏在哪一步？如果只有 0 和 1 两种呢，能不能用一个双端队列救回来？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">边权 1 和 2 时普通 BFS 不成立。断言 1 的归纳坏在“新压入的距离恰好是 t + 1”这一步：权 2 的边会产生 t + 2，队列里出现三种取值，队头不再是最小，某个点可能先被 t + 2 标上、之后才被 t + 1 找到，第一次写入就不是最短路。两种补救：用 Dijkstra（优先队列），或者“拆点”——在权 2 的边中间插一个虚拟点、拆成两条权 1 边，普通 BFS 又成立。只有 0 和 1 时用双端队列就行：0 权 push_front、1 权 push_back，队列里的距离仍然只有 d 和 d+1 两种且非降，队头最小。常见错路：给权 2 的边也 push_back，以为“多走一步会自然修正”——不会，它直接破坏了队列的分层性质。</div></details></li><li id="b62"><div class="tq">多源 BFS 与“从超级源点出发的 BFS”为什么等价？如果各个源点的初始距离不是 0 而是各不相同的值，还能一次 BFS 算完吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">等价性靠“虚拟超级源点”：加一个 S，S 到每个真源点连一条权 1 的边，从 S 做 BFS 时第一层恰好是全部真源点，所以“把它们全部入队、dis 置 0”就等价于删掉 S 那一层，一次 BFS 得到“到最近源点的距离”。若各源点的初始距离不同（源点 i 的初始代价是 c_i），就不再等价——多源 BFS 要求所有源点在同一层；这时要用 Dijkstra（把 (c_i, i) 全部压进优先队列），或者把权值拆成 0/1 用双端队列。常见错路：把不同初始距离的源点一起 push 却不排序，离得近的源点反而后处理，答案偏大。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b63">pair：把 (行, 列) 绑成一个元素</b><span class="dcover">覆盖：pair / make_pair / first·second / 花括号构造 / 字典序比较</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b64">BFS 的队列里每个元素要同时带“行”和“列”。开两个队列？一旦某次 push 只写了一边，两个队列就错位，而且错位之后没有任何报错。</p><p id="b65">自己写一个结构体？可以，但为了两个 int 就定义一个类型，多测、多题都要重写一遍，很啰嗦。有没有现成的“把两个值捆成一个”的写法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">pair 就是一对值，first / second 取出来</span></div><p id="b66"><code>pair&lt;A,B&gt;</code> 把两个值（类型可以不同）打包成一个整体。BFS 里用它同时存行和列，队列元素就只有一个，不会错位。</p><div class="cap" id="b67">把两个值绑成一个</div><pre id="b68"><code><span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt; s = <span class="f">make_pair</span>(<span class="n">3</span>, <span class="n">5</span>);
-<span class="k">cout</span> &lt;&lt; s.<span class="k">first</span> &lt;&lt; <span class="s">" "</span> &lt;&lt; s.<span class="k">second</span> &lt;&lt; <span class="s">"\n"</span>;     <span class="c">// 3 5</span></code></pre><p id="b69"><code>make_pair(x, y)</code> 按 x、y 的类型自动造一个 pair，不用手写尖括号里的类型；<code>p.first</code>、<code>p.second</code> 是成员变量，不是函数，不加括号。</p><div class="dcheck"><b>验证 / 关键</b><p id="b70">pair 没有下标，<code>p[0]</code> 编译不过。要取分量只能写 first / second。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">放进队列：花括号构造更短</span></div><p id="b71">C++11 起可以直接用花括号构造，<code>q.push({nx, ny})</code> 与 <code>make_pair(nx, ny)</code> 等价。</p><div class="cap" id="b72">队列里存坐标</div><pre id="b73"><code><span class="k">queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt; q;                 <span class="c">// 存坐标的队列</span>
-q.<span class="f">push</span>(<span class="f">make_pair</span>(<span class="n">1</span>, <span class="n">2</span>));
-q.<span class="f">push</span>({<span class="n">3</span>, <span class="n">4</span>});                         <span class="c">// C++11 写法，等价</span>
-
-<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt; cur = q.<span class="f">front</span>();
-<span class="k">int</span> x = cur.<span class="k">first</span>, y = cur.<span class="k">second</span>;      <span class="c">// 拆开用，比每次写 cur.first 清楚</span></code></pre><p id="b74">从队列取出来之后先拆成 x、y 两个局部变量，循环体里就不用到处写 <code>cur.first</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b75">pair 的两个 int 各存什么全靠你自己的约定。在注释里写死“first 是行、second 是列”，能省一半调试时间——反着存不会报错，只会让答案整体错位。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">pair 自带比较，也自带嵌套写法</span></div><p id="b76">pair 按字典序比较：先比 first，相等再比 second。所以它能直接放进 set、map 当键，也能直接 sort。</p><table><thead><tr><th id="b77">组成</th><th id="b78">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b79">pair&lt;A,B&gt;</td><td id="b80">把两个值（类型可以不同）打包成一个整体。BFS 里用它同时存行和列。</td></tr><tr><td id="b81">make_pair(x, y)</td><td id="b82">按 x、y 的类型自动造一个 pair，不用手写尖括号里的类型。</td></tr><tr><td id="b83">p.first / p.second</td><td id="b84">取第一个、第二个分量。它们是成员变量，不是函数，不加括号。</td></tr><tr><td id="b85">{x, y}</td><td id="b86">C++11 起可以直接用花括号构造，<code>q.push({nx, ny})</code> 与 make_pair 等价。</td></tr><tr><td id="b87">自带比较</td><td id="b88">pair 按字典序比较：先比 first，相等再比 second。所以能直接放进 set / map / sort。</td></tr><tr><td id="b89">嵌套写法</td><td id="b90">queue&lt;pair&lt;int,int&gt;&gt; 在 C++11 之前要写成 &gt; &gt; 中间留空格，现在直接写即可。</td></tr></tbody></table><div class="cap" id="b91">最小可运行示例</div><pre id="b92"><code><span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt; s = <span class="f">make_pair</span>(<span class="n">3</span>, <span class="n">5</span>);
-<span class="k">cout</span> &lt;&lt; s.<span class="k">first</span> &lt;&lt; <span class="s">" "</span> &lt;&lt; s.<span class="k">second</span> &lt;&lt; <span class="s">"\n"</span>;     <span class="c">// 3 5</span>
-
-<span class="k">queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt; q;                 <span class="c">// 存坐标的队列</span>
-q.<span class="f">push</span>(<span class="f">make_pair</span>(<span class="n">1</span>, <span class="n">2</span>));
-q.<span class="f">push</span>({<span class="n">3</span>, <span class="n">4</span>});                         <span class="c">// C++11 写法，等价</span>
-
-<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt; cur = q.<span class="f">front</span>();
-<span class="k">int</span> x = cur.<span class="k">first</span>, y = cur.<span class="k">second</span>;      <span class="c">// 拆开用，比每次写 cur.first 清楚</span></code></pre><div class="box warn"><div class="t" id="b93">注意</div><p id="b94">pair 没有下标，<code>p[0]</code> 编译不过。</p><p id="b95">pair 的两个 int 各存什么全靠你自己的约定。在注释里写死“first 是行、second 是列”，能省一半调试时间。</p></div><div class="dcheck"><b>验证 / 关键</b><p id="b96">对着示例确认一遍：(3,5) 先比 3、再比 5；<code>q.push({3,4})</code> 之后队列里依次是 (1,2)、(3,4)，取出来拆成 x、y 就能直接喂给方向数组。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b97">于是我们得到：<b>pair 把两个值捆成一个元素</b>，用 <code>first / second</code> 取分量，用 <code>make_pair</code> 或 <code>{x, y}</code> 构造。队列里存坐标、set 里存点、sort 里存点对，都用它。</p><p id="b98">代价是“分量含义”没有名字：first 是行还是列全靠约定。在注释里写死约定，或者换成自己写的结构体。</p></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b99">memset：用一行把整张表刷成 −1</b><span class="dcover">覆盖：memset / 按字节填充 / sizeof / 0x3f 无穷大</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b100">BFS 开始之前，<code>dis</code> 这张表要全部置成 −1（表示“没到过”），起点的 0 才有意义。手写两重 for 循环当然可以，但每次多测都要抄一遍，漏一层就出错。</p><p id="b101">C 库里有 <code>memset</code>，一行就能刷整张表。可它有个著名的问题：<code>memset(dis, 1, ...)</code> 刷出来的不是 1，而是 16843009。为什么 −1 可以、1 不行？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">memset 填的是“字节”，不是“整数”</span></div><p id="b102"><code>memset(首地址, 值, 字节数)</code> 把内存按<b>字节</b>逐个覆盖。所以真正的问题是：把这四个字节都填成同一个值之后，拼回来的 int 是多少？</p><div class="cap" id="b103">按字节填充</div><pre id="b104"><code><span class="k">int</span> dis[<span class="n">405</span>][<span class="n">405</span>];
-<span class="k">memset</span>(dis, -<span class="n">1</span>, <span class="k">sizeof</span>(dis));     <span class="c">// 全变成 -1：没到过</span>
-<span class="k">memset</span>(dis, <span class="n">0</span>,  <span class="k">sizeof</span>(dis));     <span class="c">// 全变成 0</span>
-<span class="c">// memset(dis, 1, sizeof(dis));   // ✗ 每一项会变成 16843009</span></code></pre><p id="b105">−1 的补码是 32 个 1，拆成 4 个字节是 FF FF FF FF，逐字节填 FF 拼回来仍然是 −1——所以它能用。填 1 得到 0x01010101 = 16843009，不是 1。这就是那个经典坑。</p><div class="dcheck"><b>验证 / 关键</b><p id="b106">由此可推：memset 只适合刷 0 和 −1（以及 0x3f 这种“四个字节都一样”的值）。想刷成别的数，只能老老实实写循环，或者用 <code>fill</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">sizeof 的陷阱：只对真正的数组有效</span></div><p id="b107"><code>sizeof(dis)</code> 给的是总字节数。但前提是“数组”在这一层作用域里可见——如果 dis 是函数参数（退化成指针），<code>sizeof</code> 就只有 8 字节，只填了开头一点点。</p><p id="b108">所以 <code>memset</code> 要么写在 main 里、要么写在能看到数组定义的地方；传进函数里 memset 是大坑。</p><div class="dcheck"><b>验证 / 关键</b><p id="b109">验证办法：在函数里打印 <code>sizeof(dis)</code>。数组会得到总字节数（例如 405×405×4 = 656100），指针会得到 8（或 4）。数字不对就说明传的是指针。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">它常被用来刷“无穷大”和“没到过”</span></div><p id="b110"><code>memset(dis, 0x3f, sizeof dis)</code> 得到 1061109567，常当“无穷大”：它小于 INT_MAX，两个相加也不溢出——这是它在最短路题里流行的原因。</p><table><thead><tr><th id="b111">组成</th><th id="b112">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b113">首地址</td><td id="b114">数组名 dis 会自动退化成指针。只对真正的数组有效；如果传的是函数参数（指针），sizeof 会变成 8 字节，只填了开头一点。</td></tr><tr><td id="b115">第二个参数</td><td id="b116">要填的<b>字节</b>，不是 int 值。它逐字节覆盖，所以只有 0、−1 这类“四个字节全一样”的数值才填得出想要的 int。</td></tr><tr><td id="b117">sizeof(dis)</td><td id="b118">总字节数。数组必须在这一层作用域可见，否则算错。</td></tr><tr><td id="b119">为什么 −1 可以</td><td id="b120">−1 的补码是 32 个 1，拆成 4 个字节是 FF FF FF FF，逐字节填 FF 拼回来仍然是 −1。</td></tr><tr><td id="b121">为什么 1 不行</td><td id="b122">填 1 得到 0x01010101 = 16843009，不是 1。这是 memset 最经典的坑。</td></tr><tr><td id="b123">替代写法</td><td id="b124"><code>int dis[N][M] = {};</code> 只能全 0。要全 −1 又不想 memset，就另开一个 vis 数组记“到过没有”。</td></tr></tbody></table><div class="box tip"><div class="t" id="b125">注意</div><p id="b126"><code>memset(dis, 0x3f, sizeof dis)</code> 得到 1061109567，常当“无穷大”：它小于 INT_MAX，两个相加也不溢出。</p><p id="b127">多测时 memset 必须放在每组数据的开头，不能放在读入之后。</p></div><div class="dcheck"><b>验证 / 关键</b><p id="b128">回到 BFS：<code>dis</code> 置 −1、起点单独写 0，两步先后不能反。置反了就是“起点也是没到过”，第一次扩展就被自己剪掉。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b129">于是我们得到：<b>memset 是按字节填</b>，所以它只擅长 0、−1、0x3f 这几类“四个字节全一样”的值；第二个参数不是“要填的整数”。<code>sizeof</code> 只对数组有效，传进函数就成了指针大小。</p><p id="b130">它的价值是一行刷完整张表，代价是语义不直观——所以刷完最好在注释里写清“−1 = 没到过”。</p></div></div><figure class="dia dia-steps"><figcaption>BFS 的五步骨架：每一题只改第 2 步的「源点」和第 3 步的「邻点」，其余照抄</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>开队列；dis / best 全部置 −1（−1 同时表示「没到过」）</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>源点入队，并且在同一时刻标记（dis[s] = 0；多源就是所有源点一起入队）</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>while 非空：取队头 u、pop 掉，按四条（或八条）出边扩邻点</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>邻点先判合法，再判「能不能更好」，通过才标记 + 入队 —— 入队即标记，不留空档</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>5</b><span>第一次到达目标就是最短；队列空了还没到，才是真的到不了</span></div></div></figure><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b131">回家：状态里必须带血量的 BFS</b><span class="cover">覆盖：洛谷 P2802 / BFS + 状态抽象（带血量）</span></div><div class="walk-req"><b>需求</b><p id="b132">例题 · 回家 · <a href="https://www.luogu.com.cn/problem/P2802" target="_blank" rel="noopener">洛谷 P2802</a> <span class="badge diff">普及-</span></p><p id="b133">小 H 在一个 n×m 的方格地图上，格子含义：<code>0</code> 障碍、<code>1</code> 空地、<code>2</code> 小 H 的出发点（也是空地）、<code>3</code> 家、<code>4</code> 有鼠标的空地。</p><p id="b134">小 H 初始有 6 点血量，每移动一格（上下左右）消耗 1 点；血量降到 0 就死了，即使这一格上有鼠标也救不回来。走到有鼠标的格子上会立刻把血量补满到 6（经过几次补几次）。</p><p id="b135">求回到家所需的最短时间（步数）；回不去输出 -1。</p><p id="b136">输入格式：第一行两个整数 n、m（1 ≤ n, m ≤ 9）；接下来 n 行，每行 m 个数字，数字之间没有空格。输出格式：一行一个整数，最短步数；无法回家输出 -1。</p><div class="cap" id="b137">样例</div><pre id="b138"><code>输入：
-<span class="n">5</span> <span class="n">5</span>
-<span class="n">21111</span>
-<span class="n">10101</span>
-<span class="n">11411</span>
-<span class="n">10111</span>
-<span class="n">11113</span>
-输出：
-<span class="n">8</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>第 1 步：先回答模板的两个问题，再发现状态不够</div><p id="b139">先按标准模板问两句话。<b>状态是什么？</b>——这个问题不好答：只记 (行, 列) 不够。同一个格子，用 5 点血走到和用 2 点血走到，接下来能走的路完全不同。所以状态必须带上血量：<b>(行, 列, 剩余血量)</b>。</p><p id="b140"><b>从状态能到哪些状态？</b>——上下左右四个方向。走到 (nx, ny) 时血量 −1；若 −1 之后血量变成 0，这一步本身就不合法；若目标格是鼠标，血量立刻变回 6。每一步代价都是 1，所以用 BFS。</p><div class="cap" id="b141">状态与队列元素</div><pre id="b142"><code><span class="k">int</span> n, m, g[<span class="n">15</span>][<span class="n">15</span>];
-<span class="k">int</span> best[<span class="n">15</span>][<span class="n">15</span>];                    <span class="c">// best[x][y]：到达 (x,y) 时能保留的最大血量，-1 表示没到过</span>
-<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
-<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
-
-<span class="k">struct</span> State { <span class="k">int</span> x, y, hp, step; };</code></pre><div class="ws-why"><b>为什么</b><p id="b143">队列元素带四个量。BFS 的“层”信息靠 step 显式带着，比额外维护一层循环更好写。</p><p id="b144">判重数组换成了“最大血量”：值域是 1..6，用 −1 表示没到过，正好和血量不冲突。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>第 2 步：初始化——起点入队与标记必须同时发生</div><p id="b145">读地图时顺便找到起点，并给 <code>best</code> 全置 −1。然后起点入队、<b>同一时刻</b>把它的 best 设成 6。</p><div class="cap" id="b146">初始化</div><pre id="b147"><code>    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">int</span> sx = <span class="n">0</span>, sy = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) {
-            <span class="k">char</span> c; <span class="k">cin</span> &gt;&gt; c;
-            g[i][j] = c - <span class="s">'0'</span>;
-            <span class="k">if</span> (g[i][j] == <span class="n">2</span>) { sx = i; sy = j; }
-            best[i][j] = -<span class="n">1</span>;
-        }
-
-    <span class="k">queue</span>&lt;State&gt; q;
-    q.<span class="f">push</span>({sx, sy, <span class="n">6</span>, <span class="n">0</span>});
-    best[sx][sy] = <span class="n">6</span>;                <span class="c">// ★ 入队的同一时刻标记，别等出队</span></code></pre><div class="ws-why"><b>为什么</b><p id="b148">起点这一句是整套代码里最容易漏的：漏了它，起点会被反复入队，队列膨胀、答案也不对。“入队即标记”是 BFS 的第一条铁律。</p><p id="b149">为什么不能只用 <code>dis[x][y] = 步数</code> 判重：那样第二次、第三次走到同一格都会被当成“到过了”而剪掉，可它们可能带着更多血量。正确做法是把“到过没到过”换成“<b>到过时最多剩多少血</b>”。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>第 3 步：扩展四方向，先判合法、再扣血、再判死</div><p id="b150">每个状态固定 4 条出边。越界、障碍先挡，然后结算这一格的代价，再判死。</p><div class="cap" id="b151">判合法与扣血</div><pre id="b152"><code>        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
-            <span class="k">int</span> nx = u.x + dx[k], ny = u.y + dy[k];
-            <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; n || ny &lt; <span class="n">1</span> || ny &gt; m) <span class="k">continue</span>;   <span class="c">// 先判越界</span>
-            <span class="k">if</span> (g[nx][ny] == <span class="n">0</span>) <span class="k">continue</span>;                          <span class="c">// 障碍</span>
-            <span class="k">int</span> hp = u.hp - <span class="n">1</span>;                                     <span class="c">// 走一格的代价</span>
-            <span class="k">if</span> (hp &lt;= <span class="n">0</span>) <span class="k">continue</span>;                                 <span class="c">// 死在半路，这一步不合法</span></code></pre><div class="ws-why"><b>为什么</b><p id="b153">代价在“进入下一格”时结算，而且必须在补血<b>之前</b>判死：题面说死在鼠标格上也不能补。顺序换一下，答案就变了。</p><p id="b154">障碍不可通行。注意 0 也用来表示“空地以外”的一切，先把地图读成数字，判断只需一次比较。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>第 4 步：补血、判到家、判重入队</div><p id="b155">剩下的三步顺序同样不能换：先补血（鼠标），再看是不是家，最后才判重。</p><div class="cap" id="b156">补血 · 到家 · 判重</div><pre id="b157"><code>            <span class="k">if</span> (g[nx][ny] == <span class="n">4</span>) hp = <span class="n">6</span>;                            <span class="c">// 鼠标：瞬间补满</span>
-            <span class="k">if</span> (g[nx][ny] == <span class="n">3</span>) { <span class="k">cout</span> &lt;&lt; u.step + <span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">return</span> <span class="n">0</span>; }  <span class="c">// 第一次到家即最短</span>
-            <span class="k">if</span> (hp &lt;= best[nx][ny]) <span class="k">continue</span>;                      <span class="c">// 血不更多 → 被别的状态压制</span>
-            best[nx][ny] = hp;
-            q.<span class="f">push</span>({nx, ny, hp, u.step + <span class="n">1</span>});</code></pre><div class="ws-why"><b>为什么</b><p id="b158">鼠标补满。因为每次路过都补，所以同一格可以多次经过——这正是不能简单用“到过没”判重的原因。</p><p id="b159">“第一次走到家”就是最短步数：BFS 按步数非降地扩展，更短的走法一定先被生成。</p><p id="b160">为什么剪枝是安全的：同一格、步数更多、血量还更少的状态，在任何后续走法下都不可能更优——它被另一个状态全面压制。等于也剪：血一样多、步数更多，同样被压制。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>第 5 步：拼回完整程序，队列空了才输出 -1</div><p id="b161">主循环结束后还没 return，说明队列空了、家到不了，输出 -1。</p><div class="cap" id="b162">完整代码</div><pre id="b163"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">int</span> n, m, g[<span class="n">15</span>][<span class="n">15</span>];
-<span class="k">int</span> best[<span class="n">15</span>][<span class="n">15</span>];                    <span class="c">// best[x][y]：到达 (x,y) 时能保留的最大血量，-1 表示没到过</span>
-<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
-<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
-
-<span class="k">struct</span> State { <span class="k">int</span> x, y, hp, step; };
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">int</span> sx = <span class="n">0</span>, sy = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) {
-            <span class="k">char</span> c; <span class="k">cin</span> &gt;&gt; c;
-            g[i][j] = c - <span class="s">'0'</span>;
-            <span class="k">if</span> (g[i][j] == <span class="n">2</span>) { sx = i; sy = j; }
-            best[i][j] = -<span class="n">1</span>;
-        }
-
-    <span class="k">queue</span>&lt;State&gt; q;
-    q.<span class="f">push</span>({sx, sy, <span class="n">6</span>, <span class="n">0</span>});
-    best[sx][sy] = <span class="n">6</span>;                <span class="c">// ★ 入队的同一时刻标记，别等出队</span>
-
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        State u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
-            <span class="k">int</span> nx = u.x + dx[k], ny = u.y + dy[k];
-            <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; n || ny &lt; <span class="n">1</span> || ny &gt; m) <span class="k">continue</span>;   <span class="c">// 先判越界</span>
-            <span class="k">if</span> (g[nx][ny] == <span class="n">0</span>) <span class="k">continue</span>;                          <span class="c">// 障碍</span>
-            <span class="k">int</span> hp = u.hp - <span class="n">1</span>;                                     <span class="c">// 走一格的代价</span>
-            <span class="k">if</span> (hp &lt;= <span class="n">0</span>) <span class="k">continue</span>;                                 <span class="c">// 死在半路，这一步不合法</span>
-            <span class="k">if</span> (g[nx][ny] == <span class="n">4</span>) hp = <span class="n">6</span>;                            <span class="c">// 鼠标：瞬间补满</span>
-            <span class="k">if</span> (g[nx][ny] == <span class="n">3</span>) { <span class="k">cout</span> &lt;&lt; u.step + <span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">return</span> <span class="n">0</span>; }  <span class="c">// 第一次到家即最短</span>
-            <span class="k">if</span> (hp &lt;= best[nx][ny]) <span class="k">continue</span>;                      <span class="c">// 血不更多 → 被别的状态压制</span>
-            best[nx][ny] = hp;
-            q.<span class="f">push</span>({nx, ny, hp, u.step + <span class="n">1</span>});
+<h1>26 · 启发式搜索：A* 与 IDA*</h1><div class="sub" id="b0">掌握估价函数可采纳性原理，熟练运用 A* 求解有向图 k 短路与状态搜索，运用 IDA* 以 O(d) 空间攻克高维棋盘与序列还原。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 75 分钟</span><span>A*</span><span>IDA*</span><span>估价函数</span><span>启发剪枝</span></div><p id="b1">普通 BFS 与 IDDFS 在扩展节点时对所有方向一视同仁，大量算力被消耗在背离目标的状态上。若我们能为每个状态 x 设计一个「到终点的乐观估计代价」h(x)，就可以用综合估价函数 <code>f(x) = g(x) + h(x)</code> 引导搜索优先朝向终点推进。把估价函数装进优先队列最短路就是 <b>A* 算法</b>，把估价函数装进迭代加深剪枝就是 <b>IDA* 算法</b>。</p><div class="quote" id="b2">估价函数 h(x) 只要绝不高估真实剩余代价 h*(x)，A* 首次弹出终点必为最优，IDA* 剪掉 g(x)+h(x) > maxd 的分支也绝不误删最优解。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">A* 算法：用乐观估价 f(x) = g(x) + h(x) 指导优先队列扩展</b><span class="icover" id="b4">覆盖：A* 定义 / 可采纳性 / 骨架 / 估价树</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">A* 算法在状态空间中维护一个小根堆，以 <code>f(x) = g(x) + h(x)</code> 为排序关键字：<code>g(x)</code> 是起点到当前状态 x 的实际已走代价，<code>h(x)</code> 是从 x 到终点的启发式估计代价。只要对所有状态满足<b>可采纳性（Admissibility）</b>：<code>0 &lt;= h(x) &lt;= h*(x)</code>（其中 h*(x) 为真实最短剩余代价），终点首次从堆中弹出时对应的 <code>g(T)</code> 就必为全局最优解。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>最短路与状态搜索加速：</b>h(x) 越贴近 h*(x)，弹出无效状态越少；当 h(x) = 0 时退化为 Dijkstra，当 h(x) = h*(x) 时几乎沿最优路直奔终点；</li><li id="b7"><b>有向图第 k 短路：</b>先在反图上跑 Dijkstra 算出精确的 <code>h(u) = dist_rev(u, T)</code>，再在原图跑 A*，终点第 k 次出队即第 k 短路；</li><li id="b8"><b>局限性：</b>A* 需在优先队列中保留全部已生成但未扩展的边界节点，状态数极大时容易 MLE。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">A* 优先队列核心骨架</div><pre id="b10"><code><span class="k">struct</span> Node {
+    <span class="k">int</span> u, g, f;               <span class="c">// f = g + h[u]</span>
+    <span class="k">bool</span> <span class="k">operator</span>&gt;(<span class="k">const</span> Node&amp; o) <span class="k">const</span> { <span class="k">return</span> f &gt; o.f; }
+};
+<span class="k">priority_queue</span>&lt;Node, <span class="k">vector</span>&lt;Node&gt;, <span class="k">greater</span>&lt;Node&gt;&gt; pq;
+pq.<span class="f">push</span>({S, <span class="n">0</span>, h[S]});
+<span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+    <span class="k">auto</span> [u, g, f] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+    <span class="k">if</span> (u == T) { <span class="c">/* 第 cnt 次到达终点 */</span> }
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u])
+        pq.<span class="f">push</span>({v, g + w, g + w + h[v]});
+}</code></pre><table><thead><tr><th id="b11">符号</th><th id="b12">定义与要求</th></tr></thead><tbody><tr><td id="b13"><code>g(x)</code></td><td id="b14">起点到状态 x 的精确已花费代价</td></tr><tr><td id="b15"><code>h(x)</code></td><td id="b16">状态 x 到终点的估计剩余代价，必须满足 0 &lt;= h(x) &lt;= h*(x)</td></tr><tr><td id="b17"><code>f(x)</code></td><td id="b18">综合估价 g(x) + h(x)，决定小根堆弹出优先级</td></tr><tr><td id="b19"><code>h*(x)</code></td><td id="b20">x 到终点的真实最小剩余代价（仅作理论分析与下界对照）</td></tr></tbody></table><figure class="dia dia-btree"><figcaption id="b21">A* 估价树示意（f = g + h）：低估价分支优先展开，高估价分支被延后甚至永不展开</figcaption><svg class="btree" viewBox="0 0 306 326" width="306" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M153.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="73.0" text-anchor="middle">展开</text><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="85.5" y="165.0" text-anchor="middle">优</text><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="165.0" text-anchor="middle">滞留</text><path class="bt-edge" d="M153.0 48.0 L255.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="213.0" y="73.0" text-anchor="middle">延后</text><rect class="bt-box" x="120.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="38.0" text-anchor="middle">S (g=0,h=4,f=4)</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">A (g=1,h=3,f=4)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">C (g=2,h=2,f=4)</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">D (g=2,h=5,f=7)</text><rect class="bt-box" x="222.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="130.0" text-anchor="middle">B (g=1,h=6,f=7)</text></svg><div class="dnote">节点 C 的 f=4 小于 B 和 D 的 f=7，因此堆顶持续聚焦在最优走廊，不会把算力浪费在 B/D 子树上</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b22"><div class="tq">如果设计的估价函数 h(x) 在某些状态上大于真实剩余代价 h*(x)，A* 会出现什么后果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：终点首次出队不再保证是全局最优解，可能输出次优解导致 WA。理由：假设真实最优路径长 10，但路径上某节点 u 被高估为 h(u)=12 导致 f(u)=15，而一条次优路径到达终点时 g(T)=12、f(T)=12，则终点 T 会抢在 u 之前被弹出。常见错路：把每步最多改善 2 个单位的题目直接按 1 单位估价导致高估。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b23">A* 最优性反证与 k 短路出队定理</b><span class="dcover" id="b24">覆盖：A* 正确性证明 / k 短路推论</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b25">问题：A* 并没有把所有 g 值更小的状态都扩完，凭什么敢在终点 T 第一次弹出小根堆时就断定 g(T) 是最短路，又凭什么第 k 次弹出必为第 k 短路？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b26">① 反证法证明首次出队最优</span></div><p id="b27">设全局最短路长度为 d*，反设终点 T 首次出队时满足 <code>g(T) &gt; d*</code>。因为 <code>h(T) = 0</code>，此时队头值 <code>f(T) = g(T) &gt; d*</code>。考虑一条真正的最优路径 S → ... → u → ... → T，其中 u 是该路径上第一个尚未被扩展（仍在堆中）的节点。由于 u 的前驱全按最优路径扩展，有 <code>g(u) = d*(S, u)</code>；再由可采纳性 <code>h(u) &lt;= h*(u)</code> 得：<code>f(u) = g(u) + h(u) &lt;= d*(S, u) + h*(u) = d* &lt; f(T)</code>。这与小根堆弹出最小元素 f(T) 矛盾！</p><div class="dcheck"><b>验证 / 关键</b><p id="b28">验证：只需 <code>0 &lt;= h(x) &lt;= h*(x)</code> 即可推翻假设，甚至不需要 h 满足三角不等式（一致性仅用于避免重复入队）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b29">② 推广至有向图 k 短路</span></div><p id="b30">若用反向 Dijkstra 预处理出精确的 <code>h(u) = dist_rev(u, T)</code>，则对任意一条经 u 走完的完整路径 P，其总长必满足 <code>len(P) &gt;= g(u) + h(u) = f(u)</code>。因此任何比第 i 短路更短的完整路径，在抵达终点前的每一步 f 值都不大于第 i 短路，必定先于第 i 短路抵达并弹出 T。此外，若某节点 u 已经被弹出超过 k 次，经它走出的路径至少排在第 k+1 名之后，可以直接丢弃不再扩展。</p><div class="dcheck"><b>验证 / 关键</b><p id="b31">验证：在无环图（如 USACO Cow Jogging 的下坡图）或一般非负权有向图上，该结论均严格成立；若仅求 S≠T 的简单路径则需另行判环。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b32">结论：可采纳估价保证 A* 首次弹出终点最优；当 <code>h(u) = dist_rev(u, T)</code> 且不做普通 vis 判重时，终点第 k 次出队即第 k 短路。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b33"><div class="tq">把 h(x) 恒设为 0 与设为精确值 h*(x) 时，A* 分别表现为哪种极端行为？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：h(x)=0 时 A* 完全退化为朴素 Dijkstra，h(x)=h*(x) 时 A* 几乎不走弯路直接沿最短路到达终点。理由：f(x)=g(x)+0 仅按已走距离排序即 Dijkstra；若 h(x)=h*(x)，所有最优路径上的节点 f(x) 恒等于 d*，而偏离最优路的节点 f(x) 严格大于 d*，堆顶始终紧贴最短路推进。常见错路：认为只要写了 priority_queue 就是 A*，却忽略了 h(x) 的质量决定搜索效率。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b34">A* 落地：反向 Dijkstra 估价求有向图 k 短路</b><span class="cover" id="b35">覆盖：洛谷 P2901 / A* 求 k 短路</span></div><div class="walk-req"><b>需求</b><p id="b36">例题 · [USACO08MAR] Cow Jogging G · <a href="https://www.luogu.com.cn/problem/P2901" target="_blank" rel="noopener">洛谷 P2901</a> <span class="badge diff">提高+/省选-</span> —— 英文题简明题意：给定 N 个牧场与 M 条单向坡路（1 &lt;= N &lt;= 1000，1 &lt;= M &lt;= 10000，边 X_i -&gt; Y_i 满足 X_i &gt; Y_i，边权 D_i &gt; 0），求从起点 N 到终点 1 的前 K（1 &lt;= K &lt;= 100）条最短路径长度；若不足 K 条则剩余行输出 -1。</p></div><div class="walk-step"><div class="ws-h" id="b37"><span class="ws-n">1</span> ① 反图 Dijkstra 预处理与 A* 主流程</div><div class="cap" id="b38">反图预处理精确估价 h[u]</div><pre id="b39"><code><span class="k">void</span> <span class="f">dijkstra</span>(<span class="k">int</span> T) {
+    <span class="k">fill</span>(h + <span class="n">1</span>, h + n + <span class="n">1</span>, INF);
+    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; pq;
+    h[T] = <span class="n">0</span>; pq.<span class="f">push</span>({<span class="n">0</span>, T});
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+        <span class="k">if</span> (d &gt; h[u]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : radj[u]) {
+            <span class="k">if</span> (h[v] &gt; d + w) {
+                h[v] = d + w;
+                pq.<span class="f">push</span>({h[v], v});
+            }
         }
     }
-    <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>;              <span class="c">// 队列空了还没到家</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b164">规模：n, m ≤ 9，状态数 ≤ 81 × 7 种血量 = 567 个，BFS 秒出。真正难的不是复杂度，而是“想到把血量放进状态”。</p><p id="b165">对照样例看一遍：第 4 步正好踩到唯一的鼠标 (3,3)，血补回 6，所以第 8 步进家门时还剩 2 点血。换一条不经过鼠标的 8 步直线路：走到第 6 步血就归零，人已经没了——先到不代表活得下来。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b166">题型特征：无权图 / 网格上求“最少步数”，且状态不止坐标——还可能带血量、朝向、钥匙、时间。看到“最短时间”“最少几步”“每步代价都是 1”，就是 BFS；状态不够用时，就把缺的那一维加进去。</p><p id="b167">复杂度 O(V + E)：这里 V ≤ 81×7 = 567 个状态、每个状态 4 条出边，秒出。判重的代价是 O(1)。</p><p id="b168">常见坑：入队才标记（出队才标记会让状态被重复入队）；只记坐标不记血量；扣血与判死的顺序写反；起点忘了标记；<code>best</code> 忘置 −1。</p><div class="tags"><span>模型：带状态的最短步数 BFS</span><span>O(V+E)，状态 ≤ 567</span><span>坑：入队即标记</span><span>坑：先判死再补血</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b169"><div class="tq">如果棋盘上有障碍格不能通过，BFS 只需要改哪两行代码？如果障碍是“可以炸开一次”的墙，状态要怎么加一维，dis 数组的维度会变成什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">要改的就是“能不能进入这一格”的判断：扩展前加一条 <code>if (g[nx][ny] == 障碍) continue;</code>，队列与标记逻辑一个字不动（若把地图直接当 vis，就是建图时把障碍标成不可入队）。如果障碍“可以炸开一次”，状态要加一维 <code>(x, y, used)</code>，used ∈ {0,1} 表示炸弹用了没有，<code>dis</code> 变成 <code>dis[n][m][2]</code>；转移时“走进墙格”只允许 used = 0 并把它改成 1，草地格保持 used 不变。常见错路：dis 只开二维，于是“炸过”和“没炸过”被当成同一状态，答案偏小（炸弹被重复使用）；另一种是忘了把 used 一起入队，出队时读的是已经过期的 flag。</div></details></li><li id="b170"><div class="tq">要求“从起点到终点的不同最短路径条数”，应该在 BFS 的哪一步累加？为什么不能简单地把邻居的 dis 相加？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">在“扩展出一条边 u→v”时累加：若 v 还没被访问，<code>cnt[v] = cnt[u]</code>；若 v 已被访问且 <code>dis[v] == dis[u] + 1</code>，再 <code>cnt[v] += cnt[u]</code>。不能把邻居的 dis 相加——要加的是“到达邻居的最短路径条数”，而且必须限定这条边确实在最短路上，否则绕远的路径也会被算进来。常见错路：在出队时统计（此时 v 的 cnt 还没累加完，会少算）；以及忘了把源点的 cnt 初始化为 1（全 0 传下去，答案恒 0）。</div></details></li><li id="b171"><div class="tq">怎么在 BFS 里还原出一条具体的最短路径，而不只是它的长度？需要额外记录什么，从哪个点开始倒推？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">多记一个 <code>pre[x][y]</code>：BFS 第一次访问 v 时把 u 的坐标写进去（单位权 BFS 里 dis 一旦确定就不会再变，不必更新）。走完后从终点沿 pre 一路倒推到起点，把坐标压栈再反转输出，就是一条最短路径；pre 指向的正是最短路上的前驱，因为 v 第一次被访问就是从最短路来的。常见错路：在 0-1 BFS 或 Dijkstra 里也照抄“只在第一次访问时写 pre”——那里的距离会被松弛改小，前驱必须跟着更新，否则还原出来的路径不是最短；另一种是倒推时忘了把起点也压进栈，输出少一个点。</div></details></li></ol></div></div><figure class="dia dia-flow"><figcaption>P2802 的主循环：判合法 → 扣血 → 判死 → 补血 → 判到家 → 判重入队，先后顺序不能换</figcaption><div class="dflow"><div class="dn">读入地图后 best 全置 −1；q.push({sx, sy, 6, 0}); best[sx][sy] = 6（入队与标记同一刻）</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>队列非空？</div><div class="darms"><span class="arm ok"><i>是</i>u = q.front(); q.pop()，取一个状态出来扩展</span><span class="arm no"><i>否</i>队列空了还没到家 → 输出 -1</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for (int k = 0; k &lt; 4; ++k)</code></div><div class="dt">每个状态固定 4 条出边：上下左右，dx / dy 一一配对</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>越界 或 g[nx][ny] == 0 ？</div><div class="darms"><span class="arm ok"><i>是</i>continue —— 这一步本身不合法</span><span class="arm no"><i>否</i>先扣血：hp = u.hp - 1</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>hp &lt;= 0 ？</div><div class="darms"><span class="arm ok"><i>是</i>continue —— 死在半路。必须在补血之前判死</span><span class="arm no"><i>否</i>若 g[nx][ny] == 4，则 hp = 6（鼠标瞬间补满）</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>g[nx][ny] == 3 ？</div><div class="darms"><span class="arm ok"><i>是</i>输出 u.step + 1 并 return 0 —— BFS 第一次到家即最短</span><span class="arm no"><i>否</i>还没到家，继续判重</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>hp &lt;= best[nx][ny] ？</div><div class="darms"><span class="arm ok"><i>是</i>continue —— 血不更多，这个状态已被别的状态全面压制</span><span class="arm no"><i>否</i>best[nx][ny] = hp; q.push({nx, ny, hp, u.step + 1})</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>best[sx][sy] = 6;</code></div><div class="dt">起点这一句是整套代码里最容易漏的：漏了它起点会被反复入队</div></div></div></figure><figure class="dia dia-matrix"><figcaption>P2802 样例的 BFS 分层：每格数字是「第几步到」（墙格不可进入），答案是右下角的 8</figcaption><div class="dmatrix" style="--cols:6"><div class="dmh"></div><div class="dmh">j=1</div><div class="dmh">j=2</div><div class="dmh">j=3</div><div class="dmh">j=4</div><div class="dmh">j=5</div><div class="dmh dmhc">i=1</div><div class="dmc hl">0</div><div class="dmc">1</div><div class="dmc">2</div><div class="dmc">3</div><div class="dmc">4</div><div class="dmh dmhc">i=2</div><div class="dmc">1</div><div class="dmc">墙</div><div class="dmc">3</div><div class="dmc">墙</div><div class="dmc">5</div><div class="dmh dmhc">i=3</div><div class="dmc">2</div><div class="dmc">3</div><div class="dmc">4</div><div class="dmc">5</div><div class="dmc">6</div><div class="dmh dmhc">i=4</div><div class="dmc">3</div><div class="dmc">墙</div><div class="dmc">5</div><div class="dmc">6</div><div class="dmc">7</div><div class="dmh dmhc">i=5</div><div class="dmc">4</div><div class="dmc">5</div><div class="dmc">6</div><div class="dmc">7</div><div class="dmc hl">8</div></div><div class="dnote">地图是 21111 / 10101 / 11411 / 10111 / 11113。第 4 步正好踩到唯一的鼠标 (3,3)，血补回 6，所以第 8 步进家门时还剩 2 点血。换一条不经过鼠标的 8 步直线路试试：走到第 6 步血就归零，人已经没了。这张表也说明「层数」和「能不能走到」是两件事——先到不代表活得下来，所以状态里必须带血量。</div></figure><p id="b172">把上面这张距离表和队列对起来看：BFS 每弹出一个格子，就把它的邻居接到队尾。下面两个快照取自同一张样例地图，先只看格子距离，血量那一维暂时放在一边。</p><figure class="dia dia-queue"><figcaption>第 1 层整批在队：源点 (1,1) 已弹出，它的两个邻居 (2,1)、(1,2) 依次入队，距离都是 1</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>(2,1) 步=1</b><u class="q-head">队头</u></div><div class="dcell"><i>1</i><b>(1,2) 步=1</b><u class="q-tail">队尾</u></div></div><div class="dnote">队头是下一个要处理的 (2,1)，队尾是刚进来的 (1,2)。队列里只有一种距离，说明第 1 层还没处理完——这一轮要把所有距离 1 的格子全部弹出，才轮到距离 2。</div></figure><figure class="dia dia-queue"><figcaption>第 2 层整批在队：距离 1 的格子全部出队，队里换成 (3,1)、(1,3)，距离都是 2</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>(3,1) 步=2</b><u class="q-head">队头</u></div><div class="dcell"><i>1</i><b>(1,3) 步=2</b><u class="q-tail">队尾</u></div></div><div class="dnote">(3,1) 由 (2,1) 扩出，(1,3) 由 (1,2) 扩出——一整层清空之后才轮到下一层，这就是「一层一层扩散」的字面意思。任何时刻队列里最多两种距离且非降，是「第一次到达即最短」的全部依据；某条边权变成 2，队列里就会出现第三种取值，这个性质立刻失效。</div></figure><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b173">用法 · 多源 BFS：一堆源点同时入队，只跑一次</b><span class="cover">覆盖：多源 BFS / 超级源点 / 只改初始化</span></div><div class="walk-req"><b>需求</b><p id="b174">3×3 的空地图上有两个火源 (1,1) 与 (3,3)，问每一格“烧到它最少要几步”。手算：离 (1,1) 近的按距离 0、1、2 往外铺，离 (3,3) 近的对称铺开，每格取较小的那个——距离表是 <code>0 1 2 / 1 2 1 / 2 1 0</code>，最远的一格也只要 2 步。若对每个火源各跑一次 BFS 再逐格取 min，复杂度是 k × nm；把所有源点一次推进队列，一遍就够。</p><div class="cap" id="b175">样例：3×3 空地、两个源点各烧一遍</div><pre id="b176"><code>输入（第一行 n = <span class="n">3</span>、m = <span class="n">3</span>、k = <span class="n">2</span>）：
-<span class="n">3</span> <span class="n">3</span> <span class="n">2</span>
-<span class="n">1</span> <span class="n">1</span>
-<span class="n">3</span> <span class="n">3</span>
-输出：
-<span class="n">0</span> <span class="n">1</span> <span class="n">2</span>
-<span class="n">1</span> <span class="n">2</span> <span class="n">1</span>
-<span class="n">2</span> <span class="n">1</span> <span class="n">0</span></code></pre><p id="b177">对应题目：<a href="https://www.luogu.com.cn/problem/P3958" target="_blank" rel="noopener">洛谷 P3958 奶酪</a><span class="badge diff">普及/提高-</span> —— 题目给奶酪的高度 h、空洞半径 r 和 n 个空洞的球心，老鼠从下表面出发、两洞相交或相切就能通行，要你判断它能不能爬到上表面；本卡第 2 步「所有源点一起入队」就是它的超级源点写法：凡是 z − r ≤ 0 的空洞都当源点，一次 BFS 沿「球心距 ≤ 2r」的边扩展，看有没有洞能碰到 z + r ≥ h，n ≤ 1000 时边数 O(n²)，一次 BFS 的 O(n²) 就够。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>先把 dis 全部刷成 −1</div><div class="cap" id="b178">初始化：全部“没到过”</div><pre id="b179"><code><span class="k">memset</span>(dis, -<span class="n">1</span>, <span class="k">sizeof</span>(dis));</code></pre><div class="ws-why"><b>为什么</b><p id="b180">多源时这一句比以前更要紧：忘了它，dis 全是 0，判重条件 <code>dis[v] != -1</code> 对所有格子都成立，BFS 一步都扩不出去，输出全 0。−1 的语义只有一条——“还没被任何源点烧到”。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>所有源点一起入队，dis 都设 0：★ 就是这一处</div><div class="cap" id="b181">只改初始化：所有源点入队</div><pre id="b182"><code><span class="c">// k 个源点，一次 BFS 求出每个格子到最近源点的距离</span>
-<span class="k">while</span> (k--) {
-    <span class="k">int</span> x, y;
-    <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
-    dis[x][y] = <span class="n">0</span>;
-    q.<span class="f">push</span>(<span class="f">make_pair</span>(x, y));      <span class="c">// ★ 所有源点一起入队，不是只 push 第一个</span>
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b183">多源与单源的差别全部集中在这个循环里：每个源点都 <code>dis = 0</code> 并立刻入队，而且仍是“入队即标记”。只 push 第一个源点、其余按普通格子处理，答案就只对第一个源点正确。</p><p id="b184">第 1 层是全部源点（距离都是 0），队列从这里开始一层一层往外扩散，后面的 while 循环和单源版一字不差。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>主循环一个字不动，为什么仍然对</div><div class="cap" id="b185">其余照抄</div><pre id="b186"><code><span class="c">// 下面的 while (!q.empty()) 与单源 BFS 完全一样</span></code></pre><figure class="dia dia-array"><figcaption>P2802 样例走到第 4 层末尾时的队列快照：里面只有 5 和 6 两种距离，队列因此天然按层排好</figcaption><div class="darr"><div class="dcell"><i>0</i><b>(3,4) 步=5</b><u>队头</u></div><div class="dcell"><i>1</i><b>(4,3) 步=5</b></div><div class="dcell"><i>2</i><b>(3,5) 步=6</b><u>队尾</u></div></div><div class="dnote">刚从鼠标格 (3,3) 扩出两个第 5 层的点，接着 (2,5) 又扩出一个第 6 层的点。任何时刻队列里最多两种距离、且非降——这就是「BFS 第一次到达一定最短」的全部依据；只要某条边的权变成 2，队列里就会出现第三种取值，这个性质立刻失效。</div></figure><div class="ws-why"><b>为什么</b><p id="b187">为什么这样是对的？想象棋盘外有一个虚拟的超级源点 S，它到每个真源点都有一条权为 1 的边。从 S 出发做 BFS，第一层恰好是全部真源点，第二层是“离某个源点 1 步”的格子……把 S 那一层去掉，剩下的就是多源 BFS。所以“每个格子到最近源点的距离”一次 BFS 就能算完，不需要对每个源点各跑一遍。</p><p id="b188">队列按距离非降地排好了所有状态：先入队的先出队，距离小的一定在前面。任何时刻队列里最多两种距离——这正是“第一次到达即最短”的全部依据，也是多源版能与单源版共用同一个 while 的原因。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b189"><b>怎么判断该用多源</b>：题目问的是“到<b>最近的</b>某个东西的距离”，而不是“到<b>指定的</b>那个东西的距离”。</p><p id="b190">典型场景：每个格子离最近的火源要烧多久、离最近的出口多远、多个起点的队伍同时出发什么时候会合。</p><p id="b191">复杂度：一次 BFS 是 O(nm)——每个格子最多入队一次、四个方向各看一次，与源点个数无关；如果对每个源点各跑一次 BFS，复杂度是 k × nm，k 一多就 TLE——这正是多源 BFS 存在的理由。</p><p id="b192">常见坑：只 push 了第一个源点，后面的都当成普通点（答案只对第一个源点正确）；忘了先 <code>memset(dis, -1, ...)</code>（dis 全是 0，判重把所有格子都当成“已到过”，BFS 一步都扩不出去）。</p><div class="tags"><span>模型：多源 BFS</span><span>O(nm)</span><span>坑：只 push 第一个源点</span></div></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b193">用法 · 状态抽象：状态不一定是格子，电梯题只换队列元素</b><span class="cover">覆盖：状态抽象 / 电梯问题 / 同一套 BFS 骨架</span></div><div class="walk-req"><b>需求</b><p id="b194">电梯问题：<code>N = 5</code> 层，按一下第 u 层的按钮，电梯会上升 <code>K[u]</code> 层或下降 <code>K[u]</code> 层，出界就失灵。给 <code>K = [1, 2, 3, 1, 2]</code>，从 1 楼到 5 楼最少按几下？手推：1→2（按 1 层）→4（按 2 层）→5（按 1 层），3 下到；两步内到不了 5，所以答案是 3。状态只是一个楼层号，转移只有 +K[u] 与 −K[u] 两条——把“格子 + 4 个方向”换成“楼层 + 2 个方向”，骨架一个字不改。</p><div class="cap" id="b195">样例：1 → 2 → 4 → 5，共 3 步</div><pre id="b196"><code>输入（N A B，然后 <span class="n">5</span> 层的 K）：
-<span class="n">5</span> <span class="n">1</span> <span class="n">5</span>
-<span class="n">1</span> <span class="n">2</span> <span class="n">3</span> <span class="n">1</span> <span class="n">2</span>
-输出：<span class="n">3</span></code></pre><p id="b197">对应题目：<a href="https://www.luogu.com.cn/problem/P1126" target="_blank" rel="noopener">洛谷 P1126 机器人搬重物</a><span class="badge diff">普及/提高-</span> —— 题目给一个 N×M 的 0/1 网格，机器人中心停在格点上、同时占四个格子，它有前进 1、2、3 格与左右转共五条指令（各 1 秒），要你求从起点（带朝向）到终点最少几秒；本卡第 1、2 步把状态压成一个整数、出队时现算转移，在这里要把朝向也压进去：(行, 列, 朝向) 约 4NM 个状态、每个状态 5 条出边，O(NM) 就够，只开二维的话不同朝向会互相覆盖，答案偏小。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>状态压成一个整数：队列就存 int</div><div class="cap" id="b198">起点入队与标记</div><pre id="b199"><code><span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;                       <span class="c">// 状态只是一个整数，队列就存 int</span>
-q.<span class="f">push</span>(A);
-dis[A] = <span class="n">0</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b200">网格 BFS 的状态是 (行, 列)，这里的状态就是一个楼层号——一个 <code>int</code> 就够，队列元素不必再是 <code>pair</code>。<code>push</code> 与 <code>dis = 0</code> 仍然写成相邻两句：入队即标记，第一条铁律不因为换了状态就失效。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>出队后现算两条出边</div><div class="cap" id="b201">两条出边：上 K[u] 层、下 K[u] 层</div><pre id="b202"><code><span class="k">while</span> (!q.<span class="k">empty</span>()) {
-    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-    <span class="k">int</span> nxt[<span class="n">2</span>] = { u + K[u], u - K[u] };        <span class="c">// 两条出边</span></code></pre><div class="ws-why"><b>为什么</b><p id="b203">先把两条候选装进 <code>nxt[2]</code>，后面的处理和网格题的四个方向完全同构：方向数组换成了 <code>nxt</code> 数组，方向个数从 4 变成 2。候选先算进变量，判越界时用的就是 <code>nxt[t]</code> 本身，不必把式子重写两遍。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>判合法、判重、距离 +1、入队：和网格 BFS 一字不差</div><div class="cap" id="b204">与网格 BFS 同构的四件事</div><pre id="b205"><code>    <span class="k">for</span> (<span class="k">int</span> t = <span class="n">0</span>; t &lt; <span class="n">2</span>; ++t) {
-        <span class="k">int</span> v = nxt[t];
-        <span class="k">if</span> (v &lt; <span class="n">1</span> || v &gt; N) <span class="k">continue</span>;           <span class="c">// 出界：这个按钮失灵</span>
-        <span class="k">if</span> (dis[v] != -<span class="n">1</span>) <span class="k">continue</span>;             <span class="c">// 已经用更少的步数到过</span>
-        dis[v] = dis[u] + <span class="n">1</span>;
-        q.<span class="f">push</span>(v);
-    }
-}</code></pre><p id="b206">这就是 BFS 模板的价值：写熟一遍，之后每道题只填两件事——<b>状态是什么</b>、<b>从状态能到哪些状态</b>。其余部分（队列、标记、距离 +1）永远相同。</p><table><thead><tr><th id="b207">题目</th><th id="b208">状态</th><th id="b209">转移</th></tr></thead><tbody><tr><td id="b210">回家</td><td id="b211">(行, 列) + 剩余血量</td><td id="b212">4 个方向，每步 −1 血，踩到鼠标补满</td></tr><tr><td id="b213">迷宫最短路</td><td id="b214">(行, 列)</td><td id="b215">上下左右 4 个方向</td></tr><tr><td id="b216">机器人搬重物</td><td id="b217">(行, 列, 朝向)</td><td id="b218">转向 90° / 前进 1~3 格，各花 1 秒</td></tr><tr><td id="b219">倒水问题</td><td id="b220">(A 杯水量, B 杯水量)</td><td id="b221">倒满 / 倒空 / 互相倒，共 6 种</td></tr><tr><td id="b222">单词接龙</td><td id="b223">当前单词</td><td id="b224">改一个字母，要求在词典里</td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b225">判非法只剩两件事：出界（这一下按钮按了会失灵）和已经用更少的步数到过。没有墙、没有控制点——网格题里的“障碍物”在这里根本不存在，状态自己的转移规则就够了。</p><p id="b226">判重用 <code>dis[v] != -1</code>，含义是“这个楼层已经被访问过”。BFS 按步数非降地扩展，第一次写入一定是最小值，所以不需要任何松弛；复杂度 O(V + E)：V = N 层、每层 2 条出边，就是 O(N)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b227">看到“状态不是格子”的题——电梯楼层、倒水的水量、单词接龙、棋盘上的朝向——都能套同一份 BFS 骨架。判据只有两条：<b>状态数量有限</b>、<b>任意两个状态之间的转移代价都是 1</b>。</p><p id="b228">复杂度 O(V + E)：V 是状态数、E 是转移数；电梯题 V = N、E = 2N，就是 O(N)。</p><p id="b229">常见坑：状态维度估少了（(行, 列, 朝向) 只开二维，不同朝向互相覆盖，答案偏小）；忘了把起点入队与 <code>dis = 0</code> 同时做；出界判断写成网格题那种直接取 <code>g[v]</code> 的写法。</p><div class="tags"><span>模型：BFS 状态抽象</span><span>O(V+E)</span><span>坑：状态维度少一维</span></div></div></div><figure class="dia dia-compare"><figcaption>标记写在哪一步：入队时标记 vs 出队时标记，同一个点会被入队几次</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">出队时才标记（错）</div><ul><li id="b230">同一个点会被每个前驱各 push 一次：P2802 里 (3,3) 有 4 个邻居都能到它</li><li id="b231">队列长度膨胀到几倍，大数据直接 MLE / TLE</li><li id="b232">若 dis 在 push 时被无条件覆盖，后写入的较大距离会盖掉最小值 → 答案偏大</li></ul></div><div class="dcmp r"><div class="dcmp-h">入队时立即标记（对）</div><ul><li id="b233">「进队」与「记 dis」写成相邻两句，中间不插任何逻辑</li><li id="b234">每个状态最多入队一次，队列长度 ≤ 状态数，复杂度才真的是 O(V + E)</li><li id="b235">第一次写入的 dis 就再也不会被改，不需要额外的松弛判断</li></ul></div></div></figure><div class="box warn"><div class="t" id="b236">BFS 的 7 种典型错法（含症状）</div><p id="b237"><b>WA：除源点外全是 −1</b>。—— dis 没置 −1（全局数组默认 0），判重条件 <code>dis != -1</code> 对所有格子都成立，第一次扩展就全被跳过。</p><p id="b238"><b>WA：答案偏大</b>。—— 在出队时才标记。同一个格子被多个前驱各 push 一次，队列膨胀；如果 dis 又在 push 时被无条件覆盖，后写入的较大距离会盖掉先写入的最小值。标记要和 push 同时发生。</p><p id="b239"><b>RE（内存吃光）或 TLE 死循环</b>。—— 删掉判重那一行。棋盘有环，A→B→A 会无限入队，几秒内队列吃掉几十 MB 然后 RE。</p><p id="b240"><b>RE：数组越界</b>。—— 棋盘是 1-based 却写成 <code>nx &lt; 0</code>，或者根本不判越界。数组开 405 时 n = 400 读到 dis[401][*] 不会立刻崩，症状是随机 WA。</p><p id="b241"><b>WA：大片格子变成 −1</b>。—— 方向数组少写了几组，或者 dx/dy 的正负号没配对（<code>dx[k]</code> 与 <code>dy[k]</code> 必须同属一个方向）。</p><p id="b242"><b>TLE：多源题写成了单源循环</b>。—— 对每个源点各跑一次 BFS，复杂度 k × nm。多源 BFS 只跑一次。</p><p id="b243"><b>WA：每个格子都比正确答案少 1，源点变成 −1</b>。—— push 了源点却忘了写 <code>dis[sx][sy] = 0</code>，于是第一层算出的是 −1 + 1 = 0，整张表跟着错位。</p></div><div class="box warn"><div class="t" id="b244">多源与状态抽象的 3 个坑</div><p id="b245">只 push 了第一个源点，后面的都当成普通点：答案只对第一个源点正确。</p><p id="b246">多源时忘了先 <code>memset(dis, -1, ...)</code>：dis 全是 0，判重把所有格子都当成“已到过”，BFS 一步都扩不出去，输出全 0。</p><p id="b247">状态维度估少了。若状态是 (行, 列, 朝向)，dis 必须开三维；只开二维会让不同朝向互相覆盖，答案偏小。</p></div><div class="reproduce"><div class="rt" id="b248">自己动手复现</div><p id="b249">关掉页面，从空文件把 P2802 敲一遍并提交，样例必须输出 8。</p><p id="b250">改一改 ①：把 <code>if (hp &lt;= best[nx][ny]) continue;</code> 换成简单的“到过就不再走”（<code>if (best[nx][ny] != -1) continue;</code>），输入样例，看答案会变成多少——这一行就是“状态里必须带血量”的最直接证据。</p><p id="b251">改一改 ②：把 <code>if (hp &lt;= 0) continue;</code> 和补血那行交换顺序（先补血再判死），造一组“最后一步踩在鼠标上”的数据，看答案会不会变成一个不存在的解。</p><p id="b252">改一改 ③：删掉 <code>best[sx][sy] = 6;</code>，输入样例，看程序会不会变慢或输出错——这就是“入队与标记必须同时”的老坑。</p><p id="b253">改一改 ④：把队列元素换成只存 (x, y)，用一层 for 循环数步数，对着样例验证两种写法答案一致——顺便体会为什么“层”要显式带在状态里。</p></div><div class="mathcard"><div class="mt" id="b254">数学补给 · 队列里永远只有两种距离</div><p id="b255">BFS 的正确性可以压缩成两条断言，每条两三行就能证完。</p><p id="b256"><b>断言 1</b>：任意时刻，队列中元素的 dis 值单调不降，且最多只有两种取值：t 和 t+1。</p><p id="b257"><b>证明</b>：初始时队列里只有源点，dis = 0，成立。设当前队首 dis = t。出队后，我们把所有新点按 <code>dis = t+1</code> 压到队尾。原来队里的元素 dis ∈ {t, t+1}，新压入的是 t+1，所以队里仍是非降的，取值仍是至多两种。∎</p><p id="b258"><b>断言 2</b>：点 v 第一次被写入的 dis 值，就是 v 到源点的最短距离 d(v)。</p><p id="b259"><b>证明（对 d 归纳）</b>：d = 0 时只有源点，显然。设所有 d &lt; k 的点都写对了，考察 d = k 的点 v。取最短路上紧挨着 v 的前驱 u，有 d(u) = k−1，由归纳假设 dis(u) 已正确写成 k−1。u 出队时会尝试扩展 v：若 v 还没被写过，就写入 k。若 v 在此之前已被某个点 w 写过，则 w 出队早于 u，由断言 1（队列非降）得 dis(w) ≤ k−1，所以写入值 ≤ k；另一方面，任何能到达 v 的点 x 都有 d(x) ≥ k−1（否则 v 的最短距离还能更小），所以写入值 ≥ k。两边夹住，dis(v) = k。∎</p><p id="b260"><b>推论（复杂度）</b>：每个状态最多入队一次、出队一次，每条转移边只被检查一次，所以是 O(V + E)。本题 V = n·m ≤ 160000，E = 8V，约 1.28×10⁶ 次检查。</p><p id="b261"><b>边界在哪</b>：断言 1 的归纳只用到“每次新增的距离恰好是 t+1”。若某条边权是 2，队列里就会出现 t+2，取值超过两种，“最近的一批先出队”不再成立，第一次到达也不再是最短。边权不全为 1 时要用 Dijkstra（第 42 节），只有 0 和 1 两种权时用 0-1 BFS（第 28 节）。</p><p id="b262"><b>顺带一个字节运算</b>：<code>memset(dis, -1, ...)</code> 之所以成立，是因为 −1 的补码是 32 个 1，4 个字节完全相同；<code>0x3f3f3f3f</code> = 1061109567 也满足“四字节相同”，而且它小于 2³⁰，两个相加不超过 int 上限，所以常被当无穷大用。</p></div><div class="box tip"><div class="t" id="b263">自测：能全部回答再进下一节</div><ul><li id="b264">能不看资料默写 BFS 骨架：建队列、源点入队并标记、while 非空、出队、扩邻点、判重入队。</li><li id="b265">能说清为什么标记必须在入队时做，而不是出队时做——并给出一个具体的错误结果。</li><li id="b266">能解释 dis 初始化为 −1 的两个作用，并说清用 0 初始化会得到什么输出。</li><li id="b267">能说清“血量”为什么必须进状态，并写出 (行, 列, 朝向) 这类三维状态的转移。</li><li id="b268">拿到一道新题，能在 1 分钟内指出它的“状态”和“转移”，并判断代价是否全为 1。</li><li id="b269">知道多源 BFS 只改初始化那一段，能写出这段代码。</li></ul></div><div class="challenge"><div class="ct" id="b270">挑战题 · 机器人搬重物</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1126</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1126" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b271">储藏室是一个 N×M 的网格，每个格子 0 表示空地、1 表示障碍。机器人的形状是一个直径 1.6 米的球，它的<b>中心永远停在格点上</b>；因为直径比格子边长（1 米）大，所以它同时占着以该格点为中心的 4 个格子。</p><p id="b272">它接受的指令只有五种，每条指令都花 1 秒：向前移动 1 格（Creep）、2 格（Walk）、3 格（Run）、向左转 90°、向右转 90°。移动过程中不能撞到障碍，也不能离开储藏室。</p><p id="b273">给定起点坐标、起点朝向（N 北 / S 南 / E 东 / W 西）和终点坐标，求到达终点的最少秒数。终点的朝向任意。</p><p id="b274">输入格式：第一行 N、M（1 ≤ N, M ≤ 50）；接下来 N 行，每行 M 个 0/1，空格分隔；最后一行四个整数和一个字母，依次是起点的行、列、终点的行、列和起点朝向。</p><p id="b275">输出格式：一行一个整数，最少秒数；无法到达输出 -1。（坐标指的是格子坐标，机器人的中心在它的左上角格点上。）</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b276">先算清楚“机器人站在哪个格点上是合法的”：它占着 4 个格子，这 4 个格子必须都是空地、而且都在储藏室里。</p><p id="b277">同一点朝不同方向，后续能做的事完全不同。所以状态不是“格点”，而是“格点 + 朝向”；把距离数组开成三维。</p><p id="b278">每条指令的代价都是 1 秒，所以是普通的 BFS，不是带权最短路。注意“走 2 格 / 3 格”也是 1 秒，但中间经过的格点必须全部合法。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b279"><b>第一步：把“格点是否合法”预处理出来。</b>格点 (i,j) 的合法性 = 它的 4 个相邻格子 (i,j)、(i+1,j)、(i,j+1)、(i+1,j+1) 都在 1..N × 1..M 内且都为空地。于是合法的 i 只能到 N−1、j 只能到 M−1——机器人永远碰不到最后一行、最后一列，因为它的“身体”伸不过去。</p><p id="b280"><b>第二步：状态。</b><code>(i, j, d)</code>，d = 0/1/2/3 表示东、南、西、北。距离数组开 <code>dist[55][55][4]</code>，初值 −1。为什么必须带方向：站在同一点朝东和朝南，“左转之后能去哪”完全不同，用二维数组会把它们错误地合并。</p><p id="b281"><b>第三步：转移（每条代价都是 1 秒）。</b>① 左转 <code>(i,j,(d+3)%4)</code>；② 右转 <code>(i,j,(d+1)%4)</code>；③ 前进 k = 1,2,3 步，落点必须合法，而且中途经过的格点也必须合法——走到第 2 步就撞墙时，第 3 步根本无从谈起，所以 <code>break</code> 而不是 <code>continue</code>。</p><p id="b282"><b>第四步：BFS 与答案。</b>所有边权都是 1，一层一层扩就是最短路。答案要取 <code>min(dist[tx][ty][0..3])</code>；如果终点合法但四个方向都是 −1，说明到不了。</p><p id="b283"><b>为什么“3 步只花 1 秒”不会破坏 BFS。</b>BFS 只要求边权相等，不要求状态之间只差一格。把“前进 1/2/3 步”看成三条并列的边，它们的权都是 1，BFS 仍然正确。</p><p id="b284"><b>量级。</b>状态数 = 50×50×4 = 10⁴，每个状态最多 5 条出边，总操作 5×10⁴，同层 BFS 一次扫完，用时可以忽略。</p><p id="b285"><b>易错的物理细节。</b>起点和终点给的是“格子的左上角”，所以机器人中心就是 (sx, sy) 这个格点；而终点的朝向任意，所以要在四个方向里取最小。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b286">参考代码</div><pre id="b287"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+}</code></pre><figure class="dia dia-flow"><figcaption id="b40">A* 求 k 短路（P2901）执行流程</figcaption><div class="dflow"><div class="dn">读入原图 adj（X-&gt;Y）与反图 radj（Y-&gt;X）</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>dijkstra(1);</code></div><div class="dt">在反图上从终点 1 跑 Dijkstra，得到每个点到 1 的最短路 h[u]</div></div><div class="dar" aria-hidden="true"></div><div class="dn">将起点 (u=N, g=0, f=h[N]) 压入小根堆</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>队头 u 是否等于终点 1 ？</div><div class="darms"><span class="arm ok"><i>是</i>记录答案 g，输出计数 ans_cnt++；若达 K 则结束</span><span class="arm no"><i>否</i>继续扩展</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>节点 u 弹出次数 cnt[u] &gt; K ？</div><div class="darms"><span class="arm ok"><i>是</i>跳过扩展（剪枝）</span><span class="arm no"><i>否</i>枚举 u 的出边 v，压入 (v, g+w, g+w+h[v])</span></div><div class="dar" aria-hidden="true"></div><div class="dn">若最终不足 K 条路径，补输出 -1</div></div></figure><div class="ws-why"><b>为什么</b><p id="b41">注意本题起点是 N、终点是 1，因此反图 Dijkstra 必须以 1 为源点；不可达点（<code>h[v] == INF</code>）无需压入 A* 堆。</p></div></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b43">完整可编译代码（C++17）</div><pre id="b44"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">int</span> n, m, a[<span class="n">55</span>][<span class="n">55</span>];
-<span class="k">int</span> dist[<span class="n">55</span>][<span class="n">55</span>][<span class="n">4</span>];                 <span class="c">// 三维：格点 (i,j) + 朝向 d</span>
-<span class="k">int</span> dx[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">1</span>, <span class="n">0</span>, -<span class="n">1</span>};           <span class="c">// 0 东、1 南、2 西、3 北</span>
-<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">1</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">0</span>};
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
 
-<span class="k">bool</span> <span class="f">ok</span>(<span class="k">int</span> x, <span class="k">int</span> y) {              <span class="c">// 机器人中心在格点 (x,y) 是否合法</span>
-    <span class="k">if</span> (x &lt; <span class="n">1</span> || x &gt;= n || y &lt; <span class="n">1</span> || y &gt;= m) <span class="k">return</span> <span class="k">false</span>;   <span class="c">// 身体必须完全在室内</span>
-    <span class="k">return</span> !a[x][y] &amp;&amp; !a[x + <span class="n">1</span>][y] &amp;&amp; !a[x][y + <span class="n">1</span>] &amp;&amp; !a[x + <span class="n">1</span>][y + <span class="n">1</span>];
+<span class="k">struct</span> Edge { <span class="k">int</span> to, w; };
+<span class="k">struct</span> Node {
+    <span class="k">int</span> u, g, f;
+    <span class="k">bool</span> <span class="k">operator</span>&gt;(<span class="k">const</span> Node&amp; o) <span class="k">const</span> { <span class="k">return</span> f &gt; o.f; }
+};
+
+<span class="k">int</span> n, m, K;
+<span class="k">vector</span>&lt;Edge&gt; adj[MAXN], radj[MAXN];
+<span class="k">int</span> h[MAXN], cnt[MAXN];
+
+<span class="k">void</span> <span class="f">dijkstra</span>(<span class="k">int</span> T) {
+    <span class="k">fill</span>(h + <span class="n">1</span>, h + n + <span class="n">1</span>, INF);
+    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; pq;
+    h[T] = <span class="n">0</span>;
+    pq.<span class="f">push</span>({<span class="n">0</span>, T});
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();
+        pq.<span class="f">pop</span>();
+        <span class="k">if</span> (d &gt; h[u]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : radj[u]) {
+            <span class="k">if</span> (h[v] &gt; d + w) {
+                h[v] = d + w;
+                pq.<span class="f">push</span>({h[v], v});
+            }
+        }
+    }
 }
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) <span class="k">cin</span> &gt;&gt; a[i][j];
-
-    <span class="k">int</span> sx, sy, tx, ty; <span class="k">char</span> c;
-    <span class="k">cin</span> &gt;&gt; sx &gt;&gt; sy &gt;&gt; tx &gt;&gt; ty &gt;&gt; c;
-    <span class="k">int</span> d0 = (c == <span class="s">'E'</span> ? <span class="n">0</span> : c == <span class="s">'S'</span> ? <span class="n">1</span> : c == <span class="s">'W'</span> ? <span class="n">2</span> : <span class="n">3</span>);
-
-    <span class="k">if</span> (sx == tx &amp;&amp; sy == ty) { <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">return</span> <span class="n">0</span>; }
-    <span class="k">if</span> (!<span class="f">ok</span>(sx, sy)) { <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">return</span> <span class="n">0</span>; }
-
-    <span class="k">memset</span>(dist, -<span class="n">1</span>, <span class="k">sizeof</span> dist);
-    <span class="k">queue</span>&lt;array&lt;<span class="k">int</span>, <span class="n">3</span>&gt;&gt; q;
-    dist[sx][sy][d0] = <span class="n">0</span>;
-    q.<span class="f">push</span>({sx, sy, d0});
-
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">auto</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-        <span class="k">int</span> x = u[<span class="n">0</span>], y = u[<span class="n">1</span>], d = u[<span class="n">2</span>];
-        <span class="k">if</span> (x == tx &amp;&amp; y == ty) { <span class="k">cout</span> &lt;&lt; dist[x][y][d] &lt;&lt; <span class="s">"\n"</span>; <span class="k">return</span> <span class="n">0</span>; }
-
-        <span class="c">// 转向：每条 1 秒</span>
-        <span class="k">for</span> (<span class="k">int</span> nd : {(d + <span class="n">1</span>) % <span class="n">4</span>, (d + <span class="n">3</span>) % <span class="n">4</span>})
-            <span class="k">if</span> (dist[x][y][nd] == -<span class="n">1</span>) {
-                dist[x][y][nd] = dist[x][y][d] + <span class="n">1</span>;
-                q.<span class="f">push</span>({x, y, nd});
-            }
-
-        <span class="c">// 前进 1~3 步：中间任何一步不合法就 break</span>
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= <span class="n">3</span>; ++k) {
-            <span class="k">int</span> nx = x + dx[d] * k, ny = y + dy[d] * k;
-            <span class="k">if</span> (!<span class="f">ok</span>(nx, ny)) <span class="k">break</span>;                       <span class="c">// 中途撞墙，更远的也走不到</span>
-            <span class="k">if</span> (dist[nx][ny][d] == -<span class="n">1</span>) {
-                dist[nx][ny][d] = dist[x][y][d] + <span class="n">1</span>;
-                q.<span class="f">push</span>({nx, ny, d});
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; K;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        adj[u].<span class="k">push_back</span>({v, w});
+        radj[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="f">dijkstra</span>(<span class="n">1</span>);
+    <span class="k">priority_queue</span>&lt;Node, <span class="k">vector</span>&lt;Node&gt;, <span class="k">greater</span>&lt;Node&gt;&gt; pq;
+    <span class="k">if</span> (h[n] &lt; INF) pq.<span class="f">push</span>({n, <span class="n">0</span>, h[n]});
+    <span class="k">int</span> got = <span class="n">0</span>;
+    <span class="k">while</span> (!pq.<span class="k">empty</span>() &amp;&amp; got &lt; K) {
+        Node cur = pq.<span class="f">top</span>();
+        pq.<span class="f">pop</span>();
+        cnt[cur.u]++;
+        <span class="k">if</span> (cur.u == <span class="n">1</span>) {
+            <span class="k">cout</span> &lt;&lt; cur.g &lt;&lt; <span class="s">'\n'</span>;
+            got++;
+            <span class="k">if</span> (got == K) <span class="k">break</span>;
+        }
+        <span class="k">if</span> (cnt[cur.u] &gt; K) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[cur.u]) {
+            <span class="k">if</span> (h[v] &lt; INF) {
+                pq.<span class="f">push</span>({v, cur.g + w, cur.g + w + h[v]});
             }
         }
     }
-    <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">while</span> (got &lt; K) {
+        <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        got++;
+    }
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b288">关键片段拆解</div><table class="lines"><thead><tr><th id="b289">片段</th><th id="b290">作用</th></tr></thead><tbody><tr><td id="b291"><code>bool ok(int x, int y)</code></td><td id="b292">整个问题的“物理”就压在这一个函数里：中心在格点上时占 4 个格子，必须全部为空且都在室内。把它写成函数，后面每一处判断都只调它，不会漏掉某个角。</td></tr><tr><td id="b293"><code>if (x &lt; 1 || x &gt;= n || y &lt; 1 || y &gt;= m)</code></td><td id="b294">注意是 <code>&gt;= n</code> 而不是 <code>&gt; n</code>：中心在第 n 行时，它的身体要占到第 n+1 行，而那一行不存在。所以合法格点只到 (N−1, M−1)。</td></tr><tr><td id="b295"><code>int dist[55][55][4];</code></td><td id="b296">第三维是朝向。用二维数组会把这个信息丢掉，导致“朝东的最短路”被拿去当作“朝北的最短路”，答案偏小。</td></tr><tr><td id="b297"><code>int d0 = (c == 'E' ? 0 : ... );</code></td><td id="b298">把字母映射成 0~3，和 dx/dy 的顺序严格对齐。写错一处顺序，转向和前进会整体错位。</td></tr><tr><td id="b299"><code>for (int nd : {(d + 1) % 4, (d + 3) % 4})</code></td><td id="b300">左右转各 90°。用 <code>(d+3)%4</code> 而不是 <code>d-1</code>，避免出现负数下标。</td></tr><tr><td id="b301"><code>if (!ok(nx, ny)) break;</code></td><td id="b302">必须是 <code>break</code> 而不是 <code>continue</code>：往前第 2 步撞墙时，第 3 步同样到不了，继续试只是白跑。</td></tr><tr><td id="b303"><code>if (x == tx &amp;&amp; y == ty) { ... return 0; }</code></td><td id="b304">出队时判终点，天然取到四个方向里的最小值——第一次弹出终点状态时，它的 dist 就是答案。</td></tr><tr><td id="b305"><code>if (sx == tx &amp;&amp; sy == ty) { cout &lt;&lt; 0; }</code></td><td id="b306">起点就是终点的特判。少了它，程序会去 BFS 并可能输出 −1 或非 0。</td></tr></tbody></table><div class="box warn"><div class="t" id="b307">这题最容易错的地方</div><ul><li id="b308">忘了把“占 4 个格子”写进合法性判断：机器人会贴着障碍穿过去，答案偏小。</li><li id="b309">距离数组只开二维：不同朝向互相覆盖，答案偏小或直接 −1。</li><li id="b310">前进时用 <code>continue</code> 而不是 <code>break</code>：虽然不影响正确性，但会多算一批非法落点；反过来，若把 <code>ok</code> 只判落点、不判中途，答案就会错。</li><li id="b311">朝向映射与 dx/dy 的顺序不一致（比如把 N 映射成 0）：所有移动方向整体错位。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b312">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b313">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b314">挑战 2 · Corn Maze S</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1825</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1825" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b315">一个 N×M 的玉米迷宫，格子的含义是：<code>#</code> 玉米（不可通行）、<code>.</code> 草地、<code>@</code> 起点、<code>=</code> 出口、大写字母 <code>A</code>~<code>Z</code> 表示滑梯端点。</p><p id="b316">滑梯是<b>成对</b>的：两个相同字母的格子互为两端，踩到任意一端都会被瞬间送到另一端（传送本身不花时间，花时间的是“走进那一格”的 1 步）。</p><p id="b317">规矩：踩到滑梯就必须使用它；但<b>不能连续使用两次</b>——传送之后必须先用普通移动走至少一步，才能再次使用滑梯。所有草地移动各花 1 个时间单位。</p><p id="b318">输入格式：第一行 N、M（2 ≤ N, M ≤ 300）；接下来 N 行，每行 M 个字符，字符之间没有空格。</p><p id="b319">输出格式：一行一个整数，从起点到出口的最短时间。</p><p id="b320">样例：下面的迷宫最优解是先向右走上滑梯 W（1 秒），被传送到 (2,3)，再向右、向上两步到达出口，共 3 秒。<code>###=## / #.W.## / #.#### / #.@W## / ######</code></p></div><div class="cap" id="b321">样例</div><div class="csample">输入：
-5 6
-###=##
-#.W.##
-#.####
-#.@W##
-######
-输出：
-3</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b322">每条普通移动花 1 个时间单位，滑梯不花额外时间——先按“无权最短路”想。</p><p id="b323">麻烦在于“传送后不能再传送”。光记 (行, 列) 不够，因为你站在滑梯端点时“刚刚传送过”和“走过来的”是两种不同的处境。</p><p id="b324">把“上一步是不是传送”也放进状态，距离数组就变成三维了。另外注意：站在滑梯端点上不能停留，踩到的瞬间就被送走。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b325"><b>状态。</b><code>(x, y, flag)</code>：站在 (x,y)，flag = 1 表示“我是刚被传送过来的”，flag = 0 表示“我是走过来的”。<code>dist[x][y][2]</code> 记最短时间。</p><p id="b326"><b>为什么必须加 flag。</b>题面规定传送之后必须走一步才能再传送。若状态只有 (x,y)，“刚传送过来”和“走过来”就无法区分，程序会让奶牛连续两次穿滑梯，答案偏小。</p><p id="b327"><b>转移。</b>从 (x,y,flag) 出发走四个方向：</p><p id="b328">{'kind': 'list', 'ordered': False, 'items': ['目标格是 <code>#</code> 或越界 → 跳过；', '目标格是 <code>=</code> → 答案 = 当前时间 + 1，直接结束（第一次到达即最短）；', '目标格是滑梯端点：若 flag == 1（刚传送过）→ 这一步不合法，跳过；否则先花 1 秒走进去，再瞬间到另一端，得到状态 (另一端, 1)，时间 +1；', '其余格子（草地、起点）→ 状态 (nx, ny, 0)，时间 +1。']}</p><p id="b329"><b>为什么不用把滑梯端点当普通格子入队。</b>题面说“踩到滑梯必须使用”，所以滑梯格不是可停留的状态；能落脚的只有它的另一端，并且必须打上 flag = 1。</p><p id="b330"><b>答案。</b>BFS 按时间非降扩展，第一次生成 <code>=</code> 的那一步就是最短时间。所有边权都是 1（传送不额外花时间），所以普通队列就够，不需要优先队列。</p><p id="b331"><b>复杂度。</b>状态数 ≤ 2NM ≤ 1.8×10⁵，每个状态 4 条出边，总操作约 7×10⁵，N, M ≤ 300 时毫秒级。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b332">参考代码</div><pre id="b333"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b45">反图 Dijkstra 复杂度 O((N+M) log N)，A* 最多扩展 K·N 次，在 N=1000, K=100 下运行极快；最后用 <code>while (got &lt; K)</code> 补齐 -1。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b46">竞赛用法：当题目要求「前 K 短路」且 K 在百以内（图无刻意卡指数的零环/网格）时，反向 Dijkstra + A* 是最简洁好写的高效方案；超大 K 或构造卡 A* 数据则需可持久化左偏树。</p><div class="tags" id="b47"><span>模型：A* 第 k 短路</span> <span>O((N+M)logN + KNlog)</span> <span>坑：起点是 N 终点是 1</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b48"><div class="tq">在 A* 求第 k 短路的代码里，为什么不能像普通 Dijkstra 那样用布尔数组 vis[u] 防止节点重复出队？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：加了 vis[u] 只能求出第 1 短路，其余第 2~k 短路经过公共节点时会被直接屏蔽导致 WA。理由：前 k 条不同的路径完全可以多次共享同一个中间节点 u，只是到达 u 的前缀距离 g 不同；改用计数器 cnt[u] &gt; K 剪枝才既不丢解又能防止无效扩展。常见错路：习惯性把 Dijkstra 的 if(vis[u]) continue 抄进 A*。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b49">IDA* 算法：迭代加深 + 乐观估价剪枝</b><span class="icover" id="b50">覆盖：IDA* 概念 / 核心骨架 / 与 A* 选型对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b51">IDA*（Iterative Deepening A*）把 A* 的估价思想移植到 IDDFS 中：外层递增深度上限 <code>maxd</code>，内层 DFS 每进入一个状态就计算估价 <code>h(state)</code>，只要满足 <code>dep + h(state) &gt; maxd</code> （当前已走步数加上乐观剩余步数已超过本轮上限），立刻剪枝返回。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b52"><b>内存压到 O(d)：</b>彻底抛弃 A* 的优先队列与状态哈希表，在棋盘、魔方、排列翻转等超大规模状态空间里零 MLE 风险；</li><li id="b53"><b>缓存极友好：</b>状态直接在原数组上修改与回溯（in-place），常数通常比需要反复拷贝和哈希状态的 A* 小一个数量级；</li><li id="b54"><b>选型边界：</b>状态转移呈树状/去回头路容易时选 IDA*；若图中存在大量不同路径汇合到同一状态的菱形重合（如迷宫/图最短路），A* 带判重更有优势。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b55">IDA* 最小核心骨架</div><pre id="b56"><code><span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> dep, <span class="k">int</span> maxd) {
+    <span class="k">int</span> h = <span class="f">calc_h</span>();
+    <span class="k">if</span> (h == <span class="n">0</span>) <span class="k">return</span> <span class="k">true</span>;
+    <span class="k">if</span> (dep + h &gt; maxd) <span class="k">return</span> <span class="k">false</span>;   <span class="c">// IDA* 核心乐观剪枝</span>
+    <span class="k">for</span> (each move) {
+        <span class="k">if</span> (<span class="f">is_undo_prev</span>(move)) <span class="k">continue</span>;
+        <span class="f">apply</span>(move);
+        <span class="k">if</span> (<span class="f">dfs</span>(dep + <span class="n">1</span>, maxd)) <span class="k">return</span> <span class="k">true</span>;
+        <span class="f">undo</span>(move);
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}</code></pre><figure class="dia dia-compare"><figcaption id="b57">A*（优先队列） vs IDA*（迭代加深估价）选型对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">A* 算法</div><ul><li id="b58">数据结构：priority_queue + 哈希/vis 表</li><li id="b59">空间复杂度：O(访问状态数)，深层易 MLE</li><li id="b60">强项：有向图 k 短路、多路径汇合去重场景</li><li id="b61">开销：频繁堆操作与状态拷贝/哈希</li></ul></div><div class="dcmp r"><div class="dcmp-h">IDA* 算法</div><ul><li id="b62">数据结构：仅递归栈 + 原地修改状态</li><li id="b63">空间复杂度：O(d)，几乎不占内存</li><li id="b64">强项：棋盘拼图、铁盘翻转、步数 &lt;= 20 题</li><li id="b65">开销：浅层重复访问极少，常数极快</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b66">IDA* 估价函数构造法则：松弛约束与单步最大改善量</b><span class="dcover" id="b67">覆盖：估价函数构造法则 / 骑士精神空格反例</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b68">问题：IDA* 代码本身只有二十行，成败 90% 取决于 <code>calc_h()</code> 怎么写。如何系统地构造一个既强力又绝不高估的 h(x)？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b69">① 两条通用构造套路</span></div><p id="b70">方法 A（单步最大改善量下界）：找一个衡量当前态与目标态差异的量 D(x)（如错位棋子数、断点个数、旋钮剩余旋转总次数），算出<b>任意合法一步最多能把 D(x) 减少 c</b>，则 <code>h(x) = ceil(D(x) / c)</code> 必定满足可采纳性。方法 B（松弛约束法）：忽略题目的移动碰撞或联动限制，算独立归位的曼哈顿距离之和（如八数码/十五数码的曼哈顿总距离）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b71">验证：若 1 次操作最多修正 2 个元素，总差异为 5，则至少还需 ceil(5/2) = 3 步，取 3 绝不高估。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b72">② 核验《骑士精神》中为何不能把空格算进错位数</span></div><p id="b73">在 5×5 棋盘中，每一步把空格与马步位置的一枚骑士交换。设当前与目标态不同的<b>非空格棋子</b>有 k 枚（空格不计入）。一次交换只改变 1 枚骑士的坐标，因此最多让错位骑士数减 1，于是至少还需要 k 步（<code>h = k</code> 合法）。反观若把空格也计入错位：当最后 1 枚错位骑士恰好位于目标空格位置时，仅需 1 步交换就能让骑士与空格同时归位，错位格数一下子减少 2！此时把空格算进去会给出 h = 2 &gt; 1，触发错误剪枝。</p><div class="dcheck"><b>验证 / 关键</b><p id="b74">验证：手算剩最后一步的状态——目标格 (2,2) 放着黑马、目标黑马格 (0,1) 是空格，非空格错位数 = 1（恰好等于真实步数 1），含空格错位数 = 2（高估 1 步，错！）。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b75">结论：构造 h(x) 必须严格检查<b>单步最大减少量 c</b>，尤其是“一步同时让两个位置归位”的边界情形，宁紧勿高估。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b76"><div class="tq">在 P2324 骑士精神里，如果统计与目标棋盘不同的总格子数 diff（包含空格 *），并写成 h = diff - 1（当 diff > 0），这样是否依然满足可采纳性？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：满足可采纳性，但估价力度不如「只数错位非空格骑士数」。理由：因为空格最多使 diff 虚高 1，所以 diff - 1 永不高估；但当空格恰好已在中心 (2,2) 且还有 k 枚骑士错位时，diff = k，diff - 1 会凭空白丢 1 步的剪枝力度，导致最后几层搜索量翻数倍。常见错路：直接写 h = diff 导致最后一步高估 1 步而 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b77">IDA* 落地：5×5 棋盘骑士精神 15 步还原</b><span class="cover" id="b78">覆盖：洛谷 P2324 / IDA* 模板</span></div><div class="walk-req"><b>需求</b><p id="b79">例题 · [SCOI2005] 骑士精神 · <a href="https://www.luogu.com.cn/problem/P2324" target="_blank" rel="noopener">洛谷 P2324</a> <span class="badge diff">提高+/省选-</span> —— 多组数据（T &lt;= 10），给定 5×5 棋盘（含 12 个 <code>1</code>、12 个 <code>0</code> 和 1 个空格 <code>*</code>），每次将空格与日字形相邻的骑士交换，求 15 步以内到达标准目标态的最少步数，不能则输出 -1。</p></div><div class="walk-step"><div class="ws-h" id="b80"><span class="ws-n">1</span> ① 目标态表、错位骑士估价与防回头路 DFS</div><div class="cap" id="b81">IDA* 估价与原地回溯</div><pre id="b82"><code><span class="k">const</span> <span class="k">char</span> GOAL[<span class="n">5</span>][<span class="n">6</span>] = {
+    <span class="s">"11111"</span>, <span class="s">"01111"</span>, <span class="s">"00*11"</span>, <span class="s">"00001"</span>, <span class="s">"00000"</span>
+};
+<span class="k">int</span> <span class="f">calc_h</span>() {
+    <span class="k">int</span> h = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">5</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">5</span>; ++j)
+            <span class="k">if</span> (g[i][j] != <span class="s">'*'</span> &amp;&amp; g[i][j] != GOAL[i][j]) ++h;
+    <span class="k">return</span> h;
+}
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> dep, <span class="k">int</span> maxd, <span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> prev_x, <span class="k">int</span> prev_y) {
+    <span class="k">int</span> h = <span class="f">calc_h</span>();
+    <span class="k">if</span> (h == <span class="n">0</span>) <span class="k">return</span> <span class="k">true</span>;
+    <span class="k">if</span> (dep + h &gt; maxd) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">8</span>; ++k) {
+        <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+        <span class="k">if</span> (nx &lt; <span class="n">0</span> || nx &gt;= <span class="n">5</span> || ny &lt; <span class="n">0</span> || ny &gt;= <span class="n">5</span>) <span class="k">continue</span>;
+        <span class="k">if</span> (nx == prev_x &amp;&amp; ny == prev_y) <span class="k">continue</span>; <span class="c">// 不立刻走回头路</span>
+        <span class="k">swap</span>(g[x][y], g[nx][ny]);
+        <span class="k">if</span> (<span class="f">dfs</span>(dep + <span class="n">1</span>, maxd, nx, ny, x, y)) <span class="k">return</span> <span class="k">true</span>;
+        <span class="k">swap</span>(g[x][y], g[nx][ny]);
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b83">记录上一步空格位置 <code>(prev_x, prev_y)</code> 避免无效来回跳；<code>calc_h()</code> 只统计非空格错位骑士，紧致且绝不高估。</p></div></div><div class="walk-step"><div class="ws-h" id="b84"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b85">完整可编译代码（C++17）</div><pre id="b86"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">int</span> n, m, sx, sy;
-<span class="k">char</span> g[<span class="n">305</span>][<span class="n">305</span>];
-<span class="k">int</span> dist[<span class="n">305</span>][<span class="n">305</span>][<span class="n">2</span>];                 <span class="c">// 第三维：上一步是不是传送</span>
-<span class="k">int</span> a1x[<span class="n">26</span>], a1y[<span class="n">26</span>], a2x[<span class="n">26</span>], a2y[<span class="n">26</span>];  <span class="c">// 每个字母两端的坐标，0 表示还没出现</span>
-<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
-<span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
+<span class="k">const</span> <span class="k">char</span> GOAL[<span class="n">5</span>][<span class="n">6</span>] = {
+    <span class="s">"11111"</span>,
+    <span class="s">"01111"</span>,
+    <span class="s">"00*11"</span>,
+    <span class="s">"00001"</span>,
+    <span class="s">"00000"</span>
+};
+<span class="k">const</span> <span class="k">int</span> dx[<span class="n">8</span>] = {-<span class="n">2</span>, -<span class="n">2</span>, -<span class="n">1</span>, -<span class="n">1</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">2</span>, <span class="n">2</span>};
+<span class="k">const</span> <span class="k">int</span> dy[<span class="n">8</span>] = {-<span class="n">1</span>, <span class="n">1</span>, -<span class="n">2</span>, <span class="n">2</span>, -<span class="n">2</span>, <span class="n">2</span>, -<span class="n">1</span>, <span class="n">1</span>};
+
+<span class="k">char</span> g[<span class="n">5</span>][<span class="n">6</span>];
+
+<span class="k">int</span> <span class="f">calc_h</span>() {
+    <span class="k">int</span> h = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">5</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">5</span>; ++j)
+            <span class="k">if</span> (g[i][j] != <span class="s">'*'</span> &amp;&amp; g[i][j] != GOAL[i][j]) ++h;
+    <span class="k">return</span> h;
+}
+
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> dep, <span class="k">int</span> maxd, <span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> px, <span class="k">int</span> py) {
+    <span class="k">int</span> h = <span class="f">calc_h</span>();
+    <span class="k">if</span> (h == <span class="n">0</span>) <span class="k">return</span> <span class="k">true</span>;
+    <span class="k">if</span> (dep + h &gt; maxd) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">8</span>; ++k) {
+        <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
+        <span class="k">if</span> (nx &lt; <span class="n">0</span> || nx &gt;= <span class="n">5</span> || ny &lt; <span class="n">0</span> || ny &gt;= <span class="n">5</span>) <span class="k">continue</span>;
+        <span class="k">if</span> (nx == px &amp;&amp; ny == py) <span class="k">continue</span>;
+        <span class="k">swap</span>(g[x][y], g[nx][ny]);
+        <span class="k">if</span> (<span class="f">dfs</span>(dep + <span class="n">1</span>, maxd, nx, ny, x, y)) <span class="k">return</span> <span class="k">true</span>;
+        <span class="k">swap</span>(g[x][y], g[nx][ny]);
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}
 
 <span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= m; ++j) {
-            <span class="k">cin</span> &gt;&gt; g[i][j];
-            <span class="k">if</span> (g[i][j] == <span class="s">'@'</span>) { sx = i; sy = j; }
-            <span class="k">else</span> <span class="k">if</span> (g[i][j] &gt;= <span class="s">'A'</span> &amp;&amp; g[i][j] &lt;= <span class="s">'Z'</span>) {
-                <span class="k">int</span> c = g[i][j] - <span class="s">'A'</span>;
-                <span class="k">if</span> (a1x[c] == <span class="n">0</span>) { a1x[c] = i; a1y[c] = j; }   <span class="c">// 第一次见：记第一端</span>
-                <span class="k">else</span>            { a2x[c] = i; a2y[c] = j; }     <span class="c">// 第二次见：记第二端</span>
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> sx = <span class="n">0</span>, sy = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">5</span>; ++i) {
+            <span class="k">cin</span> &gt;&gt; g[i];
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">5</span>; ++j)
+                <span class="k">if</span> (g[i][j] == <span class="s">'*'</span>) sx = i, sy = j;
+        }
+        <span class="k">int</span> ans = -<span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> maxd = <span class="n">0</span>; maxd &lt;= <span class="n">15</span>; ++maxd) {
+            <span class="k">if</span> (<span class="f">dfs</span>(<span class="n">0</span>, maxd, sx, sy, -<span class="n">1</span>, -<span class="n">1</span>)) {
+                ans = maxd;
+                <span class="k">break</span>;
             }
         }
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b87">外层 <code>maxd</code> 从 0 开始枚举至 15，兼顾初始棋盘已经达标（0 步）的情况；实测全部测试点总耗时通常不到 50ms。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b88">竞赛用法：只要看到题目给出类似「15 步内完成」「最少操作步数且单步只影响局部几个元素」，第一时间想 IDA* + 单步最大改善量估价函数。</p><div class="tags" id="b89"><span>模型：IDA* 棋盘还原</span> <span>O(d) 空间</span> <span>坑：勿把空格计入错位</span></div></div></div><div class="box warn"><div class="t" id="b90">这一节最容易犯的 4 个错</div><p id="b91"><b>错 1：估价函数 h(x) 出现哪怕 1 步的高估。</b>不管是 A* 还是 IDA*，只要存在 h(x) &gt; h*(x)，最优解就可能被剪枝或滞后出队，直接 WA。</p><p id="b92"><b>错 2：k 短路 A* 误加 vis[u] 判重或忘掉起终点方向。</b>每个点最多可出队 K 次，且反图 Dijkstra 必须从真正的终点（如 P2901 的 1 号点）出发。</p><p id="b93"><b>错 3：IDA* 外层 maxd 从 1 开始漏掉 0 步已达标的情况。</b>若初始态就是目标态，必须允许 maxd = 0。</p><p id="b94"><b>错 4：IDA* 找到解后未还原现场或未检查边界下标。</b>单次测试点尚可，但多组数据若直接覆盖全局数组后不清/不回溯，或越界访问，会造成诡异错误。</p></div><div class="reproduce"><div class="rt" id="b95">自己动手复现</div><p id="b96">独立默写 P2901（反向 Dijkstra + A*）与 P2324（IDA* 骑士精神），不看模板写完后用样例验证。</p><p id="b97">在 P2324 中把 calc_h() 改成包含空格 * 的差异数，构造一个 1 步就能还原的残局测试，亲眼观察高估估价如何导致输出偏大。</p></div><div class="mathcard"><div class="mt" id="b98">数学补给 · 数学补给：可采纳性（Admissibility）与一致性（Consistency）</div><p id="b99"><b>1. 可采纳性：</b>对所有状态 x 满足 \(0 \le h(x) \le h^*(x)\)。它是保证 A* 首次弹出终点最优与 IDA* 不误剪最优解的充分条件。</p><p id="b100"><b>2. 一致性（单调性）：</b>对任意有向边 \((u, v, w)\) 满足 \(h(u) \le w + h(v)\) 且 \(h(T) = 0\)。把边权改写为非负势能权 \(w'(u, v) = w + h(v) - h(u) \ge 0\) 后，A* 的优先级 \(f(v) = g(v) + h(v)\) 恰好等价于在势能图上跑普通 Dijkstra（只相差常数 \(h(S)\)），因此满足一致性的 A* 每个点在求单源最短路时只需出队一次即可确定最优。</p></div><div class="box tip"><div class="t" id="b101">自测：能全部回答再进下一节</div><ul><li id="b102">能用反证法口述「为什么 h(x) <= h*(x) 时 A* 首次弹出终点一定最优」。</li><li id="b103">能写出反图 Dijkstra + A* 求有向图第 k 短路的完整代码，并说清为何不能用 vis[u]。</li><li id="b104">面对新题目，能通过「单步最大改善量」或「松弛约束」独立推导出合法的 IDA* 估价函数。</li></ul></div><div class="challenge"><div class="ct" id="b105">挑战题 · [AHOI2012] 铁盘整理</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b106">洛谷 P2534</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2534" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b107">给定 N（1 &lt;= N &lt;= 16）个半径互不相同的铁盘叠成的序列，每次操作可以选择前 k（2 &lt;= k &lt;= N）个铁盘整体翻转。求把铁盘整理成从小到大有序（顶部最小、底部最大）所需的最少翻转次数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b108">先把半径离散化成 1~N 的排列，并在末尾补一个固定的哨兵元素 a[N+1] = N + 1。</p><p id="b109">观察一次前缀翻转 [1..k]：内部相邻两盘的差值绝对值不变，只有断点 (k, k+1) 这一处相邻关系被改写！这意味着每一步最多消除 1 个断点。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b110">离散化为 1..N 后补哨兵 a[N+1] = N + 1，定义估价函数 h = 满足 |a[i] - a[i+1]| != 1 的下标 i（1 <= i <= N）的个数。</p><p id="b111">每次翻转前缀 [1..k] 仅破坏并重建 k 与 k+1 之间的相邻关系，故单步最多使 h 减少 1，满足 h <= h*，且只有完全升序时 h = 0（哨兵排除了完全降序的情况）。</p><p id="b112">用 IDA* 枚举 maxd，配合剪枝：禁止连续两次翻转同一长度 k，且若翻转前缀 k 后新相邻关系既没减少断点、又恰好反转整个已排好片段则优先级靠后；实测直接 IDA* + h 剪枝即可毫秒 AC。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b113">参考代码</div><pre id="b114"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
 
-    <span class="k">memset</span>(dist, -<span class="n">1</span>, <span class="k">sizeof</span> dist);
-    <span class="k">queue</span>&lt;array&lt;<span class="k">int</span>, <span class="n">3</span>&gt;&gt; q;              <span class="c">// (x, y, flag)</span>
-    dist[sx][sy][<span class="n">0</span>] = <span class="n">0</span>;
-    q.<span class="f">push</span>({sx, sy, <span class="n">0</span>});
+<span class="k">int</span> n, a[<span class="n">20</span>], b[<span class="n">20</span>];
 
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">auto</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-        <span class="k">int</span> x = u[<span class="n">0</span>], y = u[<span class="n">1</span>], flag = u[<span class="n">2</span>];
+<span class="k">int</span> <span class="f">calc_h</span>() {
+    <span class="k">int</span> h = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (<span class="k">abs</span>(a[i] - a[i + <span class="n">1</span>]) != <span class="n">1</span>) ++h;
+    }
+    <span class="k">return</span> h;
+}
 
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
-            <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
-            <span class="k">if</span> (nx &lt; <span class="n">1</span> || nx &gt; n || ny &lt; <span class="n">1</span> || ny &gt; m) <span class="k">continue</span>;
-            <span class="k">if</span> (g[nx][ny] == <span class="s">'#'</span>) <span class="k">continue</span>;
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> dep, <span class="k">int</span> maxd, <span class="k">int</span> prev_k) {
+    <span class="k">int</span> h = <span class="f">calc_h</span>();
+    <span class="k">if</span> (h == <span class="n">0</span>) <span class="k">return</span> <span class="k">true</span>;
+    <span class="k">if</span> (dep + h &gt; maxd) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">2</span>; k &lt;= n; ++k) {
+        <span class="k">if</span> (k == prev_k) <span class="k">continue</span>;
+        <span class="k">reverse</span>(a + <span class="n">1</span>, a + k + <span class="n">1</span>);
+        <span class="k">if</span> (<span class="f">dfs</span>(dep + <span class="n">1</span>, maxd, k)) <span class="k">return</span> <span class="k">true</span>;
+        <span class="k">reverse</span>(a + <span class="n">1</span>, a + k + <span class="n">1</span>);
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}
 
-            <span class="k">if</span> (g[nx][ny] == <span class="s">'='</span>) { <span class="k">cout</span> &lt;&lt; dist[x][y][flag] + <span class="n">1</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">return</span> <span class="n">0</span>; }
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        b[i] = a[i];
+    }
+    <span class="k">sort</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        a[i] = (<span class="k">int</span>)(<span class="k">lower_bound</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>, a[i]) - b);
+    }
+    a[n + <span class="n">1</span>] = n + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> maxd = <span class="n">0</span>; ; ++maxd) {
+        <span class="k">if</span> (<span class="f">dfs</span>(<span class="n">0</span>, maxd, -<span class="n">1</span>)) {
+            <span class="k">cout</span> &lt;&lt; maxd &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+    }
+}</code></pre><div class="cap" id="b115">关键片段拆解</div><table class="lines"><thead><tr><th id="b116">片段</th><th id="b117">作用</th></tr></thead><tbody><tr><td id="b118"><code>a[n + 1] = n + 1;</code></td><td id="b119">哨兵确保完全降序 [N, ..., 2, 1] 存在断点 |1 - (N+1)| != 1，防止误把降序当成 h == 0 的终态。</td></tr><tr><td id="b120"><code>if (abs(a[i] - a[i + 1]) != 1) ++h;</code></td><td id="b121">断点个数估价函数：一次前缀翻转最多改变一处相邻对，故单步最多令 h 减 1，严格满足可采纳性。</td></tr></tbody></table><div class="box warn"><div class="t" id="b122">这题最容易错的地方</div><ul><li id="b123">忘记离散化原始半径，直接算 |a[i] - a[i+1]| != 1 会完全失效。</li><li id="b124">漏加末尾哨兵 a[n+1] = n+1，导致逆序排列被判为 0 步完成。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b125">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b126">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b127">挑战 2 · 机关</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b128">洛谷 P5507</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P5507" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b129">有 12 个编号 1~12 的旋钮，每个旋钮有状态 1~4（循环旋转 1-&gt;2-&gt;3-&gt;4-&gt;1）。输入给出每个旋钮的初始状态，以及当它处于状态 j 时顺时针转动它会额外联动转动哪一个旋钮 <code>nxt[i][j]</code>。求把全部 12 个旋钮都调到状态 1 的最少操作次数并输出操作序列。</p></div><div class="cap" id="b130">样例</div><div class="csample">输入：
+1 1 2 1 1
+1 1 3 1 1
+...（共 12 行，每行 5 个整数：初态及 4 个状态下的联动旋钮编号）
 
-            <span class="k">if</span> (g[nx][ny] &gt;= <span class="s">'A'</span> &amp;&amp; g[nx][ny] &lt;= <span class="s">'Z'</span>) {
-                <span class="k">if</span> (flag) <span class="k">continue</span>;                       <span class="c">// 刚传送过，不能再传</span>
-                <span class="k">int</span> c = g[nx][ny] - <span class="s">'A'</span>;
-                <span class="k">int</span> ox = (nx == a1x[c] &amp;&amp; ny == a1y[c]) ? a2x[c] : a1x[c];
-                <span class="k">int</span> oy = (nx == a1x[c] &amp;&amp; ny == a1y[c]) ? a2y[c] : a1y[c];
-                <span class="k">if</span> (dist[ox][oy][<span class="n">1</span>] == -<span class="n">1</span>) {              <span class="c">// 落在另一端，flag 置 1</span>
-                    dist[ox][oy][<span class="n">1</span>] = dist[x][y][flag] + <span class="n">1</span>;
-                    q.<span class="f">push</span>({ox, oy, <span class="n">1</span>});
-                }
-                <span class="k">continue</span>;
+输出：
+最少步数及依次按下的旋钮编号</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b131">12 个旋钮每个 4 种状态，总状态数 4^12 = 16,777,216，正好可以用 24 位整数压缩成一个状态编号！</p><p id="b132">每次转动 1 个旋钮最多让 2 个旋钮各自前进 1 步，因此所有旋钮距离目标状态 1 的剩余步数总和 sum 除以 2（向上取整）就是严格合法的估价函数 h(s)！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b133">用 24 位整数表示 12 个旋钮的状态（每 2 位存 0~3，目标态为全 0），总共 2^24 个状态可直接用定长数组存步数、前驱状态与操作编号，无需哈希表。</p><p id="b134">对任意状态 s，计算总剩余转动量 tot = sum((4 - state[i]) % 4)；因为单次操作恰好拨动自己和 1 个联动旋钮共 2 次，所以 h(s) = (tot + 1) / 2 满足 0 <= h(s) <= h*(s)。</p><p id="b135">使用 A* 小根堆按 f = g + h 扩展（若用双精度或乘 2 避免整数取整误差更紧），由于 h 满足一致性且状态空间可数组直寻址，出队即最优并直接沿前驱数组回溯输出方案。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b136">参考代码</div><pre id="b137"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> NSTATES = <span class="n">1</span> &lt;&lt; <span class="n">24</span>;
+<span class="k">int</span> nxt_knob[<span class="n">12</span>][<span class="n">4</span>];
+<span class="k">int</span> dist_g[NSTATES];
+<span class="k">int</span> pre_state[NSTATES];
+<span class="k">unsigned</span> <span class="k">char</span> pre_op[NSTATES];
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">calc_h</span>(<span class="k">int</span> s) {
+    <span class="k">int</span> tot = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">12</span>; ++i) {
+        <span class="k">int</span> v = (s &gt;&gt; (<span class="n">2</span> * i)) &amp; <span class="n">3</span>;
+        <span class="k">if</span> (v) tot += <span class="n">4</span> - v;
+    }
+    <span class="k">return</span> (tot + <span class="n">1</span>) &gt;&gt; <span class="n">1</span>;
+}
+
+<span class="k">struct</span> Node {
+    <span class="k">int</span> f, s;
+    <span class="k">bool</span> <span class="k">operator</span>&gt;(<span class="k">const</span> Node&amp; o) <span class="k">const</span> { <span class="k">return</span> f &gt; o.f; }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> start = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">12</span>; ++i) {
+        <span class="k">int</span> init_v;
+        <span class="k">cin</span> &gt;&gt; init_v;
+        start |= ((init_v - <span class="n">1</span>) &lt;&lt; (<span class="n">2</span> * i));
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">4</span>; ++j) {
+            <span class="k">cin</span> &gt;&gt; nxt_knob[i][j];
+            nxt_knob[i][j]--;
+        }
+    }
+    <span class="k">memset</span>(dist_g, <span class="n">0x3f</span>, <span class="k">sizeof</span>(dist_g));
+    <span class="k">priority_queue</span>&lt;Node, <span class="k">vector</span>&lt;Node&gt;, <span class="k">greater</span>&lt;Node&gt;&gt; pq;
+    dist_g[start] = <span class="n">0</span>;
+    pre_state[start] = -<span class="n">1</span>;
+    pq.<span class="f">push</span>({<span class="f">calc_h</span>(start), start});
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [f, s] = pq.<span class="f">top</span>();
+        pq.<span class="f">pop</span>();
+        <span class="k">int</span> g = dist_g[s];
+        <span class="k">if</span> (s == <span class="n">0</span>) <span class="k">break</span>;
+        <span class="k">if</span> (g + <span class="f">calc_h</span>(s) &lt; f) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">12</span>; ++i) {
+            <span class="k">int</span> vi = (s &gt;&gt; (<span class="n">2</span> * i)) &amp; <span class="n">3</span>;
+            <span class="k">int</span> k = nxt_knob[i][vi];
+            <span class="k">int</span> vk = (s &gt;&gt; (<span class="n">2</span> * k)) &amp; <span class="n">3</span>;
+            <span class="k">int</span> ns = s ^ (vi &lt;&lt; (<span class="n">2</span> * i)) ^ (((vi + <span class="n">1</span>) &amp; <span class="n">3</span>) &lt;&lt; (<span class="n">2</span> * i));
+            <span class="k">if</span> (k == i) {
+                <span class="k">int</span> v2 = (vi + <span class="n">1</span>) &amp; <span class="n">3</span>;
+                ns = ns ^ (v2 &lt;&lt; (<span class="n">2</span> * i)) ^ (((v2 + <span class="n">1</span>) &amp; <span class="n">3</span>) &lt;&lt; (<span class="n">2</span> * i));
+            } <span class="k">else</span> {
+                ns = ns ^ (vk &lt;&lt; (<span class="n">2</span> * k)) ^ (((vk + <span class="n">1</span>) &amp; <span class="n">3</span>) &lt;&lt; (<span class="n">2</span> * k));
             }
-
-            <span class="k">if</span> (dist[nx][ny][<span class="n">0</span>] == -<span class="n">1</span>) {                  <span class="c">// 普通格子：flag 清 0</span>
-                dist[nx][ny][<span class="n">0</span>] = dist[x][y][flag] + <span class="n">1</span>;
-                q.<span class="f">push</span>({nx, ny, <span class="n">0</span>});
+            <span class="k">if</span> (dist_g[ns] &gt; g + <span class="n">1</span>) {
+                dist_g[ns] = g + <span class="n">1</span>;
+                pre_state[ns] = s;
+                pre_op[ns] = (<span class="k">unsigned</span> <span class="k">char</span>)(i + <span class="n">1</span>);
+                pq.<span class="f">push</span>({g + <span class="n">1</span> + <span class="f">calc_h</span>(ns), ns});
             }
         }
     }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ops;
+    <span class="k">for</span> (<span class="k">int</span> cur = <span class="n">0</span>; cur != start; cur = pre_state[cur]) {
+        ops.<span class="k">push_back</span>(pre_op[cur]);
+    }
+    <span class="k">reverse</span>(ops.<span class="k">begin</span>(), ops.<span class="k">end</span>());
+    <span class="k">cout</span> &lt;&lt; ops.<span class="k">size</span>() &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">for</span> (<span class="k">size_t</span> i = <span class="n">0</span>; i &lt; ops.<span class="k">size</span>(); ++i) {
+        <span class="k">if</span> (i) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+        <span class="k">cout</span> &lt;&lt; ops[i];
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b334">关键片段拆解</div><table class="lines"><thead><tr><th id="b335">片段</th><th id="b336">作用</th></tr></thead><tbody><tr><td id="b337"><code>int a1x[26], a1y[26], a2x[26], a2y[26];</code></td><td id="b338">读入时就把每个字母的两端坐标存好。坐标从 1 开始，所以 0 天然可以当“还没出现过”的标记。</td></tr><tr><td id="b339"><code>if (a1x[c] == 0) { ... } else { ... }</code></td><td id="b340">同一个字母一定出现且只出现两次，第一次见记第一端，第二次见记第二端。这样查“另一端在哪”就是两次数组访问。</td></tr><tr><td id="b341"><code>int dist[305][305][2];</code></td><td id="b342">第三维是 flag。少了它，“刚传送过来”和“走过来”被当成同一个状态，奶牛会连续穿两次滑梯。</td></tr><tr><td id="b343"><code>if (g[nx][ny] == '=') { ... return 0; }</code></td><td id="b344">第一次能走到出口就立刻输出。BFS 按时间非降扩展，这个值一定是最小值。</td></tr><tr><td id="b345"><code>if (flag) continue;</code></td><td id="b346">flag = 1 时踩上滑梯是违规动作。这一行就是“不能连续传送”这条规则的全部实现。</td></tr><tr><td id="b347"><code>int ox = (nx == a1x[c] &amp;&amp; ny == a1y[c]) ? a2x[c] : a1x[c];</code></td><td id="b348">判断踩到的是哪一端，跳到另一端。两个坐标要分开算，写成一个表达式容易错。</td></tr><tr><td id="b349"><code>dist[ox][oy][1] = dist[x][y][flag] + 1;</code></td><td id="b350">时间只加 1：花时间的是“走进滑梯那一格”，传送本身不花时间。落点状态必须带 flag = 1。</td></tr><tr><td id="b351"><code>dist[nx][ny][0] = ...</code></td><td id="b352">普通格子把 flag 清 0。注意同一格 (nx,ny) 有两种 flag，各自记最短时间，互不覆盖。</td></tr></tbody></table><div class="box warn"><div class="t" id="b353">这题最容易错的地方</div><ul><li id="b354">只开二维距离数组：连续传送无法禁止，答案偏小。</li><li id="b355">把滑梯端点当普通格子入队：奶牛会“站在滑梯上不动”，违反“踩到就必须使用”的规则。</li><li id="b356">传送时忘了把落点的 flag 置 1：下一个状态又允许传送，等于没有限制。</li><li id="b357">把传送也算 1 秒：答案整体偏大。题面说移动一步花 1 个时间单位，传送是 0。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b358">延伸阅读 / 参考</div><ul><li id="b359">《算法竞赛入门笔记》搜索章节：BFS 的分层思想</li><li id="b360">《算法竞赛进阶指南》广搜一章：状态设计与判重</li><li id="b361">洛谷 P2802、P1126、P1825 题解区关于“状态设计与 BFS 变形”的讨论</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">从“能不能走到”升级到“最少几步”：用队列把距离相同的点攒成一批处理，一次遍历拿到无权图上的所有最短路。掌握三条铁律（队列、入队即标记、dis 初值 −1），再把它推到多源与任意状态上。</div><nav class="rt-body"><a class="rt-i lv1" href="#b23" data-t="b23">推导 · queue：让“近的点”自动排在前面</a><a class="rt-i lv1" href="#b63" data-t="b63">推导 · pair：把 (行, 列) 绑成一个元素</a><a class="rt-i lv1" href="#b99" data-t="b99">推导 · memset：用一行把整张表刷成 −1</a><a class="rt-i lv1" href="#b131" data-t="b131">落地 · 回家：状态里必须带血量的 BFS</a><a class="rt-i lv1" href="#b173" data-t="b173">落地 · 用法 · 多源 BFS：一堆源点同时入队，只跑一次</a><a class="rt-i lv1" href="#b193" data-t="b193">落地 · 用法 · 状态抽象：状态不一定是格子，电梯题只换队列元素</a><a class="rt-i lv2" href="#b236" data-t="b236">BFS 的 7 种典型错法（含症状）</a><a class="rt-i lv2" href="#b244" data-t="b244">多源与状态抽象的 3 个坑</a><a class="rt-i lv2" href="#b248" data-t="b248">自己动手复现</a><a class="rt-i lv1" href="#b254" data-t="b254">数学补给 · 队列里永远只有两种距离</a><a class="rt-i lv2" href="#b263" data-t="b263">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b270" data-t="b270">挑战题 · 机器人搬重物</a><a class="rt-i lv1" href="#b314" data-t="b314">挑战 2 · Corn Maze S</a><a class="rt-i lv2" href="#b358" data-t="b358">延伸阅读 / 参考</a></nav></aside>
-<div class="nav"><a href="25.html">← 25 回顾五：递归与 DFS</a><a href="27.html">27 二分查找与二分答案 →</a></div>
+}</code></pre><div class="cap" id="b138">关键片段拆解</div><table class="lines"><thead><tr><th id="b139">片段</th><th id="b140">作用</th></tr></thead><tbody><tr><td id="b141"><code>return (tot + 1) &gt;&gt; 1;</code></td><td id="b142">单次操作最多使总剩余量 tot 减少 2，因此 ceil(tot / 2) 是严格可采纳的估价下界。</td></tr><tr><td id="b143"><code>if (k == i)</code></td><td id="b144">防御旋钮联动指向自身的边界情况，防止同位置异或抵消错误。</td></tr></tbody></table><div class="box warn"><div class="t" id="b145">这题最容易错的地方</div><ul><li id="b146">忘记把输入的 1~4 状态与 1~12 编号转为 0-based（0~3 与 0~11），导致位运算错位。</li><li id="b147">用 unordered_map 代替 2^24 定长数组会在大状态空间下严重超时（数组约 140MB，在 512MB 限制内极快）。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b148">延伸阅读 / 参考</div><ul><li id="b149">OI Wiki · A* 与 IDA*</li><li id="b150">《算法竞赛进阶指南》第 0x27~0x28 节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握估价函数可采纳性原理，熟练运用 A* 求解有向图 k 短路与状态搜索，运用 IDA* 以 O(d) 空间攻克高维棋盘与序列还原。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · A* 算法：用乐观估价 f(x) = g(x) + h(x) 指导优先队列扩展</a><a class="rt-i lv1" href="#b23" data-t="b23">推导 · A* 最优性反证与 k 短路出队定理</a><a class="rt-i lv1" href="#b34" data-t="b34">落地 · A* 落地：反向 Dijkstra 估价求有向图 k 短路</a><a class="rt-i lv1" href="#b49" data-t="b49">说明 · IDA* 算法：迭代加深 + 乐观估价剪枝</a><a class="rt-i lv1" href="#b66" data-t="b66">推导 · IDA* 估价函数构造法则：松弛约束与单步最大改善量</a><a class="rt-i lv1" href="#b77" data-t="b77">落地 · IDA* 落地：5×5 棋盘骑士精神 15 步还原</a><a class="rt-i lv2" href="#b90" data-t="b90">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b95" data-t="b95">自己动手复现</a><a class="rt-i lv1" href="#b98" data-t="b98">数学补给 · 数学补给：可采纳性（Admissibility）与一致性（Consistency）</a><a class="rt-i lv2" href="#b101" data-t="b101">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b105" data-t="b105">挑战题 · [AHOI2012] 铁盘整理</a><a class="rt-i lv1" href="#b127" data-t="b127">挑战 2 · 机关</a><a class="rt-i lv2" href="#b148" data-t="b148">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="25.html">← 25 双向 BFS 与迭代加深搜索（IDDFS）</a><a href="27.html">27 舞蹈链（DLX）：精确覆盖与重复覆盖 →</a></div>
 <footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
 转载请注明出处；模板代码可直接用于比赛</footer>
 </div>
