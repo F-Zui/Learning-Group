@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>带权并查集与扩展域并查集 · 算竞教程</title>
+<meta name="description" content="掌握带权并查集的路径压缩累加与四边形合并公式，以及扩展域并查集的平行域建模与选型对比。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="93" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 93 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>93 · 带权并查集与扩展域并查集</h1><div class="sub" id="b0">掌握带权并查集的路径压缩累加与四边形合并公式，以及扩展域并查集的平行域建模与选型对比。</div><div class="meta"><span class="badge diff">提高</span><span>预计 70 分钟</span><span>带权并查集</span><span>扩展域</span><span>种类并查集</span></div><p id="b1">普通并查集只能表达对称、自反、传递的<b>等价关系</b>（“在不在同一集合”）。当题目关系带有方向、数值差或对立属性（如循环捕食、区间收入差、敌友关系、纵队间距）时，需要把普通并查集升级为两大标准模型：<b>① 带权并查集</b>（边权向量维护相对偏移）与 <b>② 扩展域并查集</b>（平行副本拆回普通并查集）。</p><div class="quote" id="b2">带权并查集把关系压缩在「边权向量」里，能处理无限值域的距离与前缀和差；扩展域并查集把关系拆成「平行副本」，零公式推导就能处理有限种类关系。</div><figure class="dia dia-steps"><figcaption id="b3">并查集进阶题三步建模路径</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>判关系种类：有限 2~3 类选扩展域，数值差/距离选带权并查集</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>写准不变量：d[x] = val(x) - val(fa[x])，find 先压父再累加</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>先判越界与同根矛盾，无矛盾再按向量公式或平行域合并</span></div></div></figure><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">带权并查集：在父子边上挂相对偏移 d[x]</b><span class="icover" id="b5">覆盖：带权并查集定义 / 不变量 / 路径压缩结构</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">在普通并查集父指针 <code>fa[x]</code> 基础上，为每条有向边 <code>x → fa[x]</code> 挂一个权值 <code>d[x] = val(x) - val(fa[x])</code>（循环捕食在模 <code>K</code> 意义下成立），树根恒满足 <code>d[rt] = 0</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">单次近乎 <code>O(α(n))</code> 在线维护传递性相对偏移，支持任意整数值域的前缀和差、队列位置距离与模 <code>K</code> 循环关系；</li><li id="b8">实时校验新约束 <code>val(x) - val(y) = rel</code> 是否与历史真话冲突，冲突则直接忽略；</li><li id="b9">仅需 1 倍节点空间 <code>O(n)</code>，常数紧凑。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">带权并查集最小框架</div><pre id="b11"><code><span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> p = fa[x];
+    <span class="k">int</span> rt = <span class="f">find</span>(p);
+    d[x] += d[p];       <span class="c">// 模 K 场景写作 d[x] = (d[x] + d[p]) % K</span>
+    <span class="k">return</span> fa[x] = rt;
+}
+
+<span class="c">// 合并约束 val(x) - val(y) == rel</span>
+<span class="k">int</span> rx = <span class="f">find</span>(x), ry = <span class="f">find</span>(y);
+<span class="k">if</span> (rx == ry) { <span class="c">/* 校验 d[x] - d[y] == rel */</span> }
+<span class="k">else</span> { fa[rx] = ry; d[rx] = rel + d[y] - d[x]; }</code></pre><table><thead><tr><th id="b12">核心数组 / 场景</th><th id="b13">不变量与注意事项</th></tr></thead><tbody><tr><td id="b14">fa[x], d[x]</td><td id="b15">d[x] 永远表示 x 相对 fa[x] 的偏移；压缩后表示 x 相对树根 rt 的偏移</td></tr><tr><td id="b16">d[rt] == 0</td><td id="b17">合并前必须判 rx != ry，否则会破坏根节点 d[rt] = 0 不变量</td></tr><tr><td id="b18">模 K 减法</td><td id="b19">C++ 负数取模为负，写 ((a - b) % K + K) % K 保非负</td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b20">路径压缩边权累加：x → y → rt 压缩为 x → rt，边权叠加为 d[x] + d[y]</figcaption><svg class="btree" viewBox="0 0 198 326" width="198" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M99.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="84.0" y="73.0" text-anchor="middle">w2</text><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="165.0" text-anchor="middle">w1</text><path class="bt-edge" d="M99.0 48.0 L147.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="73.0" text-anchor="middle">w1+w2</text><rect class="bt-box" x="66.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="38.0" text-anchor="middle">rt (d=0)</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">y (压缩后 d[y]=w2)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">x (压缩前 d[x]=w1)</text><rect class="bt-box" x="114.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="130.0" text-anchor="middle">x (压缩后 d[x]=w1+w2)</text></svg><div class="dnote">必须先暂存原父亲 p = fa[x] 并完成 find(p)，再令 d[x] += d[p]，最后才改 fa[x] = rt</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b21">带权并查集的两道核心公式：路径压缩累加与四边形反解 d[rx]</b><span class="dcover" id="b22">覆盖：路径压缩累加 / 四边形合并公式推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b23">问题：已知边权定义 <code>d[x] = val(x) - val(fa[x])</code>，路径压缩时如何避免边权丢失？合并两棵树 <code>rx → ry</code> 时如何保证不背错正负号？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b24">第一步：路径压缩——先暂存原父并递归，再向量叠加</span></div><p id="b25">设压缩前 <code>p = fa[x]</code>，则 <code>d[x] = val(x) - val(p)</code>。先递归 <code>rt = find(p)</code> 后，<code>d[p]</code> 已更新为 <code>val(p) - val(rt)</code>；两式相加，中间项 <code>val(p)</code> 抵消：<code>d[x] + d[p] = val(x) - val(rt)</code>，最后再把 <code>fa[x]</code> 改指 <code>rt</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b26">验证：若错把 <code>fa[x] = find(fa[x])</code> 写在更新 <code>d[x]</code> 之前，读 <code>d[fa[x]]</code> 读到的是 <code>d[rt] = 0</code>，整条路径权值丢失。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b27">第二步：画四边形由恒等式反解合并边权 d[rx]</span></div><p id="b28">压缩后 <code>x</code> 直连 <code>rx</code>（权 <code>d[x]</code>）、<code>y</code> 直连 <code>ry</code>（权 <code>d[y]</code>），已知 <code>val(x) - val(y) = rel</code>：若 <code>rx == ry</code> 直接检验 <code>d[x] - d[y] == rel</code>；若 <code>rx != ry</code> 令 <code>fa[rx] = ry</code>，由合并后 <code>(d[x] + d[rx]) - d[y] = rel</code> 移项立得 <code>d[rx] = rel + d[y] - d[x]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：把 <code>d[rx] = rel + d[y] - d[x]</code> 代回 <code>(d[x] + d[rx]) - d[y]</code>，恒等于 <code>rel</code>，10 秒现推绝不出错。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b30">牢记「<code>d[x] = val(x) - val(fa[x])</code>」，路径压缩（先压父再加权）与合并公式（四边形移项）均可零记忆现推。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b31"><div class="tq">在带权并查集的 find(x) 中，为什么绝对不能写成 return fa[x] = find(fa[x]); 然后再更新 d[x]？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一旦先把 fa[x] 改写成树根 rt，再读 d[fa[x]] 读到的永远是 d[rt] = 0，原父节点到根的累积边权彻底丢失。理由：只有先保存原父节点 p = fa[x]，等递归 find(p) 把 d[p] 更新成 p 到 rt 的完整权值后，执行 d[x] += d[p] 才能把两段向量正确相加。常见错路：随手照抄普通并查集的一行路径压缩模板，忘了带权并查集对赋值顺序有严格依赖。</div></details></li><li id="b32"><div class="tq">如果合并时习惯写 fa[ry] = rx（把 ry 挂到 rx 下面），新边权 d[ry] 的公式会怎么变？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：d[ry] = d[x] - d[y] - rel（模 K 时写作 ((d[x] - d[y] - rel) % K + K) % K）。理由：把 ry 挂到 rx 后，val(x) - val(y) = d[x] - (d[y] + d[ry]) = rel，移项解出 d[ry] 即可，依然满足四边形向量闭环。常见错路：代码里把 fa[rx] = ry 改成了 fa[ry] = rx（例如为了按秩合并），却忘了把 d[rx] 的公式同步改成 d[ry] 的公式，导致半数关系正负颠倒。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b33">食物链：用模 3 带权并查集在线判定真假话</b><span class="cover" id="b34">覆盖：洛谷 P2024 / 模 3 带权并查集在线判矛盾</span></div><div class="walk-req"><b>需求</b><p id="b35">例题 · [NOI2001] 食物链 · <a href="https://www.luogu.com.cn/problem/P2024" target="_blank" rel="noopener">洛谷 P2024</a> <span class="badge diff">普及+/提高</span> —— <code>N ≤ 5×10⁴</code> 只动物分属环形捕食链 A→B→C→A，依次给出 <code>K ≤ 10⁵</code> 句陈述（<code>1 x y</code> 同类，<code>2 x y</code> <code>x</code> 吃 <code>y</code>），统计与前文矛盾、越界或自吃的假话数（假话忽略）。</p><div class="cap" id="b36">样例</div><pre id="b37"><code>输入：
+<span class="n">100</span> <span class="n">7</span>
+<span class="n">1</span> <span class="n">101</span> <span class="n">1</span>
+<span class="n">2</span> <span class="n">1</span> <span class="n">2</span>
+<span class="n">2</span> <span class="n">2</span> <span class="n">3</span>
+<span class="n">2</span> <span class="n">3</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">2</span> <span class="n">3</span> <span class="n">1</span>
+<span class="n">1</span> <span class="n">5</span> <span class="n">5</span>
+
+输出：
+<span class="n">3</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">1</span> ① 模 3 偏移定义与带权 find</div><p id="b39">令 <code>d[x] = (rank(x) - rank(fa[x])) mod 3 ∈ {0, 1, 2}</code>：0 同类、1 吃父、2 被父吃。</p><div class="cap" id="b40">模 3 带权 find</div><pre id="b41"><code><span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">50005</span>;
+<span class="k">int</span> fa[MAXN], d[MAXN];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> p = fa[x], rt = <span class="f">find</span>(p);
+    d[x] = (d[x] + d[p]) % <span class="n">3</span>;
+    <span class="k">return</span> fa[x] = rt;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b42">带权并查集 find(x) 递归回溯更新边权流程</figcaption><div class="dflow"><div class="dn dq"><span class="dq-m">?</span>fa[x] == x（已到达当前树根）？</div><div class="darms"><span class="arm ok"><i>是</i>直接返回 x（此时 d[x] 恒为 0）</span><span class="arm no"><i>否</i>继续向上递归</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>int p = fa[x]; int rt = find(p);</code></div><div class="dt">先保存原父 p，递归把 p 压缩直连根 rt 并更新完 d[p]</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>d[x] = (d[x] + d[p]) % 3;</code></div><div class="dt">利用向量叠加把 x 到 p 与 p 到 rt 合成 x 到 rt 的边权</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>return fa[x] = rt;</code></div><div class="dt">最后再把 fa[x] 改指树根并返回</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b43">当 <code>x == y</code> 时 <code>d[x] - d[y] == 0</code>：同类（<code>rel=0</code>）自动通过，自吃（<code>rel=1</code>）自动判假，逻辑自洽。</p></div></div><div class="walk-step"><div class="ws-h" id="b44"><span class="ws-n">2</span> ② 先判越界，再统一校验与合并</div><p id="b45">令 <code>rel = op - 1</code>；先拦截 <code>x &gt; n || y &gt; n</code> 再进 <code>find</code>，校验与合并均加 3 保非负。</p><div class="cap" id="b46">判越界 + 校验/合并</div><pre id="b47"><code><span class="k">if</span> (x &gt; n || y &gt; n) { ++lies; <span class="k">continue</span>; }
+<span class="k">int</span> rel = op - <span class="n">1</span>, rx = <span class="f">find</span>(x), ry = <span class="f">find</span>(y);
+<span class="k">if</span> (rx == ry) {
+    <span class="k">if</span> ((d[x] - d[y] + <span class="n">3</span>) % <span class="n">3</span> != rel) ++lies;
+} <span class="k">else</span> {
+    fa[rx] = ry;
+    d[rx] = (rel + d[y] - d[x] + <span class="n">3</span>) % <span class="n">3</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b48"><code>rel + d[y] - d[x] ≥ 0 + 0 - 2 = -2</code>，加一次 3 恒 ≥ 1，彻底避免负余数。</p></div></div><div class="walk-step"><div class="ws-h" id="b49"><span class="ws-n">3</span> ③ 完整可编译程序</div><div class="cap" id="b50">洛谷 P2024 完整代码</div><pre id="b51"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">50005</span>;
+<span class="k">int</span> fa[MAXN], d[MAXN];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> p = fa[x];
+    <span class="k">int</span> rt = <span class="f">find</span>(p);
+    d[x] = (d[x] + d[p]) % <span class="n">3</span>;
+    <span class="k">return</span> fa[x] = rt;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n, k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        fa[i] = i;
+        d[i] = <span class="n">0</span>;
+    }
+
+    <span class="k">int</span> lies = <span class="n">0</span>;
+    <span class="k">while</span> (k--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (x &gt; n || y &gt; n) {
+            ++lies;
+            <span class="k">continue</span>;
+        }
+        <span class="k">int</span> rel = op - <span class="n">1</span>;
+        <span class="k">int</span> rx = <span class="f">find</span>(x), ry = <span class="f">find</span>(y);
+        <span class="k">if</span> (rx == ry) {
+            <span class="k">if</span> ((d[x] - d[y] + <span class="n">3</span>) % <span class="n">3</span> != rel) ++lies;
+        } <span class="k">else</span> {
+            fa[rx] = ry;
+            d[rx] = (rel + d[y] - d[x] + <span class="n">3</span>) % <span class="n">3</span>;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; lies &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b52">样例第 1、4、5 句为假话共输出 3；时间复杂度 <code>O(K α(N))</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b53">竞赛用法：在线维护模 <code>M</code> 相对关系或线性差分等式，随时判冲突并忽略假话，直接套本卡带权并查集。</p><div class="tags" id="b54"><span>模型：带权并查集</span> <span>O(K α(N))</span> <span>坑：越界先判与负数取模</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b55"><div class="tq">在 P2024 中，如果遇到一句假话，能不能先把它们合并了再加 lies？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不行，题目要求假话必须直接忽略，不能污染后续真话的推理图。理由：若仅在 rx == ry 冲突时忽略是天然不合并的，而越界 x > N 时若未提前 continue 就会把非法节点并进合法树里导致越界 RE 或错误连通。常见错路：只判了 x > n || y > n 没判 x <= 0 || y <= 0（虽本题保证正整数，防御性加上更稳），或者在冲突分支后没写 else 继续执行了合并。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b56">用法 · 带权并查集维护纵队距离：边权 d[] 与集合大小 sz[] 联动</b><span class="cover" id="b57">覆盖：带权并查集维护队内位置 / sz 联动 / 洛谷 P1196</span></div><div class="walk-req"><b>需求</b><p id="b58">对应题目：<a href="https://www.luogu.com.cn/problem/P1196" target="_blank" rel="noopener">洛谷 P1196 [NOI2002] 银河英雄传说</a> <span class="badge diff">普及+/提高</span> —— <code>30000</code> 艘战舰初始各成一列，<code>T ≤ 5×10⁵</code> 次指令：<code>M i j</code> 将 <code>i</code> 所在整列接到 <code>j</code> 所在整列末尾；<code>C i j</code> 查两舰是否同列及间隔战舰数。</p><div class="cap" id="b59">样例</div><pre id="b60"><code>输入：
+<span class="n">4</span>
+M <span class="n">2</span> <span class="n">3</span>
+C <span class="n">1</span> <span class="n">2</span>
+M <span class="n">2</span> <span class="n">4</span>
+C <span class="n">4</span> <span class="n">2</span>
+
+输出：
+-<span class="n">1</span>
+<span class="n">1</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b61"><span class="ws-n">1</span> ① 定义队头作根：d[x] 存前排战舰数，sz[r] 存整列长度</div><p id="b62">让队头战舰作树根 <code>r</code>，<code>sz[r]</code> 初值 1、<code>d[x]</code> 初值 0；<code>find</code> 路径压缩累加 <code>d[x] += d[p]</code>。</p><div class="cap" id="b63">队头作根的带权并查集</div><pre id="b64"><code><span class="k">const</span> <span class="k">int</span> N = <span class="n">30000</span>;
+<span class="k">int</span> fa[N + <span class="n">5</span>], d[N + <span class="n">5</span>], sz[N + <span class="n">5</span>];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> p = fa[x], rt = <span class="f">find</span>(p);
+    d[x] += d[p];
+    <span class="k">return</span> fa[x] = rt;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b65"><code>M i j</code> 固定把 <code>i</code> 列接到 <code>j</code> 列尾部，新队头必为 <code>ry</code>，绝不可按秩把 <code>ry</code> 挂到 <code>rx</code> 下。</p></div></div><div class="walk-step"><div class="ws-h" id="b66"><span class="ws-n">2</span> ② 接队时先赋 d[rx] = sz[ry]，再累加 sz[ry]</div><p id="b67">原 <code>rx</code> 队头前多出了整条 <code>ry</code> 列共 <code>sz[ry]</code> 艘战舰；同列间隔数为 <code>abs(d[i] - d[j]) - 1</code>（<code>i == j</code> 时为 0）。</p><div class="cap" id="b68">接队与间隔查询</div><pre id="b69"><code><span class="k">if</span> (op == <span class="s">'M'</span>) {
+    <span class="k">if</span> (rx != ry) { fa[rx] = ry; d[rx] = sz[ry]; sz[ry] += sz[rx]; }
+} <span class="k">else</span> {
+    <span class="k">if</span> (rx != ry) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">else</span> <span class="k">if</span> (i == j) <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="k">abs</span>(d[i] - d[j]) - <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b70"><code>d[rx] = sz[ry]</code> 必须在 <code>sz[ry] += sz[rx]</code> 之前，否则会多加上自己这列的长度。</p></div></div><div class="walk-step"><div class="ws-h" id="b71"><span class="ws-n">3</span> ③ 完整可编译程序</div><div class="cap" id="b72">洛谷 P1196 完整代码</div><pre id="b73"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">30000</span>;
+<span class="k">int</span> fa[N + <span class="n">5</span>], d[N + <span class="n">5</span>], sz[N + <span class="n">5</span>];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> p = fa[x];
+    <span class="k">int</span> rt = <span class="f">find</span>(p);
+    d[x] += d[p];
+    <span class="k">return</span> fa[x] = rt;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= N; ++i) {
+        fa[i] = i;
+        d[i] = <span class="n">0</span>;
+        sz[i] = <span class="n">1</span>;
+    }
+
+    <span class="k">int</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (T--) {
+        <span class="k">char</span> op;
+        <span class="k">int</span> i, j;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; i &gt;&gt; j;
+        <span class="k">int</span> rx = <span class="f">find</span>(i), ry = <span class="f">find</span>(j);
+        <span class="k">if</span> (op == <span class="s">'M'</span>) {
+            <span class="k">if</span> (rx != ry) {
+                fa[rx] = ry;
+                d[rx] = sz[ry];
+                sz[ry] += sz[rx];
+            }
+        } <span class="k">else</span> {
+            <span class="k">if</span> (rx != ry) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">if</span> (i == j) <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="k">abs</span>(d[i] - d[j]) - <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b74">样例拼队得 <code>[4, 3, 2]</code>，<code>C 4 2</code> 输出 <code>|0 - 2| - 1 = 1</code>；时间复杂度 <code>O(T α(N))</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b75">竞赛用法：具备“整列接尾 / 整体偏移平移”特征的合并查询，用带权并查集联动 <code>sz[r]</code> 即可 <code>O(α(N))</code> 完成。</p><div class="tags" id="b76"><span>模型：带权距离并查集</span> <span>O(T α(N))</span> <span>坑：d[rx] 与 sz[ry] 更新顺序</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b77"><div class="tq">在 P1196 中，如果题目出现 M i j 且 i 和 j 已经在同一列，不加 if (rx != ry) 判断会发生什么灾难？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会写出 fa[rx] = rx 且 d[rx] = sz[rx] > 0，破坏根节点 d[rt] == 0 的不变量，且把 sz[rx] 翻倍，后续所有距离全部出错。理由：根节点到自己的距离必须恒为 0，否则下次压缩别的节点时会平白加上 d[rt]。常见错路：觉得题目保证合法就不判 rx != ry；任何并查集带权合并前都必须先判断 rx != ry。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b78">扩展域并查集（种类并查集）：平行副本回退到纯普通并查集</b><span class="icover" id="b79">覆盖：扩展域 2n/3n 映射 / 两种并查集选型对照</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b80">将每个对象 <code>x ∈ [1, n]</code> 拆成 <code>K</code> 个代表不同身份的平行节点（如 <code>2n</code> 敌友/奇偶域，<code>3n</code> 同类/捕食/天敌域），只用最朴素的无权普通并查集合并不同域即可表达对立与循环种类关系。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b81">零向量公式、零正负号与负数取模隐患，写起来更快更稳；</li><li id="b82">直接处理 <code>K = 2</code>（二分图/敌友/奇偶）与 <code>K = 3</code>（食物链）等有限离散种类关系；</li><li id="b83">空间为 <code>K · n</code>，需注意统计真实连通块时只统计本体域 <code>1..n</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b84">扩展域并查集最小框架</div><pre id="b85"><code><span class="c">// 2n 扩展域（敌友 / 奇偶）：1..n 本体域，n+1..2n 对立域</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) fa[i] = i;
+<span class="c">// 敌对关系：merge(p + n, q); merge(q + n, p);</span>
+
+<span class="c">// 3n 扩展域（食物链）：x 同类，x+n 捕食，x+2n 天敌</span>
+<span class="c">// x 吃 y：merge(x + n, y); merge(x, y + 2*n); merge(x + 2*n, y + n);</span></code></pre><figure class="dia dia-array"><figcaption id="b86">扩展域并查集 3n 节点分区（以 n = 4 为例）</figcaption><div class="darr"><div class="dcell hl"><b>1..4 (同类域 x)</b><u>x 同类</u></div><div class="dcell hl"><b>5..8 (捕食域 x+n)</b><u>x 所吃</u></div><div class="dcell hl"><b>9..12 (天敌域 x+2n)</b><u>吃 x 者</u></div></div><div class="dnote">「x 吃 y」等价于同步合并三对：(x+n, y)、(x, y+2n)、(x+2n, y+n)</div></figure><figure class="dia dia-compare"><figcaption id="b87">带权并查集 vs 扩展域并查集选型对照</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">带权并查集（1 倍节点 + 边权 d[]）</div><ul><li id="b88">空间仅 O(n)，常数更小</li><li id="b89">支持无限值域关系：前缀和差、队列距离、任意整数偏移</li><li id="b90">需要推导 find 累加式与合并反解式，小心正负号与负数取模</li></ul></div><div class="dcmp r"><div class="dcmp-h">扩展域并查集（K 倍节点，纯普通并查集）</div><ul><li id="b91">代码极简，零数学公式，几乎不会写错正负号</li><li id="b92">只适用于有限种类的离散关系（K = 2 敌友/奇偶，K = 3 食物链）</li><li id="b93">空间乘 K 倍；统计真实连通块时需小心只统计本体域 1..n</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b94">扩展域如何自动闭合传递链，以及与带权并查集的选型边界</b><span class="dcover" id="b95">覆盖：扩展域传递闭包 / 选型决策边界</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b96">问题：扩展域没有任何加减取模公式，为什么依然能自动推出“A 吃 B 且 B 吃 C ⇒ C 吃 A”？面对新题如何在两种并查集之间快速拍板？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b97">第一步：三对平行域同步合并，自动打通循环传递链</span></div><p id="b98">当同步执行「A 吃 B」的 <code>(A+n, B), (A, B+2n), (A+2n, B+n)</code> 与「B 吃 C」的 <code>(B+n, C), (B, C+2n), (B+2n, C+n)</code> 时，<code>A+2n</code> 通过中间桥 <code>B+n</code> 自动与 <code>C</code> 连通——并查集天然推出了「C 是 A 的天敌（C 吃 A）」。</p><div class="dcheck"><b>验证 / 关键</b><p id="b99">验证：若涉及单向逻辑（如 P1892“敌人的敌人是朋友，但朋友的敌人不一定是敌人”），则只能在 <code>E</code> 时连敌人域，<code>F</code> 时只并本体域，绝不可机械并敌人域。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b100">第二步：按值域有限与否一秒选型</span></div><p id="b101">若关系取值无限（区间和等于 <code>v ≤ 10⁹</code>、纵队间距），不可能开无限个平行域，必用带权并查集；若种类只有 2~3 类（敌友、奇偶、捕食），扩展域零公式零符号错，且可与带权并查集互拍验证。</p><div class="dcheck"><b>验证 / 关键</b><p id="b102">验证：扩展域节点数组必须按 <code>K × n</code> 开足，且统计真实团伙数时只能统计 <code>1..n</code> 各自 <code>find(i)</code> 的不同根个数。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b103">记住选型口诀：<b>有限种类（2~3 类）优先扩展域，数值差与距离必用带权并查集</b>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b104"><div class="tq">在扩展域并查集中，为什么「x 吃 y」必须同时合并 (x+n, y)、(x, y+2n)、(x+2n, y+n) 三对，只合并 (x+n, y) 一对行不行？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：只合并一对会丢失传递推导链，无法推导出「A 吃 B 且 B 吃 C ⇒ C 吃 A」。理由：三个域分别承载三种视角，只有把三对同步合并，A 的天敌域 A+2n 才会和 B 的捕食域 B+n 连通，进而和 C 的同类域连通。常见错路：只写了单向连接 (x+n, y)，导致三步循环捕食关系无法闭合，或者漏判反向矛盾。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b105">用法 · 扩展域并查集：处理「敌人的敌人是朋友」与本体域计数</b><span class="cover" id="b106">覆盖：扩展域并查集 / 单向敌友规则 / 洛谷 P1892</span></div><div class="walk-req"><b>需求</b><p id="b107">对应题目：<a href="https://www.luogu.com.cn/problem/P1892" target="_blank" rel="noopener">洛谷 P1892 [BOI2003] 团伙</a> <span class="badge diff">普及/提高-</span> —— <code>n ≤ 1000</code> 个人与 <code>m ≤ 5000</code> 条关系（<code>F</code> 朋友，<code>E</code> 敌人），满足“朋友的朋友是朋友、敌人的敌人是朋友”（朋友的敌人不一定是敌人），求最大团伙数。</p><div class="cap" id="b108">样例（{1}, {2,4,6}, {3,5}）</div><pre id="b109"><code>输入：
+<span class="n">6</span>
+<span class="n">4</span>
+E <span class="n">1</span> <span class="n">4</span>
+F <span class="n">3</span> <span class="n">5</span>
+F <span class="n">4</span> <span class="n">6</span>
+E <span class="n">1</span> <span class="n">2</span>
+
+输出：
+<span class="n">3</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b110"><span class="ws-n">1</span> ① 按题面逻辑合并 2n 扩展域：F 不合并敌人域</div><p id="b111"><code>1..n</code> 为本体（朋友）域，<code>n+1..2n</code> 为敌人域：<code>F</code> 只并本体，<code>E</code> 交叉把对方并入己方敌人域。</p><div class="cap" id="b112">严格匹配题面规则的合并</div><pre id="b113"><code><span class="k">if</span> (op == <span class="s">'F'</span>) {
+    <span class="f">merge_set</span>(p, q);          <span class="c">// 仅并本体，不并敌人域</span>
+} <span class="k">else</span> {
+    <span class="f">merge_set</span>(p + n, q);      <span class="c">// q 是 p 的敌人</span>
+    <span class="f">merge_set</span>(q + n, p);      <span class="c">// p 是 q 的敌人</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b114">反例：若 1、2 是朋友，1 敌 3、2 敌 4，多写 <code>merge(1+n, 2+n)</code> 会错误把 3 和 4 并成朋友。</p></div></div><div class="walk-step"><div class="ws-h" id="b115"><span class="ws-n">2</span> ② 统计本体域连通块：对 1..n 的 find(i) 去重计数</div><p id="b116">本体节点可能被挂到敌人域节点 <code>&gt; n</code> 下，不能数 <code>1..n</code> 中 <code>fa[i] == i</code> 的个数，应用 <code>vis[find(i)]</code> 去重统计。</p><div class="cap" id="b117">不依赖合并方向的本体域计数</div><pre id="b118"><code><span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">vis</span>(<span class="n">2</span> * n + <span class="n">1</span>, <span class="n">0</span>);
+<span class="k">int</span> ans = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">int</span> r = <span class="f">find</span>(i);
+    <span class="k">if</span> (!vis[r]) { vis[r] = <span class="n">1</span>; ++ans; }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b119">用 <code>vis[find(i)]</code> 去重彻底免疫 <code>merge(a, b)</code> 谁挂谁的方向差异。</p></div></div><div class="walk-step"><div class="ws-h" id="b120"><span class="ws-n">3</span> ③ 完整可编译程序</div><div class="cap" id="b121">洛谷 P1892 完整代码</div><pre id="b122"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">2005</span>;
+<span class="k">int</span> fa[MAXN];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]);
+}
+
+<span class="k">void</span> <span class="f">merge_set</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    x = <span class="f">find</span>(x);
+    y = <span class="f">find</span>(y);
+    <span class="k">if</span> (x != y) fa[x] = y;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) fa[i] = i;
+
+    <span class="k">while</span> (m--) {
+        <span class="k">char</span> op;
+        <span class="k">int</span> p, q;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; p &gt;&gt; q;
+        <span class="k">if</span> (op == <span class="s">'F'</span>) {
+            <span class="f">merge_set</span>(p, q);
+        } <span class="k">else</span> {
+            <span class="f">merge_set</span>(p + n, q);
+            <span class="f">merge_set</span>(q + n, p);
+        }
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">vis</span>(<span class="n">2</span> * n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> r = <span class="f">find</span>(i);
+        <span class="k">if</span> (!vis[r]) {
+            vis[r] = <span class="n">1</span>;
+            ++ans;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b123">样例最终 <code>{1}, {2,4,6}, {3,5}</code> 共 3 个团伙，时间复杂度 <code>O(m α(n))</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b124">竞赛用法：2 类对立关系开 <code>2n</code> 扩展域；务必审清对称性规则，并只对 <code>1..n</code> 本体域去重计数。</p><div class="tags" id="b125"><span>模型：扩展域并查集</span> <span>O(m α(n))</span> <span>坑：误并敌人域与计数错算</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b126"><div class="tq">如果在 P1892 的样例基础上，把统计团伙数的代码写成统计 1..n 里 fa[i] == i 的个数，且合并时写的是 fa[find(q)] = find(p + n)，结果会错成什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：结果会严重偏小，甚至漏掉所有曾出现过敌人的团伙！理由：因为本体节点 4、2 都被挂到了敌人域节点 1+n=7 下面，fa[2]=7、fa[4]=7，而在 1..n 的循环里根本遍历不到 7，于是整个 {2, 4, 6} 团伙如果根都在 7 上就被完全漏数了。常见错路：只遍历 1..n 判 fa[i] == i 却没控制合并方向；用 vis[find(i)] 去重统计本体域根集合，彻底免疫合并方向问题。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b127">这一节最容易犯的 4 个错</div><p id="b128"><b>错 1：带权并查集先写 <code>fa[x] = find(fa[x])</code> 再写 <code>d[x] += d[fa[x]]</code>。</b>这会覆盖原父指针导致读到树根的 <code>d[rt] = 0</code>，必须先暂存 <code>int p = fa[x]</code>。</p><p id="b129"><b>错 2：模意义下的减法漏加模数导致负余数。</b>C++ 里 <code>(0 - 2) % 3 == -2</code> 而非 <code>1</code>，写减法取模务必写成 <code>((a - b) % K + K) % K</code>。</p><p id="b130"><b>错 3：扩展域数组忘了开 <code>2n</code> 或 <code>3n</code> 倍空间。</b>题目 <code>n = 5 * 10^4</code> 时 3 倍域要开到 <code>150005</code>，只开 <code>50005</code> 直接数组越界 RE。</p><p id="b131"><b>错 4：扩展域计数时把空敌人域也算成团伙，或直接用 <code>fa[i] == i</code> 漏掉挂在敌人域下的本体团伙。</b>必须遍历 <code>1..n</code> 对 <code>find(i)</code> 去重计数。</p></div><div class="reproduce"><div class="rt" id="b132">自己动手复现</div><p id="b133">分别用「带权并查集」和「3n 扩展域并查集」两套代码独立实现 P2024 食物链，并用随机生成的 1000 组真假话数据对拍，验证两者输出完全一致。</p><p id="b134">默写 P1196（银河英雄传说）与 P2294（狡猾的商人），不看笔记自己通过四边形向量法推一遍 <code>d[rx]</code> 的更新式。</p></div><div class="mathcard"><div class="mt" id="b135">数学补给 · 带权并查集的群结构本质与时间复杂度</div><p id="b136">从代数视角看，带权并查集之所以能在任意路径压缩后保持边权一致，是因为边权运算构成一个<b>群（Group）</b>：存在结合律（<code>(w1 ∘ w2) ∘ w3 = w1 ∘ (w2 ∘ w3)</code>，保证路径压缩分段累加等价）、单位元（根节点到自身为 <code>0</code>）以及逆元（合并时能从 <code>d[x] ∘ d[rx] = rel ∘ d[y]</code> 唯一反解出 <code>d[rx]</code>）。食物链对应循环群 <code>(Z_3, +)</code>，奇偶判定对应 <code>(Z_2, ⊕)</code>，区间前缀和约束与纵队距离对应整数加法群 <code>(Z, +)</code>。</p><p id="b137">复杂度方面，带权并查集只做路径压缩时单次 <code>find</code> 均摊 <code>O(log n)</code>（最坏均摊上界），若同时配合按秩合并（合并时同步注意反向反解 <code>d[ry]</code>）则为严格 <code>O(α(n))</code>；实际竞赛中仅路径压缩已足够在 <code>5 * 10^5</code> 次操作内 50 ms 级通过，且避免按秩合并翻转方向写错 <code>d[]</code> 公式的风险。</p></div><div class="box tip"><div class="t" id="b138">自测：能全部回答再进下一节</div><ul><li id="b139">能不看代码在 10 秒内通过四边形向量恒等式推出带权并查集的 find 与合并公式。</li><li id="b140">能准确判断一道关系维护题该用带权并查集还是扩展域并查集，并能用两者互拍 P2024。</li><li id="b141">能处理大值域前缀和约束（离散化 + 带权/扩展域并查集）以及多组数据的并查集清空。</li></ul></div><div class="challenge"><div class="ct" id="b142">挑战题 · [HNOI2005] 狡猾的商人</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b143">洛谷 P2294</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2294" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b144">多组测试数据（<code>w &lt;= 100</code>）。每组给出月份数 <code>n &lt;= 100</code> 与账本记录条数 <code>m &lt;= 1000</code>。每条记录 <code>s t v</code> 表示从第 <code>s</code> 个月到第 <code>t</code> 个月的总收入恰好为整数 <code>v</code>（可正可负）。判断这 <code>m</code> 条记录之间是否存在逻辑矛盾：无矛盾输出 <code>true</code>，存在矛盾输出 <code>false</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b145">设 S[i] 为前 i 个月的收入前缀和（S[0] = 0），则「第 s 到第 t 个月收入为 v」恰好是等式 S[t] - S[s - 1] = v！</p><p id="b146">把 0..n 共 n + 1 个前缀和点放进带权并查集，d[x] = S[x] - S[fa[x]]，逐条检验并合并即可。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b147">令 <code>l = s - 1, r = t</code>，每条账目化为线性约束 <code>S[r] - S[l] = v</code>，节点编号为 <code>0 .. n</code>。</p><p id="b148">维护带权并查集 <code>d[x] = S[x] - S[fa[x]]</code>：若 <code>find(l) == find(r)</code>，校验 <code>d[r] - d[l] == v</code>，不等则本组为 <code>false</code>；</p><p id="b149">若不在同一连通块，则将 <code>rr</code> 挂到 <code>rl</code> 下，由 <code>(d[r] + d[rr]) - d[l] = v</code> 得 <code>d[rr] = v + d[l] - d[r]</code>。每组数据复杂度 <code>O(n + m α(n))</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b150">参考代码</div><pre id="b151"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">105</span>;
+<span class="k">int</span> fa[MAXN];
+<span class="k">long</span> <span class="k">long</span> d[MAXN];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (fa[x] == x) <span class="k">return</span> x;
+    <span class="k">int</span> p = fa[x];
+    <span class="k">int</span> rt = <span class="f">find</span>(p);
+    d[x] += d[p];
+    <span class="k">return</span> fa[x] = rt;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> w;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; w)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (w--) {
+        <span class="k">int</span> n, m;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; ++i) {
+            fa[i] = i;
+            d[i] = <span class="n">0</span>;
+        }
+        <span class="k">bool</span> ok = <span class="k">true</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">int</span> s, t;
+            <span class="k">long</span> <span class="k">long</span> v;
+            <span class="k">cin</span> &gt;&gt; s &gt;&gt; t &gt;&gt; v;
+            <span class="k">if</span> (!ok) <span class="k">continue</span>;
+            <span class="k">int</span> l = s - <span class="n">1</span>, r = t;
+            <span class="k">int</span> rl = <span class="f">find</span>(l), rr = <span class="f">find</span>(r);
+            <span class="k">if</span> (rl == rr) {
+                <span class="k">if</span> (d[r] - d[l] != v) ok = <span class="k">false</span>;
+            } <span class="k">else</span> {
+                fa[rr] = rl;
+                d[rr] = v + d[l] - d[r];
+            }
+        }
+        <span class="k">cout</span> &lt;&lt; (ok ? <span class="s">"true\n"</span> : <span class="s">"false\n"</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b152">关键片段拆解</div><table class="lines"><thead><tr><th id="b153">片段</th><th id="b154">作用</th></tr></thead><tbody><tr><td id="b155"><code>for (int i = 0; i &lt;= n; ++i)</code></td><td id="b156">前缀和下标包含 0（表示 S[0]），循环初始化必须从 0 开始到 n，不能漏掉 0！</td></tr><tr><td id="b157"><code>if (!ok) continue;</code></td><td id="b158">发现矛盾后不能提前 break 跳出读入循环，必须把本组剩余 m 条记录读完以免干扰下一组数据！</td></tr><tr><td id="b159"><code>d[rr] = v + d[l] - d[r];</code></td><td id="b160">由 S[r] - S[l] = (d[r] + d[rr]) - d[l] = v 直接移项得到，使用 long long 防止多段累加溢出。</td></tr></tbody></table><div class="box warn"><div class="t" id="b161">这题最容易错的地方</div><ul><li id="b162">忘记初始化 0 号节点（S[0]）是最常见 RE/WA 原因，因为 s = 1 时 l = s - 1 = 0。</li><li id="b163">多组数据中一旦提前 break 会把本组未读完的账目留给下一组数据读取，导致后续全错。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b164">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b165">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b166">挑战 2 · [CEOI 1999] Parity Game</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b167">洛谷 P5937</span><span class="badge diff">普及+/提高</span><a href="https://www.luogu.com.cn/problem/P5937" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b168">有一个长度为 <code>n &lt;= 10^9</code> 的未知 01 序列，依次给出 <code>m &lt;= 5000</code> 条回答，每条为 <code>l r s</code>，其中 <code>s</code> 为 <code>even</code>（区间 <code>[l, r]</code> 中 1 的个数为偶数）或 <code>odd</code>（奇数）。请找出最小的正整数位置使之前的回答全部自洽而该条产生矛盾，输出最大无矛盾前缀长度 <code>k</code>（若全部 <code>m</code> 条均无矛盾则输出 <code>m</code>）。</p></div><div class="cap" id="b169">样例</div><div class="csample">输入：
+10
+5
+1 2 even
+3 4 odd
+5 6 even
+1 6 even
+7 10 odd
+
+输出：
+3</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b170">和上一题一样转成前缀和：区间 [l, r] 中 1 的个数为偶数 ⇔ S[r] 与 S[l-1] 奇偶性相同；为奇数 ⇔ S[r] 与 S[l-1] 奇偶性相反。</p><p id="b171">序列长度 n 可达 10^9，但 m <= 5000 最多只涉及 2m <= 10000 个端点（l-1 与 r），先离线离散化端点再套扩展域（或异或带权）并查集！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b172">先读入全部 <code>m</code> 条询问，把所有 <code>l - 1</code> 和 <code>r</code> 收集进数组排序去重，映射为紧凑编号 <code>1..U</code>（<code>U &lt;= 2m &lt;= 10000</code>）。</p><p id="b173">建立 <code>2U</code> 个节点的扩展域并查集：<code>1..U</code> 为同奇偶域，<code>U+1..2U</code> 为异奇偶域。</p><p id="b174">按顺序遍历第 <code>i</code> 条回答（<code>0..m-1</code>）：若为 <code>even</code>，先检 <code>find(x) == find(y + U)</code>，成立则立刻输出 <code>i</code> 结束，否则合并 <code>(x, y)</code> 与 <code>(x + U, y + U)</code>；若为 <code>odd</code>，先检 <code>find(x) == find(y)</code>，成立则输出 <code>i</code>，否则合并 <code>(x, y + U)</code> 与 <code>(x + U, y)</code>。全部通过则输出 <code>m</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b175">参考代码</div><pre id="b176"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r;
+    <span class="k">bool</span> odd;
+};
+
+<span class="k">int</span> fa[<span class="n">20005</span>];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) {
+    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]);
+}
+
+<span class="k">void</span> <span class="f">merge_set</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    x = <span class="f">find</span>(x);
+    y = <span class="f">find</span>(y);
+    <span class="k">if</span> (x != y) fa[x] = y;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">vector</span>&lt;Query&gt; <span class="f">qs</span>(m);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; pts;
+    pts.<span class="f">reserve</span>(<span class="n">2</span> * m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> l, r;
+        <span class="k">string</span> s;
+        <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; s;
+        qs[i] = {l - <span class="n">1</span>, r, s[<span class="n">0</span>] == <span class="s">'o'</span>};
+        pts.<span class="k">push_back</span>(l - <span class="n">1</span>);
+        pts.<span class="k">push_back</span>(r);
+    }
+
+    <span class="k">sort</span>(pts.<span class="k">begin</span>(), pts.<span class="k">end</span>());
+    pts.<span class="f">erase</span>(<span class="k">unique</span>(pts.<span class="k">begin</span>(), pts.<span class="k">end</span>()), pts.<span class="k">end</span>());
+    <span class="k">int</span> U = (<span class="k">int</span>)pts.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * U; ++i) fa[i] = i;
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> x = (<span class="k">int</span>)(<span class="k">lower_bound</span>(pts.<span class="k">begin</span>(), pts.<span class="k">end</span>(), qs[i].l) - pts.<span class="k">begin</span>()) + <span class="n">1</span>;
+        <span class="k">int</span> y = (<span class="k">int</span>)(<span class="k">lower_bound</span>(pts.<span class="k">begin</span>(), pts.<span class="k">end</span>(), qs[i].r) - pts.<span class="k">begin</span>()) + <span class="n">1</span>;
+        <span class="k">if</span> (!qs[i].odd) {
+            <span class="k">if</span> (<span class="f">find</span>(x) == <span class="f">find</span>(y + U)) {
+                <span class="k">cout</span> &lt;&lt; i &lt;&lt; <span class="s">'\n'</span>;
+                <span class="k">return</span> <span class="n">0</span>;
+            }
+            <span class="f">merge_set</span>(x, y);
+            <span class="f">merge_set</span>(x + U, y + U);
+        } <span class="k">else</span> {
+            <span class="k">if</span> (<span class="f">find</span>(x) == <span class="f">find</span>(y)) {
+                <span class="k">cout</span> &lt;&lt; i &lt;&lt; <span class="s">'\n'</span>;
+                <span class="k">return</span> <span class="n">0</span>;
+            }
+            <span class="f">merge_set</span>(x, y + U);
+            <span class="f">merge_set</span>(x + U, y);
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; m &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b177">关键片段拆解</div><table class="lines"><thead><tr><th id="b178">片段</th><th id="b179">作用</th></tr></thead><tbody><tr><td id="b180"><code>pts.push_back(l - 1); pts.push_back(r);</code></td><td id="b181">前缀和差分端点是 l - 1 与 r（不是 l 与 r），确保相邻区间 [1, 2] 与 [3, 4] 共享端点 2 从而能传递奇偶性！</td></tr><tr><td id="b182"><code>merge_set(x, y); merge_set(x + U, y + U);</code></td><td id="b183">奇偶性是严格的对称二元关系（同奇偶者的反面也同奇偶），所以必须同时合并两个域。</td></tr><tr><td id="b184"><code>cout &lt;&lt; i &lt;&lt; '\n'; return 0;</code></td><td id="b185">下标 i 从 0 开始，第 i 条（即第 i+1 条提问）首次矛盾时，前面恰好有 i 条无矛盾回答。</td></tr></tbody></table><div class="box warn"><div class="t" id="b186">这题最容易错的地方</div><ul><li id="b187">最经典错误是把端点存成 l 和 r 而不是 l - 1 和 r，导致 [1, 2] 与 [3, 4] 完全断开，连不出 [1, 4] 的奇偶性！</li><li id="b188">m 最多 5000，离散化后不同端点最多 2m = 10000 个，2 倍扩展域数组必须开到 20005 以上。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b189">延伸阅读 / 参考</div><ul><li id="b190">OI Wiki · 并查集（带权与种类扩展）</li><li id="b191">《算法竞赛进阶指南》0x41 并查集</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握带权并查集的路径压缩累加与四边形合并公式，以及扩展域并查集的平行域建模与选型对比。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · 带权并查集：在父子边上挂相对偏移 d[x]</a><a class="rt-i lv1" href="#b21" data-t="b21">推导 · 带权并查集的两道核心公式：路径压缩累加与四边形反解 d[rx]</a><a class="rt-i lv1" href="#b33" data-t="b33">落地 · 食物链：用模 3 带权并查集在线判定真假话</a><a class="rt-i lv1" href="#b56" data-t="b56">落地 · 用法 · 带权并查集维护纵队距离：边权 d[] 与集合大小 sz[] 联动</a><a class="rt-i lv1" href="#b78" data-t="b78">说明 · 扩展域并查集（种类并查集）：平行副本回退到纯普通并查集</a><a class="rt-i lv1" href="#b94" data-t="b94">推导 · 扩展域如何自动闭合传递链，以及与带权并查集的选型边界</a><a class="rt-i lv1" href="#b105" data-t="b105">落地 · 用法 · 扩展域并查集：处理「敌人的敌人是朋友」与本体域计数</a><a class="rt-i lv2" href="#b127" data-t="b127">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b132" data-t="b132">自己动手复现</a><a class="rt-i lv1" href="#b135" data-t="b135">数学补给 · 带权并查集的群结构本质与时间复杂度</a><a class="rt-i lv2" href="#b138" data-t="b138">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b142" data-t="b142">挑战题 · [HNOI2005] 狡猾的商人</a><a class="rt-i lv1" href="#b166" data-t="b166">挑战 2 · [CEOI 1999] Parity Game</a><a class="rt-i lv2" href="#b189" data-t="b189">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="92.html">← 92 单调栈与单调队列</a><a href="94.html">94 倍增与 ST 表 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

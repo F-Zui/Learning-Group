@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tarjan（二）：割点、桥与双连通分量（v-DCC / e-DCC） · 算竞教程</title>
+<meta name="description" content="系统掌握无向图割点、点双（v-DCC）、桥与边双（e-DCC）的 Tarjan 实现、四处核心差异，以及重边自环与连通块防坑技巧。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="70" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 70 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>70 · Tarjan（二）：割点、桥与双连通分量（v-DCC / e-DCC）</h1><div class="sub" id="b0">系统掌握无向图割点、点双（v-DCC）、桥与边双（e-DCC）的 Tarjan 实现、四处核心差异，以及重边自环与连通块防坑技巧。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 80 分钟</span><span>割点</span><span>桥</span><span>点双</span><span>边双</span></div><p id="b1">上一节用 Tarjan 解决了有向图的强连通分量；转向<b>无向图</b>时，任意连通块内的点本来就两两可达，我们需要关心的是“删掉哪个点或哪条边会让图断开”。本节分为两条主线：一是<b>割点与点双连通分量（v-DCC）</b>，二是<b>桥（割边）与边双连通分量（e-DCC）</b>。两者代码极其相似，却在不等号（<code>&gt;=</code> vs <code>&gt;</code>）、根节点特判、重边处理与弹栈方式上存在四个决定成败的关键差异。</p><div class="quote" id="b2">无向图 DFS 搜索树没有横叉边，只有树边和返祖边：子树能否绕过当前点回到更浅祖先，直接决定了割点与桥的存在。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">割点与点双连通分量（v-DCC）基本概念与框架</b><span class="icover" id="b4">覆盖：割点与点双定义 / 骨架 / DFS 搜索树</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">在无向图中，若删去节点 <code>u</code> 及其关联的所有边后，图的连通分量数量增加，则称 <code>u</code> 为<b>割点（割顶）</b>。不存在割点的极大连通子图称为<b>点双连通分量（v-DCC）</b>（特例：单个孤立点自成一个点双；一条边连着的两个点也是一个点双）。注意：一个割点可以同时属于多个点双，但每条边恰好只属于一个点双。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">单遍 <b><code>O(n + m)</code></b> DFS 同时找出无向图全部割点并提取所有点双连通分量；</li><li id="b7">判定网络关键枢纽、搭建冗余逃生出口（HNOI 矿场搭建），以及作为后续第 82 节构建圆方树的直接前置；</li><li id="b8">适用边界：提取点双时必须忽略自环，并单独把孤立点（无有效出边的根）加入点双列表。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">割点与点双（v-DCC）最小核心骨架（O(n + m)）</div><pre id="b10"><code><span class="k">int</span> dfn[N], low[N], timer, stk[N], top;
+<span class="k">bool</span> is_cut[N];
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; vdcc;
+
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> root) {
+    dfn[u] = low[u] = ++timer;
+    stk[++top] = u;
+    <span class="k">if</span> (u == root &amp;&amp; g[u].<span class="k">empty</span>()) {          <span class="c">// 孤立点自成一个点双</span>
+        vdcc.<span class="k">push_back</span>({u});
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> child = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == u) <span class="k">continue</span>;                 <span class="c">// 忽略自环</span>
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, root);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+            <span class="k">if</span> (low[v] &gt;= dfn[u]) {
+                child++;
+                <span class="k">if</span> (u != root || child &gt;= <span class="n">2</span>) is_cut[u] = <span class="k">true</span>;
+                <span class="k">vector</span>&lt;<span class="k">int</span>&gt; comp;
+                <span class="k">while</span> (<span class="k">true</span>) {
+                    <span class="k">int</span> x = stk[top--];
+                    comp.<span class="k">push_back</span>(x);
+                    <span class="k">if</span> (x == v) <span class="k">break</span>;        <span class="c">// 弹到儿子 v 为止，u 留在栈中</span>
+                }
+                comp.<span class="k">push_back</span>(u);
+                vdcc.<span class="k">push_back</span>(<span class="f">move</span>(comp));
+            }
+        } <span class="k">else</span> {
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);     <span class="c">// 返祖边必须用 dfn[v]</span>
+        }
+    }
+}</code></pre><table><thead><tr><th id="b11">判定项</th><th id="b12">精确条件</th><th id="b13">常见误区</th></tr></thead><tbody><tr><td id="b14">非根割点</td><td id="b15">存在树儿子 <code>v</code> 满足 <code>low[v] &gt;= dfn[u]</code></td><td id="b16">错写成严格大于 <code>&gt;</code> 会漏掉连着环的割点</td></tr><tr><td id="b17">根割点</td><td id="b18">DFS 树中满足条件的子树分支数 <code>child &gt;= 2</code></td><td id="b19">把邻接边数（度数）当成搜索树儿子数</td></tr><tr><td id="b20">点双弹栈</td><td id="b21">在 <code>low[v] &gt;= dfn[u]</code> 时弹栈至 <code>v</code>，并把 <code>u</code> 加入但<b>不弹出 <code>u</code></b></td><td id="b22">错写成弹到 <code>u</code> 会导致 <code>u</code> 从上层点双里丢失</td></tr><tr><td id="b23">返祖边更新</td><td id="b24"><code>low[u] = min(low[u], dfn[v])</code></td><td id="b25">错用 <code>low[v]</code> 会跨过割点越级拉低 <code>low[u]</code></td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b26">无向图 DFS 树示意（边 1-2, 2-3, 3-4, 4-2, 2-5, 5-6；返祖边 4→2 使 low[3]=low[4]=2）</figcaption><svg class="btree" viewBox="0 0 198 418" width="198" height="418" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M99.0 48.0 L99.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="108.0" y="73.0" text-anchor="middle">树边</text><path class="bt-edge" d="M99.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="84.0" y="165.0" text-anchor="middle">low&gt;=2</text><path class="bt-edge" d="M51.0 232.0 L51.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="257.0" text-anchor="middle">返祖→2</text><path class="bt-edge" d="M99.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="165.0" text-anchor="middle">low&gt;=2</text><path class="bt-edge" d="M147.0 232.0 L147.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="257.0" text-anchor="middle">low&gt;=5</text><rect class="bt-box" x="66.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="38.0" text-anchor="middle">1 (dfn=1, low=1)</text><rect class="bt-box" x="66.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="130.0" text-anchor="middle">2 (dfn=2, low=2) ★割点</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">3 (dfn=3, low=2)</text><rect class="bt-box" x="18.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="314.0" text-anchor="middle">4 (dfn=4, low=2)</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">5 (dfn=5, low=5) ★割点</text><rect class="bt-box" x="114.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="314.0" text-anchor="middle">6 (dfn=6, low=6)</text></svg><div class="dnote">在节点 2 处，儿子 3 满足 low[3]=2&gt;=dfn[2]，儿子 5 满足 low[5]=5&gt;=dfn[2]，故 2 是割点，并分别弹出点双 {3,4,2} 与 {5,2}</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b27"><div class="tq">在无向图求割点时，为什么更新返祖边绝对不能写成 `low[u] = min(low[u], low[v])`？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：写成 low[v] 会让子树信息跨过割点继续往上穿透，导致割点漏判。理由：假设 1-2-3-1 成环、2-4-5-2 成环，2 是割点（dfn[2]=2）。DFS 顺序 1→2→3（返祖到 1 使 low[3]=1, low[2]=1），回溯到 2 后再访 4→5，节点 5 有一条返祖边连回 2。正确写法用 dfn[2]=2 得 low[5]=low[4]=2 >= dfn[2]，正确判 2 为割点；若误用 low[2]=1，则会使 low[5]=low[4]=1 < dfn[2]，错误认为 4、5 能绕过 2 到达 1。常见错路：把有向图 SCC 的随手写法直接照搬到无向图割点。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b28">割点与点双出栈条件的严格推导</b><span class="dcover" id="b29">覆盖：无向图无横叉边 / 根特判 / 点双弹栈机制</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b30">问题：为什么判定割点要区分根节点与非根节点？又为什么点双不能像有向图 SCC 那样等回溯到 <code>dfn[u] == low[u]</code> 时再统一弹栈？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b31">① 割点判定：非根看返祖高度，根节点看搜索树子树数</span></div><p id="b32">在无向图 DFS 树中，不可能存在连接两棵无关子树的横叉边（否则先访问的一侧早就沿该边把另一侧收为儿子了）。因此对非根节点 <code>u</code>，删去 <code>u</code> 会把其子树 <code>v</code> 与 <code>u</code> 的祖先隔开，当且仅当子树 <code>v</code> 中没有任何点能通过返祖边连到 <code>u</code> 的真祖先，即 <b><code>low[v] &gt;= dfn[u]</code></b>。而根节点 <code>root</code> 没有真祖先，只要它在 DFS 树中有 <b>至少 2 个儿子</b>，删去 <code>root</code> 后这些子树彼此之间绝无连边，立刻不连通。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：对于三角形 <code>1-2-3-1</code>，从 1 出发沿 <code>1→2→3</code> 一次走完所有点，根节点 1 在搜索树里只有 1 个儿子（尽管它在原图度数为 2），所以 1 不是割点。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b34">② 点双弹栈：为什么必须“弹到儿子 v，保留父亲 u”</span></div><p id="b35">割点 <code>u</code> 可能同时连接多个点双（如点 2 同时属于 <code>{1,2}</code>、<code>{2,3,4}</code>、<code>{2,5}</code>）。当 <code>u</code> 刚回溯完儿子 <code>v</code> 且触发 <code>low[v] &gt;= dfn[u]</code> 时，子树 <code>v</code> 内部所有尚未归属其他点双的节点都正好压在栈顶，且它们与 <code>u</code> 共同构成一个极大点双。此时只能把栈中 <code>v</code> 及以上节点全部弹出，再单独把 <code>u</code> 记入该点双，而 <b><code>u</code> 必须留在栈里</b>，以便 <code>u</code> 后续继续参与它与父节点方向的点双。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">验证：若等 <code>u</code> 全部儿子扫完再一次性弹栈，会把 <code>{2,3,4}</code> 与 <code>{2,5}</code> 混成同一个集合，破坏点双定义。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b37">结论：无向图割点满足“非根 <code>low[v] &gt;= dfn[u]</code>，根 <code>child &gt;= 2</code>”；点双在每次触发 <code>low[v] &gt;= dfn[u]</code> 时弹栈至儿子 <code>v</code> 并附带记录 <code>u</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b38"><div class="tq">如果一个无向图有重边（u 和 v 之间有两条边），会不会影响上面割点与点双的正确性？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不影响割点，但写孤立点特判时必须注意自环而非重边。理由：设 u 到 v 有两条重边，第一条走成树边，第二条回指 u 时只提供 dfn[u]（对 v 而言 low[v] = min(low[v], dfn[u]) 仍满足 low[v] >= dfn[u]），对割点与点双判定结果完全无影响；但若点 u 只有自环 (u, u) 而无其他边，它本质上是孤立点，若只判 g[u].empty() 会漏掉该孤立点双！常见错路：只判 g[u].empty() 而没在加边时过滤 u == v 的自环。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b39">主题 1 落地：无向图全部割点提取</b><span class="cover" id="b40">覆盖：洛谷 P3388 / 割点模板</span></div><div class="walk-req"><b>需求</b><p id="b41">例题 · 【模板】割点（割顶） · <a href="https://www.luogu.com.cn/problem/P3388" target="_blank" rel="noopener">洛谷 P3388</a> <span class="badge diff">普及+/提高</span> —— 给定 <code>n &lt;= 2 &times; 10<sup>4</sup></code> 个点、<code>m &lt;= 10<sup>5</sup></code> 条边的无向图（可能不连通），求所有割点的总数并按编号升序输出。</p></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">1</span> ① 区分根节点与非根节点的割点判定</div><div class="cap" id="b43">Tarjan 判割点核心</div><pre id="b44"><code><span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> root) {
+    dfn[u] = low[u] = ++timer;
+    <span class="k">int</span> child = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, root);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+            <span class="k">if</span> (low[v] &gt;= dfn[u]) {
+                child++;
+                <span class="k">if</span> (u != root || child &gt;= <span class="n">2</span>) is_cut[u] = <span class="k">true</span>;
+            }
+        } <span class="k">else</span> {
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);
+        }
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b45">割点判定与根节点特判执行流程</figcaption><div class="dflow"><div class="dn">枚举 i = 1..n，若 !dfn[i] 则调用 tarjan(i, i)</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>dfn[u] = low[u] = ++timer; child = 0;</code></div><div class="dt">记录时间戳并初始化当前节点树分支计数</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>邻点 v 尚未访问 (!dfn[v])？</div><div class="darms"><span class="arm ok"><i>是</i>递归 tarjan(v, root)，更新 low[u] = min(low[u], low[v])</span><span class="arm no"><i>否</i>返祖边，更新 low[u] = min(low[u], dfn[v])</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>树边回溯后 low[v] &gt;= dfn[u]？</div><div class="darms"><span class="arm ok"><i>是</i>child++；若 u != root 或 child &gt;= 2 则标记 is_cut[u] = true</span><span class="arm no"><i>否</i>该子树能绕过 u 到达更浅祖先</span></div><div class="dar" aria-hidden="true"></div><div class="dn">收集所有 is_cut[i] == true 的节点输出</div></div></figure><div class="ws-why"><b>为什么</b><p id="b46">注意 <code>child++</code> 放在 <code>!dfn[v]</code> 内部（根节点每次递归儿子必满足 <code>low[v] &gt;= dfn[root] = 1</code>），统计的是<b>DFS 树上的子树个数</b>，绝非原图度数。</p></div></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">2</span> ② 完整程序（P3388 AC 实现）</div><div class="cap" id="b48">完整可编译代码（C++17）</div><pre id="b49"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">20005</span>;
+
+<span class="k">int</span> n, m;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];
+<span class="k">int</span> dfn[N], low[N], timer;
+<span class="k">bool</span> is_cut[N];
+
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> root) {
+    dfn[u] = low[u] = ++timer;
+    <span class="k">int</span> child = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, root);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+            <span class="k">if</span> (low[v] &gt;= dfn[u]) {
+                child++;
+                <span class="k">if</span> (u != root || child &gt;= <span class="n">2</span>) is_cut[u] = <span class="k">true</span>;
+            }
+        } <span class="k">else</span> {
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);
+        }
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="k">if</span> (u == v) <span class="k">continue</span>;
+        g[u].<span class="k">push_back</span>(v);
+        g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">if</span> (!dfn[i]) <span class="f">tarjan</span>(i, i);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ans;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">if</span> (is_cut[i]) ans.<span class="k">push_back</span>(i);
+    <span class="k">cout</span> &lt;&lt; ans.<span class="k">size</span>() &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; (<span class="k">int</span>)ans.<span class="k">size</span>(); ++i)
+        <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; (i + <span class="n">1</span> == (<span class="k">int</span>)ans.<span class="k">size</span>() ? <span class="s">'\n'</span> : <span class="s">' '</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b50">时间复杂度 <code>O(n + m)</code>；用布尔数组 <code>is_cut[u]</code> 去重，避免同一个割点因多个儿子满足条件而被重复加入答案。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b51">竞赛用法：求割点必用 <code>is_cut[u]</code> 标记去重、必循环所有点处理不连通图、必把 <code>root</code> 传进 DFS 区分 <code>child &gt;= 2</code>。</p><div class="tags" id="b52"><span>模型：无向图割点</span> <span>O(n+m)</span> <span>坑：根特判与重复计入</span></div></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b53">用法 · 提取全部点双连通分量（含孤立点与自环过滤）</b><span class="cover" id="b54">覆盖：点双连通分量提取 / 洛谷 P8435</span></div><div class="walk-req"><b>需求</b><p id="b55">对应题目：<a href="https://www.luogu.com.cn/problem/P8435" target="_blank" rel="noopener">洛谷 P8435 【模板】点双连通分量</a> <span class="badge diff">提高+/省选-</span> —— 给定 <code>n &lt;= 5 &times; 10<sup>5</sup></code> 个点、<code>m &lt;= 2 &times; 10<sup>6</sup></code> 条边的无向图（可能有重边和自环），输出点双数量及每个点双的点集。</p></div><div class="walk-step"><div class="ws-h" id="b56"><span class="ws-n">1</span> ① 读入时直接过滤自环，并在 low[v] &gt;= dfn[u] 时弹栈至 v</div><div class="cap" id="b57">过滤自环与点双出栈</div><pre id="b58"><code><span class="c">// 读入时过滤自环，确保 g[u].empty() 精确等价于孤立点</span>
+<span class="k">if</span> (u != v) { <span class="f">add_edge</span>(u, v); <span class="f">add_edge</span>(v, u); }
+
+<span class="c">// 弹栈片段（当 low[v] &gt;= dfn[u] 时）</span>
+vdcc.<span class="f">emplace_back</span>();
+<span class="k">while</span> (<span class="k">true</span>) {
+    <span class="k">int</span> x = stk[top--];
+    vdcc.<span class="f">back</span>().<span class="k">push_back</span>(x);
+    <span class="k">if</span> (x == v) <span class="k">break</span>;
+}
+vdcc.<span class="f">back</span>().<span class="k">push_back</span>(u);</code></pre><div class="ws-why"><b>为什么</b><p id="b59">只有提前在建图时丢掉自环 <code>u == v</code>，才能保证 <code>u == root &amp;&amp; !head[u]</code> 准确捕获带自环的孤立点；每次连通块结束后无需手动清空栈，因为根节点 <code>root</code> 的所有子树已弹空，顶多残留 <code>root</code> 本身，在循环外将 <code>top = 0</code> 即可。</p></div></div><div class="walk-step"><div class="ws-h" id="b60"><span class="ws-n">2</span> ② 完整程序（P8435 AC 实现）</div><div class="cap" id="b61">完整可编译代码（C++17）</div><pre id="b62"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;
+<span class="k">const</span> <span class="k">int</span> M = <span class="n">4000005</span>;
+
+<span class="k">int</span> n, m;
+<span class="k">int</span> head[N], to[M], nxt[M], ecnt;
+<span class="k">int</span> dfn[N], low[N], timer, stk[N], top;
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; vdcc;
+
+<span class="k">void</span> <span class="f">add_edge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v;
+    nxt[ecnt] = head[u];
+    head[u] = ecnt;
+}
+
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> root) {
+    dfn[u] = low[u] = ++timer;
+    stk[++top] = u;
+    <span class="k">if</span> (u == root &amp;&amp; head[u] == <span class="n">0</span>) {
+        vdcc.<span class="k">push_back</span>({u});
+        <span class="k">return</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, root);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+            <span class="k">if</span> (low[v] &gt;= dfn[u]) {
+                vdcc.<span class="f">emplace_back</span>();
+                <span class="k">while</span> (<span class="k">true</span>) {
+                    <span class="k">int</span> x = stk[top--];
+                    vdcc.<span class="f">back</span>().<span class="k">push_back</span>(x);
+                    <span class="k">if</span> (x == v) <span class="k">break</span>;
+                }
+                vdcc.<span class="f">back</span>().<span class="k">push_back</span>(u);
+            }
+        } <span class="k">else</span> {
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);
+        }
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="k">if</span> (u == v) <span class="k">continue</span>;
+        <span class="f">add_edge</span>(u, v);
+        <span class="f">add_edge</span>(v, u);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (!dfn[i]) {
+            top = <span class="n">0</span>;
+            <span class="f">tarjan</span>(i, i);
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; vdcc.<span class="k">size</span>() &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;comp : vdcc) {
+        <span class="k">cout</span> &lt;&lt; comp.<span class="k">size</span>();
+        <span class="k">for</span> (<span class="k">int</span> x : comp) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span> &lt;&lt; x;
+        <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b63">时间复杂度 <code>O(n + m)</code>，<code>m &lt;= 2 &times; 10<sup>6</sup></code> 无向边需开 <code>4 &times; 10<sup>6</sup></code> 的前向星边数组。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b64">竞赛用法：任何需要提取点双点集（如矿场搭建、圆方树）的题，直接复用本模板并记得在读入边时过滤 <code>u == v</code>。</p><div class="tags" id="b65"><span>模型：点双连通分量</span> <span>O(n+m)</span> <span>坑：孤立点与自环</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b66">桥（割边）与边双连通分量（e-DCC）</b><span class="icover" id="b67">覆盖：桥与边双定义 / 成对边编号 / v-DCC 与 e-DCC 对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b68">在无向图中，若删去某条边 <code>(u, v)</code> 后图的连通分量数量增加，则称该边为<b>桥（割边）</b>。不存在桥的极大连通子图称为<b>边双连通分量（e-DCC）</b>——等价地，把原图所有桥删去后，剩下的每一个连通块恰好就是一个边双连通分量。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b69">单遍 <b><code>O(n + m)</code></b> DFS 求出全部桥并直接用栈划分所有 e-DCC（点集两两互斥，天然覆盖全部 <code>n</code> 个点）；</li><li id="b70">把每个 e-DCC 缩成一个点、只保留桥后，原图变成一棵<b>缩点树（或森林）</b>，树上任意两点间的边恰是原图必经桥；</li><li id="b71">核心差异：有重边时两条平行边互为备份，<b>绝不是桥</b>，因此必须用成对边编号 <code>in_edge ^ 1</code> 区分刚刚走来的那一条反向边。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b72">桥与边双（e-DCC）最小核心骨架（支持重边）</div><pre id="b73"><code><span class="c">// 链式前向星 ecnt 初始化为 1，使第 2/3、4/5 ... 条边互为 e ^ 1</span>
+<span class="k">int</span> ecnt = <span class="n">1</span>;
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> in_edge) {
+    dfn[u] = low[u] = ++timer;
+    stk[++top] = u;
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, e);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+            <span class="k">if</span> (low[v] &gt; dfn[u]) is_bridge[e] = is_bridge[e ^ <span class="n">1</span>] = <span class="k">true</span>;
+        } <span class="k">else</span> <span class="k">if</span> (e != (in_edge ^ <span class="n">1</span>)) {      <span class="c">// 仅跳过刚走来的那条反向边，不跳过重边！</span>
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);
+        }
+    }
+    <span class="k">if</span> (dfn[u] == low[u]) {                   <span class="c">// 边双点集互斥，回溯到此整块弹出</span>
+        edcc.<span class="f">emplace_back</span>();
+        <span class="k">while</span> (<span class="k">true</span>) {
+            <span class="k">int</span> x = stk[top--];
+            edcc.<span class="f">back</span>().<span class="k">push_back</span>(x);
+            <span class="k">if</span> (x == u) <span class="k">break</span>;
+        }
+    }
+}</code></pre><figure class="dia dia-compare"><figcaption id="b74">点双（v-DCC）vs 边双（e-DCC）四大核心区别</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">割点 / 点双（v-DCC）</div><ul><li id="b75">判定条件：low[v] &gt;= dfn[u]，根需特判 child &gt;= 2</li><li id="b76">点集可重叠：割点同时属于多个点双</li><li id="b77">弹栈时机：在 low[v] &gt;= dfn[u] 时弹到 v 并附带 u</li><li id="b78">重边不影响结果，只需过滤自环</li></ul></div><div class="dcmp r"><div class="dcmp-h">桥 / 边双（e-DCC）</div><ul><li id="b79">判定条件：low[v] &gt; dfn[u]，无需特判根节点</li><li id="b80">点集严格互斥：删去所有桥后的连通块</li><li id="b81">弹栈时机：dfn[u] == low[u] 时一次弹到 u</li><li id="b82">必须用 e != (in_edge ^ 1) 防重边误判为桥</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b83"><div class="tq">求桥时如果不用边编号 `e != (in_edge ^ 1)`，而是像树 DFS 那样写 `if (v == fa) continue;`，会在什么图上出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一旦 u 和 v 之间存在重边，写 v == fa 会把重边全部跳过，错误地把这对重边判成桥。理由：设 u 到 v 有边 e1、e2，从 u 沿 e1 走到 v 后，在 v 处扫到另一条平行边 e2 指向 u，e2 实际上构成了一个二元环，能把 low[v] 更新为 dfn[u] 从而证伪桥；若用 v == fa 一刀切跳过所有指向 u 的边，e2 就被忽略，导致 low[v] 保持 dfn[v] > dfn[u] 而误判为桥。常见错路：只用 vector<int> 存图且忘记记录边编号。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b84">桥判定与 e-DCC 直接弹栈的正确性推导</b><span class="dcover" id="b85">覆盖：严格大于推导 / e-DCC 单遍弹栈证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b86">问题：为什么桥的判定从 <code>&gt;=</code> 变成了严格大于 <code>&gt;</code> 且不需要特判根节点？为什么 e-DCC 又能重新用 <code>dfn[u] == low[u]</code> 弹栈？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b87">① 为什么是 low[v] &gt; dfn[u] 且无需特判根</span></div><p id="b88">树边 <code>(u, v)</code> 是桥，等价于删掉这条树边后，子树 <code>v</code> 中没有任何点能连回到 <code>u</code> <b>或者</b> <code>u</code> 的祖先。注意如果子树 <code>v</code> 通过返祖边（或重边）连回到 <code>u</code> 本身，删掉树边 <code>(u, v)</code> 后 <code>v</code> 仍经该边与 <code>u</code> 连通，所以 <code>(u, v)</code> <b>不是桥</b>！因此必须是严格大于 <b><code>low[v] &gt; dfn[u]</code></b>。这也对根节点同样成立，无需任何特判。</p><div class="dcheck"><b>验证 / 关键</b><p id="b89">验证：二元环（重边 <code>1=2</code>）中，<code>low[2] = dfn[1] = 1</code>，不满足 <code>low[2] &gt; dfn[1]</code>，正确判为非桥；单条边 <code>1-2</code> 中，<code>low[2] = 2 &gt; dfn[1] = 1</code>，正确判为桥。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b90">② 为什么 e-DCC 可以在 dfn[u] == low[u] 时一次弹栈</span></div><p id="b91">当且仅当一条树边 <code>(fa, u)</code> 是桥（或 <code>u</code> 是根）时，子树 <code>u</code> 无法到达任何 <code>dfn &lt; dfn[u]</code> 的祖先，即 <b><code>low[u] == dfn[u]</code></b>。同时子树 <code>u</code> 下方所有跨桥的更深边双早已在各自桥端点处弹出完毕，因此栈中 <code>u</code> 及以上的全部剩余节点，恰好就是以 <code>u</code> 为最高点的整个边双连通分量。</p><div class="dcheck"><b>验证 / 关键</b><p id="b92">验证：每当 <code>low[u] == dfn[u]</code> 触发，栈顶到 <code>u</code> 全部出栈且不再保留 <code>u</code>，天然保证所有 e-DCC 两两不相交，且无需额外第二遍 DFS。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b93">结论：配合成对边编号 <code>ecnt = 1</code> 与 <code>e != (in_edge ^ 1)</code>，单遍 Tarjan 即可同时精准判定所有桥并按 <code>dfn[u] == low[u]</code> 弹出全部 e-DCC。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b94"><div class="tq">无向图里“两个点在同一个点双里”和“两个点在同一个边双里”有什么包含关系？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：只要点数 >= 3，同一（含环）点双内任意两点必在同一边双内，但反之不成立。理由：两个三角形 1-2-3-1 与 3-4-5-3 共用割点 3 拼成“8 字形”时，全图没有桥，因此 1..5 全在同一个边双中；但点 3 是割点，全图分成 {1,2,3} 和 {3,4,5} 两个点双，所以 1 和 4 同边双却不同点双。常见错路：把点双和边双混为一谈，导致圆方树或加边成双连通题建错缩点图。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b95">用法 · 边双连通分量（重边防坑 + 单遍弹栈版）</b><span class="cover" id="b96">覆盖：边双连通分量 / 洛谷 P8436</span></div><div class="walk-req"><b>需求</b><p id="b97">对应题目：<a href="https://www.luogu.com.cn/problem/P8436" target="_blank" rel="noopener">洛谷 P8436 【模板】边双连通分量</a> <span class="badge diff">提高+/省选-</span> —— 给定 <code>n &lt;= 5 &times; 10<sup>5</sup></code> 个点、<code>m &lt;= 2 &times; 10<sup>6</sup></code> 条边的无向图（可能有重边和自环），输出边双数量及每个边双包含的所有节点。</p></div><div class="walk-step"><div class="ws-h" id="b98"><span class="ws-n">1</span> ① 成对建边 ecnt = 1 与 e != (in_edge ^ 1) 防重边</div><div class="cap" id="b99">成对建边技巧</div><pre id="b100"><code><span class="k">int</span> ecnt = <span class="n">1</span>; <span class="c">// 关键：从 1 开始递增，边编号为 (2,3), (4,5), ...</span>
+<span class="k">void</span> <span class="f">add_edge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v;
+    nxt[ecnt] = head[u];
+    head[u] = ecnt;
+}
+<span class="c">// Tarjan 中调用 tarjan(i, 0)：由于 0 ^ 1 = 1 不等于任何真实边号 &gt;= 2，根节点永不误跳</span></code></pre><div class="ws-why"><b>为什么</b><p id="b101"><code>ecnt</code> 从 1 开始时，第 1 条无向边的正反双向边编号为 2 和 3（<code>2^1=3, 3^1=2</code>）；根调用传 <code>in_edge = 0</code>，<code>0^1=1</code> 不与任何合法边号冲突。</p></div></div><div class="walk-step"><div class="ws-h" id="b102"><span class="ws-n">2</span> ② 完整程序（P8436 AC 实现）</div><div class="cap" id="b103">完整可编译代码（C++17）</div><pre id="b104"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;
+<span class="k">const</span> <span class="k">int</span> M = <span class="n">4000005</span>;
+
+<span class="k">int</span> n, m;
+<span class="k">int</span> head[N], to[M], nxt[M], ecnt = <span class="n">1</span>;
+<span class="k">int</span> dfn[N], low[N], timer, stk[N], top;
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; edcc;
+
+<span class="k">void</span> <span class="f">add_edge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v;
+    nxt[ecnt] = head[u];
+    head[u] = ecnt;
+}
+
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> in_edge) {
+    dfn[u] = low[u] = ++timer;
+    stk[++top] = u;
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, e);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+        } <span class="k">else</span> <span class="k">if</span> (e != (in_edge ^ <span class="n">1</span>)) {
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);
+        }
+    }
+    <span class="k">if</span> (dfn[u] == low[u]) {
+        edcc.<span class="f">emplace_back</span>();
+        <span class="k">while</span> (<span class="k">true</span>) {
+            <span class="k">int</span> x = stk[top--];
+            edcc.<span class="f">back</span>().<span class="k">push_back</span>(x);
+            <span class="k">if</span> (x == u) <span class="k">break</span>;
+        }
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="f">add_edge</span>(u, v);
+        <span class="f">add_edge</span>(v, u);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">if</span> (!dfn[i]) <span class="f">tarjan</span>(i, <span class="n">0</span>);
+    <span class="k">cout</span> &lt;&lt; edcc.<span class="k">size</span>() &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;comp : edcc) {
+        <span class="k">cout</span> &lt;&lt; comp.<span class="k">size</span>();
+        <span class="k">for</span> (<span class="k">int</span> x : comp) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span> &lt;&lt; x;
+        <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b105">时间复杂度严格 <code>O(n + m)</code>，一遍 DFS 直接产出所有边双；即使有自环或孤立点也全部自动正确归类，无需任何特判。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b106">竞赛用法：凡涉及桥、边双、给无向图加最少边变成边双连通（缩成树后答案 = <code>(叶子数 + 1) / 2</code>），一律使用 <code>ecnt = 1</code> 成对建边模板。</p><div class="tags" id="b107"><span>模型：边双连通分量</span> <span>O(n+m)</span> <span>坑：ecnt必须初值为1</span></div></div></div><div class="box warn"><div class="t" id="b108">这一节最容易犯的 4 个错</div><p id="b109"><b>错 1（割点与桥混淆 <code>&gt;=</code> 和 <code>&gt;</code>）：</b>割点是 <code>low[v] &gt;= dfn[u]</code>（且根需 <code>child &gt;= 2</code>），桥是 <code>low[v] &gt; dfn[u]</code>（根无需特判）。</p><p id="b110"><b>错 2（求桥用 <code>v == fa</code> 跳过父边）：</b>只要无向图含重边，<code>v == fa</code> 会把所有平行边一并跳过，把重边误判为桥；必须使用 <code>ecnt = 1</code> 成对建边并判断 <code>e != (in_edge ^ 1)</code>。</p><p id="b111"><b>错 3（无向图边数组只开了 M 而没开 2M）：</b>无向图每条输入边要存双向，且成对建边从下标 2 开始，边数组大小至少要开 <code>2 * m + 5</code>。</p><p id="b112"><b>错 4（点双弹栈把 <code>u</code> 也弹出，或漏掉带自环的孤立点）：</b>点双出栈条件必须是 <code>if (x == v) break;</code> 并把 <code>u</code> 留在栈里；读入建图时过滤 <code>u == v</code> 才能让孤立点特判精准生效。</p></div><div class="reproduce"><div class="rt" id="b113">自己动手复现</div><p id="b114">关闭本页，分别默写“割点 + 点双”与“桥 + 边双”两份模板，并在同一张含重边、自环、孤立点与 8 字形环的小图上比对两者的输出差异。</p><p id="b115">尝试在边双模板里把 `ecnt = 1` 错改成 `ecnt = 0`，手算第一条无向边（编号 1 和 2）异或 1 的结果，牢记下标从 2 开始的原因。</p></div><div class="mathcard"><div class="mt" id="b116">数学补给 · 数学补给：点双/边双缩点后的树形结构与空间估算</div><p id="b117">将每个边双连通分量缩成一个点、仅保留桥后，所得图必然无环（若存在环则环上所有边都不是桥，矛盾），因此是一棵树（不连通时为森林）。由此立得经典结论：要把一个连通无向图加最少条边变成边双连通图，只需配对连接缩点树的叶子节点，最少加边数为 <code>⌈leaf / 2⌉ = (leaf + 1) / 2</code>（特判仅 1 个边双时为 0）。</p><p id="b118">空间估算：在 <code>n = 5 &times; 10<sup>5</sup>, m = 2 &times; 10<sup>6</sup></code> 的 P8435/P8436 数据下，前向星数组 <code>to[4e6], nxt[4e6]</code> 共占 <code>32 MB</code>，点数组总计约 <code>10 MB</code>，加上结果 <code>vector</code> 总体控制在 <code>60~80 MB</code> 以内，远低于 512 MB 限制。</p></div><div class="box tip"><div class="t" id="b119">自测：能全部回答再进下一节</div><ul><li id="b120">能清晰对比割点/点双与桥/边双在判定符号、根特判、重边处理与弹栈时机上的全部 4 处差异。</li><li id="b121">能用具体 8 字形反例解释为什么无向图返祖边只能用 dfn[v] 更新 low[u]，不能用 low[v]。</li><li id="b122">能独立写出支持重边、自环、不连通图的 v-DCC 与 e-DCC 模板，并能应用到矿场搭建等实际建模题。</li></ul></div><div class="challenge"><div class="ct" id="b123">挑战题 · 炸铁路</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b124">洛谷 P1656</span><span class="badge diff">普及+/提高</span><a href="https://www.luogu.com.cn/problem/P1656" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b125">给定 <code>n &lt;= 150</code> 座城市、<code>m &lt;= 5000</code> 条双向铁路（保证图连通），求所有“炸毁后会使某些城市之间不再连通”的铁路（即无向图的所有桥）。每条桥按 <code>a &lt; b</code> 整理，最终按 <code>a</code> 升序、<code>a</code> 相同按 <code>b</code> 升序输出。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b126">“炸毁单条边使图不连通”正是无向图桥（割边）的直接定义。</p><p id="b127">用成对建边 Tarjan 找出所有满足 low[v] > dfn[u] 的树边 (u, v)，把端点整理成 (min(u,v), max(u,v)) 后排序输出。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b128">使用 ecnt = 1 的链式前向星存无向图，避免可能存在的重边被误判为桥。</p><p id="b129">跑一遍 Tarjan，树边回溯时若 low[v] > dfn[u]，将 {min(u, v), max(u, v)} 存入答案列表。</p><p id="b130">对答案列表排序后输出，时间复杂度 O(n + m log m)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b131">参考代码</div><pre id="b132"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">205</span>;
+<span class="k">const</span> <span class="k">int</span> M = <span class="n">10005</span>;
+
+<span class="k">int</span> n, m;
+<span class="k">int</span> head[N], to[M], nxt[M], ecnt = <span class="n">1</span>;
+<span class="k">int</span> dfn[N], low[N], timer;
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; bridges;
+
+<span class="k">void</span> <span class="f">add_edge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v;
+    nxt[ecnt] = head[u];
+    head[u] = ecnt;
+}
+
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> in_edge) {
+    dfn[u] = low[u] = ++timer;
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, e);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+            <span class="k">if</span> (low[v] &gt; dfn[u])
+                bridges.<span class="k">push_back</span>({<span class="k">min</span>(u, v), <span class="k">max</span>(u, v)});
+        } <span class="k">else</span> <span class="k">if</span> (e != (in_edge ^ <span class="n">1</span>)) {
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);
+        }
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="f">add_edge</span>(u, v);
+        <span class="f">add_edge</span>(v, u);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">if</span> (!dfn[i]) <span class="f">tarjan</span>(i, <span class="n">0</span>);
+    <span class="k">sort</span>(bridges.<span class="k">begin</span>(), bridges.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">auto</span> [u, v] : bridges) <span class="k">cout</span> &lt;&lt; u &lt;&lt; <span class="s">' '</span> &lt;&lt; v &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b133">关键片段拆解</div><table class="lines"><thead><tr><th id="b134">片段</th><th id="b135">作用</th></tr></thead><tbody><tr><td id="b136"><code>if (low[v] &gt; dfn[u])</code></td><td id="b137">桥的严格大于判定，确保二元环与一般环边都不会被误收</td></tr><tr><td id="b138"><code>bridges.push_back({min(u, v), max(u, v)})</code></td><td id="b139">保证每条桥满足 a < b，便于直接用 pair 默认字典序排序</td></tr></tbody></table><div class="box warn"><div class="t" id="b140">这题最容易错的地方</div><ul><li id="b141">输出前必须先保证每对端点 a < b，再整体排序。</li><li id="b142">即使数据规模小，也建议坚持成对建边习惯，避免遇到含重边的变体直接踩坑。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b143">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b144">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b145">挑战 2 · [HNOI2012] 矿场搭建</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b146">洛谷 P3225</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P3225" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b147">多组测试数据（以 <code>m = 0</code> 结束）。每组给出 <code>m &lt;= 500</code> 条无向隧道连接的矿点网络（编号从 1 开始）。要在某些矿点建救援出口，使得无论<b>哪一个矿点</b>坍塌，其余所有矿点都能走到至少一个救援出口。求最少需要修建的救援出口数以及在此前提下的不同选址方案数（<code>unsigned long long</code>）。</p></div><div class="cap" id="b148">样例</div><div class="csample">输入：
+9
+1 3
+4 1
+3 5
+1 2
+2 6
+1 5
+6 3
+1 6
+3 2
+6
+1 2
+1 3
+2 4
+2 5
+3 6
+3 7
+0
+
+输出：
+Case 1: 2 4
+Case 2: 4 1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b149">一个点坍塌等价于删去一个顶点，于是自然要把图按割点拆分成若干点双连通分量（v-DCC）。</p><p id="b150">分类讨论每个点双内部包含的割点个数：0 个割点（孤立整块）、1 个割点（“叶子”点双）、>= 2 个割点（“内部”点双）。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b151">先用 Tarjan 求出所有割点 is_cut[u] 与所有点双连通分量 vdcc。</p><p id="b152">对每个点双统计其中割点数量 cut_cnt 与点数 sz：</p><p id="b153">1) cut_cnt == 0：整个连通块没有割点，任意 1 点坍塌后其余点仍连通，但若只建 1 个出口恰好建在坍塌点就会困死，故必须建 2 个出口，方案数乘 C(sz, 2) = sz * (sz - 1) / 2（若 sz == 1 则建 1 个、乘 1）；</p><p id="b154">2) cut_cnt == 1：若唯一的割点坍塌，该点双与外界断开，必须在其内部非割点中选 1 个建出口，方案数乘 (sz - 1)；</p><p id="b155">3) cut_cnt >= 2：无论哪个点坍塌，总能从至少一个未坍塌的割点通往其他叶子点双的出口，无需建出口。多测务必清空全部数组！</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b156">参考代码</div><pre id="b157"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">1005</span>;
+
+<span class="k">int</span> m, n;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];
+<span class="k">int</span> dfn[N], low[N], timer, stk[N], top;
+<span class="k">bool</span> is_cut[N], exist_v[N];
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; vdcc;
+
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> root) {
+    dfn[u] = low[u] = ++timer;
+    stk[++top] = u;
+    <span class="k">if</span> (u == root &amp;&amp; g[u].<span class="k">empty</span>()) {
+        vdcc.<span class="k">push_back</span>({u});
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> child = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (!dfn[v]) {
+            <span class="f">tarjan</span>(v, root);
+            low[u] = <span class="k">min</span>(low[u], low[v]);
+            <span class="k">if</span> (low[v] &gt;= dfn[u]) {
+                child++;
+                <span class="k">if</span> (u != root || child &gt;= <span class="n">2</span>) is_cut[u] = <span class="k">true</span>;
+                vdcc.<span class="f">emplace_back</span>();
+                <span class="k">while</span> (<span class="k">true</span>) {
+                    <span class="k">int</span> x = stk[top--];
+                    vdcc.<span class="f">back</span>().<span class="k">push_back</span>(x);
+                    <span class="k">if</span> (x == v) <span class="k">break</span>;
+                }
+                vdcc.<span class="f">back</span>().<span class="k">push_back</span>(u);
+            }
+        } <span class="k">else</span> {
+            low[u] = <span class="k">min</span>(low[u], dfn[v]);
+        }
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> tc = <span class="n">0</span>;
+    <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; m &amp;&amp; m != <span class="n">0</span>) {
+        n = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; N; ++i) {
+            g[i].<span class="f">clear</span>();
+            dfn[i] = low[i] = <span class="n">0</span>;
+            is_cut[i] = exist_v[i] = <span class="k">false</span>;
+        }
+        timer = <span class="n">0</span>;
+        vdcc.<span class="f">clear</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">int</span> u, v;
+            <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+            n = <span class="k">max</span>(n, <span class="k">max</span>(u, v));
+            exist_v[u] = exist_v[v] = <span class="k">true</span>;
+            <span class="k">if</span> (u == v) <span class="k">continue</span>;
+            g[u].<span class="k">push_back</span>(v);
+            g[v].<span class="k">push_back</span>(u);
+        }
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+            <span class="k">if</span> (exist_v[i] &amp;&amp; !dfn[i]) {
+                top = <span class="n">0</span>;
+                <span class="f">tarjan</span>(i, i);
+            }
+        }
+        <span class="k">int</span> ans_cnt = <span class="n">0</span>;
+        <span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span> ans_ways = <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;comp : vdcc) {
+            <span class="k">int</span> cuts = <span class="n">0</span>;
+            <span class="k">for</span> (<span class="k">int</span> x : comp) <span class="k">if</span> (is_cut[x]) cuts++;
+            <span class="k">int</span> sz = (<span class="k">int</span>)comp.<span class="k">size</span>();
+            <span class="k">if</span> (cuts == <span class="n">0</span>) {
+                <span class="k">if</span> (sz == <span class="n">1</span>) {
+                    ans_cnt += <span class="n">1</span>;
+                } <span class="k">else</span> {
+                    ans_cnt += <span class="n">2</span>;
+                    ans_ways *= <span class="n">1ULL</span> * sz * (sz - <span class="n">1</span>) / <span class="n">2</span>;
+                }
+            } <span class="k">else</span> <span class="k">if</span> (cuts == <span class="n">1</span>) {
+                ans_cnt += <span class="n">1</span>;
+                ans_ways *= <span class="n">1ULL</span> * (sz - <span class="n">1</span>);
+            }
+        }
+        <span class="k">cout</span> &lt;&lt; <span class="s">"Case "</span> &lt;&lt; ++tc &lt;&lt; <span class="s">": "</span> &lt;&lt; ans_cnt &lt;&lt; <span class="s">' '</span> &lt;&lt; ans_ways &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b158">关键片段拆解</div><table class="lines"><thead><tr><th id="b159">片段</th><th id="b160">作用</th></tr></thead><tbody><tr><td id="b161"><code>exist_v[u] = exist_v[v] = true</code></td><td id="b162">记录实际出现的矿点编号，避免输入中跳号导致把未出现的点错算为孤立点</td></tr><tr><td id="b163"><code>if (cuts == 0) ... else if (cuts == 1) ...</code></td><td id="b164">按点双中割点数量分 0 / 1 / >=2 三类直接乘出最少出口数与总方案数</td></tr></tbody></table><div class="box warn"><div class="t" id="b165">这题最容易错的地方</div><ul><li id="b166">方案数可能超过 32 位甚至有符号 64 位上限，必须使用 unsigned long long。</li><li id="b167">多组测试数据务必清空 g[]、dfn[]、low[]、is_cut[]、exist_v[]、vdcc 与 timer，且输出格式为 Case k: ans1 ans2。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b168">延伸阅读 / 参考</div><ul><li id="b169">OI Wiki 割点和桥 / 双连通分量</li><li id="b170">《算法竞赛进阶指南》无向图双连通分量章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">系统掌握无向图割点、点双（v-DCC）、桥与边双（e-DCC）的 Tarjan 实现、四处核心差异，以及重边自环与连通块防坑技巧。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 割点与点双连通分量（v-DCC）基本概念与框架</a><a class="rt-i lv1" href="#b28" data-t="b28">推导 · 割点与点双出栈条件的严格推导</a><a class="rt-i lv1" href="#b39" data-t="b39">落地 · 主题 1 落地：无向图全部割点提取</a><a class="rt-i lv1" href="#b53" data-t="b53">落地 · 用法 · 提取全部点双连通分量（含孤立点与自环过滤）</a><a class="rt-i lv1" href="#b66" data-t="b66">说明 · 桥（割边）与边双连通分量（e-DCC）</a><a class="rt-i lv1" href="#b84" data-t="b84">推导 · 桥判定与 e-DCC 直接弹栈的正确性推导</a><a class="rt-i lv1" href="#b95" data-t="b95">落地 · 用法 · 边双连通分量（重边防坑 + 单遍弹栈版）</a><a class="rt-i lv2" href="#b108" data-t="b108">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b113" data-t="b113">自己动手复现</a><a class="rt-i lv1" href="#b116" data-t="b116">数学补给 · 数学补给：点双/边双缩点后的树形结构与空间估算</a><a class="rt-i lv2" href="#b119" data-t="b119">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b123" data-t="b123">挑战题 · 炸铁路</a><a class="rt-i lv1" href="#b145" data-t="b145">挑战 2 · [HNOI2012] 矿场搭建</a><a class="rt-i lv2" href="#b168" data-t="b168">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="69.html">← 69 Tarjan（一）：强连通分量（SCC）与缩点</a><a href="71.html">71 2-SAT 问题 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

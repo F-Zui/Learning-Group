@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DP 优化（一）：降维、前缀和与数据结构优化 DP · 算竞教程</title>
+<meta name="description" content="从滚动数组降维、前缀和消去区间求和，进阶到树状数组与线段树维护非单调决策区间最值，建立 DP 优化的第一道方法论底座。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="133" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 133 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>133 · DP 优化（一）：降维、前缀和与数据结构优化 DP</h1><div class="sub" id="b0">从滚动数组降维、前缀和消去区间求和，进阶到树状数组与线段树维护非单调决策区间最值，建立 DP 优化的第一道方法论底座。</div><div class="meta"><span class="badge diff">提高</span><span>预计 75 分钟</span><span>滚动数组</span><span>前缀和优化</span><span>数据结构优化 DP</span></div><p id="b1">写出正确状态转移方程只是动态规划的第一步，竞赛中往往还要把 <code>O(n<sup>2</sup>)</code> 甚至 <code>O(n<sup>3</sup>)</code> 的朴素转移压进 1 秒时限与 128 MB 空间限制。本节按由浅入深的顺序系统梳理三类最基础也最高频的 DP 优化手段：用滚动数组消除多余阶段维、用前缀和把区间累加转移压成 <code>O(1)</code>，以及用树状数组 / 线段树把区间最值转移压成 <code>O(log n)</code>。</p><div class="quote" id="b2">DP 优化的本质不改变状态含义，而是识别内层转移枚举的代数结构：连续求和交给前缀和，单调最值交给单调队列，任意区间或二维偏序最值交给树状数组与线段树。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">降维与前缀和优化：消除多余空间维并把区间求和压到 O(1)</b><span class="icover" id="b4">覆盖：滚动数组 / 前缀和优化定义、骨架与适用边界</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>状态降维（滚动数组）</b>利用「第 <code>i</code> 层只依赖第 <code>i - 1</code> 层」的特性，把第一维压缩为两行 <code>dp[2][...]</code> 或单行倒序复用；<b>前缀和优化 DP</b>则针对 <code>f[i][j] = sum(f[i - 1][l..r])</code> 型转移，在算完第 <code>i - 1</code> 层后先预处理前缀和 <code>pre[j]</code>，使每个状态的转移从线性扫描变为一次减法。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>空间压缩</b>：把 <code>O(nk)</code> 空间降至 <code>O(k)</code>，避免二维数组超出内存上限（如 <code>n, k &le; 5000</code> 以上）；</li><li id="b7"><b>时间加速</b>：把 <code>O(nk<sup>2</sup>)</code> 的区间累加转移降至 <code>O(nk)</code>，单状态转移严格 <code>O(1)</code>；</li><li id="b8"><b>适用边界</b>：要求贡献满足可减性（加法、异或），不能直接用于取 <code>max / min</code> 类的非可逆区间查询。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架：滚动数组 + 前缀和转移</div><pre id="b10"><code><span class="c">// 滚动数组 + 前缀和优化 DP 通用骨架</span>
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">f</span>(K + <span class="n">1</span>, <span class="n">0</span>), <span class="f">pre</span>(K + <span class="n">1</span>, <span class="n">0</span>);
+f[<span class="n">0</span>] = <span class="n">1</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    pre[<span class="n">0</span>] = f[<span class="n">0</span>];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= K; ++j)
+        pre[j] = (pre[j - <span class="n">1</span>] + f[j]) % MOD;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= K; ++j) {
+        <span class="k">int</span> l = <span class="k">max</span>(<span class="n">0</span>, j - (i - <span class="n">1</span>));
+        <span class="k">int</span> val = pre[j] - (l &gt; <span class="n">0</span> ? pre[l - <span class="n">1</span>] : <span class="n">0</span>);
+        f[j] = (val % MOD + MOD) % MOD;
+    }
+}</code></pre><table><thead><tr><th id="b11">优化手段</th><th id="b12">典型转移形式</th><th id="b13">时间 / 空间变化</th><th id="b14">核心前提</th></tr></thead><tbody><tr><td id="b15">滚动数组</td><td id="b16"><code>f[i][j] &larr; f[i-1][...]</code></td><td id="b17">时间不变 / 空间降一维</td><td id="b18">当前层不再回头读取 <code>i - 2</code> 层</td></tr><tr><td id="b19">前缀和优化</td><td id="b20"><code>f[i][j] = &sum;<sub>p=L</sub><sup>R</sup> f[i-1][p]</code></td><td id="b21"><code>O(nk<sup>2</sup>) &rarr; O(nk)</code></td><td id="b22">区间运算满足可减性且每层独立预计算</td></tr><tr><td id="b23">滑动递推</td><td id="b24"><code>f[i][j] = f[i][j-1] + f[i-1][j] - f[i-1][j-i]</code></td><td id="b25"><code>O(nk<sup>2</sup>) &rarr; O(nk)</code></td><td id="b26">窗口左右端点同步右移 1 格</td></tr></tbody></table><figure class="dia dia-array"><figcaption id="b27">第 i=4 层计算 f[4][3] 时，利用上一层前缀和 pre[3] - pre[0] 在 O(1) 内求出区间 [0..3] 之和</figcaption><div class="darr"><div class="dcell"><i>0</i><b>1</b><u>l-1</u></div><div class="dcell hl"><i>1</i><b>3</b></div><div class="dcell hl"><i>2</i><b>5</b></div><div class="dcell hl"><i>3</i><b>6</b><u>r=j</u></div><div class="dcell"><i>4</i><b>6</b></div></div><div class="dnote">f[3] = [1, 2, 2, 1, 0]，前缀和 pre = [1, 3, 5, 6, 6]；当 j=3, l=max(0,3-3)=0 时直接取 pre[3]=6</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b28"><div class="tq">如果第 i 层转移既依赖 f[i - 1][j - 1]，又依赖 f[i][j - 1]，还能直接把二维数组压成单行一维吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：要分清遍历顺序，不能盲目覆写。理由：若只依赖同行左侧 f[i][j - 1] 与上行同列 f[i - 1][j]，正序遍历即可覆盖；但同时需要上行左侧 f[i - 1][j - 1] 时，正序会提前改写它，必须改用两行滚动或单独保存左上方旧值。常见错路：直接复用一维数组正序循环导致读入污染后的新层数据。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b29">逆序对数列的前缀和与降维推导：把 O(nk^2) 压到 O(nk)</b><span class="dcover" id="b30">覆盖：前缀和消求和 / 滚动降维与取模防负</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b31">问题：求 <code>1..n</code> 的全排列中恰好包含 <code>k</code> 个逆序对的方案数（模 <code>10000</code>，<code>n, k &le; 1000</code>）。按从小到大插入数字 <code>i</code> 时，将 <code>i</code> 放进已有 <code>i - 1</code> 个数的第 <code>t</code> 个空隙会新增 <code>t</code> 个逆序对（<code>0 &le; t &le; i - 1</code>），朴素转移 <code>f[i][j] = &sum;<sub>t=0</sub><sup>min(i-1, j)</sup> f[i-1][j-t]</code> 需要 <code>O(nk<sup>2</sup>) &approx; 10<sup>9</sup></code> 次运算，直接超时。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b32">① 把增量求和重写为上一层的连续区间和</span></div><p id="b33">令 <code>p = j - t</code>，随着 <code>t</code> 在 <code>[0, min(i - 1, j)]</code> 变化，<code>p</code> 恰好扫过连续闭区间 <code>[max(0, j - i + 1), j]</code>。因此转移等价于 <code>f[i][j] = &sum;<sub>p=max(0, j-i+1)</sub><sup>j</sup> f[i-1][p]</code>。在算第 <code>i</code> 层前先对第 <code>i - 1</code> 层求前缀和 <code>pre[x] = &sum;<sub>p=0</sub><sup>x</sup> f[i-1][p]</code>，则单次转移变成 <code>pre[j] - pre[j - i]</code>（当 <code>j &lt; i</code> 时减项为 <code>0</code>）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b34">验证：取 <code>n = 4, k = 1</code>。<code>f[1] = [1, 0]</code>；<code>f[2] = [1, 1]</code>；<code>f[3] = [1, 2]</code>（<code>pre = [1, 3]</code>）；第 <code>4</code> 层 <code>j = 1 &lt; 4</code>，故 <code>f[4][1] = pre[1] = 3</code>，对应排列 <code>{1,2,4,3}</code>、<code>{1,3,2,4}</code>、<code>{2,1,3,4}</code>，完全一致。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b35">② 滚动数组消掉第一维与取模防负</span></div><p id="b36">计算完 <code>pre[0..k]</code> 后，<code>f[i - 1]</code> 已不再需要，直接把新层结果写回原数组 <code>f[0..k]</code>，空间从 <code>O(nk)</code> 降为 <code>O(k)</code>。由于 <code>pre[j]</code> 与 <code>pre[j - i]</code> 均已对 <code>10000</code> 取模，相减可能出现负数，必须写 <code>(pre[j] - pre[j - i] + MOD) % MOD</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b37">验证：若 <code>pre[j] = 12</code>、<code>pre[j - i] = 9998</code>（模 <code>10000</code> 后），直接相减得 <code>-9986</code>，加 <code>10000</code> 再取模得正确余数 <code>14</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b38">结论：通过前缀和加滚动数组，逆序对数列计数的时间复杂度由 <code>O(nk<sup>2</sup>)</code> 降为 <code>O(nk)</code>，空间由 <code>O(nk)</code> 降为 <code>O(k)</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b39"><div class="tq">既然可以用滑动递推 f[i][j] = f[i][j - 1] + f[i - 1][j] - f[i - 1][j - i]，它和显式维护 pre[] 数组相比有什么优劣？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：两者时间同为 O(nk)，但显式 pre[] 不容易出错且更通用。理由：滑动递推依赖相邻状态窗口左右端点恰好各平移 1 格，若窗口长度或步长随 j 变化（如等差跳跃或分段边界）就会失效；而 pre[] 只需 O(k) 空间即可直接回答任意 [L, R] 区间和。常见错路：在滑动递推中把 f[i - 1] 直接压成一维导致覆盖后减去错误旧值。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b40">用法 · 前缀和优化 DP：逆序对数列计数</b><span class="cover" id="b41">覆盖：前缀和优化 DP / 洛谷 P2513</span></div><div class="walk-req"><b>需求</b><p id="b42">对应题目：<a href="https://www.luogu.com.cn/problem/P2513" target="_blank" rel="noopener">洛谷 P2513 [HAOI2009] 逆序对数列</a> <span class="badge diff">普及+/提高</span> —— 求 <code>1..n</code> 的全排列中恰好含 <code>k</code> 个逆序对的数列个数，对 <code>10000</code> 取模（<code>1 &le; n &le; 1000</code>，<code>0 &le; k &le; 1000</code>）。样例输入 <code>4 1</code> 输出 <code>3</code>。</p></div><div class="walk-step"><div class="ws-h" id="b43"><span class="ws-n">1</span> ① 滚动层前缀和与 O(1) 转移</div><div class="cap" id="b44">核心转移片段</div><pre id="b45"><code>pre[<span class="n">0</span>] = f[<span class="n">0</span>];
+<span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= k; ++j)
+    pre[j] = (pre[j - <span class="n">1</span>] + f[j]) % MOD;
+<span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= k; ++j) {
+    <span class="k">int</span> sub = (j &gt;= i) ? pre[j - i] : <span class="n">0</span>;
+    f[j] = (pre[j] - sub + MOD) % MOD;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b46">先把上一层 <code>f</code> 汇总进 <code>pre</code> 再原地覆写 <code>f</code>，既保证读写分离、无后效性，又省下二维数组空间。</p></div></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b48">完整可编译代码（C++17）</div><pre id="b49"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">int</span> MOD = <span class="n">10000</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">f</span>(k + <span class="n">1</span>, <span class="n">0</span>), <span class="f">pre</span>(k + <span class="n">1</span>, <span class="n">0</span>);
+    f[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+        pre[<span class="n">0</span>] = f[<span class="n">0</span>];
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= k; ++j) {
+            pre[j] = pre[j - <span class="n">1</span>] + f[j];
+            <span class="k">if</span> (pre[j] &gt;= MOD) pre[j] -= MOD;
+        }
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= k; ++j) {
+            <span class="k">int</span> val = pre[j] - (j &gt;= i ? pre[j - i] : <span class="n">0</span>);
+            <span class="k">if</span> (val &lt; <span class="n">0</span>) val += MOD;
+            f[j] = val;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; f[k] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b50">外层从 <code>i = 2</code> 开始（<code>i = 1</code> 时只有 0 个逆序对方案数 1），总时间 <code>O(nk)</code>、空间 <code>O(k)</code>，边界 <code>k = 0</code> 与 <code>n = 1</code> 均直接输出 <code>1</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b51">竞赛用法：见到「状态第二维是连续区间求和且窗口长度仅与当前阶段有关」的计数 DP，第一时间用滚动前缀和把 <code>O(nk<sup>2</sup>)</code> 降到 <code>O(nk)</code>；唯一高频坑是取模相减出现负数。</p><div class="tags" id="b52"><span>模型：前缀和优化 DP</span> <span>O(nk) / O(k)</span> <span>坑：取模防负</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b53">数据结构优化 DP：用线段树 / 树状数组维护非单调决策最值</b><span class="icover" id="b54">覆盖：数据结构优化 DP 定位、骨架与选型表</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b55">当 DP 转移形如 <code>f[i] = min<sub>j &isin; [L<sub>i</sub>, R<sub>i</sub>]</sub> { f[j] } + w<sub>i</sub></code>（或按值域 <code>a<sub>j</sub> &le; a<sub>i</sub></code> 查前缀最值），且询问区间左右端点不再同步单调移动时，单调队列失效。此时将已算出的 <code>f[j]</code> 以决策关键字为下标存入<b>线段树</b>或<b>树状数组</b>，把每次决策枚举替换为一次 <code>O(log V)</code> 区间查询与一次单点更新。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b56"><b>区间最值转移</b>：任意静态/动态区间的 <code>min / max</code>、求和，单次转移 <code>O(log V)</code>；</li><li id="b57"><b>带整体偏移转移</b>：若前驱状态随阶段推进需要统一加上补偿代价（区间加），使用懒标记线段树同时维护区间加与区间最值；</li><li id="b58"><b>选型分工</b>：前缀最值/前缀和且无区间改时优先树状数组（常数小、代码短）；任意区间最值或需要区间加时必须用线段树。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b59">基本框架：区间最小值线段树</div><pre id="b60"><code><span class="c">// 线段树维护区间最小值的 DP 优化最小骨架</span>
+<span class="k">struct</span> SegMin {
+    <span class="k">int</span> n;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; tr;
+    <span class="f">SegMin</span>(<span class="k">int</span> n) : <span class="f">n</span>(n), <span class="f">tr</span>(<span class="n">4</span> * n + <span class="n">4</span>, <span class="n">4e18</span>) {}
+    <span class="k">void</span> <span class="f">upd</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">if</span> (l == r) { tr[p] = <span class="k">min</span>(tr[p], v); <span class="k">return</span>; }
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (pos &lt;= m) <span class="f">upd</span>(p &lt;&lt; <span class="n">1</span>, l, m, pos, v);
+        <span class="k">else</span> <span class="f">upd</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, pos, v);
+        tr[p] = <span class="k">min</span>(tr[p &lt;&lt; <span class="n">1</span>], tr[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+    }
+    <span class="k">long</span> <span class="k">long</span> <span class="f">qry</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> tr[p];
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">long</span> <span class="k">long</span> res = <span class="n">4e18</span>;
+        <span class="k">if</span> (ql &lt;= m) res = <span class="k">min</span>(res, <span class="f">qry</span>(p &lt;&lt; <span class="n">1</span>, l, m, ql, qr));
+        <span class="k">if</span> (qr &gt; m)  res = <span class="k">min</span>(res, <span class="f">qry</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, ql, qr));
+        <span class="k">return</span> res;
+    }
+};</code></pre><table><thead><tr><th id="b61">决策查询形态</th><th id="b62">推荐数据结构</th><th id="b63">单次复杂度</th><th id="b64">典型例题</th></tr></thead><tbody><tr><td id="b65">前缀 <code>[1, x]</code> 最值 / 和</td><td id="b66">树状数组（BIT）</td><td id="b67"><code>O(log V)</code></td><td id="b68">LIS 计数、二维偏序 DP（P3287）</td></tr><tr><td id="b69">任意区间 <code>[L, R]</code> 最值</td><td id="b70">单点修改线段树</td><td id="b71"><code>O(log V)</code></td><td id="b72">带权区间覆盖 DP（P4644）</td></tr><tr><td id="b73">区间加 + 区间最值</td><td id="b74">懒标记线段树</td><td id="b75"><code>O(log V)</code></td><td id="b76">分段补偿最优化 DP（P2605）</td></tr><tr><td id="b77">值域过大（如 <code>10<sup>9</sup></code>）</td><td id="b78">离散化 + 线段树 / 动态开点</td><td id="b79"><code>O(log n)</code></td><td id="b80">大坐标序列 DP</td></tr></tbody></table><figure class="dia dia-btree"><figcaption id="b81">线段树维护区间 [1, 6] 上 dp[x] 最小值（坐标平移后 1 对应 M-1，取 min 合并左右儿子）</figcaption><svg class="btree" viewBox="0 0 612 418" width="612" height="418" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M306.0 48.0 L153.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M153.0 140.0 L102.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 232.0 L51.0 276.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 232.0 L153.0 276.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M153.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 48.0 L459.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M459.0 140.0 L408.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M408.0 232.0 L357.0 276.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M408.0 232.0 L459.0 276.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M459.0 140.0 L561.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="273.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="38.0" text-anchor="middle">[1,6] min=0</text><rect class="bt-box" x="120.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="130.0" text-anchor="middle">[1,3] min=0</text><rect class="bt-box" x="69.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="222.0" text-anchor="middle">[1,2] min=0</text><rect class="bt-box" x="18.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="314.0" text-anchor="middle">1:0</text><rect class="bt-box" x="120.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="314.0" text-anchor="middle">2:1</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">3:3</text><rect class="bt-box" x="426.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="459.0" y="130.0" text-anchor="middle">[4,6] min=3</text><rect class="bt-box" x="375.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="408.0" y="222.0" text-anchor="middle">[4,5] min=3</text><rect class="bt-box" x="324.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="314.0" text-anchor="middle">4:3</text><rect class="bt-box" x="426.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="459.0" y="314.0" text-anchor="middle">5:∞</text><rect class="bt-box" x="528.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="561.0" y="222.0" text-anchor="middle">6:5</text></svg><div class="dnote">样例 [0,0](1), [0,2](3), [3,4](2) 平移 +2 存入 [1..6]：dp[1]=0，dp[2]=1，dp[4]=3，查询 [4,6] 得 3 再加 2 更新 dp[6]=5</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b82"><div class="tq">既然树状数组代码更短、常数更小，为什么区间覆盖 DP 不能用树状数组替代线段树来查 [L - 1, R] 最小值？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能直接替代，因为最小值运算不具备可减性。理由：树状数组只能高效维护从起点出发的前缀 [1, x] 最值；若要查任意 [L, R] 的 min，无法用 min(1..R) 减去 min(1..L-1) 还原，必须借助线段树把区间拆成 O(log n) 个互不相交的子区间分别取 min。常见错路：误把树状数组套在任意区间最值查询上或写错后缀翻转方向。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b83">带权区间覆盖的排序无后效性与线段树转移推导</b><span class="dcover" id="b84">覆盖：按右端点排序无后效性 / 坐标平移与线段树优化</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b85">问题：给定目标时段 <code>[M, E]</code> 与 <code>N</code> 头奶牛，每头奶牛覆盖 <code>[T<sub>1</sub>, T<sub>2</sub>]</code> 花费 <code>S</code>，求完全覆盖 <code>[M, E]</code> 的最小总花费。若定义 <code>f[x]</code> 为恰好覆盖 <code>[M, x]</code> 的最小花费，朴素枚举每头奶牛在 <code>[T<sub>1</sub> - 1, T<sub>2</sub>]</code> 中找最小前驱需 <code>O(N &middot; (E - M))</code>，当 <code>N = 10<sup>4</sup>, E - M = 5 &times; 10<sup>5</sup></code> 时高达 <code>5 &times; 10<sup>9</sup></code>。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b86">① 按右端点升序保证转移无后效性</span></div><p id="b87">先把每头奶牛裁剪到目标范围：<code>l = max(T<sub>1</sub>, M)</code>、<code>r = min(T<sub>2</sub>, E)</code>，忽略 <code>l &gt; r</code> 的无效奶牛。将有效奶牛按右端点 <code>r</code> 从小到大排序：处理当前奶牛 <code>[l, r]</code> 时，所有右端点 <code>&lt; r</code> 的奶牛都已更新完毕，因此最优覆盖到 <code>[l - 1, r]</code> 任意位置 <code>x</code> 的方案都已在 <code>f[x]</code> 中就绪，接上当前奶牛即可覆盖到 <code>r</code>：<code>f[r] = min(f[r], min<sub>x &isin; [l - 1, r]</sub> f[x] + S)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b88">验证：样例 <code>M = 0, E = 4</code>，奶牛按 <code>r</code> 排序为 <code>[0,0](1)</code>、<code>[0,2](3)</code>、<code>[3,4](2)</code>。初始化 <code>f[-1] = 0</code>；第一头查 <code>[-1,0]</code> 得 <code>0</code> 更新 <code>f[0] = 1</code>；第二头查 <code>[-1,2]</code> 得 <code>0</code> 更新 <code>f[2] = 3</code>；第三头查 <code>[2,4]</code> 得 <code>3</code> 更新 <code>f[4] = 5</code>，恰好覆盖 <code>[0,4]</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b89">② 坐标平移与线段树接管区间查询</span></div><p id="b90">因为 <code>l - 1</code> 最小可到 <code>M - 1</code>，把所有时刻统一加上偏移 <code>2 - M</code>，使 <code>M - 1</code> 映射到下标 <code>1</code>、<code>E</code> 映射到 <code>len = E - M + 2</code>。初始化线段树中位置 <code>1</code> 为 <code>0</code>、其余为 <code>INF</code>，对每头排序后的奶牛做一次 <code>qry(l - 1, r)</code> 再做一次单点取 <code>min</code> 更新 <code>upd(r, best + S)</code>，最终读取单点 <code>qry(len, len)</code> 即可。</p><div class="dcheck"><b>验证 / 关键</b><p id="b91">验证：当 <code>M = 0, E = 4</code> 时 <code>len = 6</code>，映射后时刻 <code>-1 &rarr; 1</code>、<code>0 &rarr; 2</code>、<code>2 &rarr; 4</code>、<code>4 &rarr; 6</code>，不再出现负下标。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b92">结论：按右端点排序配合区间最小值线段树，带权区间覆盖的复杂度从 <code>O(N(E - M))</code> 压至 <code>O(N log(E - M))</code>。</p><figure class="dia dia-compare"><figcaption id="b93">朴素枚举前驱 vs 线段树维护区间最值</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">朴素 DP：O(N(E - M))</div><ul><li id="b94">每头奶牛线性扫 [l - 1, r] 找最小 f[x]</li><li id="b95">N=10^4, E-M=5×10^5 时约 5×10^9 次操作（TLE）</li><li id="b96">若不按右端点排序还会漏掉跨牛转移</li></ul></div><div class="dcmp r"><div class="dcmp-h">线段树优化 DP：O(N log(E - M))</div><ul><li id="b97">按右端点升序确保前缀最优解已就绪</li><li id="b98">每次查询与单点更新仅 O(log(E - M)) ≈ 19 步</li><li id="b99">总操作约 2×10^5，毫秒级通过</li></ul></div></div></figure></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b100"><div class="tq">如果存在两头奶牛右端点相同但左端点不同，它们之间的相对顺序会影响答案吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不影响最终答案。理由：右端点同为 r 的两头奶牛 A 和 B，若在最优解中同时选用两者，其中左端点更靠右的那头区间被另一头完全包含，且花费为正，去掉它总花费严格更小，因此最优解绝不会同时选两头右端点相同的奶牛。常见错路：误以为需要按左端点二次排序甚至对同右端点跑多次松弛。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b101">数据结构优化 DP 落地：带权区间覆盖（清理牛棚）</b><span class="cover" id="b102">覆盖：洛谷 P4644 / 线段树优化 DP 落地</span></div><div class="walk-req"><b>需求</b><p id="b103">例题 · [USACO05DEC] Cleaning Shifts S · <a href="https://www.luogu.com.cn/problem/P4644" target="_blank" rel="noopener">洛谷 P4644</a> <span class="badge diff">提高+/省选-</span> —— 给出目标时段 <code>[M, E]</code> 与 <code>N</code> 头奶牛的工作区间 <code>[T<sub>1</sub>, T<sub>2</sub>]</code> 及报酬 <code>S</code>，求完全覆盖 <code>[M, E]</code> 的最小总报酬，无解输出 <code>-1</code>（<code>1 &le; N &le; 10<sup>4</sup></code>，<code>0 &le; M &le; E &le; 5 &times; 10<sup>5</sup></code>）。</p></div><div class="walk-step"><div class="ws-h" id="b104"><span class="ws-n">1</span> ① 裁剪排序与主流程逻辑</div><div class="cap" id="b105">裁剪、平移坐标并按右端点排序</div><pre id="b106"><code><span class="k">struct</span> Cow { <span class="k">int</span> l, r; <span class="k">long</span> <span class="k">long</span> s; };
+<span class="k">vector</span>&lt;Cow&gt; a;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    <span class="k">int</span> l, r; <span class="k">long</span> <span class="k">long</span> s;
+    <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; s;
+    l = <span class="k">max</span>(l, M); r = <span class="k">min</span>(r, E);
+    <span class="k">if</span> (l &lt;= r) a.<span class="k">push_back</span>({l - M + <span class="n">2</span>, r - M + <span class="n">2</span>, s});
+}
+<span class="k">sort</span>(a.<span class="k">begin</span>(), a.<span class="k">end</span>(), [](<span class="k">const</span> Cow&amp; x, <span class="k">const</span> Cow&amp; y) {
+    <span class="k">return</span> x.r &lt; y.r;
+});</code></pre><figure class="dia dia-flow"><figcaption id="b107">P4644 线段树优化 DP 执行主流程</figcaption><div class="dflow"><div class="dn">读入 N, M, E，令 len = E - M + 2</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>l = max(T1, M); r = min(T2, E);</code></div><div class="dt">裁剪到目标范围并平移到 [2, len]</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>sort by r asc; seg.upd(1, 0);</code></div><div class="dt">按右端点排序，初始化虚拟起点 f[M-1] = 0</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>cur = seg.qry(l - 1, r) &lt; INF ?</div><div class="darms"><span class="arm ok"><i>是</i>seg.upd(r, cur + s)</span><span class="arm no"><i>否</i>当前奶牛无法接续，跳过</span></div><div class="dar" aria-hidden="true"></div><div class="dn">查询 seg.qry(len, len)，若为 INF 输出 -1，否则输出该值</div></div></figure><div class="ws-why"><b>为什么</b><p id="b108">先把越界端点裁剪进 <code>[M, E]</code> 再整体加 <code>2 - M</code>，既防止负下标和越界，又保证覆盖到 <code>M</code> 时查询左界 <code>l - 1 = 1</code> 恰好读到虚拟起点 <code>f[M - 1] = 0</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b109"><span class="ws-n">2</span> ② 线段树单点取 min 与区间查 min</div><div class="cap" id="b110">单点取 min 更新</div><pre id="b111"><code><span class="k">void</span> <span class="f">upd</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">long</span> <span class="k">long</span> v) {
+    <span class="k">if</span> (l == r) { tr[p] = <span class="k">min</span>(tr[p], v); <span class="k">return</span>; }
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= m) <span class="f">upd</span>(p &lt;&lt; <span class="n">1</span>, l, m, pos, v);
+    <span class="k">else</span> <span class="f">upd</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, pos, v);
+    tr[p] = <span class="k">min</span>(tr[p &lt;&lt; <span class="n">1</span>], tr[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b112">叶子节点必须写 <code>tr[p] = min(tr[p], v)</code> 而非直接赋值，否则同一右端点后来的较差奶牛会覆盖掉先前更优的花费。</p></div></div><div class="walk-step"><div class="ws-h" id="b113"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b114">完整可编译代码（C++17）</div><pre id="b115"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">struct</span> Cow {
+    <span class="k">int</span> l, r;
+    <span class="k">long</span> <span class="k">long</span> s;
+};
+
+<span class="k">struct</span> SegTree {
+    <span class="k">int</span> n;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; tr;
+    <span class="f">SegTree</span>(<span class="k">int</span> n = <span class="n">0</span>) : <span class="f">n</span>(n), <span class="f">tr</span>(<span class="n">4</span> * n + <span class="n">4</span>, INF) {}
+    <span class="k">void</span> <span class="f">upd</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">if</span> (l == r) {
+            <span class="k">if</span> (v &lt; tr[p]) tr[p] = v;
+            <span class="k">return</span>;
+        }
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (pos &lt;= m) <span class="f">upd</span>(p &lt;&lt; <span class="n">1</span>, l, m, pos, v);
+        <span class="k">else</span> <span class="f">upd</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, pos, v);
+        tr[p] = <span class="k">min</span>(tr[p &lt;&lt; <span class="n">1</span>], tr[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+    }
+    <span class="k">long</span> <span class="k">long</span> <span class="f">qry</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) <span class="k">const</span> {
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> tr[p];
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">long</span> <span class="k">long</span> res = INF;
+        <span class="k">if</span> (ql &lt;= m) res = <span class="k">min</span>(res, <span class="f">qry</span>(p &lt;&lt; <span class="n">1</span>, l, m, ql, qr));
+        <span class="k">if</span> (qr &gt; m)  res = <span class="k">min</span>(res, <span class="f">qry</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, ql, qr));
+        <span class="k">return</span> res;
+    }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, M, E;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; M &gt;&gt; E)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> len = E - M + <span class="n">2</span>;
+    <span class="k">vector</span>&lt;Cow&gt; cows;
+    cows.<span class="f">reserve</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> l, r;
+        <span class="k">long</span> <span class="k">long</span> s;
+        <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; s;
+        l = <span class="k">max</span>(l, M);
+        r = <span class="k">min</span>(r, E);
+        <span class="k">if</span> (l &lt;= r) cows.<span class="k">push_back</span>({l - M + <span class="n">2</span>, r - M + <span class="n">2</span>, s});
+    }
+    <span class="k">sort</span>(cows.<span class="k">begin</span>(), cows.<span class="k">end</span>(), [](<span class="k">const</span> Cow&amp; a, <span class="k">const</span> Cow&amp; b) {
+        <span class="k">return</span> a.r &lt; b.r;
+    });
+    SegTree <span class="f">seg</span>(len);
+    seg.<span class="f">upd</span>(<span class="n">1</span>, <span class="n">1</span>, len, <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; c : cows) {
+        <span class="k">long</span> <span class="k">long</span> best = seg.<span class="f">qry</span>(<span class="n">1</span>, <span class="n">1</span>, len, c.l - <span class="n">1</span>, c.r);
+        <span class="k">if</span> (best &lt; INF) seg.<span class="f">upd</span>(<span class="n">1</span>, <span class="n">1</span>, len, c.r, best + c.s);
+    }
+    <span class="k">long</span> <span class="k">long</span> ans = seg.<span class="f">qry</span>(<span class="n">1</span>, <span class="n">1</span>, len, len, len);
+    <span class="k">cout</span> &lt;&lt; (ans &gt;= INF ? -<span class="n">1</span> : ans) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b116">总时间 <code>O(N log N + N log(E - M))</code>，空间 <code>O(E - M)</code>；若 <code>E - M</code> 达到 <code>10<sup>9</sup></code>，只需把所有 <code>l - 1</code> 和 <code>r</code> 收集离散化即可把值域压回 <code>2N</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b117">竞赛用法：见到「按区间端点排序后，从一段前驱区间取最优值转移」的 DP，直接上单点取最值 + 区间查最值线段树；高频坑点是起点偏移（<code>M - 1</code> 设 <code>0</code> 而非 <code>M</code> 设 <code>0</code>）以及 <code>INF + s</code> 溢出。</p><div class="tags" id="b118"><span>模型：线段树优化 DP</span> <span>O(N log V)</span> <span>坑：虚拟起点 M-1</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b119"><div class="tq">为什么要把虚拟起点 M - 1 设为 0，而不是把 M 设为 0 并让奶牛查询 [l, r]？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：设 f[M] = 0 会把『尚未覆盖时刻 M』误判成已覆盖。理由：若 M = 0 且令 f[0] = 0，此时来一头 [1, 4] 的奶牛去查 [l - 1, r] = [0, 4] 会读到 0 并认为 [0, 4] 已被覆盖，实际上时刻 0 根本没人工作；将起点左移一格设为 f[M - 1] = 0 才严格表示『空前缀覆盖花费为 0』。常见错路：忘记左移起点导致漏覆盖左端点 M。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b120">这一节最容易犯的 4 个错</div><p id="b121"><b>错 1（前缀和取模漏补正数）：</b>模意义下 <code>pre[r] - pre[l - 1]</code> 可能为负，若忘记 <code>+ MOD</code> 再取模会导致后续状态全部变负而 WA。</p><p id="b122"><b>错 2（INF 加法溢出）：</b>线段树把不可达状态设为 <code>LLONG_MAX</code>，后续 <code>best + s</code> 直接回绕成极大负数并被 <code>min</code> 选中；务必使用 <code>4e18</code> 并在转移前判断 <code>best &lt; INF</code>。</p><p id="b123"><b>错 3（离散化漏放转移点）：</b>当值域需要离散化时，除了 <code>r</code>，还必须把查询边界 <code>l - 1</code>（以及起点 <code>M - 1</code>）一并放进离散化数组，否则二分找下标会发生偏移。</p><p id="b124"><b>错 4（单点更新直接覆盖）：</b>多个不同奶牛或状态可能落到同一个决策位置，线段树叶子必须用 <code>min / max</code> 合并，绝不能直接 <code>tr[p] = v</code>。</p></div><div class="reproduce"><div class="rt" id="b125">自己动手复现</div><p id="b126">合上代码独立默写 P2513 的滚动前缀和转移与 P4644 的区间最小值线段树，各自用暴力 O(n^2) 对拍 500 组随机小数据。</p><p id="b127">尝试把 P4644 里的坐标平移改为对 {M - 1, l - 1, r, E} 离散化，验证当 M = 0, E = 10^9 时代码依然毫秒通过。</p></div><div class="mathcard"><div class="mt" id="b128">数学补给 · 数学补给：DP 转移代数结构与空间估算</div><p id="b129">从代数角度看，内层转移能否被某种数据结构加速，取决于聚合运算 <code>&oplus;</code> 的性质：若 <code>&oplus;</code> 构成<b>阿贝尔群</b>（如模加法、异或，存在逆元），任意区间查询都能由两个前缀相减 <code>O(1)</code> 解决；若 <code>&oplus;</code> 仅构成<b>幺半群</b>（如 <code>min / max</code> 无逆元），前缀查询可用树状数组 <code>O(log V)</code>，任意区间查询则需线段树把区间分解为不超过 <code>2 log<sub>2</sub> V</code> 个节点聚合。</p><p id="b130">空间估算：当线段树值域 <code>V = 5 &times; 10<sup>5</sup></code> 时，4 倍数组长度约 <code>2 &times; 10<sup>6</sup></code>，存放 <code>long long</code>（8 字节）约占 <code>16 MB</code>；二维树状数组在 <code>K = 500, H = 5500</code> 时存放 <code>int</code>（4 字节）约占 <code>505 &times; 5505 &times; 4 B &approx; 11.1 MB</code>，均远低于常规 128 MB 上限。</p></div><div class="box tip"><div class="t" id="b131">自测：能全部回答再进下一节</div><ul><li id="b132">能一眼区分什么时候用滚动数组、什么时候用前缀和、什么时候必须上树状数组或线段树。</li><li id="b133">能在 5 分钟内写出无 Bug 的区间最小值线段树与取模前缀和 DP，不犯负余数与 INF 溢出错误。</li><li id="b134">做区间覆盖或带补偿代价的分段 DP 时，知道如何构造虚拟起点、按右端点排序并利用懒标记维护前驱增量。</li></ul></div><div class="challenge"><div class="ct" id="b135">挑战题 · [SCOI2014] 方伯伯的玉米田</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b136">洛谷 P3287</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P3287" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b137">给定长度为 <code>N</code> 的序列 <code>a<sub>1..N</sub></code>，最多执行 <code>K</code> 次操作，每次选一段区间 <code>[L, R]</code> 将区间内所有数加 <code>1</code>；之后可任意删除元素，使剩余元素单调不下降。求最多保留多少个元素（<code>2 &le; N &lt; 10<sup>4</sup></code>，<code>2 &le; K &le; 500</code>，<code>1 &le; a<sub>i</sub> &le; 5000</code>）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b138">贪心思考：如果某次拔高操作只作用到下标 R < N，把它的右端点延伸到 N 会让答案变差吗？</p><p id="b139">确定每次操作右端点必为 N 后，前 i 株玉米被拔高的总次数一定随下标单调不减，可以把 (拔高次数, 最终高度) 看成二维偏序！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b140"><b>性质压缩</b>：把任意区间操作 [L, R] 延长为后缀 [L, N]，区间内所有相对大小不变，右侧元素整体抬高不会破坏已选不下降子序列，且给右侧留出更大空间，因此最优解中所有操作右端点均可取 N。</p><p id="b141"><b>状态设计</b>：设 f[i][j] 表示以第 i 株玉米结尾、且该株共被拔高 j 次时的最长不下降子序列长度。因为操作都是后缀加，前驱 p < i 被拔高次数 q 必满足 q <= j，且最终高度满足 a[p] + q <= a[i] + j。</p><p id="b142"><b>二维树状数组优化</b>：按 i 从 1 到 N 枚举，内层倒序枚举 j = K..0（防同一株玉米自我转移），用二维树状数组维护 (j + 1, a[i] + j) 的前缀最大值，单次转移 O(log K log(A + K))，总时间 O(NK log K log(A + K))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b143">参考代码</div><pre id="b144"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">int</span> MAXK = <span class="n">505</span>;
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">int</span> MAXH = <span class="n">5505</span>;
+
+<span class="k">int</span> bit[MAXK][MAXH];
+<span class="k">int</span> maxK, maxH;
+
+<span class="k">void</span> <span class="f">upd</span>(<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> val) {
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &lt;= maxK; i += i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &lt;= maxH; j += j &amp; -j)
+            <span class="k">if</span> (val &gt; bit[i][j]) bit[i][j] = val;
+}
+
+<span class="k">int</span> <span class="f">qry</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &gt; <span class="n">0</span>; i -= i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &gt; <span class="n">0</span>; j -= j &amp; -j)
+            <span class="k">if</span> (bit[i][j] &gt; res) res = bit[i][j];
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(n + <span class="n">1</span>);
+    <span class="k">int</span> mxA = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        mxA = <span class="k">max</span>(mxA, a[i]);
+    }
+    maxK = k + <span class="n">1</span>;
+    maxH = mxA + k;
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = k; j &gt;= <span class="n">0</span>; --j) {
+            <span class="k">int</span> cur = <span class="f">qry</span>(j + <span class="n">1</span>, a[i] + j) + <span class="n">1</span>;
+            <span class="k">if</span> (cur &gt; ans) ans = cur;
+            <span class="f">upd</span>(j + <span class="n">1</span>, a[i] + j, cur);
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b145">关键片段拆解</div><table class="lines"><thead><tr><th id="b146">片段</th><th id="b147">作用</th></tr></thead><tbody><tr><td id="b148"><code>for (int j = k; j &gt;= 0; --j)</code></td><td id="b149">倒序枚举拔高次数，保证查询到的 (q <= j) 全部来自之前的玉米 p < i，不会把第 i 株自身重复计数。</td></tr><tr><td id="b150"><code>upd(j + 1, a[i] + j, cur)</code></td><td id="b151">第一维偏移 +1 避免 j = 0 时树状数组死循环；第二维范围是 max(a_i) + k <= 5500。</td></tr></tbody></table><div class="box warn"><div class="t" id="b152">这题最容易错的地方</div><ul><li id="b153">忘记把第一维 j 平移为 j + 1，导致树状数组在 x = 0 处死循环。</li><li id="b154">内层把 j 写成正序 0..k，导致同一株玉米在同一位置被多次累加进子序列。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b155">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b156">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b157">挑战 2 · [ZJOI2010] 基站选址</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b158">洛谷 P2605</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P2605" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b159">直线上有 <code>N</code> 个村庄（位置 <code>D<sub>1..N</sub></code> 递增，<code>D<sub>1</sub> = 0</code>），最多建 <code>K</code> 个基站。第 <code>i</code> 村建站费用 <code>C<sub>i</sub></code>，覆盖半径 <code>S<sub>i</sub></code>（只要有基站落在 <code>[D<sub>i</sub> - S<sub>i</sub>, D<sub>i</sub> + S<sub>i</sub>]</code> 内即被覆盖），未被覆盖需付补偿费 <code>W<sub>i</sub></code>。求最小总费用（<code>K &le; N &le; 2 &times; 10<sup>4</sup></code>，<code>K &le; 100</code>）。</p></div><div class="cap" id="b160">样例</div><div class="csample">输入：
+3 2
+1 2
+2 3 2
+1 1 0
+10 20 30
+
+输出：
+4</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b161">在最右侧加一个距离为 +∞、建站费用 0 的哨兵村庄 N + 1，把「最多建 K 个」统一成「最后一个基站恰好建在 N + 1」。</p><p id="b162">对每个村庄 v 二分出能覆盖它的最左/最右基站编号 [st_v, ed_v]；当枚举当前基站位置 i 跨过 ed_v 时，哪些前驱决策 j 会从此多付出 W_v 的补偿费？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b163"><b>分层状态与哨兵</b>：在 N + 1 处放哨兵（D = +∞, C = 0, S = 0, W = 0），枚举建了 p = 1..K + 1 个基站且第 p 个在 i 处：f[p][i] = min_{j < i} { f[p - 1][j] + cost(j, i) } + C[i]，其中 cost(j, i) 是落在 (j, i) 之间且既不被 j 也不被 i 覆盖的村庄补偿费总和。</p><p id="b164"><b>区间加懒标记线段树</b>：预处理每个村庄 v 被覆盖的基站下标区间 [st_v, ed_v]。在固定层 p 从左到右扫描 i 时，用线段树维护每个前驱 j 的当前值 f[p - 1][j] + cost(j, i)。查询 [1, i - 1] 最小值即可算出 f[p][i]。</p><p id="b165"><b>增量维护 cost</b>：当 i 即将右移到 i + 1 时，所有满足 ed_v == i 的村庄 v 不再可能被未来位置 > i 的基站覆盖，因此凡是前驱 j < st_v 的决策都必定要支付 W_v；直接对线段树区间 [1, st_v - 1] 加上 W_v。总时间 O(NK log N)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b166">参考代码</div><pre id="b167"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">struct</span> SegTree {
+    <span class="k">int</span> n;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; mn, tag;
+    <span class="f">SegTree</span>(<span class="k">int</span> n = <span class="n">0</span>) : <span class="f">n</span>(n), <span class="f">mn</span>(<span class="n">4</span> * n + <span class="n">4</span>, INF), <span class="f">tag</span>(<span class="n">4</span> * n + <span class="n">4</span>, <span class="n">0</span>) {}
+    <span class="k">void</span> <span class="f">build</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&amp; a) {
+        tag[p] = <span class="n">0</span>;
+        <span class="k">if</span> (l == r) { mn[p] = a[l]; <span class="k">return</span>; }
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="f">build</span>(p &lt;&lt; <span class="n">1</span>, l, m, a);
+        <span class="f">build</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, a);
+        mn[p] = <span class="k">min</span>(mn[p &lt;&lt; <span class="n">1</span>], mn[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+    }
+    <span class="k">void</span> <span class="f">push</span>(<span class="k">int</span> p) {
+        <span class="k">if</span> (tag[p]) {
+            <span class="k">long</span> <span class="k">long</span> t = tag[p];
+            mn[p &lt;&lt; <span class="n">1</span>] += t; tag[p &lt;&lt; <span class="n">1</span>] += t;
+            mn[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>] += t; tag[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>] += t;
+            tag[p] = <span class="n">0</span>;
+        }
+    }
+    <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">if</span> (ql &gt; qr) <span class="k">return</span>;
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) { mn[p] += v; tag[p] += v; <span class="k">return</span>; }
+        <span class="f">push</span>(p);
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (ql &lt;= m) <span class="f">add</span>(p &lt;&lt; <span class="n">1</span>, l, m, ql, qr, v);
+        <span class="k">if</span> (qr &gt; m)  <span class="f">add</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, ql, qr, v);
+        mn[p] = <span class="k">min</span>(mn[p &lt;&lt; <span class="n">1</span>], mn[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+    }
+    <span class="k">long</span> <span class="k">long</span> <span class="f">qry</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+        <span class="k">if</span> (ql &gt; qr) <span class="k">return</span> INF;
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> mn[p];
+        <span class="f">push</span>(p);
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">long</span> <span class="k">long</span> res = INF;
+        <span class="k">if</span> (ql &lt;= m) res = <span class="k">min</span>(res, <span class="f">qry</span>(p &lt;&lt; <span class="n">1</span>, l, m, ql, qr));
+        <span class="k">if</span> (qr &gt; m)  res = <span class="k">min</span>(res, <span class="f">qry</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, ql, qr));
+        <span class="k">return</span> res;
+    }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">d</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">c</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">s</span>(n + <span class="n">2</span>, <span class="n">0</span>), <span class="f">w</span>(n + <span class="n">2</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; d[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; c[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; s[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; w[i];
+    <span class="k">int</span> m = n + <span class="n">1</span>;
+    d[m] = (<span class="k">long</span> <span class="k">long</span>)<span class="n">4e9</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">st</span>(m + <span class="n">1</span>), <span class="f">ed</span>(m + <span class="n">1</span>);
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">endAt</span>(m + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        st[i] = <span class="k">int</span>(<span class="k">lower_bound</span>(d.<span class="k">begin</span>() + <span class="n">1</span>, d.<span class="k">begin</span>() + n + <span class="n">1</span>, d[i] - s[i]) - d.<span class="k">begin</span>());
+        ed[i] = <span class="k">int</span>(<span class="k">upper_bound</span>(d.<span class="k">begin</span>() + <span class="n">1</span>, d.<span class="k">begin</span>() + n + <span class="n">1</span>, d[i] + s[i]) - d.<span class="k">begin</span>()) - <span class="n">1</span>;
+        endAt[ed[i]].<span class="k">push_back</span>(i);
+    }
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">f</span>(m + <span class="n">1</span>, INF), <span class="f">nf</span>(m + <span class="n">1</span>, INF);
+    <span class="k">long</span> <span class="k">long</span> unpaid = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        f[i] = unpaid + c[i];
+        <span class="k">for</span> (<span class="k">int</span> v : endAt[i]) unpaid += w[v];
+    }
+    <span class="k">long</span> <span class="k">long</span> ans = f[m];
+    SegTree <span class="f">seg</span>(m);
+    <span class="k">for</span> (<span class="k">int</span> p = <span class="n">2</span>; p &lt;= k + <span class="n">1</span>; ++p) {
+        seg.<span class="f">build</span>(<span class="n">1</span>, <span class="n">1</span>, m, f);
+        <span class="k">fill</span>(nf.<span class="k">begin</span>(), nf.<span class="k">end</span>(), INF);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+            <span class="k">if</span> (i &gt;= p) {
+                <span class="k">long</span> <span class="k">long</span> best = seg.<span class="f">qry</span>(<span class="n">1</span>, <span class="n">1</span>, m, <span class="n">1</span>, i - <span class="n">1</span>);
+                <span class="k">if</span> (best &lt; INF) nf[i] = best + c[i];
+            }
+            <span class="k">for</span> (<span class="k">int</span> v : endAt[i]) {
+                <span class="k">if</span> (st[v] &gt; <span class="n">1</span>) seg.<span class="f">add</span>(<span class="n">1</span>, <span class="n">1</span>, m, <span class="n">1</span>, st[v] - <span class="n">1</span>, w[v]);
+            }
+        }
+        f.<span class="k">swap</span>(nf);
+        ans = <span class="k">min</span>(ans, f[m]);
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b168">关键片段拆解</div><table class="lines"><thead><tr><th id="b169">片段</th><th id="b170">作用</th></tr></thead><tbody><tr><td id="b171"><code>st[i] / ed[i] 二分边界</code></td><td id="b172">用 lower_bound 找第一个 >= D[i] - S[i] 的基站，upper_bound - 1 找最后一个 <= D[i] + S[i] 的基站，范围严格限定在 1..n。</td></tr><tr><td id="b173"><code>for (int v : endAt[i]) seg.add(..., 1, st[v] - 1, w[v])</code></td><td id="b174">所有在 i 处失效的村庄，其补偿费必须在算完 nf[i] 之后再加到 [1, st[v] - 1]，供后续 i + 1..m 的转移查询。</td></tr></tbody></table><div class="box warn"><div class="t" id="b175">这题最容易错的地方</div><ul><li id="b176">忘记在 n + 1 放哨兵导致右侧未被覆盖的村庄漏算补偿费，或把哨兵距离设得不够大（D_i + S_i 最大 2e9，哨兵距离需 >= 4e9）。</li><li id="b177">内层循环在 i < p 时跳过 endAt[i] 的区间加，导致前面失效村庄的补偿费漏加给后续状态。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b178">延伸阅读 / 参考</div><ul><li id="b179">OI Wiki · 动态规划优化（前缀和 / 数据结构）</li><li id="b180">《算法竞赛进阶指南》0x59 单调队列与数据结构优化 DP</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">从滚动数组降维、前缀和消去区间求和，进阶到树状数组与线段树维护非单调决策区间最值，建立 DP 优化的第一道方法论底座。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 降维与前缀和优化：消除多余空间维并把区间求和压到 O(1)</a><a class="rt-i lv1" href="#b29" data-t="b29">推导 · 逆序对数列的前缀和与降维推导：把 O(nk^2) 压到 O(nk)</a><a class="rt-i lv1" href="#b40" data-t="b40">落地 · 用法 · 前缀和优化 DP：逆序对数列计数</a><a class="rt-i lv1" href="#b53" data-t="b53">说明 · 数据结构优化 DP：用线段树 / 树状数组维护非单调决策最值</a><a class="rt-i lv1" href="#b83" data-t="b83">推导 · 带权区间覆盖的排序无后效性与线段树转移推导</a><a class="rt-i lv1" href="#b101" data-t="b101">落地 · 数据结构优化 DP 落地：带权区间覆盖（清理牛棚）</a><a class="rt-i lv2" href="#b120" data-t="b120">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b125" data-t="b125">自己动手复现</a><a class="rt-i lv1" href="#b128" data-t="b128">数学补给 · 数学补给：DP 转移代数结构与空间估算</a><a class="rt-i lv2" href="#b131" data-t="b131">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b135" data-t="b135">挑战题 · [SCOI2014] 方伯伯的玉米田</a><a class="rt-i lv1" href="#b157" data-t="b157">挑战 2 · [ZJOI2010] 基站选址</a><a class="rt-i lv2" href="#b178" data-t="b178">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="132.html">← 132 动态 DP（DDP）：广义矩阵乘法与树链剖分</a><a href="134.html">134 DP 优化（二）：矩阵快速幂加速递推与 DP →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

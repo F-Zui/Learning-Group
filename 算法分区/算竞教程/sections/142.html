@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>博弈树与极大极小搜索（Minimax） · 算竞教程</title>
+<meta name="description" content="掌握零和完全信息博弈的博弈树建模、记忆化 Minimax、有环步数截断与博弈树约简技巧。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="142" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 142 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>142 · 博弈树与极大极小搜索（Minimax）</h1><div class="sub" id="b0">掌握零和完全信息博弈的博弈树建模、记忆化 Minimax、有环步数截断与博弈树约简技巧。</div><div class="meta"><span class="badge diff">提高</span><span>预计 70 分钟</span><span>博弈树</span><span>极大极小搜索</span><span>估价函数</span></div><p id="b1">当博弈不再满足公平组合游戏假设——例如双方走法不对称、目标是最大化净得分差或最优化追逃步数时，SG 异或和不再适用。本节围绕两大主题展开：一是通用求解引擎<b>博弈树与记忆化极大极小搜索（Minimax）</b>（含带环追逃的步数分层破环）；二是在大规模博弈树上利用<b>主动权剪枝（欧几里得博弈）</b>跳过整棵子树。</p><div class="quote" id="b2">零和博弈中，先手每一步都在后继中选最大值（MAX），后手每一步都在后继中选最小值（MIN），交替回传即得博弈树精确值。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">博弈树与极大极小搜索（Minimax）</b><span class="icover" id="b4">覆盖：博弈树 / Minimax 方程 / 破环策略</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">将两人轮流行动、信息公开的零和博弈展开为<b>博弈树</b>：叶节点标注先手视角的终局收益 V(s)（胜负、分差或步数），非叶节点按回合交替取后继最大（MAX 层）或最小（MIN 层）回传。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">精确求解无环 DAG 得分博弈（直接记忆化 f[state]）；</li><li id="b7">通过把步数 step 纳入状态展开为分层 DAG，精确求解有环棋盘追逃步数博弈；</li><li id="b8">对超大规模棋类可配合固定深度截断与启发式估价函数 eval(s) 近似决策。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><figure class="dia dia-btree"><figcaption id="b9">MAX / MIN 交替博弈树回传得分示意（叶节点为先手最终净得分）</figcaption><svg class="btree" viewBox="0 0 408 326" width="408" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="162.0" y="73.0" text-anchor="middle">选左</text><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M204.0 48.0 L306.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="264.0" y="73.0" text-anchor="middle">选右</text><path class="bt-edge" d="M306.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L357.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">MAX: 3</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">MIN: 3</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">叶: 3</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">叶: 5</text><rect class="bt-box" x="273.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="130.0" text-anchor="middle">MIN: 2</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">叶: 2</text><rect class="bt-box" x="324.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="222.0" text-anchor="middle">叶: 9</text></svg><div class="dnote">右子树虽有最高分 9，但若先手走右，后手（MIN）必选 2；因此先手（MAX）选左支稳拿 3 分。</div></figure><div class="cap" id="b10">Minimax 递推方程</div><pre id="b11"><code><span class="c">// 先手回合（MAX 层）：V(s) = max_{t ∈ Next(s)} V(t)</span>
+<span class="c">// 后手回合（MIN 层）：V(s) = min_{t ∈ Next(s)} V(t)</span></code></pre><table><thead><tr><th id="b12">状态图结构</th><th id="b13">求解策略</th><th id="b14">典型场景</th></tr></thead><tbody><tr><td id="b15">无环 DAG（步数严格递增）</td><td id="b16">直接记忆化 f[state]，无需记步数</td><td id="b17">取石子、填格子（如 P4363 一双木棋）</td></tr><tr><td id="b18">有环图且已知最优步数上界 K</td><td id="b19">步数纳入状态 f[step][state]，step &gt; K 截断返回 INF</td><td id="b20">棋盘追逃（如 P4576 棋盘游戏）</td></tr><tr><td id="b21">有环图且只判胜负/平局</td><td id="b22">逆向拓扑 BFS（Retrograde Analysis），未入队即平局</td><td id="b23">象棋残局、网格追逃判平局</td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b24"><div class="tq">有人把 Minimax 写成统一的 Negamax（负极大值）形式：V(s) = max_{t} (-V(t))，这种写法在什么条件下等价于标准 Minimax？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：仅当博弈严格零和且收益值对双方呈相反数对称（即先手得 +v 等价于后手得 -v）时才完全等价。理由：在得分差博弈（如 P4363，先手得分减后手得分）中，交换视角恰好把分差取反，因此 min(f) = -max(-f)，Negamax 能省去一半代码分支；但在步数追逃博弈（如 P4576）中，目标值「总步数」对双方同号（先手要最大化总步数，后手要最小化总步数，不存在取反含义），若强行加负号会破坏步数累加语义。常见错路：在步数类博弈中套用 Negamax 模板导致步数相抵出错。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b25">从博弈树交替回传到有环追逃的步数分层截断</b><span class="dcover" id="b26">覆盖：记忆化 Minimax / 步数分层破环</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b27">问题：朴素展开博弈树是指数级的 O(b^d)，而且棋盘追逃中棋子可以来回兜圈形成状态环，直接记忆化会死循环，怎么安全求解？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b28">第一步：状态重叠合并与步数分层破环</span></div><p id="b29">不同走法顺序常到达同一局面，记忆化可把复杂度压至「状态总数 × 转移数」。若状态图有环且已知最优步数上界 K，把已走步数 <code>step</code> 加入状态（<code>f[step][state]</code>）：每次转移 step 严格 +1，有环图瞬间展开为分层 DAG，彻底消除环路。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：在 P4576 中，step 奇偶性同时唯一决定当前执棋方，连回合标记维都可以省掉。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b31">第二步：截断值 INF 的极值方向校验</span></div><p id="b32">当 <code>step &gt; K</code> 触发截断时，返回值必须与必胜/必败双方的优化方向一致：追捕方（MIN）希望步数尽量小、逃跑方（MAX）希望步数尽量大，故超界返回 <code>+INF</code>，逼迫 MIN 层主动避开超时分支，从而导出真实最短抓捕步数。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：若使用 <code>short</code> 压缩内存，INF 须留足加法余量（如取 10000 并对 <code>best + 1</code> 钳位），避免 32767 + 1 溢出变负。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b34">结论：无环小状态直接记忆化 Minimax；有环步数博弈按上界 K 做步数分层截断并校准 INF 方向，即可 O(K · 状态数 · 转移数) 精确求解。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b35"><div class="tq">在带环的棋盘追逃题（如 P4576）中，如果把 step > 3*n 时的截断返回值从 INF 误写成 0，会导致什么后果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：白棋（逃跑方）不会想走长路，而黑棋（追捕方）反而会故意拖满 3n 步去骗取返回值 0，彻底算错答案。理由：在追逃步数博弈中，黑棋是 MIN 层，目标是用尽可能少的步数抓到白棋；如果超步数返回 0（比任何正步数都小），MIN 层就会把「拖延超时」当成最优解疯狂选择，导致结果永远输出 0 或严重偏小！设为 +INF 后，MAX 层（白棋）乐于逃跑超时，而 MIN 层（黑棋）必然尽力回避 +INF，从而逼出真实的最短抓捕步数。常见错路：随手写 return 0 截断边界，未核对截断值对 MAX 和 MIN 的导向。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b36">棋盘游戏：有环追逃的步数分层记忆化 Minimax</b><span class="cover" id="b37">覆盖：洛谷 P4576 / 记忆化 Minimax / 有环破环</span></div><div class="walk-req"><b>需求</b><p id="b38">例题 · [CQOI2013] 棋盘游戏 · <a href="https://www.luogu.com.cn/problem/P4576" target="_blank" rel="noopener">洛谷 P4576</a> <span class="badge diff">省选-</span> —— n × n（n ≤ 20）棋盘上白先手每次走 1 格、黑后手每次走 1 或 2 格，走到对方格吃子获胜；必胜方求最少步、必败方求最多步，输出胜方与总步数。</p><div class="cap" id="b39">样例</div><pre id="b40"><code>输入：
+<span class="n">2</span> <span class="n">1</span> <span class="n">1</span> <span class="n">2</span> <span class="n">2</span>
+
+输出：
+BLACK <span class="n">2</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b41"><span class="ws-n">1</span> ① 首步吃子特判与 3n 步数分层边界</div><p id="b42">初始曼哈顿距离为 1 时白棋 1 步直接吃子（输出 <code>WHITE 1</code>）；否则黑棋机动性更强必胜，且最坏总步数不超过 3n（≤ 60）。两棋重合瞬间：偶数 step 说明上一步黑吃白，返回 0；奇数 step 说明上一步白吃黑，返回 INF 让黑棋 MIN 层回避。</p><div class="cap" id="b43">胜负特判与重合边界</div><pre id="b44"><code><span class="k">if</span> (<span class="k">abs</span>(r1 - r2) + <span class="k">abs</span>(c1 - c2) == <span class="n">1</span>) {
+    <span class="k">cout</span> &lt;&lt; <span class="s">"WHITE 1\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}
+<span class="c">// 递归边界：if (step &gt; 3 * n) return INF;</span>
+<span class="c">// if (r1 == r2 &amp;&amp; c1 == c2) return (step % 2 == 0) ? 0 : INF;</span></code></pre><figure class="dia dia-flow"><figcaption id="b45">记忆化 Minimax 追逃搜索流程（P4576）</figcaption><div class="dflow"><div class="dn">判断初始曼哈顿距离是否为 1，若是直接输出 WHITE 1</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>step &gt; 3 * n？</div><div class="darms"><span class="arm ok"><i>是</i>返回 INF（防止白棋兜圈死循环）</span><span class="arm no"><i>否</i>继续检查重合终局</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>两棋子重合（r1 == r2 &amp;&amp; c1 == c2）？</div><div class="darms"><span class="arm ok"><i>是</i>偶数步黑吃白返回 0；奇数步白吃黑返回 INF</span><span class="arm no"><i>否</i>查记忆化表 f[step][r1][c1][r2][c2]</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>step % 2 == 0（白棋回合 / MAX 层）？</div><div class="darms"><span class="arm ok"><i>是</i>枚举白棋 4 方向走 1 格，取所有子状态最大值 + 1</span><span class="arm no"><i>否</i>枚举黑棋 4 方向走 1 或 2 格，取所有子状态最小值 + 1</span></div><div class="dar" aria-hidden="true"></div><div class="dn">写入记忆化数组并返回结果</div></div></figure><div class="ws-why"><b>为什么</b><p id="b46">step 从 0 开始每步 +1，偶白奇黑自动确定执棋方；黑棋走 2 格时若第 1 格就是白棋，走 1 格已吃子返回 0，无需额外判阻挡。</p></div></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">2</span> ② MAX/MIN 记忆化转移与 short 内存压缩</div><p id="b48">白棋层从 <code>best = 0</code> 取 max，黑棋层从 <code>best = INF</code> 取 min，结果用 <code>min&lt;short&gt;(INF, best + 1)</code> 钳位。数组开 <code>short f[63][21][21][21][21]</code> 仅占约 24 MB。</p><div class="cap" id="b49">MAX 层转移片段</div><pre id="b50"><code><span class="k">short</span> &amp;res = f[step][r1][c1][r2][c2];
+<span class="k">if</span> (res != -<span class="n">1</span>) <span class="k">return</span> res;
+<span class="k">if</span> (step % <span class="n">2</span> == <span class="n">0</span>) { <span class="c">// 白棋 MAX</span>
+    <span class="k">short</span> best = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> d = <span class="n">0</span>; d &lt; <span class="n">4</span>; ++d) {
+        <span class="k">int</span> nr = r1 + dx[d], nc = c1 + dy[d];
+        <span class="k">if</span> (<span class="f">ok</span>(nr, nc)) best = <span class="k">max</span>(best, <span class="f">dfs</span>(step + <span class="n">1</span>, nr, nc, r2, c2));
+    }
+    <span class="k">return</span> res = <span class="k">min</span>&lt;<span class="k">short</span>&gt;(INF, best + <span class="n">1</span>);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b51">用 <code>short</code>（INF = 10000）使数组体积减半、缓存命中率大幅提升，同时避免 <code>best + 1</code> 溢出。</p></div></div><div class="walk-step"><div class="ws-h" id="b52"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b53">洛谷 P4576 完整代码</div><pre id="b54"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">short</span> INF = <span class="n">10000</span>;
+<span class="k">const</span> <span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
+<span class="k">const</span> <span class="k">int</span> dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
+
+<span class="k">int</span> n;
+<span class="k">short</span> f[<span class="n">63</span>][<span class="n">21</span>][<span class="n">21</span>][<span class="n">21</span>][<span class="n">21</span>];
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">ok</span>(<span class="k">int</span> r, <span class="k">int</span> c) {
+    <span class="k">return</span> r &gt;= <span class="n">1</span> &amp;&amp; r &lt;= n &amp;&amp; c &gt;= <span class="n">1</span> &amp;&amp; c &lt;= n;
+}
+
+<span class="k">short</span> <span class="f">dfs</span>(<span class="k">int</span> step, <span class="k">int</span> r1, <span class="k">int</span> c1, <span class="k">int</span> r2, <span class="k">int</span> c2) {
+    <span class="k">if</span> (step &gt; <span class="n">3</span> * n) <span class="k">return</span> INF;
+    <span class="k">if</span> (r1 == r2 &amp;&amp; c1 == c2) <span class="k">return</span> (step % <span class="n">2</span> == <span class="n">0</span>) ? <span class="n">0</span> : INF;
+    <span class="k">short</span> &amp;res = f[step][r1][c1][r2][c2];
+    <span class="k">if</span> (res != -<span class="n">1</span>) <span class="k">return</span> res;
+    <span class="k">if</span> (step % <span class="n">2</span> == <span class="n">0</span>) {
+        <span class="k">short</span> best = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> d = <span class="n">0</span>; d &lt; <span class="n">4</span>; ++d) {
+            <span class="k">int</span> nr = r1 + dx[d], nc = c1 + dy[d];
+            <span class="k">if</span> (<span class="f">ok</span>(nr, nc)) {
+                best = <span class="k">max</span>(best, <span class="f">dfs</span>(step + <span class="n">1</span>, nr, nc, r2, c2));
+            }
+        }
+        <span class="k">return</span> res = <span class="k">min</span>&lt;<span class="k">short</span>&gt;(INF, best + <span class="n">1</span>);
+    } <span class="k">else</span> {
+        <span class="k">short</span> best = INF;
+        <span class="k">for</span> (<span class="k">int</span> len = <span class="n">1</span>; len &lt;= <span class="n">2</span>; ++len) {
+            <span class="k">for</span> (<span class="k">int</span> d = <span class="n">0</span>; d &lt; <span class="n">4</span>; ++d) {
+                <span class="k">int</span> nr = r2 + dx[d] * len, nc = c2 + dy[d] * len;
+                <span class="k">if</span> (<span class="f">ok</span>(nr, nc)) {
+                    best = <span class="k">min</span>(best, <span class="f">dfs</span>(step + <span class="n">1</span>, r1, c1, nr, nc));
+                }
+            }
+        }
+        <span class="k">return</span> res = <span class="k">min</span>&lt;<span class="k">short</span>&gt;(INF, best + <span class="n">1</span>);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> r1, c1, r2, c2;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; r1 &gt;&gt; c1 &gt;&gt; r2 &gt;&gt; c2)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (<span class="k">abs</span>(r1 - r2) + <span class="k">abs</span>(c1 - c2) == <span class="n">1</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"WHITE 1\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">memset</span>(f, -<span class="n">1</span>, <span class="k">sizeof</span>(f));
+    <span class="k">cout</span> &lt;&lt; <span class="s">"BLACK "</span> &lt;&lt; <span class="f">dfs</span>(<span class="n">0</span>, r1, c1, r2, c2) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b55">时间 O(n⁵)（n = 20 实测约 50 ms），空间约 24 MB。样例 (2,1,1,2,2) 白走 1 步后黑 1 步吃掉，输出 BLACK 2。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b56">竞赛用法：不对称棋盘追逃或步数最优化博弈，走「步数上界分层 + 记忆化 Minimax」；关键是校准 INF 方向与控制高维数组内存。</p><div class="tags" id="b57"><span>模型：记忆化 Minimax</span> <span>O(n^5)</span> <span>坑：截断值符号与内存</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b58"><div class="tq">在 P4576 的代码中，如果把数组 f 的类型改成 int，再把 step 上限写成 4 * n（81），内存会占用多少？会不会超限？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：81 × 21^4 × 4 字节 ≈ 63 MB，虽未超常见的 128 MB，但缓存命中率明显下降、初始化 memset 时间也会翻倍。理由：21^4 = 194,481，乘以 81 约 1.575 × 10^7 个元素，每个 int 占 4 字节约 63 MB；而使用 short（2 字节）且将上界控制在 3n = 60 时，总数组仅 63 × 194,481 × 2 ≈ 24.5 MB，memset 与随机访存都要快得多。常见错路：开成 long long 或者额外多开一维 [2] 记录回合，导致内存直接飙升到 250 MB 以上而 MLE。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b59">博弈树的主动权剪枝（策略窃取与欧几里得博弈）</b><span class="icover" id="b60">覆盖：策略窃取 / 主动权剪枝 / 欧几里得博弈</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b61">在规模高达 10⁹ 的博弈树中无法逐态展开，但若某节点既能直达目标态 X，又能先走一步强迫对手唯一走向 X，则当前玩家掌握绝对主动权，该节点无需展开子树即可直接判为必胜态。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b62">O(log min(a, b)) 求解欧几里得博弈（两数轮流减较小数的正整数倍）；</li><li id="b63">识别博弈树中的支配结构，把指数级搜索约简为对数级强制链。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b64">欧几里得博弈最小骨架</div><pre id="b65"><code><span class="k">bool</span> <span class="f">first_win</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b) {
+    <span class="k">if</span> (a &lt; b) <span class="k">swap</span>(a, b);
+    <span class="k">if</span> (b == <span class="n">0</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">if</span> (a % b == <span class="n">0</span> || a / b &gt;= <span class="n">2</span>) <span class="k">return</span> <span class="k">true</span>;
+    <span class="k">return</span> !<span class="f">first_win</span>(b, a - b);
+}</code></pre></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b66">欧几里得博弈中 a &gt;= 2b 必胜与 O(log n) 复杂度的推导</b><span class="dcover" id="b67">覆盖：主动权判定 / 欧几里得博弈推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b68">问题：两正整数 (a, b) 可达 2 × 10⁹，每次从大数减去小数的正整数倍，为何不需要搜索所有倍数？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b69">第一步：a &gt;= 2b 时的双路主动权（策略窃取）</span></div><p id="b70">设 a &gt;= b &gt; 0，r = a mod b。若 r = 0 一步归零必胜；若 r &gt; 0 且 a &gt;= 2b，当前玩家既可直接走到 <code>X = (b, r)</code>，也可留一个 b 走到 <code>(b + r, b)</code>——而后者因 b + r &lt; 2b 迫使对手唯一走到 X！无论 X 是胜态还是败态，当前玩家总能把败态留给对手，故必胜，完全不必计算 X。</p><div class="dcheck"><b>验证 / 关键</b><p id="b71">验证：(25, 7) 中 25/7 = 3 ≥ 2，先手可选 (7, 4) 或 (11, 7)（后手被迫去 (7, 4)），直接必胜。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b72">第二步：b &lt; a &lt; 2b 的唯一强制转移</span></div><p id="b73">当 a / b == 1 时，当前玩家只能走到 (b, a - b)，胜负直接取反。连续强制转移相当于辗转相减商全为 1 的情形，呈斐波那契级衰减，至多 O(log a) 步即终止。</p><div class="dcheck"><b>验证 / 关键</b><p id="b74">验证：(24,15) → (15,9) → (9,6) → (6,3) 共 3 次强制转移，第 4 手后手整除获胜。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b75">结论：遇到 a % b == 0 或 a / b &gt;= 2 立即判当前玩家必胜；其余情形沿唯一后继推进，时间 O(log min(a, b))。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b76">用法 · 博弈树的主动权剪枝（欧几里得博弈）</b><span class="cover" id="b77">覆盖：博弈树主动权剪枝 / 欧几里得博弈 / 洛谷 P1290</span></div><div class="walk-req"><b>需求</b><p id="b78">对应题目：<a href="https://www.luogu.com.cn/problem/P1290" target="_blank" rel="noopener">洛谷 P1290 欧几里德的游戏</a> <span class="badge diff">普及/提高-</span> —— C 组数据，两正整数 a, b ≤ 2×10⁹，Stan 先手与 Ollie 轮流从大数减去小数的正整数倍（结果 ≥ 0），先把某数减至 0 者胜，输出胜者。</p><div class="cap" id="b79">样例</div><pre id="b80"><code>输入：
+<span class="n">2</span>
+<span class="n">25</span> <span class="n">7</span>
+<span class="n">24</span> <span class="n">15</span>
+
+输出：
+Stan wins
+Ollie wins</code></pre></div><div class="walk-step"><div class="ws-h" id="b81"><span class="ws-n">1</span> ① 除法防溢出判定与强制步推进</div><p id="b82">用 <code>a / b &gt;= 2</code> 代替 <code>a &gt;= 2 * b</code> 规避乘 2 溢出；若只需无栈开销，也可用 while 循环统计强制步数奇偶性。</p><div class="cap" id="b83">迭代版强制步奇偶统计</div><pre id="b84"><code><span class="k">bool</span> win = <span class="k">true</span>;
+<span class="k">while</span> (<span class="k">true</span>) {
+    <span class="k">if</span> (a &lt; b) <span class="k">swap</span>(a, b);
+    <span class="k">if</span> (a % b == <span class="n">0</span> || a / b &gt;= <span class="n">2</span>) <span class="k">break</span>;
+    a -= b;
+    win = !win;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">只要 <code>a / b == 1</code> 就只有唯一合法步，每走一步胜负归属翻转一次，遇到整除或商 ≥ 2 立即锁定胜者。</p></div></div><div class="walk-step"><div class="ws-h" id="b86"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b87">洛谷 P1290 完整可编译代码</div><pre id="b88"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">bool</span> <span class="f">first_win</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b) {
+    <span class="k">if</span> (a &lt; b) <span class="k">swap</span>(a, b);
+    <span class="k">if</span> (b == <span class="n">0</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">if</span> (a % b == <span class="n">0</span> || a / b &gt;= <span class="n">2</span>) <span class="k">return</span> <span class="k">true</span>;
+    <span class="k">return</span> !<span class="f">first_win</span>(b, a - b);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> C;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; C)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (C--) {
+        <span class="k">long</span> <span class="k">long</span> a, b;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;
+        <span class="k">cout</span> &lt;&lt; (<span class="f">first_win</span>(a, b) ? <span class="s">"Stan wins\n"</span> : <span class="s">"Ollie wins\n"</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b89">单组时间 O(log min(a, b))，空间 O(1)。样例 (25, 7) → Stan wins；(24, 15) → Ollie wins。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b90">竞赛用法：大数值博弈树优先检查「直达 X 与垫一步逼对手去 X」的主动权支配结构，一旦命中即可瞬间剪掉整棵子树。</p><div class="tags" id="b91"><span>模型：博弈树约简</span> <span>O(C log n)</span> <span>坑：2*b 整数溢出</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b92"><div class="tq">在欧几里得博弈中，最坏情况（递归步数最多）的输入 (a, b) 长什么样？为什么不会超过 100 步？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：最坏输入是相邻的两个斐波那契数 (F_{k+1}, F_k)，在 2 × 10^9 以内最多只需约 45 步。理由：要让递归尽可能深，每一步都必须满足 a < 2b 且 b 不整除 a，即每次商恰好为 1，余数序列恰好反向构成最慢衰减的斐波那契数列 F_{k+1} → F_k → F_{k-1} → ...；由于 F_{46} > 2 × 10^9，总步数严格受 O(log_φ a) 限制。常见错路：误以为减法 a -= b 会退化成 O(a) 超时，忘记了只有 a < 2b 时才做减法。</div></details></li></ol></div></div><figure class="dia dia-compare"><figcaption id="b93">博弈树中先手（MAX 层）与后手（MIN 层）转移规则对照</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">先手回合（MAX 层）</div><ul><li id="b94">目标：最大化博弈值 V(s)（高净得分 / 拖延步数）</li><li id="b95">初值单位元：best = -INF（得分）或 0（步数）</li><li id="b96">回传合并：best = max(best, child_val)</li><li id="b97">剪枝直觉：一旦达到必胜值（如 +1），立刻提前返回</li></ul></div><div class="dcmp r"><div class="dcmp-h">后手回合（MIN 层）</div><ul><li id="b98">目标：最小化博弈值 V(s)（压低对手分 / 尽快抓捕）</li><li id="b99">初值单位元：best = +INF</li><li id="b100">回传合并：best = min(best, child_val)</li><li id="b101">剪枝直觉：一旦对手某一步已能保底更高分，即可由下节 α-β 剪枝提前截断</li></ul></div></div></figure><div class="box warn"><div class="t" id="b102">这一节最容易犯的 4 个错</div><p id="b103"><b>错 1（MAX/MIN 初值写反）：</b>在 MAX 层把 best 初始化为 +INF、或在 MIN 层初始化为 0，导致 <code>max</code>/<code>min</code> 永远不被子状态更新。</p><p id="b104"><b>错 2（有环图直接不带步数记忆化）：</b>状态转移允许来回兜圈时，不加步数维或未用逆向拓扑 BFS，会直接触发无限递归爆栈（RE）或算错循环状态。</p><p id="b105"><b>错 3（截断值 INF 参与加法后溢出或误判）：</b>使用 <code>short</code> 存 INF = 32767 时，<code>best + 1</code> 会直接溢出成负数 -32768，让 MIN 层误以为找到了超短路径！应选安全值（如 short 用 10000，int 用 1e9）并钳位。</p><p id="b106"><b>错 4（记忆化未区分「未计算」与「真实值为 0」）：</b>得分博弈中 0 分是完全合法的结果，绝不能用 0 表示「未访问」，必须单独开 <code>vis</code> 标记数组或用哨兵值（如 <code>INT_MIN</code>）初始化。</p></div><div class="reproduce"><div class="rt" id="b107">自己动手复现</div><p id="b108">独立默写 P4576 的记忆化 Minimax 搜索，手动把样例从 2×2 扩大到 4×4 并核对白棋在不同初始位置下的最优步数。</p><p id="b109">尝试删掉 P4576 中的 <code>if (step &gt; 3 * n) return INF;</code> 并设置一个递归深度计数器，观察程序为何在无截断时会立刻陷入兜圈死循环。</p></div><div class="mathcard"><div class="mt" id="b110">数学补给 · 博弈树复杂度、状态去重与区间博弈 DP 拓展</div><p id="b111"><b>无记忆化 vs 记忆化复杂度：</b>若博弈树分支因子为 b、深度为 d，朴素 Minimax 的时间复杂度为 O(b^d)。以 P4576 为例，b 约 4~8，d 可达 60，朴素展开高达 6^60 彻底不可行；而加入记忆化后，复杂度降至「状态总数 × 单步转移数」，即 (3n) · n^4 · 8 = O(n^5)，在 n = 20 时仅约 10^7 级别。</p><p id="b112"><b>当博弈树状态大到连记忆化都装不下时（以挑战 2 · P2599 为例）：</b>面对两端取石子，每堆数量高达 10^9，无法把全部石子数塞进状态。此时应把「固定中间区间 [i, j]，反求左侧补多少石子能使其成为必败态」记为区间状态 L[i][j]（对称定义 R[i][j]）。由唯一性引理，对任意区间 [i, j]，使 (y, a[i..j]) 为必败态的 y 唯一存在！从而把 10^9^n 的博弈树状态直接压缩成 O(n²) 的区间博弈 DP。</p></div><div class="box tip"><div class="t" id="b113">自测：能全部回答再进下一节</div><ul><li id="b114">能清晰画出任意 3 层博弈树的 MAX/MIN 回传过程，并解释为什么先手不能只盯着叶节点最大值走。</li><li id="b115">能识别有环状态图与无环 DAG 的区别，熟练使用步数分层截断完成记忆化 Minimax。</li><li id="b116">能用「主动权 / 唯一强制转移」思想独立证明欧几里得博弈的 O(log n) 结论。</li></ul></div><div class="challenge"><div class="ct" id="b117">挑战题 · 取数游戏II</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b118">洛谷 P1288</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1288" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b119">给定一个长度为 n（1 &lt;= n &lt;= 20）的环，环上顺时针排列着 n 个非负整数 a_0, a_1, ..., a_{n-1}（保证至少有一个 0）。初始硬币停在 a_{n-1} 与 a_0 之间的节点上，双方轮流把硬币沿当前节点相邻的一条非零边移动到下一节点，同时将经过的边权严格减小为某个非负整数（允许直接清零）。无法移动者输。先手必胜输出 YES，否则输出 NO。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b120">环上至少有一个 0，因此从起点向顺时针、逆时针两个方向走，最终都会撞到 0 停下。</p><p id="b121">如果某个方向到第一个 0 之间有奇数条非零边，先手第一步把第一条边直接清零会发生什么？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b122">设从起点顺时针到第一个 0 经过的非零边数为 L，逆时针到第一个 0 经过的非零边数为 R。</p><p id="b123">若 L 或 R 中至少有一个是奇数：先手立刻选择奇数那侧走过去并把该边权直接清为 0（堵死退路）。此后双方只能沿着剩余的偶数条非零边单向推进，无论对手每次把边减成多少，先手总能一路清零走到最后一条边，先手必胜。</p><p id="b124">若 L 与 R 均为偶数：无论先手选择哪一侧，后手都可以在那条偶数长度的路径上采取对称清零策略，最终必由后手走完最后一步，先手必败。</p><p id="b125">时间复杂度 O(n)，空间复杂度 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b126">参考代码</div><pre id="b127"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="k">int</span> l = <span class="n">0</span>;
+    <span class="k">while</span> (l &lt; n &amp;&amp; a[l] != <span class="n">0</span>) ++l;
+    <span class="k">int</span> r = <span class="n">0</span>;
+    <span class="k">while</span> (r &lt; n &amp;&amp; a[n - <span class="n">1</span> - r] != <span class="n">0</span>) ++r;
+    <span class="k">if</span> ((l &amp; <span class="n">1</span>) || (r &amp; <span class="n">1</span>)) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"YES\n"</span>;
+    } <span class="k">else</span> {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"NO\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b128">关键片段拆解</div><table class="lines"><thead><tr><th id="b129">片段</th><th id="b130">作用</th></tr></thead><tbody><tr><td id="b131"><code>while (l &lt; n &amp;&amp; a[l] != 0) ++l;</code></td><td id="b132">统计顺时针方向遇到第一个 0 之前的连续非零边条数</td></tr><tr><td id="b133"><code>while (r &lt; n &amp;&amp; a[n - 1 - r] != 0) ++r;</code></td><td id="b134">统计逆时针方向遇到第一个 0 之前的连续非零边条数</td></tr><tr><td id="b135"><code>(l &amp; 1) || (r &amp; 1)</code></td><td id="b136">只要两侧中有一侧距离为奇数，先手即可靠首步清零封路必胜</td></tr></tbody></table><div class="box warn"><div class="t" id="b137">这题最容易错的地方</div><ul><li id="b138">误以为边权大小影响胜负而去写复杂搜索，实际上任何大于 0 的边都可以被一步清零封路，边权具体数值（只要非 0）毫不影响结论。</li><li id="b139">忘记起点位于 a[n-1] 与 a[0] 之间，导致逆时针下标起点写偏一位。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b140">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b141">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b142">挑战 2 · [ZJOI2009] 取石子游戏</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b143">洛谷 P2599</span><span class="badge diff">省选</span><a href="https://www.luogu.com.cn/problem/P2599" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b144">共 T 组数据（T &lt;= 10），每组有 n 堆石子排成一排（1 &lt;= n &lt;= 1000，每堆石子数 1 &lt;= a_i &lt;= 10^9）。双方轮流操作，每次只能从当前最左端或最右端的一堆石子中取走至少 1 颗（可全取）。无法操作者输。若先手必胜输出 1，否则输出 0。</p></div><div class="cap" id="b145">样例</div><div class="csample">输入：
+1
+4
+3 1 9 4
+
+输出：
+0</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b146">单堆数量高达 10^9，不能直接把石子数放进 DP 状态。反过来想：固定区间 [i, j]，在最左侧额外放一堆多大的石子 y，才能让整个局面成为必败态？</p><p id="b147">证明这样的必败平衡值 L[i][j] 对每个区间 [i, j] 唯一存在，并按区间长度从小到大讨论 a[j] 与 L[i][j-1]、R[i][j-1] 的大小关系完成 O(1) 转移。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b148">定义 L[i][j] 为在区间 [i, j] 左侧放一堆数量为 L[i][j] 的石子时，整体成为先手必败态（P 态）的唯一非负整数；对称定义 R[i][j]。边界 L[i][i] = R[i][i] = a[i]。</p><p id="b149">求 L[i][j] 时，记 L = L[i][j-1]、R = R[i][j-1]、x = a[j]，分类讨论五种情形：① x == R 时区间 [i, j] 本身已必败，故 L[i][j] = 0；② x &lt; L 且 x &lt; R，或 x &gt; L 且 x &gt; R 时，两侧放等量 x 可对称镜像抵消，故 L[i][j] = x；③ L &lt;= x &lt; R 时，偏移避开旧必败点得 L[i][j] = x + 1；④ R &lt; x &lt;= L 时，同理得 L[i][j] = x - 1。</p><p id="b150">R[i][j] 按完全对称规则由 [i+1, j] 与 a[i] 推出。最终整个序列 [1, n] 必败当且仅当 a[1] == L[2][n]（n = 1 时先手直接全取必胜）。时间复杂度 O(Tn²)，空间 O(n²)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b151">参考代码</div><pre id="b152"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1005</span>;
+<span class="k">int</span> a[MAXN], L[MAXN][MAXN], R[MAXN][MAXN];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">cin</span> &gt;&gt; n;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+            <span class="k">cin</span> &gt;&gt; a[i];
+            L[i][i] = R[i][i] = a[i];
+        }
+        <span class="k">if</span> (n == <span class="n">1</span>) {
+            <span class="k">cout</span> &lt;&lt; <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">continue</span>;
+        }
+        <span class="k">for</span> (<span class="k">int</span> len = <span class="n">2</span>; len &lt;= n; ++len) {
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + len - <span class="n">1</span> &lt;= n; ++i) {
+                <span class="k">int</span> j = i + len - <span class="n">1</span>;
+                <span class="c">// 计算 L[i][j]</span>
+                <span class="k">int</span> l = L[i][j - <span class="n">1</span>], r = R[i][j - <span class="n">1</span>], x = a[j];
+                <span class="k">if</span> (x == r) L[i][j] = <span class="n">0</span>;
+                <span class="k">else</span> <span class="k">if</span> ((x &lt; l &amp;&amp; x &lt; r) || (x &gt; l &amp;&amp; x &gt; r)) L[i][j] = x;
+                <span class="k">else</span> <span class="k">if</span> (l &lt;= x &amp;&amp; x &lt; r) L[i][j] = x + <span class="n">1</span>;
+                <span class="k">else</span> L[i][j] = x - <span class="n">1</span>;
+                <span class="c">// 对称计算 R[i][j]</span>
+                l = L[i + <span class="n">1</span>][j]; r = R[i + <span class="n">1</span>][j]; x = a[i];
+                <span class="k">if</span> (x == l) R[i][j] = <span class="n">0</span>;
+                <span class="k">else</span> <span class="k">if</span> ((x &lt; l &amp;&amp; x &lt; r) || (x &gt; l &amp;&amp; x &gt; r)) R[i][j] = x;
+                <span class="k">else</span> <span class="k">if</span> (r &lt;= x &amp;&amp; x &lt; l) R[i][j] = x + <span class="n">1</span>;
+                <span class="k">else</span> R[i][j] = x - <span class="n">1</span>;
+            }
+        }
+        <span class="k">cout</span> &lt;&lt; (a[<span class="n">1</span>] == L[<span class="n">2</span>][n] ? <span class="n">0</span> : <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b153">关键片段拆解</div><table class="lines"><thead><tr><th id="b154">片段</th><th id="b155">作用</th></tr></thead><tbody><tr><td id="b156"><code>L[i][i] = R[i][i] = a[i];</code></td><td id="b157">两堆相等的石子互为镜像必败态，故单堆区间的平衡值为其本身</td></tr><tr><td id="b158"><code>else if (l &lt;= x &amp;&amp; x &lt; r) L[i][j] = x + 1;</code></td><td id="b159">当 x 夹在 [l, r) 之间时，左侧取 x 会被对手清空右侧打入旧必败态 l，需顺移 +1</td></tr><tr><td id="b160"><code>a[1] == L[2][n] ? 0 : 1</code></td><td id="b161">原局面等价于在 [2, n] 左侧放上 a[1]，恰好等于平衡值则先手必败</td></tr></tbody></table><div class="box warn"><div class="t" id="b162">这题最容易错的地方</div><ul><li id="b163">把不等号 l <= x && x < r 误写成 l < x && x < r，漏掉 x == l < r 这一临界点（此时应取 x + 1 而非 x - 1）。</li><li id="b164">未特判 n == 1 时直接访问 L[2][1]，导致读取上一组测试数据的脏值。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b165">延伸阅读 / 参考</div><ul><li id="b166">OI Wiki · 博弈论与对抗搜索</li><li id="b167">《算法竞赛进阶指南》对抗搜索与记忆化博弈</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握零和完全信息博弈的博弈树建模、记忆化 Minimax、有环步数截断与博弈树约简技巧。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 博弈树与极大极小搜索（Minimax）</a><a class="rt-i lv1" href="#b25" data-t="b25">推导 · 从博弈树交替回传到有环追逃的步数分层截断</a><a class="rt-i lv1" href="#b36" data-t="b36">落地 · 棋盘游戏：有环追逃的步数分层记忆化 Minimax</a><a class="rt-i lv1" href="#b59" data-t="b59">说明 · 博弈树的主动权剪枝（策略窃取与欧几里得博弈）</a><a class="rt-i lv1" href="#b66" data-t="b66">推导 · 欧几里得博弈中 a &gt;= 2b 必胜与 O(log n) 复杂度的推导</a><a class="rt-i lv1" href="#b76" data-t="b76">落地 · 用法 · 博弈树的主动权剪枝（欧几里得博弈）</a><a class="rt-i lv2" href="#b102" data-t="b102">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b107" data-t="b107">自己动手复现</a><a class="rt-i lv1" href="#b110" data-t="b110">数学补给 · 博弈树复杂度、状态去重与区间博弈 DP 拓展</a><a class="rt-i lv2" href="#b113" data-t="b113">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b117" data-t="b117">挑战题 · 取数游戏II</a><a class="rt-i lv1" href="#b142" data-t="b142">挑战 2 · [ZJOI2009] 取石子游戏</a><a class="rt-i lv2" href="#b165" data-t="b165">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="141.html">← 141 SG 进阶：阶梯 Nim、Multi-SG 与树上删边</a><a href="143.html">143 Alpha-Beta 剪枝与博弈论模型总览 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

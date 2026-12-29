@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>基环树 DP 与环形 DP 进阶 · 算竞教程</title>
+<meta name="description" content="掌握环形 DP 的二倍展开与首尾分类两次 DP，以及基环树（森林）找环断边与拓扑剥环单调队列两大核心模型。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="124" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 124 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>124 · 基环树 DP 与环形 DP 进阶</h1><div class="sub" id="b0">掌握环形 DP 的二倍展开与首尾分类两次 DP，以及基环树（森林）找环断边与拓扑剥环单调队列两大核心模型。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 75 分钟</span><span>基环树</span><span>环形 DP</span><span>断环成链</span></div><p id="b1">线性 DP 和树形 DP 都依赖一个共同前提：转移图是无环的。一旦序列首尾相连形成<b>环</b>，或者一棵树多出一条边变成<b>基环树</b>，状态之间就会出现循环依赖，直接转移会破坏无后效性。本节按「环形序列 DP 破环 → 基环树（森林）找环断边」的顺序，给出两类把环彻底转化为无环结构的通用框架。</p><div class="quote" id="b2">一切环形与基环树 DP 的核心都在做同一件事：找出一处断开位置，通过「二倍展开」或「枚举断开处状态」把循环依赖消灭为线性或树形无后效性转移。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">环形 DP 进阶：二倍展开与首尾分类讨论</b><span class="icover" id="b4">覆盖：环形 DP 定义 / 两种破环方式 / 选型对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>环形 DP</b>指状态排布在首尾相接的环上（元素 <code>n</code> 与元素 <code>1</code> 相邻）。根据转移是否受「全局资源上限」或「相邻耦合」限制，破环手段分为两类：<b>断环成链</b>（复制一份拼成长度 <code>2n</code> 的序列）和<b>首尾分类讨论</b>（把环上第 <code>n</code> 项与第 <code>1</code> 项的衔接关系固定下来，跑两次普通线性 DP）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>断环成链</b>：适合区间合并、定长滑动窗口最值等「每个答案都落在某段长度 &le; n 的连续子段内」的问题，时空复杂度仍维持线性或区间 DP 级别；</li><li id="b7"><b>首尾分类讨论</b>：适合带全局个数限制（如总共选 <code>B</code> 个点）且首尾有相邻影响的问题，时间仅乘常数 <code>2</code>，空间不变；</li><li id="b8"><b>边界</b>：若题目要求从环上总共选恰好 <code>k</code> 个元素且可以跨过边界，单纯把数组复制两倍无法防止同一位置在 <code>i</code> 和 <code>i+n</code> 被重复计数，此时必须改用首尾分类。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">首尾分类最小框架</div><pre id="b10"><code><span class="c">// 首尾分类两次线性 DP 最小骨架</span>
+<span class="c">// 第 1 遍：禁止第 n 项与第 1 项衔接（普通链上 DP）</span>
+<span class="f">init_case1</span>();
+<span class="f">run_linear_dp</span>();
+<span class="k">long</span> <span class="k">long</span> ans = <span class="f">collect_case1</span>();
+
+<span class="c">// 第 2 遍：强制第 1 项承接第 n 项的状态，结尾必须留在衔接态</span>
+<span class="f">init_case2</span>();
+<span class="f">run_linear_dp</span>();
+ans = <span class="k">max</span>(ans, <span class="f">collect_case2</span>());</code></pre><table><thead><tr><th id="b11">破环方式</th><th id="b12">核心操作</th><th id="b13">典型场景与复杂度</th></tr></thead><tbody><tr><td id="b14">断环成链</td><td id="b15">令 a[i+n] = a[i]，枚举长度 &le; n 的窗口或区间</td><td id="b16">石子合并、环上最大子段/直径，O(n) ~ O(n³)</td></tr><tr><td id="b17">首尾分类讨论</td><td id="b18">固定 (1, n) 是否同时选/衔接，分别跑线性 DP</td><td id="b19">打家劫舍 II、环形休息 Naptime，时间仅 &times;2</td></tr></tbody></table><figure class="dia dia-compare"><figcaption id="b20">断环成链 vs 首尾分类讨论适用边界对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">断环成链（复制两倍）</div><ul><li id="b21">a[1..2n]，枚举起点 l ∈ [1, n]</li><li id="b22">适合连续区间或定长窗口最值</li><li id="b23">无法直接限制跨边界全局选点去重</li></ul></div><div class="dcmp r"><div class="dcmp-h">首尾分类讨论（跑两次 DP）</div><ul><li id="b24">拆成「不跨首尾」与「强制跨首尾」</li><li id="b25">直接复用线性 DP 转移方程</li><li id="b26">天然兼容总个数 B 等全局约束</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b27"><div class="tq">环形问题为什么不能一律把数组复制两倍后跑线性 DP？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：当状态需要统计全局选点个数且允许跨段选取时，复制两倍会导致同一元素在下标 i 与 i+n 被同时选中。理由：二倍展开只保证任意连续长度不超过 n 的子区间都能作为链上子区间出现，但像环形选 B 个时段睡觉这类可以选多段的问题，在 2n 的链上做背包无法约束位置 i 与 i+n 互斥。常见错路：硬在 2n 链上枚举起点再跑 O(nb) DP，时间退化为 O(n²b) 直接超时。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b28">首尾分类讨论为什么完备：从环形睡眠效用看两次 DP</b><span class="dcover" id="b29">覆盖：环形 DP 两次分类正确性与初值/终态推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b30">问题：环上有 <code>n</code> 个时段（<code>1</code> 与 <code>n</code> 相邻），共选 <code>B</code> 个时段睡觉，每段连续睡眠的<b>第 1 个时段</b>效用为 <code>0</code>，其余时段获得 <code>u[i]</code>。若第 <code>n</code> 时段和第 <code>1</code> 时段都在睡，则第 <code>1</code> 时段不再是入睡阶段，可以获得 <code>u[1]</code>。直接设 <code>dp[i][j][0/1]</code>（前 <code>i</code> 时段睡 <code>j</code> 小时、第 <code>i</code> 时段醒/睡），第 <code>1</code> 时的效用却依赖还没算到的第 <code>n</code> 时，如何破环？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b31">① 按跨边界是否衔接分成两类</span></div><p id="b32">观察环上唯一的循环依赖：只有边 <code>(n, 1)</code> 会把末尾状态传回开头。把所有合法睡眠方案按「第 <code>n</code> 时与第 <code>1</code> 时是否同时在睡」拆成两类：</p><ul><li id="b33"><b>情况 A（不跨边界）</b>：第 <code>n</code> 时与第 <code>1</code> 时不同时睡觉。此时第 <code>1</code> 时即使睡觉也必是入睡阶段（效用为 <code>0</code>），初值 <code>dp[1][0][0] = 0, dp[1][1][1] = 0</code>，最终答案为 <code>max(dp[n][B][0], dp[n][B][1])</code>。</li><li id="b34"><b>情况 B（强制跨边界）</b>：第 <code>n</code> 时与第 <code>1</code> 时都在睡觉。此时第 <code>1</code> 时承接第 <code>n</code> 时的睡眠，必得效用 <code>u[1]</code>，初值仅开放 <code>dp[1][1][1] = u[1]</code>，其余为 <code>-&infin;</code>，最终只能从 <code>dp[n][B][1]</code> 取答案。</li></ul><div class="dcheck"><b>验证 / 关键</b><p id="b35">验证：取 <code>n=4, B=2, u=[10, 1, 1, 10]</code>。情况 A 选 <code>(3,4)</code> 得 <code>10</code>；情况 B 强制第 1 与第 4 时同时睡，<code>dp[1][1][1]=10</code>，第 4 时入睡得 <code>0</code>，总计 <code>dp[4][2][1]=10</code>；若 <code>B=3</code> 选 <code>(4,1,2)</code>，情况 B 得出 <code>u[1]+u[2]=11</code>，准确覆盖跨边界最优解。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b36">② 合法性与复杂度收口</span></div><p id="b37">情况 A 的答案中即便不小心出现了 <code>dp[n][B][1]</code> 且第 1 时也睡了，由于情况 A 给第 1 时算的效用是 <code>0 &le; u[1]</code>，它绝不会高估真实值，且真实值会被情况 B 严格算出；因此两类取 <code>max</code> 不重不漏。每遍时间 <code>O(nb)</code>，滚动数组压掉第一维 <code>i</code> 后空间仅 <code>O(b)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b38">验证：因为 <code>u[i] &ge; 0</code>，情况 A 的任何松弛值都不超过对应合法方案真实效用，而情况 B 严格要求首尾同为状态 <code>1</code>，不会混入非法方案。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b39">结论：凡是仅有相邻边 <code>(n, 1)</code> 产生循环依赖的环形 DP，只需按「第 <code>1</code> 项是否接收第 <code>n</code> 项的延续状态」改写初值与终态，用同一份线性转移跑两遍即可在 <code>O(线性时间)</code> 内精确求解。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b40"><div class="tq">情况 B 的初值里，如果忘记把 dp[1][0][0] 设为负无穷而保留为 0，会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会导致 WA，且答案可能偏大或混入非法状态。理由：若 dp[1][0][0]=0，则程序允许第 1 时段不睡觉却依然从 dp[n][B][1] 统计答案，虽然此时第 1 时没拿到 u[1]，但当其他非法初值如 dp[1][1][0]=0 残留时，会在总睡眠数计数或效用累加中产生错误转移。常见错路：两遍 DP 共用数组时只改了 dp[1][1][1] 而忘记先整体重置为 -INF。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b41">环形 DP 进阶落地：首尾衔接限制下的最大效用</b><span class="cover" id="b42">覆盖：洛谷 P6064 / 环形首尾分类两次 DP</span></div><div class="walk-req"><b>需求</b><p id="b43">例题 · Naptime G · <a href="https://www.luogu.com.cn/problem/P6064" target="_blank" rel="noopener">洛谷 P6064</a> <span class="badge diff">提高+</span> —— 环形一天共 <code>N</code> 小时（<code>3 &le; N &le; 3830</code>），选 <code>B</code> 小时（<code>2 &le; B &lt; N</code>）睡觉，每段连续睡眠的首小时效用为 <code>0</code>，其余小时得 <code>U[i]</code>（<code>0 &le; U[i] &le; 2&times;10⁵</code>），求最大总效用。</p></div><div class="walk-step"><div class="ws-h" id="b44"><span class="ws-n">1</span> ① 滚动数组与内层倒序转移</div><div class="cap" id="b45">核心滚动转移</div><pre id="b46"><code><span class="c">// 滚动数组：j 必须从 min(i, B) 倒序到 1，防止同一小时被累加两次</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+    <span class="k">int</span> lim = <span class="k">min</span>(i, b);
+    <span class="k">for</span> (<span class="k">int</span> j = lim; j &gt;= <span class="n">0</span>; --j) {
+        <span class="k">int</span> prev0 = dp[j][<span class="n">0</span>], prev1 = dp[j][<span class="n">1</span>];
+        dp[j][<span class="n">0</span>] = <span class="k">max</span>(prev0, prev1);
+        <span class="k">if</span> (j &gt;= <span class="n">1</span>) {
+            dp[j][<span class="n">1</span>] = <span class="k">max</span>(dp[j - <span class="n">1</span>][<span class="n">0</span>], dp[j - <span class="n">1</span>][<span class="n">1</span>] + u[i]);
+        } <span class="k">else</span> {
+            dp[j][<span class="n">1</span>] = NEG_INF;
+        }
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b47">状态 <code>dp[j][1]</code> 需要上一小时的 <code>dp[j-1][0/1]</code>，因此 <code>j</code> 必须倒序枚举，否则会读到第 <code>i</code> 小时刚刚覆盖的新值；同时 <code>dp[j][0]</code> 在读完 <code>prev0/prev1</code> 后立即更新，确保本轮不相互污染。</p></div></div><div class="walk-step"><div class="ws-h" id="b48"><span class="ws-n">2</span> ② 完整程序（两次 DP 破环）</div><div class="cap" id="b49">完整可编译代码（C++17）</div><pre id="b50"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> NEG_INF = -<span class="n">1e9</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, b;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; b)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">u</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; u[i];
+
+    <span class="k">auto</span> solve = [&amp;](<span class="k">bool</span> wrap) {
+        <span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">2</span>&gt;&gt; <span class="f">dp</span>(b + <span class="n">1</span>, {NEG_INF, NEG_INF});
+        <span class="k">if</span> (!wrap) {
+            dp[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">0</span>;
+            <span class="k">if</span> (b &gt;= <span class="n">1</span>) dp[<span class="n">1</span>][<span class="n">1</span>] = <span class="n">0</span>;
+        } <span class="k">else</span> {
+            <span class="k">if</span> (b &gt;= <span class="n">1</span>) dp[<span class="n">1</span>][<span class="n">1</span>] = u[<span class="n">1</span>];
+        }
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+            <span class="k">int</span> lim = <span class="k">min</span>(i, b);
+            <span class="k">for</span> (<span class="k">int</span> j = lim; j &gt;= <span class="n">0</span>; --j) {
+                <span class="k">int</span> p0 = dp[j][<span class="n">0</span>], p1 = dp[j][<span class="n">1</span>];
+                dp[j][<span class="n">0</span>] = <span class="k">max</span>(p0, p1);
+                <span class="k">if</span> (j &gt;= <span class="n">1</span>) {
+                    <span class="k">int</span> v0 = dp[j - <span class="n">1</span>][<span class="n">0</span>];
+                    <span class="k">int</span> v1 = (dp[j - <span class="n">1</span>][<span class="n">1</span>] == NEG_INF ? NEG_INF : dp[j - <span class="n">1</span>][<span class="n">1</span>] + u[i]);
+                    dp[j][<span class="n">1</span>] = <span class="k">max</span>(v0, v1);
+                } <span class="k">else</span> {
+                    dp[j][<span class="n">1</span>] = NEG_INF;
+                }
+            }
+        }
+        <span class="k">return</span> wrap ? dp[b][<span class="n">1</span>] : <span class="k">max</span>(dp[b][<span class="n">0</span>], dp[b][<span class="n">1</span>]);
+    };
+
+    <span class="k">int</span> ans = <span class="k">max</span>(<span class="f">solve</span>(<span class="k">false</span>), <span class="f">solve</span>(<span class="k">true</span>));
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b51">时间复杂度 <code>O(NB)</code>，空间复杂度 <code>O(B)</code>。最大总效用不超过 <code>3830 &times; 2&times;10⁵ &approx; 7.6&times;10⁸</code>，在 <code>int</code> 范围内且安全远离 <code>NEG_INF = -1e9</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b52">竞赛用法：看到「环形序列 + 选恰好 k 个 / 首尾相邻互斥或加权」，立刻用 <code>solve(false)</code> 与 <code>solve(true)</code> 两次线性 DP；复杂度与链上版本同阶，高频坑点是 <code>j</code> 正序覆盖以及 <code>NEG_INF + u[i]</code> 在极端负值下的溢出或误转移。</p><div class="tags" id="b53"><span>模型：环形分类 DP</span> <span>O(NB)</span> <span>坑：倒序滚动与负无穷初值</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b54"><div class="tq">代码里如果写成 j 从 0 递增到 lim，为什么会 WA？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一定会 WA，且答案明显偏大。理由：外层循环进入第 i 小时后，dp[j][1] 的转移依赖第 i-1 小时的 dp[j-1][0] 与 dp[j-1][1]。若 j 正序更新，在算 dp[j][1] 时 dp[j-1] 已被第 i 小时覆盖，等价于同一小时被反复睡了多次并重复累加 u[i]。常见错路：只滚动了一维却忘了按 0/1 背包规则把容量维倒序遍历。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b55">基环树与基环树森林 DP：找环断边两次树形 DP</b><span class="icover" id="b56">覆盖：基环树结构 / 森林分解 / 三种找环方式</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b57"><b>基环树</b>是恰有 <code>n</code> 个点、<code>n</code> 条边的连通图：它由<b>唯一一个简单环</b>以及挂在环上各点的<b>若干棵外向子树</b>组成。若全图有 <code>n</code> 个点、<code>n</code> 条边但不保证连通（例如每个点恰有一条出边指向仇敌/父亲），则每个连通块都是一棵基环树，整体称为<b>基环树森林</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b58"><b>基环树最大独立集 / 最小点覆盖</b>：在每个连通块中找出环上一条边 <code>(u, v)</code>，把该边断开后分别强制不选 <code>u</code> 与强制不选 <code>v</code> 跑两次树形 DP，时间 <code>O(n)</code>；</li><li id="b59"><b>基环树直径 / 最长路</b>：用拓扑排序剥离所有外向子树，求出每个环点的子树最深链 <code>d[i]</code> 与子树内直径，再在环上二倍展开用单调队列 <code>O(n)</code> 求解；</li><li id="b60"><b>适用边界</b>：仅当每个连通块恰多出 1 条边（边数等于点数）时成立；若多出 <code>k</code> 条边则需仙人掌 DP 或广义圆方树。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b61">基环树森林找环断边骨架</div><pre id="b62"><code><span class="c">// 基环树森林最大独立集最小骨架（有向功能图 fa[x] 版）</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">if</span> (vis[i]) <span class="k">continue</span>;
+    <span class="k">int</span> x = i;
+    <span class="k">while</span> (!vis[x]) { vis[x] = <span class="n">1</span>; x = fa[x]; } <span class="c">// 沿 fa 走必落入环上某点</span>
+    <span class="k">int</span> rt1 = x, rt2 = fa[x];                  <span class="c">// 环边 (rt1, rt2)</span>
+    ans += <span class="k">max</span>(<span class="f">tree_dp</span>(rt1, rt1), <span class="f">tree_dp</span>(rt2, rt2));
+}</code></pre><table><thead><tr><th id="b63">模型分支</th><th id="b64">找环方式</th><th id="b65">处理策略与复杂度</th></tr></thead><tbody><tr><td id="b66">有向功能图（每点出度 1）</td><td id="b67">沿 fa[x] 跳跃直到重复访问</td><td id="b68">取 (x, fa[x]) 为断边，反向建树跑两次 DP，O(n)</td></tr><tr><td id="b69">无向单环图（n 点 n 边）</td><td id="b70">并查集判连通或 DFS 找返祖边</td><td id="b71">跳过环边 (U, V) 跑两次树形 DP，O(n)</td></tr><tr><td id="b72">基环树直径 / 环上聚合</td><td id="b73">拓扑排序剥离度为 1 的非环点</td><td id="b74">子树 DP + 环上断环成链单调队列，O(n)</td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b75">基环树分解：唯一环（点 1-2-3）与挂在环上的外向子树</figcaption><svg class="btree" viewBox="0 0 486 326" width="486" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M243.0 48.0 L99.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="180.0" y="73.0" text-anchor="middle">断边(1,3)</text><path class="bt-edge" d="M99.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M99.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M243.0 48.0 L243.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M243.0 140.0 L243.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M243.0 48.0 L387.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M387.0 140.0 L339.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M387.0 140.0 L435.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="210.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="38.0" text-anchor="middle">环: 1-2-3</text><rect class="bt-box" x="66.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="130.0" text-anchor="middle">环点 1</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">子树 4</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">子树 5</text><rect class="bt-box" x="210.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="130.0" text-anchor="middle">环点 2</text><rect class="bt-box" x="210.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="222.0" text-anchor="middle">子树 6</text><rect class="bt-box" x="354.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="387.0" y="130.0" text-anchor="middle">环点 3</text><rect class="bt-box" x="306.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="339.0" y="222.0" text-anchor="middle">子树 7</text><rect class="bt-box" x="402.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="435.0" y="222.0" text-anchor="middle">子树 8</text></svg><div class="dnote">断开环上任意一条边 (1, 3) 后，整张图立刻退化为以 1 或 3 为根的普通有根树</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b76"><div class="tq">在每个点恰有一条有向边指向 fa[x] 的图里，为什么从任意未访问点沿 fa 一直跳，第一次重复访问到的点一定在环上？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一定在环上，绝不会停在环外树枝上。理由：因为每个点出度恰好为 1，从任意点出发形成的轨迹是一条 ρ 形路径（先沿外向树枝走若干步，进入环后永不离开）。由于我们只在同一连通块第一次遍历时沿着唯一出边前进，环外每个节点最多经过一次，首次撞到已标记节点必然是在环上走完一圈回到入环点。常见错路：把多个连通块的 vis 混在一起，若起点出发撞到之前已处理连通块的点会误判，不过在每个点出度为 1 的森林中，从任意未访问点出发只能进入当前连通块的环，不会跨块。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b77">基环树最大独立集：断开一条环边做两次树形 DP 的完备性</b><span class="dcover" id="b78">覆盖：基环树最大独立集断边两次 DP 证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b79">问题：给定基环树（<code>n</code> 点 <code>n</code> 边），每个点有点权 <code>w[i]</code>，相邻两点不能同时选，求最大权独立集。若直接任选一点做树形 DP，环上的那条回边会把根和某个叶子重新连起来，导致无法约束这对相邻点不同时选。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b80">① 找环边 (u, v) 并把解空间拆成两类</span></div><p id="b81">任取环上一条边 <code>(u, v)</code>。在任意合法独立集中，端点 <code>u</code> 和 <code>v</code> 之间有边相连，因此二者<b>不可能同时被选</b>，只可能出现三种情况：选 <code>u</code> 不选 <code>v</code>、不选 <code>u</code> 选 <code>v</code>、都不选。这三种情况恰好被两个条件完全覆盖：<b>「强制不选 u」</b>与<b>「强制不选 v」</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b82">验证：取三角形环 <code>1-2-3-1</code>，点权 <code>[5, 6, 7]</code>，断开边 <code>(1, 3)</code>。强制不选 1 时树为 <code>1-2-3</code>，选 3 得 <code>7</code>；强制不选 3 时树为 <code>3-2-1</code>，选 2 得 <code>6</code>；取最大得 <code>7</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b83">② 断开 (u, v) 后原图变为无环树</span></div><p id="b84">删去环边 <code>(u, v)</code> 后，剩余 <code>n-1</code> 条边连通 <code>n</code> 个点，严格构成一棵树。若强制不选 <code>u</code>，则边 <code>(u, v)</code> 的约束已经自动满足（无论 <code>v</code> 选不选都不会与 <code>u</code> 冲突），于是只需以 <code>u</code> 为根在这棵树上做常规树形 DP，取 <code>dp[u][0]</code>；同理以 <code>v</code> 为根取 <code>dp[v][0]</code>，最终取 <code>max(dp[u][0], dp[v][0])</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b85">验证：若 <code>u, v</code> 都不选，它同时落在两次 DP 的搜索空间内，取 <code>max</code> 对最大值问题具有幂等性，不会重复累加答案。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b86">③ 处理森林与有向边建树细节</span></div><p id="b87">在「每人恰憎恨一人 <code>fa[i]</code>」的模型中，按 <code>fa[i] &rarr; i</code> 建有向边，每棵外向子树天然由环指向叶子，而环本身是一个有向圈。只要找到环上一点 <code>rt</code>，从 <code>rt</code> 沿有向边遍历并在遇到子结点 <code>v == rt</code> 时直接跳过，就等价于精确断开了指向 <code>rt</code> 的那条环边 <code>(pre, rt)</code>！</p><div class="dcheck"><b>验证 / 关键</b><p id="b88">验证：由于 <code>rt</code> 的唯一入环边被跳过，遍历顺序是一棵以 <code>rt</code> 为根的合法有向树，且连通块内所有点恰好被访问一次。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b89">结论：对基环树森林的每个连通块，找一条环边 <code>(u, v)</code>，分别以 <code>u</code>、<code>v</code> 为根屏蔽该边跑树形 DP 并取 <code>max(dp[u][0], dp[v][0])</code>，累加各连通块结果即可在 <code>O(n)</code> 时间内求出全局最优解。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b90"><div class="tq">既然强制不选 u 和强制不选 v 已经覆盖了所有情况，能不能改成「选 u 且不选 v」和「不选 u」？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全可以，但在实现上「不选 u」与「不选 v」更对称、更不容易写错。理由：若采用「强制不选 u」，在以 u 为根的树形 DP 中根本不需要对 v 做任何特殊限制，直接读 dp[u][0] 即可；如果改成「强制选 u 且强制不选 v」，就需要在 DP 到 v 时特判禁止 dp[v][1] 转移，代码多出一处分支。常见错路：只跑一次以 u 为根的 DP 取 max(dp[u][0], dp[u][1])，忘记当选 u 时 v 被环边约束不能选，导致 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b91">基环树森林最大独立集：洛谷 P2607 骑士</b><span class="cover" id="b92">覆盖：洛谷 P2607 / 基环树森林最大独立集</span></div><div class="walk-req"><b>需求</b><p id="b93">例题 · [ZJOI2008] 骑士 · <a href="https://www.luogu.com.cn/problem/P2607" target="_blank" rel="noopener">洛谷 P2607</a> <span class="badge diff">省选-</span> —— <code>n &le; 10⁶</code> 名骑士，每人有战斗力 <code>w[i] &le; 10⁶</code> 且恰憎恨另一名骑士 <code>fa[i]</code>（不能同时出战），求最大总战斗力。</p></div><div class="walk-step"><div class="ws-h" id="b94"><span class="ws-n">1</span> ① 沿 fa 寻环与链式前向星建图</div><div class="cap" id="b95">寻环与反向建边</div><pre id="b96"><code><span class="c">// 反向建边 fa[i] -&gt; i，使每个连通块成为外向基环树</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">cin</span> &gt;&gt; w[i] &gt;&gt; fa[i];
+    <span class="f">add_edge</span>(fa[i], i);
+}
+<span class="c">// 寻找连通块内的环上两点 rt1 与 rt2 = fa[rt1]</span>
+<span class="k">int</span> x = i;
+<span class="k">while</span> (!vis[x]) {
+    vis[x] = <span class="n">1</span>;
+    x = fa[x];
+}
+<span class="k">int</span> rt1 = x, rt2 = fa[x];</code></pre><figure class="dia dia-flow"><figcaption id="b97">基环树森林找环断边与两次树形 DP 执行流程</figcaption><div class="dflow"><div class="dn">读入 w[i], fa[i]，按 fa[i] -&gt; i 建有向邻接表</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>枚举 i = 1..n，vis[i] 已访问？</div><div class="darms"><span class="arm ok"><i>是</i>跳过，已属前面连通块</span><span class="arm no"><i>否</i>沿 fa[x] 跳至首次重复点 rt1</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>rt2 = fa[rt1];</code></div><div class="dt">锁定环边 (rt2 -&gt; rt1)</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>r1 = dfs(rt1, rt1); r2 = dfs(rt2, rt2);</code></div><div class="dt">分别断开指向根的环边跑树形 DP</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>ans += max(r1, r2);</code></div><div class="dt">累加本连通块最大独立集</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b98">按 <code>fa[i] &rarr; i</code> 建边后，从任意环点 <code>rt</code> 出发，唯一指向 <code>rt</code> 的边必在环上；DFS 中只要遇到 <code>v == rt</code> 就跳过，就能一次把整个连通块全部标记为已访问且精准断开环边。</p></div></div><div class="walk-step"><div class="ws-h" id="b99"><span class="ws-n">2</span> ② 迭代后序 DFS 防爆栈与完整程序</div><div class="cap" id="b100">完整可编译代码（C++17，迭代 DFS 零爆栈）</div><pre id="b101"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+<span class="k">int</span> n, fa[MAXN];
+<span class="k">long</span> <span class="k">long</span> w[MAXN], dp0[MAXN], dp1[MAXN];
+<span class="k">int</span> head[MAXN], to_e[MAXN], nxt[MAXN], ecnt;
+<span class="k">bool</span> vis[MAXN];
+<span class="k">int</span> stk[MAXN], ord[MAXN];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add_edge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to_e[++ecnt] = v;
+    nxt[ecnt] = head[u];
+    head[u] = ecnt;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">solve_root</span>(<span class="k">int</span> rt) {
+    <span class="k">int</span> top = <span class="n">0</span>, len = <span class="n">0</span>;
+    stk[++top] = rt;
+    <span class="k">while</span> (top) {
+        <span class="k">int</span> u = stk[top--];
+        vis[u] = <span class="k">true</span>;
+        ord[++len] = u;
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to_e[e];
+            <span class="k">if</span> (v == rt) <span class="k">continue</span>; <span class="c">// 断开指向 rt 的环边</span>
+            stk[++top] = v;
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = len; i &gt;= <span class="n">1</span>; --i) {
+        <span class="k">int</span> u = ord[i];
+        <span class="k">long</span> <span class="k">long</span> s0 = <span class="n">0</span>, s1 = w[u];
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to_e[e];
+            <span class="k">if</span> (v == rt) <span class="k">continue</span>;
+            s0 += <span class="k">max</span>(dp0[v], dp1[v]);
+            s1 += dp0[v];
+        }
+        dp0[u] = s0;
+        dp1[u] = s1;
+    }
+    <span class="k">return</span> dp0[rt];
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; w[i] &gt;&gt; fa[i];
+        <span class="f">add_edge</span>(fa[i], i);
+    }
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (vis[i]) <span class="k">continue</span>;
+        <span class="k">int</span> x = i;
+        <span class="k">while</span> (!vis[x]) {
+            vis[x] = <span class="k">true</span>;
+            x = fa[x];
+        }
+        <span class="k">int</span> rt1 = x, rt2 = fa[x];
+        <span class="k">long</span> <span class="k">long</span> c1 = <span class="f">solve_root</span>(rt1);
+        <span class="k">long</span> <span class="k">long</span> c2 = <span class="f">solve_root</span>(rt2);
+        ans += <span class="k">max</span>(c1, c2);
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b102">由于 <code>n &le; 10⁶</code>，退化成一条长链时递归 DFS 在 Windows 或小栈评测环境下容易爆栈，改用显式栈 <code>stk</code> 生成遍历序 <code>ord</code> 再倒序转移，时空均严格 <code>O(n)</code>，总战力用 <code>long long</code> 避免 <code>10¹²</code> 溢出。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b103">竞赛用法：只要看到「<code>n</code> 个点每人恰连一条依赖/冲突边」，立刻识别为<b>基环树森林</b>；用反向建边 + <code>vis</code> 跳 <code>fa</code> 找环点 + <code>v == rt</code> 断边跑两次树形 DP。高频坑：漏开 <code>long long</code>、只处理了一个连通块、或 <code>10⁶</code> 递归爆栈。</p><div class="tags" id="b104"><span>模型：基环树森林独立集</span> <span>O(n)</span> <span>坑：long long 与 10⁶ 爆栈</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b105"><div class="tq">在 P2607 中，如果出现二元环（A 恨 B 且 B 恨 A），按 fa[i] -> i 建有向边并用 v == rt 断边还能正常工作吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全正常工作，不需要任何特判。理由：二元环有两条有向边 A -> B 与 B -> A。以 rt = A 为根遍历时，边 A -> B 被正常走过，到了 B 后扫描其出边 B -> A，因为目标节点 v == rt 恰好被跳过，等价于精准断开了 B -> A 这条环边，剩下以 A 为根的合法树。常见错路：若改建无向图，二元环会变成重边，此时绝不能仅靠「忽略父节点 fa」判重，必须按边编号 (e ^ 1) 屏蔽具体那一条环边。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b106">这一节最容易犯的 4 个错</div><p id="b107"><b>错 1（无向基环树二元环重边）：</b>在无向图中屏蔽环边时，若只写 <code>if ((u==U &amp;&amp; v==V) || (u==V &amp;&amp; v==U))</code>，遇到两点间有两条重边时会把两条边都删掉导致图不连通；应按<b>边编号</b>精准跳过一条边，或在建图时用并查集直接不加入那条成环边。</p><p id="b108"><b>错 2（只算一个连通块）：</b>题目常不保证基环树连通（如 P2607、P4381 均为基环树森林），必须在 <code>for (int i = 1; i &lt;= n; ++i)</code> 外层对每个未访问连通块分别求解并累加。</p><p id="b109"><b>错 3（10⁶ 规模递归爆栈与 int 溢出）：</b>基环树题数据范围常达 <code>10⁶</code>，权值和可达 <code>10¹²</code> 以上，必须使用 <code>long long</code>，且推荐迭代 DFS 或拓扑剥环避免爆栈。</p><p id="b110"><b>错 4（环形两次 DP 初值污染）：</b>第二遍强制跨首尾的 DP 必须把所有不符合强制条件的初始状态设为 <code>-INF</code>，并防止 <code>-INF + w</code> 参与转移时意外复活或下溢。</p></div><div class="reproduce"><div class="rt" id="b111">自己动手复现</div><p id="b112">合上页面，分别默写「P6064 两次线性 DP」与「P2607 沿 fa 寻环 + 迭代树形 DP」，用 <code>n &le; 15</code> 的随机基环树森林与 <code>O(2ⁿ)</code> 暴力状压对拍 500 组（务必覆盖二元环与多连通块）。</p><p id="b113">把 P2607 中 <code>max(solve_root(rt1), solve_root(rt2))</code> 故意删成只跑 <code>solve_root(rt1)</code>，观察对拍给出的最小反例（通常是 3 元环且最优解必选 <code>rt1</code>）。</p></div><div class="mathcard"><div class="mt" id="b114">数学补给 · 数学补给：基环树边点数性质与线性内存估算</div><p id="b115"><b>边点数恒等式：</b>任意连通图若满足 <code>|E| = |V|</code>，由树恰有 <code>|V|-1</code> 条边可知，它必等于一棵生成树加上恰好 1 条非树边，因此有且仅有 1 个简单环。对于每个点出度恰为 <code>1</code> 的有向图，每个弱连通分量内出度之和等于点数，故每个连通块都严格满足 <code>|E| = |V|</code>，必然是基环树。</p><p id="b116"><b>时间与空间估算（以 <code>n = 10⁶</code> 为例）：</b>每条边在寻环阶段最多经过 1 次，在两次树形 DP 中每个连通块遍历 2 遍，总访问次数严格线性 <code>O(n)</code>。使用链式前向星（<code>head/to_e/nxt/fa/stk/ord</code> 均为 <code>4B</code> 整型，<code>w/dp0/dp1</code> 为 <code>8B</code>），<code>10⁶</code> 规模总内存约 <code>48 MB</code>，远低于常见 <code>128~256 MB</code> 限制。</p></div><div class="box tip"><div class="t" id="b117">自测：能全部回答再进下一节</div><ul><li id="b118">能说清「断环成链」与「首尾分类两次 DP」各自适用的场景与边界。</li><li id="b119">能独立手写有向功能图（沿 fa 跳）与无向基环树（并查集截环边）两种找环断边模板。</li><li id="b120">能解释为何基环树最大独立集只需取 max(dp[u][0], dp[v][0])，以及基环树直径如何结合拓扑剥子树与单调队列在 O(n) 求解。</li></ul></div><div class="challenge"><div class="ct" id="b121">挑战题 · 城市环路</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b122">洛谷 P1453</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P1453" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b123">给定一棵 <code>n</code>（<code>n &le; 10⁵</code>）个点、<code>n</code> 条边的<b>无向</b>基环树，节点编号为 <b><code>0 ~ n-1</code></b>，每个点有人流量 <code>p[i]</code>。相邻两点不能同时建站，最终收益为选中点权之和乘以实数系数 <code>k</code>，输出最大收益（保留 1 位小数）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b124">本题是无向图且明确是一棵连通基环树，用并查集边读入边合并：当某条边的两端已经连通时，它就是那条多余的环边 (U, V)，直接不把它加进邻接表即可！</p><p id="b125">注意节点编号从 0 开始，最终结果乘以 k 并保留 1 位小数。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b126">用并查集维护连通性：读入 n 条无向边，若 find(u) == find(v)，记录 U = u, V = v 且不将该边加入树中；否则合并并加无向边。</p><p id="b127">此时邻接表里恰好是一棵包含 n 个点、n-1 条边的普通无向树。</p><p id="b128">分别以 U 为根、以 V 为根各做一次树形 DP（传入父节点避免走回头路），取 max(dp0[U], dp0[V]) * k，时间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b129">参考代码</div><pre id="b130"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">int</span> n, dsu[MAXN];
+<span class="k">long</span> <span class="k">long</span> p[MAXN], dp0[MAXN], dp1[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+
+<span class="k">int</span> <span class="f">find_set</span>(<span class="k">int</span> x) {
+    <span class="k">while</span> (dsu[x] != x) x = dsu[x] = dsu[dsu[x]];
+    <span class="k">return</span> x;
+}
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
+    dp0[u] = <span class="n">0</span>;
+    dp1[u] = p[u];
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == fa) <span class="k">continue</span>;
+        <span class="f">dfs</span>(v, u);
+        dp0[u] += <span class="k">max</span>(dp0[v], dp1[v]);
+        dp1[u] += dp0[v];
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">cin</span> &gt;&gt; p[i];
+        dsu[i] = i;
+    }
+    <span class="k">int</span> U = -<span class="n">1</span>, V = -<span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="k">int</span> ru = <span class="f">find_set</span>(u), rv = <span class="f">find_set</span>(v);
+        <span class="k">if</span> (ru == rv) {
+            U = u;
+            V = v;
+        } <span class="k">else</span> {
+            dsu[ru] = rv;
+            g[u].<span class="k">push_back</span>(v);
+            g[v].<span class="k">push_back</span>(u);
+        }
+    }
+    <span class="k">double</span> k;
+    <span class="k">cin</span> &gt;&gt; k;
+    <span class="f">dfs</span>(U, -<span class="n">1</span>);
+    <span class="k">long</span> <span class="k">long</span> ans = dp0[U];
+    <span class="f">dfs</span>(V, -<span class="n">1</span>);
+    ans = <span class="k">max</span>(ans, dp0[V]);
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">1</span>) &lt;&lt; ans * k &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b131">关键片段拆解</div><table class="lines"><thead><tr><th id="b132">片段</th><th id="b133">作用</th></tr></thead><tbody><tr><td id="b134"><code>if (ru == rv) { U = u; V = v; }</code></td><td id="b135">并查集在建图阶段直接截获那条成环边，不把它放进邻接表，省去后续删边与判重边。</td></tr><tr><td id="b136"><code>dfs(U, -1); ... dfs(V, -1);</code></td><td id="b137">分别强制不选 U 与强制不选 V，最终取两者 dp0 的较大值乘 k。</td></tr></tbody></table><div class="box warn"><div class="t" id="b138">这题最容易错的地方</div><ul><li id="b139">节点编号是 0 到 n-1，数组与并查集初始化必须从 0 开始。</li><li id="b140">若数据存在两点间重边，并查集法只拦截其中一条，另一条仍在树里，天然正确。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b141">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b142">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b143">挑战 2 · [IOI2008] Island</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b144">洛谷 P4381</span><span class="badge diff">省选-</span><a href="https://www.luogu.com.cn/problem/P4381" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b145">给定含 <code>n</code>（<code>n &le; 10⁶</code>）个点的无向基环树森林，第 <code>i</code> 行给出 <code>v, w</code> 表示点 <code>i</code> 与 <code>v</code> 间有一条权值为 <code>w</code> 的桥。要求对每个连通块求出该基环树的<b>最长简单路径（直径）</b>，输出所有连通块直径之和。</p></div><div class="cap" id="b146">样例</div><div class="csample">输入：
+7
+3 8
+7 2
+4 2
+1 4
+1 9
+3 4
+2 3
+
+输出：
+24</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b147">先用拓扑排序（队列剥离所有度为 1 的节点）把所有外向子树一层层剥掉，顺便维护每个节点向下的最长链 d[u] 以及子树内直径 diam。</p><p id="b148">剥完后，剩下的度 &ge; 2 的节点恰好组成所有环！对每个环按顺序拆成长度为 2k 的链并做前缀和 S，用单调队列在 O(k) 内求 max(d[i] + d[j] + S[i] - S[j])（1 &le; i - j &lt; k）。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b149">基环树的直径只有两种来源：① 完全落在某个环点的外向子树内；② 经过环上一段路径，两端各接一棵外向子树的最长链。</p><p id="b150">建无向边并统计度数 deg[u]。拓扑排序剥离 deg[u] == 1 的点时，用 d[v] + d[u] + w 更新所在连通块的局部直径，并用 d[u] + w 更新 d[v]；由于剥离阶段尚不知道每个子树属于哪个环，先记录每个节点 u 处的子树内最佳直径 sub_diam[u] 并向父节点合并。</p><p id="b151">拓扑结束后剩余 deg[u] >= 2 的点全部在环上。每次沿环走一圈（注意处理二元环需按边编号防回头），得到环长 k、环点最长链 d[0..k-1] 和边权 ew[0..k-1]；二倍展开前缀和 S，单调队列维护窗口长度 &lt; k 内 d[j] - S[j] 的最大值，与环上各点 sub_diam 取 max 即得本连通块直径，总时间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b152">参考代码</div><pre id="b153"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+<span class="k">int</span> n, deg[MAXN];
+<span class="k">int</span> head[MAXN], to_e[MAXN * <span class="n">2</span>], nxt[MAXN * <span class="n">2</span>], ecnt = <span class="n">1</span>;
+<span class="k">long</span> <span class="k">long</span> val_e[MAXN * <span class="n">2</span>], d[MAXN], sub_diam[MAXN];
+<span class="k">bool</span> in_cyc[MAXN], vis_cyc[MAXN];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add_edge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">long</span> <span class="k">long</span> w) {
+    to_e[++ecnt] = v;
+    val_e[ecnt] = w;
+    nxt[ecnt] = head[u];
+    head[u] = ecnt;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> v;
+        <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; w;
+        <span class="f">add_edge</span>(i, v, w);
+        <span class="f">add_edge</span>(v, i, w);
+        deg[i]++;
+        deg[v]++;
+    }
+
+    <span class="c">// 1. 拓扑排序剥离所有外向子树，同时汇总 d[u] 与子树内直径 sub_diam[u]</span>
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; q;
+    q.<span class="f">reserve</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        in_cyc[i] = <span class="k">true</span>;
+        <span class="k">if</span> (deg[i] == <span class="n">1</span>) q.<span class="k">push_back</span>(i);
+    }
+    <span class="k">for</span> (<span class="k">size_t</span> qi = <span class="n">0</span>; qi &lt; q.<span class="k">size</span>(); ++qi) {
+        <span class="k">int</span> u = q[qi];
+        in_cyc[u] = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to_e[e];
+            <span class="k">if</span> (!in_cyc[v]) <span class="k">continue</span>;
+            <span class="k">long</span> <span class="k">long</span> w = val_e[e];
+            sub_diam[v] = <span class="k">max</span>({sub_diam[v], sub_diam[u], d[v] + d[u] + w});
+            d[v] = <span class="k">max</span>(d[v], d[u] + w);
+            <span class="k">if</span> (--deg[v] == <span class="n">1</span>) q.<span class="k">push_back</span>(v);
+        }
+    }
+
+    <span class="c">// 2. 枚举每个环：提取环序列 + 二倍展开 + 单调队列求跨环最长路径</span>
+    <span class="k">long</span> <span class="k">long</span> total_ans = <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; cd, cw, S;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; dq;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (!in_cyc[i] || vis_cyc[i]) <span class="k">continue</span>;
+        cd.<span class="f">clear</span>();
+        cw.<span class="f">clear</span>();
+        <span class="k">long</span> <span class="k">long</span> comp_best = <span class="n">0</span>;
+        <span class="k">int</span> cur = i, pre_edge = <span class="n">0</span>;
+        <span class="k">while</span> (!vis_cyc[cur]) {
+            vis_cyc[cur] = <span class="k">true</span>;
+            cd.<span class="k">push_back</span>(d[cur]);
+            comp_best = <span class="k">max</span>(comp_best, sub_diam[cur]);
+            <span class="k">int</span> next_node = -<span class="n">1</span>, next_edge = <span class="n">0</span>;
+            <span class="k">long</span> <span class="k">long</span> next_w = <span class="n">0</span>;
+            <span class="k">for</span> (<span class="k">int</span> e = head[cur]; e; e = nxt[e]) {
+                <span class="k">int</span> v = to_e[e];
+                <span class="k">if</span> (!in_cyc[v]) <span class="k">continue</span>;
+                <span class="k">if</span> ((e ^ <span class="n">1</span>) == pre_edge) <span class="k">continue</span>; <span class="c">// 用反边编号防回头，兼容二元环</span>
+                next_node = v;
+                next_edge = e;
+                next_w = val_e[e];
+                <span class="k">break</span>;
+            }
+            cw.<span class="k">push_back</span>(next_w);
+            cur = next_node;
+            pre_edge = next_edge;
+        }
+        <span class="k">int</span> k = (<span class="k">int</span>)cd.<span class="k">size</span>();
+        S.<span class="f">assign</span>(<span class="n">2</span> * k, <span class="n">0</span>);
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; <span class="n">2</span> * k; ++j) {
+            S[j] = S[j - <span class="n">1</span>] + cw[(j - <span class="n">1</span>) % k];
+        }
+        dq.<span class="f">clear</span>();
+        <span class="k">int</span> hd = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">2</span> * k; ++j) {
+            <span class="k">while</span> (hd &lt; (<span class="k">int</span>)dq.<span class="k">size</span>() &amp;&amp; j - dq[hd] &gt;= k) ++hd;
+            <span class="k">if</span> (hd &lt; (<span class="k">int</span>)dq.<span class="k">size</span>()) {
+                <span class="k">int</span> p = dq[hd];
+                comp_best = <span class="k">max</span>(comp_best, cd[j % k] + S[j] + cd[p % k] - S[p]);
+            }
+            <span class="k">long</span> <span class="k">long</span> key = cd[j % k] - S[j];
+            <span class="k">while</span> ((<span class="k">int</span>)dq.<span class="k">size</span>() &gt; hd &amp;&amp; cd[dq.<span class="f">back</span>() % k] - S[dq.<span class="f">back</span>()] &lt;= key) {
+                dq.<span class="k">pop_back</span>();
+            }
+            dq.<span class="k">push_back</span>(j);
+        }
+        total_ans += comp_best;
+    }
+    <span class="k">cout</span> &lt;&lt; total_ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b154">关键片段拆解</div><table class="lines"><thead><tr><th id="b155">片段</th><th id="b156">作用</th></tr></thead><tbody><tr><td id="b157"><code>sub_diam[v] = max({sub_diam[v], sub_diam[u], d[v] + d[u] + w});</code></td><td id="b158">剥离非环点时同步维护每棵外向子树内部的直径与最深链，确保最后所有子树直径都汇总到对应环点。</td></tr><tr><td id="b159"><code>if ((e ^ 1) == pre_edge) continue;</code></td><td id="b160">邻接表边号从 2 开始成对存储，用 e ^ 1 屏蔽刚走来的反边，避免在二元环（两条重边）上原地折返。</td></tr><tr><td id="b161"><code>cd[j % k] + S[j] + cd[p % k] - S[p]</code></td><td id="b162">二倍展开后把环上路径拆为 j - p < k 的线性区间，单调队列维护队头最大的 cd[p] - S[p]。</td></tr></tbody></table><div class="box warn"><div class="t" id="b163">这题最容易错的地方</div><ul><li id="b164">二元环时两个环点间有两条平行边，若按 v == pre_node 判回头会找不到下一条边，必须按边编号 (e ^ 1) == pre_edge 过滤。</li><li id="b165">单调队列窗口条件是 j - dq[hd] >= k 时出队（最多走 k - 1 条环边，不能绕回自己）。</li><li id="b166">边权总和可达 10⁶ × 10⁸ = 10¹⁴，所有距离与答案必须用 long long。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b167">延伸阅读 / 参考</div><ul><li id="b168">OI Wiki · 树形 DP / 基环树</li><li id="b169">《算法竞赛进阶指南》0x54~0x55 树形与环形 DP</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握环形 DP 的二倍展开与首尾分类两次 DP，以及基环树（森林）找环断边与拓扑剥环单调队列两大核心模型。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 环形 DP 进阶：二倍展开与首尾分类讨论</a><a class="rt-i lv1" href="#b28" data-t="b28">推导 · 首尾分类讨论为什么完备：从环形睡眠效用看两次 DP</a><a class="rt-i lv1" href="#b41" data-t="b41">落地 · 环形 DP 进阶落地：首尾衔接限制下的最大效用</a><a class="rt-i lv1" href="#b55" data-t="b55">说明 · 基环树与基环树森林 DP：找环断边两次树形 DP</a><a class="rt-i lv1" href="#b77" data-t="b77">推导 · 基环树最大独立集：断开一条环边做两次树形 DP 的完备性</a><a class="rt-i lv1" href="#b91" data-t="b91">落地 · 基环树森林最大独立集：洛谷 P2607 骑士</a><a class="rt-i lv2" href="#b106" data-t="b106">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b111" data-t="b111">自己动手复现</a><a class="rt-i lv1" href="#b114" data-t="b114">数学补给 · 数学补给：基环树边点数性质与线性内存估算</a><a class="rt-i lv2" href="#b117" data-t="b117">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b121" data-t="b121">挑战题 · 城市环路</a><a class="rt-i lv1" href="#b143" data-t="b143">挑战 2 · [IOI2008] Island</a><a class="rt-i lv2" href="#b167" data-t="b167">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="123.html">← 123 树形 DP 进阶：换根 DP 与树上背包</a><a href="125.html">125 状态压缩 DP 与数位 DP →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

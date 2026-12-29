@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>整体二分 · 算竞教程</title>
+<meta name="description" content="把多个相互独立的二分答案询问打包同步分治，配合树状数组或权值线段树逐层分流与精确撤销，在 O((n + q) log n log V) 内解决离线第 k 小与阈值时刻问题。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="113" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 113 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>113 · 整体二分</h1><div class="sub" id="b0">把多个相互独立的二分答案询问打包同步分治，配合树状数组或权值线段树逐层分流与精确撤销，在 O((n + q) log n log V) 内解决离线第 k 小与阈值时刻问题。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 80 分钟</span><span>整体二分</span><span>离线分治</span><span>动态第k小</span></div><p id="b1">当一道题有 q 个独立询问、每个都能在 O(n log n) 内单独二分答案时，逐个二分会达到 O(q n log n)。本节分两组讲清<b>整体二分</b>：先建立值域/时间轴同步分治框架并用环形差分落地陨石雨（P3527），再把单点修改拆成删旧插新事件流，解决动态区间第 k 小（P2617）。</p><div class="quote" id="b2">单个二分是「一次判定只服务一个询问」；整体二分是「借一次中点判定把整批询问劈成左右两半」，每一层只花与当前子集规模成正比的时间。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">整体二分：把整批询问同步放进值域分治树</b><span class="icover" id="b4">覆盖：整体二分定义 / 标准骨架 / 与单二分对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">整体二分把所有离线询问（以及对应的修改事件）打包进同一个递归函数 <code>solve(vl, vr, ql, qr)</code>，在值域或时间轴 <code>[vl, vr]</code> 上取中点 <code>mid</code>，用一次扫描同时把当前操作段劈成左右两半。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">以 O((n + q) log n log V) 时间、O(n + q) 空间批量处理静态/动态第 k 小与最早达标时刻；</li><li id="b7">底层仅需一棵树状数组，代码短、常数小，在允许离线时全面替代易 MLE 的树套树。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">整体二分标准分治骨架</div><pre id="b9"><code><span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> vl, <span class="k">int</span> vr, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &gt; qr) <span class="k">return</span>;
+    <span class="k">if</span> (vl == vr) { <span class="c">/* 记录 [ql, qr] 内所有询问答案为 vl */</span> <span class="k">return</span>; }
+    <span class="k">int</span> mid = vl + (vr - vl) / <span class="n">2</span>;
+    <span class="c">// 1. 仅扫描 [ql, qr]，将左半修改加入 BIT 并分流询问到 q1/q2</span>
+    <span class="c">// 2. 仅逐条撤销刚才加入 BIT 的左半修改（绝不 memset）</span>
+    <span class="c">// 3. 将 q1, q2 全部写回原数组，再分别递归左/右子问题</span>
+}</code></pre><table><thead><tr><th id="b10">维度</th><th id="b11">单个二分</th><th id="b12">整体二分</th></tr></thead><tbody><tr><td id="b13">每次判定对象</td><td id="b14">仅 1 个询问</td><td id="b15">当前节点内的全部询问</td></tr><tr><td id="b16">数据结构清空</td><td id="b17">每次重建 O(n)</td><td id="b18">只撤销本层插入的左半修改</td></tr><tr><td id="b19">时间复杂度</td><td id="b20">O(q · T_check · log V)</td><td id="b21">O((n + q) · T_op · log V)</td></tr></tbody></table><figure class="dia dia-btree"><figcaption id="b22">整体二分值域 [1, 4] 同步划分询问队列示意</figcaption><svg class="btree" viewBox="0 0 372 314" width="372" height="314" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M186.0 48.0 L96.0 88.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="150.0" y="71.0" text-anchor="middle">满足 ≤ mid</text><path class="bt-edge" d="M96.0 136.0 L51.0 176.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="82.5" y="159.0" text-anchor="middle">≤ 1</text><path class="bt-edge" d="M96.0 136.0 L141.0 176.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="127.5" y="159.0" text-anchor="middle">&gt; 1</text><path class="bt-edge" d="M186.0 48.0 L276.0 88.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="240.0" y="71.0" text-anchor="middle">不满足 &gt; mid</text><path class="bt-edge" d="M276.0 136.0 L231.0 176.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="262.5" y="159.0" text-anchor="middle">≤ 3</text><path class="bt-edge" d="M276.0 136.0 L321.0 176.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="307.5" y="159.0" text-anchor="middle">&gt; 3</text><rect class="bt-box" x="153.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="186.0" y="38.0" text-anchor="middle">值域 [1, 4] · 询问 {Q1, Q2, Q3, Q4}</text><rect class="bt-box" x="63.0" y="108.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="96.0" y="126.0" text-anchor="middle">左半 [1, 2] · 询问 {Q1, Q3}</text><rect class="bt-box" x="18.0" y="196.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="214.0" text-anchor="middle">叶 [1, 1] → Q3=1</text><rect class="bt-box" x="108.0" y="196.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="141.0" y="214.0" text-anchor="middle">叶 [2, 2] → Q1=2</text><rect class="bt-box" x="243.0" y="108.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="276.0" y="126.0" text-anchor="middle">右半 [3, 4] · 询问 {Q2, Q4}</text><rect class="bt-box" x="198.0" y="196.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="231.0" y="214.0" text-anchor="middle">叶 [3, 3] → Q4=3</text><rect class="bt-box" x="288.0" y="196.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="321.0" y="214.0" text-anchor="middle">叶 [4, 4] → Q2=4</text></svg><div class="dnote">每个询问从根到叶只走 O(log V) 层，同层所有节点包含的修改与询问互不相交，总和恰为 n + q。</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b23">四条适用前提、贡献扣除与不 memset 铁律</b><span class="dcover" id="b24">覆盖：四条适用前提 / 贡献扣除与撤销铁律 / 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b25">问题：为什么有些多询问二分题能做整体二分、有些却不能？为什么一次 <code>memset</code> 或漏掉一次贡献扣除就会让算法彻底失效？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b26">第一步：提炼可整体二分的四条判定前提</span></div><p id="b27">想在一次分治中同时推进所有询问，题目必须同时满足：</p><ul><li id="b28"><b>答案可二分：</b>单个询问存在单调分界点，判定「答案 &lt;= mid」真假明确；</li><li id="b29"><b>贡献相互独立且可加：</b>多个修改对同一询问的贡献可直接累加；</li><li id="b30"><b>修改增量与判定标准无关：</b>落在左半 <code>[vl, mid]</code> 的修改增量固定；</li><li id="b31"><b>允许离线：</b>能提前读入全部操作统一分流（强制在线加密题不适用）。</li></ul><div class="dcheck"><b>验证 / 关键</b><p id="b32">验证：静态/动态区间第 k 小与陨石雨四条全满足；强制在线依赖 <code>lastans</code> 的题违反第 4 条。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b33">第二步：贡献扣除 + 逐条撤销守住每层 O(len log n)</span></div><p id="b34">核心铁律：<b>严禁在递归节点内做 O(n) 或 O(V) 的遍历或 memset</b>。本层只把左半修改加入树状数组，统计完询问后逐条取反撤销；对未达标的询问必须执行 <code>need -= cnt</code> 再送入右队列 <code>q2</code>，这样右子树无需重新插入左半修改即可独立求解。</p><div class="dcheck"><b>验证 / 关键</b><p id="b35">验证：若节点有 len 个操作，扫描、加树、撤销、写回全为 O(len)，单层全部节点之和 ≤ n + q，整层耗时 O((n + q) log n)。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b36">第三步：汇总总时间与空间复杂度</span></div><p id="b37">值域/时间轴递归树高 O(log V)，每层总耗时 O((n + q) log n)，因此总时间严格为 <b>O((n + q) log n log V)</b>，空间仅 <b>O(n + q)</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b38">验证：n = q = 2×10<sup>5</sup> 时，log₂V ≈ 18，树状数组常数极小，通常 300 ms、30 MB 内通过。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b39">结论：满足离线、可二分与贡献独立可加时，用「贡献扣除 + 逐条撤销」守住每层线性扫描，即可用一棵树状数组以 O((n + q) log n log V) 替代树套树。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b40"><div class="tq">为什么要把不满足条件的询问减去左半贡献（need -= cnt）再丢给右子树，而不是在右子树重新累加左半贡献？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：必须扣除左半贡献并撤销左半修改，否则右子树无法独立求解且复杂度会退化。理由：若右子树不扣除左半贡献，就必须在进入右子树前重新插入全部左半修改，导致底层节点反复处理上层全部修改，复杂度直接退化到 O(n · V)。常见错路：只把询问分到右队列却忘了执行 need -= cnt，结果右子树统计到的永远只是右半区间的贡献，答案整体偏大。</div></details></li><li id="b41"><div class="tq">整体二分递归结束前，如果用 memset(bit, 0, sizeof(bit)) 清空树状数组会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一定会 TLE，复杂度从 O((n + q) log^2 n) 退化为 O(n · V)。理由：值域递归树最多有 O(V) 个节点，哪怕某层一个节点里只有 1 个询问，一次 memset 仍要扫描长度 n 的数组，整棵树光清零就耗掉 O(n V) 时间。常见错路：以为递归深度只有 log V 所以清零次数少，忽略了递归树节点总数是指数级的 O(V)。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b42">陨石雨：时间轴整体二分与环形区间加</b><span class="cover" id="b43">覆盖：洛谷 P3527 / 时间轴整体二分 / 环形区间加</span></div><div class="walk-req"><b>需求</b><p id="b44">例题 · [POI 2011] MET-Meteors · <a href="https://www.luogu.com.cn/problem/P3527" target="_blank" rel="noopener">洛谷 P3527</a> <span class="badge diff">省选/NOI-</span> —— n 个国家拥有环形轨道 1..m 的若干扇区，国家 i 目标收集 pᵢ 颗陨石；按序降下 k 场环形区间加陨石雨（n, m, k ≤ 3×10<sup>5</sup>, pᵢ, aⱼ ≤ 10<sup>9</sup>），求各国最早达标的场次或输出 NIE。</p><div class="cap" id="b45">样例</div><pre id="b46"><code>输入：
+<span class="n">3</span> <span class="n">5</span>
+<span class="n">1</span> <span class="n">3</span> <span class="n">2</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">10</span> <span class="n">5</span> <span class="n">7</span>
+<span class="n">3</span>
+<span class="n">4</span> <span class="n">2</span> <span class="n">4</span>
+<span class="n">1</span> <span class="n">3</span> <span class="n">1</span>
+<span class="n">3</span> <span class="n">5</span> <span class="n">2</span>
+
+输出：
+<span class="n">3</span>
+NIE
+<span class="n">1</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">1</span> ① 时间轴哨兵 [1, k + 1] 与环形差分树状数组</div><p id="b48">把「永远达不到」统一视作哨兵时刻 <code>k + 1</code>，答案区间定为 <code>[1, k + 1]</code>；若陨石雨 <code>l &gt; r</code> 则拆成 <code>[l, m]</code> 与 <code>[1, r]</code> 两段做差分树状数组区间加。</p><div class="cap" id="b49">环形区间差分树状数组</div><pre id="b50"><code><span class="k">struct</span> Rain { <span class="k">int</span> l, r; <span class="k">long</span> <span class="k">long</span> a; };
+Rain rain[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; sectors[MAXN];
+<span class="k">long</span> <span class="k">long</span> bit[MAXN];
+
+<span class="k">void</span> <span class="f">add_pt</span>(<span class="k">int</span> x, <span class="k">long</span> <span class="k">long</span> v) {
+    <span class="k">for</span> (; x &lt;= m; x += x &amp; -x) bit[x] += v;
+}
+<span class="k">void</span> <span class="f">range_add</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> v) {
+    <span class="f">add_pt</span>(l, v);
+    <span class="f">add_pt</span>(r + <span class="n">1</span>, -v);
+}
+<span class="k">void</span> <span class="f">apply_rain</span>(<span class="k">int</span> id, <span class="k">long</span> <span class="k">long</span> sign) {
+    <span class="k">long</span> <span class="k">long</span> v = rain[id].a * sign;
+    <span class="k">if</span> (rain[id].l &lt;= rain[id].r) <span class="f">range_add</span>(rain[id].l, rain[id].r, v);
+    <span class="k">else</span> { <span class="f">range_add</span>(rain[id].l, m, v); <span class="f">range_add</span>(<span class="n">1</span>, rain[id].r, v); }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b51">整体二分单层分流与防溢出判定流程图</figcaption><div class="dflow"><div class="dn">进入 solve(vl, vr, ql, qr)，若 ql &gt; qr 直接返回</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>vl == vr 到达值域叶子？</div><div class="darms"><span class="arm ok"><i>是</i>记录 [ql, qr] 中所有国家的答案 = vl 并返回</span><span class="arm no"><i>否</i>取 mid = (vl + vr) / 2</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for i in [vl..mid]: apply_rain(i, +1);</code></div><div class="dt">把左半时间段的陨石雨加入树状数组</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>sum += query(pos); if (sum &gt;= need) break;</code></div><div class="dt">累加国家所有扇区收益，超额即跳出防溢出</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>sum &gt;= need[u]？</div><div class="darms"><span class="arm ok"><i>是</i>国家 u 进左队列 q1</span><span class="arm no"><i>否</i>need[u] -= sum，国家 u 进右队列 q2</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for i in [vl..mid]: apply_rain(i, -1);</code></div><div class="dt">逐条撤销左半陨石雨，还原树状数组为空</div></div><div class="dar" aria-hidden="true"></div><div class="dn">写回原队列，先递归左半 [vl, mid]，再递归右半 [mid+1, vr]</div></div></figure><div class="ws-why"><b>为什么</b><p id="b52">哨兵 k + 1 让无解国家自然落到最右叶子，输出时直接判 <code>ans[i] == k + 1</code> 打印 NIE，无需额外特判。</p></div></div><div class="walk-step"><div class="ws-h" id="b53"><span class="ws-n">2</span> ② 累加扇区收益时提前截断防 64 位溢出</div><p id="b54">单扇区最多接 3×10<sup>14</sup> 颗，若一国占全部 3×10<sup>5</sup> 扇区，全加起来达 9×10<sup>19</sup> 会冲爆 <code>long long</code>！利用 <code>need[u] ≤ 10<sup>9</sup></code>，累加中一旦 <code>sum &gt;= need[u]</code> 立即 <code>break</code>，配合 <code>unsigned long long</code> 彻底安全。</p><div class="cap" id="b55">提前截断 + unsigned long long 防溢出</div><pre id="b56"><code><span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+    <span class="k">int</span> u = ord[i];
+    <span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> pos : sectors[u]) {
+        sum += (<span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span>)<span class="f">ask_pt</span>(pos);
+        <span class="k">if</span> (sum &gt;= need[u]) <span class="k">break</span>;
+    }
+    <span class="k">if</span> (sum &gt;= need[u]) q1[++c1] = u;
+    <span class="k">else</span> { need[u] -= sum; q2[++c2] = u; }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b57">不提前 break 会使有符号 <code>long long</code> 溢出成负数，将已达标国家误判为未达标。</p></div></div><div class="walk-step"><div class="ws-h" id="b58"><span class="ws-n">3</span> ③ 完整可编译程序（洛谷 P3527）</div><p id="b59">本层只把 <code>[vl, mid]</code> 加入树状数组，因为 <code>[1, vl - 1]</code> 已在父节点分流时从 <code>need[u]</code> 中扣掉。</p><div class="cap" id="b60">洛谷 P3527 整体二分完整代码</div><pre id="b61"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">300005</span>;
+
+<span class="k">struct</span> Rain {
+    <span class="k">int</span> l, r;
+    <span class="k">long</span> <span class="k">long</span> a;
+};
+
+<span class="k">int</span> n, m, k;
+Rain rain[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; sectors[MAXN];
+<span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span> need[MAXN];
+<span class="k">long</span> <span class="k">long</span> bit[MAXN];
+<span class="k">int</span> ord[MAXN], q1[MAXN], q2[MAXN], ans[MAXN];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add_pt</span>(<span class="k">int</span> x, <span class="k">long</span> <span class="k">long</span> v) {
+    <span class="k">for</span> (; x &lt;= m; x += x &amp; -x) bit[x] += v;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">range_add</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> v) {
+    <span class="f">add_pt</span>(l, v);
+    <span class="k">if</span> (r + <span class="n">1</span> &lt;= m) <span class="f">add_pt</span>(r + <span class="n">1</span>, -v);
+}
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">ask_pt</span>(<span class="k">int</span> x) {
+    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (; x &gt; <span class="n">0</span>; x -= x &amp; -x) s += bit[x];
+    <span class="k">return</span> s;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_rain</span>(<span class="k">int</span> id, <span class="k">long</span> <span class="k">long</span> sign) {
+    <span class="k">long</span> <span class="k">long</span> v = rain[id].a * sign;
+    <span class="k">if</span> (rain[id].l &lt;= rain[id].r) {
+        <span class="f">range_add</span>(rain[id].l, rain[id].r, v);
+    } <span class="k">else</span> {
+        <span class="f">range_add</span>(rain[id].l, m, v);
+        <span class="f">range_add</span>(<span class="n">1</span>, rain[id].r, v);
+    }
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> vl, <span class="k">int</span> vr, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &gt; qr) <span class="k">return</span>;
+    <span class="k">if</span> (vl == vr) {
+        <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) ans[ord[i]] = vl;
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (vl + vr) &gt;&gt; <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = vl; i &lt;= mid; ++i) <span class="f">apply_rain</span>(i, <span class="n">1</span>);
+
+    <span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+        <span class="k">int</span> u = ord[i];
+        <span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> pos : sectors[u]) {
+            sum += (<span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span>)<span class="f">ask_pt</span>(pos);
+            <span class="k">if</span> (sum &gt;= need[u]) <span class="k">break</span>;
+        }
+        <span class="k">if</span> (sum &gt;= need[u]) {
+            q1[++c1] = u;
+        } <span class="k">else</span> {
+            need[u] -= sum;
+            q2[++c2] = u;
+        }
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = vl; i &lt;= mid; ++i) <span class="f">apply_rain</span>(i, -<span class="n">1</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c1; ++i) ord[ql + i - <span class="n">1</span>] = q1[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c2; ++i) ord[ql + c1 + i - <span class="n">1</span>] = q2[i];
+
+    <span class="f">solve</span>(vl, mid, ql, ql + c1 - <span class="n">1</span>);
+    <span class="f">solve</span>(mid + <span class="n">1</span>, vr, ql + c1, qr);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> owner;
+        <span class="k">cin</span> &gt;&gt; owner;
+        sectors[owner].<span class="k">push_back</span>(i);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; need[i];
+        ord[i] = i;
+    }
+    <span class="k">cin</span> &gt;&gt; k;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= k; ++i) {
+        <span class="k">cin</span> &gt;&gt; rain[i].l &gt;&gt; rain[i].r &gt;&gt; rain[i].a;
+    }
+    <span class="f">solve</span>(<span class="n">1</span>, k + <span class="n">1</span>, <span class="n">1</span>, n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (ans[i] == k + <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">"NIE\n"</span>;
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b62">总时间复杂度 O((m + k) log m log k)，空间 O(n + m + k)。样例国家 1、2、3 分别在 3、NIE、1 场达标。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b63">竞赛用法：多个对象各自询问最早达标时刻、且按时间叠加的区间修改可用差分树状数组维护时，直接按时间轴做整体二分；注意累加防溢出与全局缓存 <code>q1/q2</code> 先全写回再递归。</p><div class="tags" id="b64"><span>模型：时间轴整体二分</span> <span>O((m+k)log m log k)</span> <span>坑：溢出与全局缓存</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b65"><div class="tq">代码里 q1、q2 是全局数组，如果在递归 solve(vl, mid, ...) 之后才把 q2 拷贝回 ord，会出什么问题？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一定会 WA，右半询问列表会被左子树的递归彻底覆盖破坏。理由：q1 和 q2 是全局复用的缓冲区，一旦进入左子树 solve(vl, mid, ...)，左子树会立刻向 q1、q2 写入自己的分流结果，覆盖掉当前层尚未写回的 q2 内容。常见错路：只先写回 q1 就递归左子树，忘记先把 q1 和 q2 全部写回 ord[ql..qr] 再启动任何递归。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b66">带修整体二分：把单点修改拆成删旧插新事件流</b><span class="icover" id="b67">覆盖：删旧插新操作流 / 与树套树选型对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b68">面对动态修改（如 <code>C x y</code>），不能提前把元素按值排好序。统一把数组初始值、修改拆出的「删旧值 (coef = -1) + 插新值 (coef = +1)」和询问按时间先后塞进同一个操作流 <code>ops[]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b69">离线解决动态区间第 k 小与带权排名问题，时间 O((n + m) log n log(n + m))，空间 O(n + m)；</li><li id="b70">按原序稳定分流至 <code>q1/q2</code>，天然保住左右子树内部的修改与询问先后关系。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b71">操作流统一结构</div><pre id="b72"><code><span class="k">struct</span> Op {
+    <span class="k">int</span> type; <span class="c">// 0 = 修改/初始元素, 1 = 询问</span>
+    <span class="k">int</span> x, y; <span class="c">// 修改: pos, val; 询问: l, r</span>
+    <span class="k">int</span> k;    <span class="c">// 修改: +1/-1;    询问: 第 k 小</span>
+    <span class="k">int</span> id;   <span class="c">// 询问编号</span>
+};
+<span class="c">// 每次单点修改拆 2 条事件，故数组容量 MAXOP &gt;= n + 2m</span></code></pre><figure class="dia dia-compare"><figcaption id="b73">整体二分 vs 树套树（树状数组套主席树）</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">整体二分</div><ul><li id="b74">必须离线，不支持强制在线</li><li id="b75">时间 O((n + q) log n log V)，常数小</li><li id="b76">空间 O(n + q)，几十 MB 即可轻松应对</li><li id="b77">底层仅需树状数组，代码短且极易调试</li></ul></div><div class="dcmp r"><div class="dcmp-h">树套树（BIT 套权值线段树）</div><ul><li id="b78">天然支持强制在线加密询问</li><li id="b79">时间 O((n + q) log n log V)，常数较大</li><li id="b80">空间 O((n + q) log n log V)，极易 MLE</li><li id="b81">动态开点指针多，考场实现与排错成本高</li></ul></div></div><div class="dnote">能离线优先整体二分；强制在线再上树套树或主席树。</div></figure></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b82">用法 · 动态区间第 k 小：把单点修改拆成删旧插新</b><span class="cover" id="b83">覆盖：动态第 k 小 / 洛谷 P2617 / 删旧插新操作流</span></div><div class="walk-req"><b>需求</b><p id="b84">对应题目：<a href="https://www.luogu.com.cn/problem/P2617" target="_blank" rel="noopener">洛谷 P2617 Dynamic Rankings</a> <span class="badge diff">省选/NOI-</span> —— 长为 n ≤ 10<sup>5</sup> 的序列，支持 m ≤ 10<sup>5</sup> 次单点修改 <code>C x y</code> 与查询区间 [l, r] 第 k 小。</p><div class="cap" id="b85">样例</div><pre id="b86"><code>输入：
+<span class="n">5</span> <span class="n">3</span>
+<span class="n">3</span> <span class="n">2</span> <span class="n">1</span> <span class="n">4</span> <span class="n">7</span>
+Q <span class="n">1</span> <span class="n">4</span> <span class="n">3</span>
+C <span class="n">2</span> <span class="n">6</span>
+Q <span class="n">2</span> <span class="n">5</span> <span class="n">3</span>
+
+输出：
+<span class="n">3</span>
+<span class="n">6</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">1</span> ① 统一建模：初始元素 + 删旧插新操作流</div><p id="b88">初始 <code>a[i]</code> 作 <code>coef = +1</code> 插入事件；单点修改 <code>C x y</code> 拆成先删旧 <code>(x, cur[x], -1)</code> 再插新 <code>(x, y, +1)</code> 并同步更新 <code>cur[x]</code>。</p><div class="cap" id="b89">操作流统一建模</div><pre id="b90"><code><span class="k">struct</span> Op {
+    <span class="k">int</span> type; <span class="c">// 0 = 修改/初始元素, 1 = 询问</span>
+    <span class="k">int</span> x, y; <span class="c">// 修改: pos, val; 询问: l, r</span>
+    <span class="k">int</span> k;    <span class="c">// 修改: +1/-1;    询问: 第 k 小</span>
+    <span class="k">int</span> id;   <span class="c">// 询问编号</span>
+};
+
+<span class="c">// 读入 C x y 时：</span>
+ops[++tot] = {<span class="n">0</span>, x, cur[x], -<span class="n">1</span>, <span class="n">0</span>};
+cur[x] = y;
+ops[++tot] = {<span class="n">0</span>, x, cur[x], +<span class="n">1</span>, <span class="n">0</span>};</code></pre><div class="ws-why"><b>为什么</b><p id="b91">稳定扫描分流能严格保持时间顺序，保证任何询问只看到它之前发生的修改。</p></div></div><div class="walk-step"><div class="ws-h" id="b92"><span class="ws-n">2</span> ② 按值域中点 mid 同步分流并只撤销 q1 修改</div><p id="b93">扫描 <code>ops[ql..qr]</code>：修改值 <code>&lt;= mid</code> 则更新树状数组并进 <code>q1</code>，否则进 <code>q2</code>；询问查区间和 <code>cnt</code>，达标进 <code>q1</code>，否则 <code>k -= cnt</code> 进 <code>q2</code>。最后仅撤销 <code>q1</code> 里的修改。</p><div class="cap" id="b94">按值域分流并逐条撤销</div><pre id="b95"><code><span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+    <span class="k">if</span> (ops[i].type == <span class="n">0</span>) {
+        <span class="k">if</span> (ops[i].y &lt;= mid) {
+            <span class="f">add</span>(ops[i].x, ops[i].k);
+            q1[++c1] = ops[i];
+        } <span class="k">else</span> {
+            q2[++c2] = ops[i];
+        }
+    } <span class="k">else</span> {
+        <span class="k">int</span> cnt = <span class="f">ask</span>(ops[i].y) - <span class="f">ask</span>(ops[i].x - <span class="n">1</span>);
+        <span class="k">if</span> (cnt &gt;= ops[i].k) q1[++c1] = ops[i];
+        <span class="k">else</span> { ops[i].k -= cnt; q2[++c2] = ops[i]; }
+    }
+}
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c1; ++i)
+    <span class="k">if</span> (q1[i].type == <span class="n">0</span>) <span class="f">add</span>(q1[i].x, -q1[i].k);</code></pre><div class="ws-why"><b>为什么</b><p id="b96">所有动过树状数组的修改都在 <code>q1</code> 中，逐条加 <code>-k</code> 即可精确清零。</p></div></div><div class="walk-step"><div class="ws-h" id="b97"><span class="ws-n">3</span> ③ 完整可编译程序（洛谷 P2617）</div><p id="b98">先对全部初始值与新值离散化压到 [1, U]（U ≤ 2×10<sup>5</sup>），再跑整体二分。</p><div class="cap" id="b99">洛谷 P2617 动态区间第 k 小完整代码</div><pre id="b100"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXOP = <span class="n">300005</span>;
+
+<span class="k">struct</span> Op {
+    <span class="k">int</span> type; <span class="c">// 0: modify, 1: query</span>
+    <span class="k">int</span> x, y, k, id;
+};
+
+<span class="k">int</span> n, m, tot, qcnt;
+<span class="k">int</span> cur[MAXN], bit[MAXN], ans[MAXN];
+Op ops[MAXOP], q1[MAXOP], q2[MAXOP];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; vals;
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> x, <span class="k">int</span> v) {
+    <span class="k">for</span> (; x &lt;= n; x += x &amp; -x) bit[x] += v;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">ask</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (; x &gt; <span class="n">0</span>; x -= x &amp; -x) s += bit[x];
+    <span class="k">return</span> s;
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> vl, <span class="k">int</span> vr, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &gt; qr) <span class="k">return</span>;
+    <span class="k">if</span> (vl == vr) {
+        <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+            <span class="k">if</span> (ops[i].type == <span class="n">1</span>) ans[ops[i].id] = vals[vl - <span class="n">1</span>];
+        }
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (vl + vr) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+        <span class="k">if</span> (ops[i].type == <span class="n">0</span>) {
+            <span class="k">if</span> (ops[i].y &lt;= mid) {
+                <span class="f">add</span>(ops[i].x, ops[i].k);
+                q1[++c1] = ops[i];
+            } <span class="k">else</span> {
+                q2[++c2] = ops[i];
+            }
+        } <span class="k">else</span> {
+            <span class="k">int</span> cnt = <span class="f">ask</span>(ops[i].y) - <span class="f">ask</span>(ops[i].x - <span class="n">1</span>);
+            <span class="k">if</span> (cnt &gt;= ops[i].k) {
+                q1[++c1] = ops[i];
+            } <span class="k">else</span> {
+                ops[i].k -= cnt;
+                q2[++c2] = ops[i];
+            }
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c1; ++i) {
+        <span class="k">if</span> (q1[i].type == <span class="n">0</span>) <span class="f">add</span>(q1[i].x, -q1[i].k);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c1; ++i) ops[ql + i - <span class="n">1</span>] = q1[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c2; ++i) ops[ql + c1 + i - <span class="n">1</span>] = q2[i];
+    <span class="f">solve</span>(vl, mid, ql, ql + c1 - <span class="n">1</span>);
+    <span class="f">solve</span>(mid + <span class="n">1</span>, vr, ql + c1, qr);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; cur[i];
+        vals.<span class="k">push_back</span>(cur[i]);
+        ops[++tot] = {<span class="n">0</span>, i, cur[i], <span class="n">1</span>, <span class="n">0</span>};
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">char</span> ch;
+        <span class="k">cin</span> &gt;&gt; ch;
+        <span class="k">if</span> (ch == <span class="s">'Q'</span>) {
+            <span class="k">int</span> l, r, k;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
+            ops[++tot] = {<span class="n">1</span>, l, r, k, ++qcnt};
+        } <span class="k">else</span> {
+            <span class="k">int</span> x, y;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
+            vals.<span class="k">push_back</span>(y);
+            ops[++tot] = {<span class="n">0</span>, x, cur[x], -<span class="n">1</span>, <span class="n">0</span>};
+            cur[x] = y;
+            ops[++tot] = {<span class="n">0</span>, x, cur[x], <span class="n">1</span>, <span class="n">0</span>};
+        }
+    }
+    <span class="k">sort</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>());
+    vals.<span class="f">erase</span>(<span class="k">unique</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>()), vals.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= tot; ++i) {
+        <span class="k">if</span> (ops[i].type == <span class="n">0</span>) {
+            ops[i].y = (<span class="k">int</span>)(<span class="k">lower_bound</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>(), ops[i].y) - vals.<span class="k">begin</span>()) + <span class="n">1</span>;
+        }
+    }
+    <span class="f">solve</span>(<span class="n">1</span>, (<span class="k">int</span>)vals.<span class="k">size</span>(), <span class="n">1</span>, tot);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= qcnt; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b101">总操作数 <code>tot ≤ n + 2m ≤ 3×10<sup>5</sup></code>，时间 O((n + m) log n log(n + m))，空间仅 O(n + m)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b102">竞赛用法：离线动态第 k 小、动态带权排名优先用整体二分替代树套树；务必将操作数组 <code>MAXOP</code> 开足至 <code>n + 2m</code>。</p><div class="tags" id="b103"><span>模型：带修整体二分</span> <span>O((n+m)log^2 n)</span> <span>坑：MAXOP&gt;=n+2m</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b104"><div class="tq">如果某条修改事件把 a[x] 从 2 改成 6，而当前中点 mid = 4，删旧（值 2，coef=-1）去了左队列，插新（值 6，coef=+1）去了右队列，这样拆散不会出错吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全不会出错，这正是整体二分处理动态修改最精妙之处。理由：在左子树 [vl, 4] 中，所有 &gt; 4 的数都视为不存在，因此把 2 改成 6 对左子树而言等价于「删除了 2」；而在右子树 [5, vr] 中，所有 &lt;= 4 的数已通过 need -= cnt 结算完毕，把 2 改成 6 对右子树而言等价于「新插入了 6」。常见错路：试图把同一条修改的删旧与插新捆绑分流，反而会破坏左右子树各自的值域独立性。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b105">整体二分最容易犯的 4 个错</div><p id="b106"><b>错 1：在递归函数内用 memset 清空树状数组。</b>哪怕只清零 n 个元素，乘以 O(V) 个递归节点也会立刻 TLE；必须只对本层实际插入的左半修改做反向撤销。</p><p id="b107"><b>错 2：操作数组空间开小。</b>带单点修改的整体二分中，初始 n 个元素 + m 次修改（每次拆成删旧与插新 2 条）+ m 次询问，总操作数最高可达 n + 2m；若只开 MAXN 会直接数组越界 RE。</p><p id="b108"><b>错 3：未提前剪枝空询问区间或越界溢出。</b>当 `ql &gt; qr` 时必须立刻 `return`；累加收益类题目（如 P3527）在遍历扇区时必须提前判断 `sum &gt;= need` 跳出，避免 signed long long 溢出。</p><p id="b109"><b>错 4：临时队列 q1/q2 尚未写回原数组就先递归。</b>q1/q2 通常是全局数组，务必先把本层的 q1、q2 全部拷贝回 `ops[ql..qr]`，再调用左右子递归；若用局部 `vector` 虽安全，但常数和栈内存开销会明显上升。</p></div><div class="reproduce"><div class="rt" id="b110">自己动手复现</div><p id="b111">合上代码，用 20 分钟独立写出 P2617（动态区间第 k 小）的整体二分版本，并用 O(nm log n) 暴力排序对拍 500 组随机数据（n &lt;= 50，包含连续修改同一位置、相同权值、k = 1 与 k = r - l + 1）。</p><p id="b112">刻意去掉 `ops[i].k -= cnt` 或调换「写回 q2」与「递归左子树」的顺序，观察对拍程序在多小的数据上就能抓出反例。</p></div><div class="mathcard"><div class="mt" id="b113">数学补给 · 整体二分的时间复杂度严格证明与空间估算</div><p id="b114">把值域递归看成一棵深度为 D = ceil(log_2 V) 的二叉树。设第 d 层有节点 u_1, u_2, ..., u_t，对应操作子集大小分别为 s_1, s_2, ..., s_t。因为每个操作在当前节点要么进入 q1，要么进入 q2，绝不同时进入两边，所以同层满足 s_1 + s_2 + ... + s_t &lt;= N_op（其中 N_op = n + 2m 为总操作数）。</p><p id="b115">在节点 u_j 内，每个修改至多执行 2 次树状数组更新（插入与撤销），每个询问至多执行 2 次树状数组前缀查询，因此节点 u_j 耗时 O(s_j log n)。对第 d 层求和得 O((sum s_j) log n) = O(N_op log n)。再乘以树高 D = O(log V)，总时间复杂度严格为 O(N_op log n log V)。</p><p id="b116">以 n = 1e5, m = 1e5 的 P2617 为例：N_op &lt;= 3e5，结构数组 `ops`、`q1`、`q2` 各占 3e5 × 20B ≈ 6 MB，总内存约 20 MB，远低于 128 MB 上限。注意当某些特殊题目没有「每层只保留有效修改」时（例如某些前缀单调加入模型），必须通过右先左后或游标移动来保证每个修改每层最多操作 O(1) 次。</p></div><div class="box tip"><div class="t" id="b117">自测：能全部回答再进下一节</div><ul><li id="b118">能清晰说出整体二分成立的四条前提，并判断一道新题是否适合整体二分。</li><li id="b119">能不看模板写出「树状数组加入 → 询问分流并扣除贡献 → 逐条撤销 → 写回原数组 → 递归」五步骨架。</li><li id="b120">能解释为何动态单点修改必须拆成删旧与插新两条带权事件，且能正确处理 P3527 的溢出边界。</li></ul></div><div class="challenge"><div class="ct" id="b121">挑战题 · [国家集训队] 矩阵乘法（二维子矩阵第 k 小）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b122">洛谷 P1527</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P1527" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b123">给定一个 n × n 的整数矩阵（1 &lt;= n &lt;= 500，元素值 0 &lt;= a[i][j] &lt;= 1e9），以及 q 次询问（1 &lt;= q &lt;= 6e4）。每次询问给出子矩阵左上角 (x1, y1)、右下角 (x2, y2) 和整数 k，求该子矩阵内第 k 小的数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b124">如果把一维区间查询换成二维子矩阵内「&lt;= mid 的元素个数」，只需要把底层的一维树状数组换成什么数据结构？</p><p id="b125">矩阵有 n^2 &lt;= 2.5e5 个静态元素，先把它们按权值升序排好后，在整体二分中只需维护元素数组的下标区间 [pl, pr]，避免反复拷贝 n^2 个格子。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b126">将矩阵所有 n^2 个格子存为 (val, x, y) 并按 val 升序排序；同时收集去重后的权值表 vals[1..U]（或直接二分排好序的格子权值）。</p><p id="b127">底层用二维树状数组维护当前激活格子的数量：单点加 (x, y, +1) 与二维前缀和容斥 sum(x2, y2) - sum(x1 - 1, y2) - sum(x2, y1 - 1) + sum(x1 - 1, y1 - 1)，单次操作 O(log^2 n)。</p><p id="b128">整体二分 solve(vl, vr, pl, pr, ql, qr)：先在已排好序的格子区间 [pl, pr] 中找到最后一个权值 &lt;= vals[mid] 的位置 pm，把格子 [pl, pm] 全部加入二维 BIT；扫描询问 [ql, qr] 按子矩阵内已激活个数 cnt 与 k 的大小分流到 q1/q2；最后撤销格子 [pl, pm] 并分别递归左右两半。总复杂度 O((n^2 + q) log^2 n log(n^2))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b129">参考代码</div><pre id="b130"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">505</span>;
+<span class="k">const</span> <span class="k">int</span> MAXQ = <span class="n">60005</span>;
+
+<span class="k">struct</span> Cell {
+    <span class="k">int</span> v, x, y;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Cell&amp; o) <span class="k">const</span> { <span class="k">return</span> v &lt; o.v; }
+};
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> x1, y1, x2, y2, k, id;
+};
+
+<span class="k">int</span> n, q, bit[MAXN][MAXN], ans[MAXQ];
+Cell cells[MAXN * MAXN];
+Query qs[MAXQ], q1[MAXQ], q2[MAXQ];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; vals;
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add2d</span>(<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> d) {
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &lt;= n; i += i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &lt;= n; j += j &amp; -j)
+            bit[i][j] += d;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">sum2d</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">int</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = x; i &gt; <span class="n">0</span>; i -= i &amp; -i)
+        <span class="k">for</span> (<span class="k">int</span> j = y; j &gt; <span class="n">0</span>; j -= j &amp; -j)
+            s += bit[i][j];
+    <span class="k">return</span> s;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">query2d</span>(<span class="k">int</span> x1, <span class="k">int</span> y1, <span class="k">int</span> x2, <span class="k">int</span> y2) {
+    <span class="k">return</span> <span class="f">sum2d</span>(x2, y2) - <span class="f">sum2d</span>(x1 - <span class="n">1</span>, y2) - <span class="f">sum2d</span>(x2, y1 - <span class="n">1</span>) + <span class="f">sum2d</span>(x1 - <span class="n">1</span>, y1 - <span class="n">1</span>);
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> vl, <span class="k">int</span> vr, <span class="k">int</span> pl, <span class="k">int</span> pr, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &gt; qr) <span class="k">return</span>;
+    <span class="k">if</span> (vl == vr) {
+        <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) ans[qs[i].id] = vals[vl - <span class="n">1</span>];
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (vl + vr) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> lim = vals[mid - <span class="n">1</span>];
+    <span class="k">int</span> pm = pl - <span class="n">1</span>;
+    <span class="k">while</span> (pm + <span class="n">1</span> &lt;= pr &amp;&amp; cells[pm + <span class="n">1</span>].v &lt;= lim) {
+        ++pm;
+        <span class="f">add2d</span>(cells[pm].x, cells[pm].y, <span class="n">1</span>);
+    }
+    <span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+        <span class="k">int</span> cnt = <span class="f">query2d</span>(qs[i].x1, qs[i].y1, qs[i].x2, qs[i].y2);
+        <span class="k">if</span> (cnt &gt;= qs[i].k) {
+            q1[++c1] = qs[i];
+        } <span class="k">else</span> {
+            qs[i].k -= cnt;
+            q2[++c2] = qs[i];
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = pl; i &lt;= pm; ++i) <span class="f">add2d</span>(cells[i].x, cells[i].y, -<span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c1; ++i) qs[ql + i - <span class="n">1</span>] = q1[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c2; ++i) qs[ql + c1 + i - <span class="n">1</span>] = q2[i];
+    <span class="f">solve</span>(vl, mid, pl, pm, ql, ql + c1 - <span class="n">1</span>);
+    <span class="f">solve</span>(mid + <span class="n">1</span>, vr, pm + <span class="n">1</span>, pr, ql + c1, qr);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; q)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    vals.<span class="f">reserve</span>(n * n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) {
+            <span class="k">int</span> v;
+            <span class="k">cin</span> &gt;&gt; v;
+            cells[++cnt] = {v, i, j};
+            vals.<span class="k">push_back</span>(v);
+        }
+    }
+    <span class="k">sort</span>(cells + <span class="n">1</span>, cells + cnt + <span class="n">1</span>);
+    <span class="k">sort</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>());
+    vals.<span class="f">erase</span>(<span class="k">unique</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>()), vals.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) {
+        <span class="k">cin</span> &gt;&gt; qs[i].x1 &gt;&gt; qs[i].y1 &gt;&gt; qs[i].x2 &gt;&gt; qs[i].y2 &gt;&gt; qs[i].k;
+        qs[i].id = i;
+    }
+    <span class="f">solve</span>(<span class="n">1</span>, (<span class="k">int</span>)vals.<span class="k">size</span>(), <span class="n">1</span>, cnt, <span class="n">1</span>, q);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b131">关键片段拆解</div><table class="lines"><thead><tr><th id="b132">片段</th><th id="b133">作用</th></tr></thead><tbody><tr><td id="b134"><code>while (pm + 1 &lt;= pr &amp;&amp; cells[pm + 1].v &lt;= lim)</code></td><td id="b135">利用格子已按权值排好序的性质，线性切出左半值域对应的连续下标段 [pl, pm]，省去拷贝 n^2 个元素。</td></tr><tr><td id="b136"><code>sum2d(x2, y2) - sum2d(x1 - 1, y2) - sum2d(x2, y1 - 1) + sum2d(x1 - 1, y1 - 1)</code></td><td id="b137">二维前缀和容斥查询子矩阵内已激活格子总数。</td></tr><tr><td id="b138"><code>for (int i = pl; i &lt;= pm; ++i) add2d(..., -1);</code></td><td id="b139">只撤销本层加入的格子，严格守住整体二分不 memset 的铁律。</td></tr></tbody></table><div class="box warn"><div class="t" id="b140">这题最容易错的地方</div><ul><li id="b141">二维树状数组内层循环变量 j 必须每次重置为 y，若误写成外层 i 会导致死循环或答案全错。</li><li id="b142">矩阵元素值可能重复，切分 `cells` 时务必按 `vals[mid - 1]` 切分，而不能简单取 `(pl + pr) / 2`，否则相等的权值会被拆到左右两侧导致计数错误。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b143">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b144">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b145">挑战 2 · [CTSC2018] 混合果汁</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b146">洛谷 P4602</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4602" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b147">商店有 n 种果汁，第 i 种美味度为 d_i、每升单价为 p_i、最多可买 l_i 升（1 &lt;= n, m, d_i, p_i, l_i &lt;= 1e5）。混合果汁的美味度等于所用果汁美味度的最小值。有 m 位顾客，第 j 位预算最多 g_j 元、至少要喝 L_j 升（1 &lt;= g_j, L_j &lt;= 1e18）。对每位顾客求能买到的最大混合美味度，若买不够或预算不足则输出 -1。</p></div><div class="cap" id="b148">样例</div><div class="csample">输入：
+3 4
+1 3 5
+2 1 3
+3 2 5
+6 3
+5 3
+10 10
+20 10
+
+输出：
+3
+2
+-1
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b149">把果汁按美味度 d_i 从大到小排序。若允许使用前 mid 种果汁，要凑够 L 升且花费最少，贪心策略显然是什么？</p><p id="b150">用权值线段树以下标 p_i（单价）维护区间总升数和总花费，就能在 O(log P) 内求出凑够 L 升的最小花费；结合「进入 solve(vl, vr) 时前 vl - 1 种果汁已在线段树中」的不变量，可以免去重置。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b151">将 n 种果汁按 d_i 降序排列，并增设第 n + 1 种哨兵果汁代表无解（输出 -1）。对顾客来说，可选前缀长度越长，能凑出的最小花费单调不增，具备可二分性。</p><p id="b152">以单价 p in [1, 1e5] 为下标建立权值线段树，每个节点维护该单价区间的可用总升数 sumL 与总费用 sumC。查询买够 L 升的最小花费时在线段树上二分：若左子树总升数 &gt;= L 则只走左子树，否则全买左子树并在右子树继续买 L - leftL 升。</p><p id="b153">整体二分 solve(vl, vr, ql, qr) 维持不变量「进入前，果汁 1..vl-1 已经插入线段树」：本层先插入果汁 vl..mid，此时线段树恰含 1..mid；对每个顾客检查是否总升数 &gt;= L 且最小花费 &lt;= g，满足进 q1（[vl, mid]），不满足进 q2（[mid+1, vr]）；接着直接递归右半（此时树内恰为 1..mid，完美匹配右子树不变量！），再撤销果汁 vl..mid，最后递归左半（树内恢复为 1..vl-1）。总复杂度 O((n + m) log n log P)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b154">参考代码</div><pre id="b155"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXP = <span class="n">100000</span>;
+
+<span class="k">struct</span> Juice {
+    <span class="k">int</span> d, p;
+    <span class="k">long</span> <span class="k">long</span> l;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Juice&amp; o) <span class="k">const</span> { <span class="k">return</span> d &gt; o.d; }
+};
+
+<span class="k">struct</span> Query {
+    <span class="k">long</span> <span class="k">long</span> g, L;
+    <span class="k">int</span> id;
+};
+
+<span class="k">int</span> n, m, ans[MAXN];
+Juice ju[MAXN];
+Query qs[MAXN], q1[MAXN], q2[MAXN];
+<span class="k">long</span> <span class="k">long</span> trL[MAXP * <span class="n">4</span> + <span class="n">5</span>], trC[MAXP * <span class="n">4</span> + <span class="n">5</span>];
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">long</span> <span class="k">long</span> dl) {
+    trL[u] += dl;
+    trC[u] += dl * pos;
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">update</span>(u &lt;&lt; <span class="n">1</span>, l, mid, pos, dl);
+    <span class="k">else</span> <span class="f">update</span>(u &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, dl);
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">minCost</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> need) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> need * l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (trL[u &lt;&lt; <span class="n">1</span>] &gt;= need) <span class="k">return</span> <span class="f">minCost</span>(u &lt;&lt; <span class="n">1</span>, l, mid, need);
+    <span class="k">return</span> trC[u &lt;&lt; <span class="n">1</span>] + <span class="f">minCost</span>(u &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, need - trL[u &lt;&lt; <span class="n">1</span>]);
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> vl, <span class="k">int</span> vr, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &gt; qr) <span class="k">return</span>;
+    <span class="k">if</span> (vl == vr) {
+        <span class="k">int</span> res = (vl &gt; n ? -<span class="n">1</span> : ju[vl].d);
+        <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) ans[qs[i].id] = res;
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (vl + vr) &gt;&gt; <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = vl; i &lt;= mid; ++i) <span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, MAXP, ju[i].p, ju[i].l);
+
+    <span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+        <span class="k">if</span> (trL[<span class="n">1</span>] &gt;= qs[i].L &amp;&amp; <span class="f">minCost</span>(<span class="n">1</span>, <span class="n">1</span>, MAXP, qs[i].L) &lt;= qs[i].g) {
+            q1[++c1] = qs[i];
+        } <span class="k">else</span> {
+            q2[++c2] = qs[i];
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c1; ++i) qs[ql + i - <span class="n">1</span>] = q1[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= c2; ++i) qs[ql + c1 + i - <span class="n">1</span>] = q2[i];
+
+    <span class="c">// 先递归右半（此时 1..mid 已在线段树中）</span>
+    <span class="f">solve</span>(mid + <span class="n">1</span>, vr, ql + c1, qr);
+    <span class="c">// 撤销 vl..mid，恢复 1..vl-1，再递归左半</span>
+    <span class="k">for</span> (<span class="k">int</span> i = vl; i &lt;= mid; ++i) <span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, MAXP, ju[i].p, -ju[i].l);
+    <span class="f">solve</span>(vl, mid, ql, ql + c1 - <span class="n">1</span>);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; ju[i].d &gt;&gt; ju[i].p &gt;&gt; ju[i].l;
+    <span class="k">sort</span>(ju + <span class="n">1</span>, ju + n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">cin</span> &gt;&gt; qs[i].g &gt;&gt; qs[i].L;
+        qs[i].id = i;
+    }
+    <span class="f">solve</span>(<span class="n">1</span>, n + <span class="n">1</span>, <span class="n">1</span>, m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b156">关键片段拆解</div><table class="lines"><thead><tr><th id="b157">片段</th><th id="b158">作用</th></tr></thead><tbody><tr><td id="b159"><code>if (trL[1] &gt;= qs[i].L &amp;&amp; minCost(...) &lt;= qs[i].g)</code></td><td id="b160">先检查总升数是否 &gt;= L，既避免了不够买时的越界，又保证进入 minCost 时 need &lt;= trL[1] &lt;= 1e10，乘以单价 p &lt;= 1e5 至多 1e15，彻底杜绝 long long 溢出。</td></tr><tr><td id="b161"><code>solve(mid + 1, vr, ...); 撤销 vl..mid; solve(vl, mid, ...);</code></td><td id="b162">利用「右先左后」的递归顺序维护前缀不变量，让无法按元素独立扣除贡献的贪心前缀模型也能跑整体二分。</td></tr></tbody></table><div class="box warn"><div class="t" id="b163">这题最容易错的地方</div><ul><li id="b164">顾客要求的 L_j 可达 1e18，若不先判断 `trL[1] >= qs[i].L` 就直接进入 `minCost`，叶节点计算 `need * l` 时会立刻发生 long long 溢出。</li><li id="b165">本题不能把「不满足」的顾客减去左半升数再进右子树，因为右子树新加入的果汁可能更便宜，会替代左半里较贵的果汁；因此必须使用前缀不变量（右先左后）而非贡献扣除。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b166">延伸阅读 / 参考</div><ul><li id="b167">OI Wiki · 整体二分</li><li id="b168">《算法竞赛进阶指南》· 分治与整体二分</li><li id="b169">2013 国家集训队论文 · 许昊然《浅谈数据结构题的几个非经典解法》</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把多个相互独立的二分答案询问打包同步分治，配合树状数组或权值线段树逐层分流与精确撤销，在 O((n + q) log n log V) 内解决离线第 k 小与阈值时刻问题。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 整体二分：把整批询问同步放进值域分治树</a><a class="rt-i lv1" href="#b23" data-t="b23">推导 · 四条适用前提、贡献扣除与不 memset 铁律</a><a class="rt-i lv1" href="#b42" data-t="b42">落地 · 陨石雨：时间轴整体二分与环形区间加</a><a class="rt-i lv1" href="#b66" data-t="b66">说明 · 带修整体二分：把单点修改拆成删旧插新事件流</a><a class="rt-i lv1" href="#b82" data-t="b82">落地 · 用法 · 动态区间第 k 小：把单点修改拆成删旧插新</a><a class="rt-i lv2" href="#b105" data-t="b105">整体二分最容易犯的 4 个错</a><a class="rt-i lv2" href="#b110" data-t="b110">自己动手复现</a><a class="rt-i lv1" href="#b113" data-t="b113">数学补给 · 整体二分的时间复杂度严格证明与空间估算</a><a class="rt-i lv2" href="#b117" data-t="b117">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b121" data-t="b121">挑战题 · [国家集训队] 矩阵乘法（二维子矩阵第 k 小）</a><a class="rt-i lv1" href="#b145" data-t="b145">挑战 2 · [CTSC2018] 混合果汁</a><a class="rt-i lv2" href="#b166" data-t="b166">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="112.html">← 112 根号分治与莫队入门</a><a href="114.html">114 数列分块：块内排序与懒标记维护 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打表找规律、分段打表与常数优化 · 算竞教程</title>
+<meta name="description" content="学会用暴力打表挖掘稀疏解集与数论剪枝，掌握分段打表锚点平衡及 I/O、缓存与压位常数优化技巧。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="118" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 118 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>118 · 打表找规律、分段打表与常数优化</h1><div class="sub" id="b0">学会用暴力打表挖掘稀疏解集与数论剪枝，掌握分段打表锚点平衡及 I/O、缓存与压位常数优化技巧。</div><div class="meta"><span class="badge diff">提高-</span><span>预计 65 分钟</span><span>打表</span><span>分段打表</span><span>常数优化</span></div><p id="b1">竞赛中常遇到两类棘手局面：一类是正面推公式毫无头绪，但小数据答案隐藏着极强的稀疏性或递推规律；另一类是理论复杂度刚好擦着时限边缘，需要用离线预处理或底层执行效率把耗时压进安全区。本节围绕<b>打表找规律</b>、<b>分段打表</b>与<b>常数优化</b>三条主线展开，建立「暴力探路 → 提炼性质/锚点 → 压榨执行常数」的实战闭环。</p><div class="quote" id="b2">打表不是投机取巧：本地暴力帮你看见解集结构，分段打表用空间和离线算力换在线时间，常数优化则把 CPU 缓存、I/O 与分支开销压到实处。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">打表找规律：用小规模暴力暴露数学结构与稀疏解集</b><span class="icover" id="b4">覆盖：打表方法论 / 观察清单 / 工作流</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>打表找规律</b>是指先写一段绝对正确但复杂度较高的暴力程序，输出小规模输入（如 <code>n = 1..30</code>）的精确答案或合法解集，再通过差分、质因数分解、比值观察或规模统计，发现隐藏的单调性、周期性、递推式或「有效解极少」的结构特征，进而转化为高效正式算法。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>发现隐藏性质与剪枝条件</b>：例如打表反素数立刻看出质因子连续且指数非递增，从而把 <code>O(n)</code> 扫描压成几千节点的 DFS；</li><li id="b7"><b>推导封闭公式或递推式</b>：对一维序列做一阶/二阶差分、前缀和或与常见数列（斐波那契、卡特兰、欧拉函数）对照；</li><li id="b8"><b>构造对拍基准</b>：暴力表程序本身就是后续高效代码的现成对拍器，一举两得。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">打表观察基本框架</div><pre id="b10"><code><span class="c">// 离线打表探路标准流程（示例：打印前 100 内的反素数及其质因数分解）</span>
+<span class="k">int</span> bestDiv = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> x = <span class="n">1</span>; x &lt;= <span class="n">100</span>; ++x) {
+    <span class="k">int</span> d = <span class="f">count_divisors</span>(x);
+    <span class="k">if</span> (d &gt; bestDiv) {
+        bestDiv = d;
+        <span class="k">cout</span> &lt;&lt; x &lt;&lt; <span class="s">" (d="</span> &lt;&lt; d &lt;&lt; <span class="s">"): "</span>;
+        <span class="f">print_factorization</span>(x);   <span class="c">// 观察质因子与指数分布</span>
+    }
+}</code></pre><table><thead><tr><th id="b11">观察手段</th><th id="b12">最容易挖出的规律类型</th></tr></thead><tbody><tr><td id="b13">一阶/二阶差分 <code>a[i]-a[i-1]</code></td><td id="b14">多项式通项、欧拉函数/素数前缀、分段线性规律</td></tr><tr><td id="b15">质因数分解</td><td id="b16">反素数、积性函数、完全平方数与幂次限制</td></tr><tr><td id="b17">统计 <code>[1, 10⁶]</code> 内合法解个数</td><td id="b18">判断解集是否极稀疏（适合反向构造或直接打整表）</td></tr><tr><td id="b19">模小质数输出序列</td><td id="b20">发现循环节长度（如 Pisano 周期、状态机循环）</td></tr></tbody></table><figure class="dia dia-flow"><figcaption id="b21">打表找规律与分段/卡常的实战工作流</figcaption><div class="dflow"><div class="dn">写绝对正确的低效暴力程序</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>输出 n = 1..50 的答案与结构特征</code></div><div class="dt">差分 / 质因数分解 / 统计密度</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>能否总结出严格数学定理或递推式？</div><div class="darms"><span class="arm ok"><i>是</i>证明并改写为高效算法 / 剪枝搜索</span><span class="arm no"><i>否</i>改用分段打表（硬编码锚点）或常数优化</span></div><div class="dar" aria-hidden="true"></div><div class="dn">用原暴力程序对拍 1000 组小数据验证无误</div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b22"><div class="tq">看到前 10 项打表结果完全符合一个猜想公式，能不能直接提交而不做进一步验证？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：风险极高，至少要扩大暴力验证范围并尝试反例证伪或补全证明。理由：竞赛题常在小数据出现巧合（例如前几项恰好是 2 的幂或小周期，到第 12 项出现进位或合数例外）；多花两分钟把暴力跑到 n = 30 或手推一步归纳证明，能避免整题 WA。常见错路：仅凭前 4~5 项盲猜规律直接交题。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b23">从反素数打表到「质因子连续且指数非递增」定理</b><span class="dcover" id="b24">覆盖：反素数打表观察 / 交换论证定理</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b25">问题：求不超过 <code>n</code>（<code>n ≤ 2 × 10⁹</code>）的约数个数最多的数中最小的一个（称为最大反素数）。直接枚举 <code>1..n</code> 求约数个数复杂度高达 <code>O(n√n)</code>，如何靠打表找出严格剪枝定理？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b26">① 打表前 100 观察结构</span></div><p id="b27">运行暴力打印 <code>1..100</code> 的反素数序列，依次为：<code>1, 2(2¹), 4(2²), 6(2¹3¹), 12(2²3¹), 24(2³3¹), 36(2²3²), 48(2⁴3¹), 60(2²3¹5¹)</code>。可以立刻发现两条惊人共性：质因子总是从 <code>2, 3, 5, ...</code> 连续取用，且指数满足 <code>e<sub>1</sub> ≥ e<sub>2</sub> ≥ e<sub>3</sub> ≥ ...</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b28">验证：为什么 <code>18 = 2¹3²</code> 不是反素数？它和 <code>12 = 2²3¹</code> 同为 <code>(1+1)(2+1) = 6</code> 个约数，但把更大指数放到更小底数 2 上数值严格更小（<code>12 &lt; 18</code>）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b29">② 替换论证严格证明 + 搜索树规模估算</span></div><p id="b30">若某反素数 <code>x</code> 跳过素数 <code>p<sub>i</sub></code> 而用了更大的 <code>p<sub>j</sub></code>，或满足 <code>e<sub>i</sub> &lt; e<sub>j</sub></code>（<code>p<sub>i</sub> &lt; p<sub>j</sub></code>），交换两者的指数后约数个数 <code>∏(e<sub>k</sub> + 1)</code> 完全不变，但数值严格变小，与「同约数个数取最小」矛盾。此外 <code>2 × 3 × 5 × 7 × 11 × 13 × 17 × 19 × 23 × 29 = 6.47 × 10⁹ &gt; 2 × 10⁹</code>，故最多只需考虑前 10 个素数，且 <code>e<sub>1</sub> ≤ 30</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b31">验证：满足 <code>∏ p<sub>k</sub><sup>e<sub>k</sub></sup> ≤ 2 × 10⁹</code> 且 <code>e<sub>1</sub> ≥ e<sub>2</sub> ≥ ... ≥ e<sub>10</sub></code> 的状态总数在整棵搜索树中不到 2000 个节点，DFS 耗时不足 1 毫秒。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b32">结论：任何不超过 <code>2 × 10⁹</code> 的反素数只由前 10 个素数构成且指数单调非递增；先打表发现形态、再用交换论证落定理，直接把十亿规模压成千级搜索。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b33"><div class="tq">如果把题目范围扩大到 n ≤ 10^18，反素数 DFS 代码只需要改哪些地方？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：需把素数表扩充到前 15 个素数（2 到 47，乘积已超过 10^18），把乘积判断改成 __int128 或除法防溢出，且把初始上界 lim 放宽到 60。理由：前 15 个素数连乘积约为 6.1×10^17，前 16 个（含 53）乘积超过 3×10^19 > 10^18，且 long long 直接相乘可能溢出 64 位符号上限。常见错路：仍只保留前 10 个素数或用 val * p <= n 判断导致乘法溢出变负数。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b34">打表找规律落地：反素数剪枝搜索</b><span class="cover" id="b35">覆盖：洛谷 P1463 / 反素数剪枝搜索</span></div><div class="walk-req"><b>需求</b><p id="b36">例题 · [POI 2001 / HAOI2007] 反素数 · <a href="https://www.luogu.com.cn/problem/P1463" target="_blank" rel="noopener">洛谷 P1463</a> <span class="badge diff">提高+/省选-</span> —— 给定正整数 <code>n</code>（<code>1 ≤ n ≤ 2 × 10⁹</code>），求不超过 <code>n</code> 的约数个数最多的数中最小的一个。</p></div><div class="walk-step"><div class="ws-h" id="b37"><span class="ws-n">1</span> ① 指数单调非递增的 DFS 剪枝核心</div><div class="cap" id="b38">核心剪枝 DFS</div><pre id="b39"><code><span class="k">const</span> <span class="k">int</span> P[<span class="n">10</span>] = {<span class="n">2</span>, <span class="n">3</span>, <span class="n">5</span>, <span class="n">7</span>, <span class="n">11</span>, <span class="n">13</span>, <span class="n">17</span>, <span class="n">19</span>, <span class="n">23</span>, <span class="n">29</span>};
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> idx, ll val, ll divs, <span class="k">int</span> lim) {
+    <span class="k">if</span> (divs &gt; bestDiv || (divs == bestDiv &amp;&amp; val &lt; bestVal)) {
+        bestDiv = divs;
+        bestVal = val;
+    }
+    <span class="k">if</span> (idx == <span class="n">10</span>) <span class="k">return</span>;
+    ll cur = val;
+    <span class="k">for</span> (<span class="k">int</span> e = <span class="n">1</span>; e &lt;= lim; ++e) {
+        <span class="k">if</span> (cur &gt; n / P[idx]) <span class="k">break</span>; <span class="c">// 除法判边界，杜绝溢出</span>
+        cur *= P[idx];
+        <span class="f">dfs</span>(idx + <span class="n">1</span>, cur, divs * (e + <span class="n">1</span>), e);
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b40">参数 <code>lim</code> 强制下一位素数的指数不超过当前指数 <code>e</code>；循环从 <code>e = 1</code> 开始，意味着一旦某个素数指数取 0，后续更大素数自然不再扩展，同时保证质因子连续。</p></div></div><div class="walk-step"><div class="ws-h" id="b41"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b42">完整可编译代码（C++17）</div><pre id="b43"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+<span class="k">using</span> ll = <span class="k">long</span> <span class="k">long</span>;
+
+<span class="k">const</span> <span class="k">int</span> P[<span class="n">10</span>] = {<span class="n">2</span>, <span class="n">3</span>, <span class="n">5</span>, <span class="n">7</span>, <span class="n">11</span>, <span class="n">13</span>, <span class="n">17</span>, <span class="n">19</span>, <span class="n">23</span>, <span class="n">29</span>};
+ll n, bestVal = <span class="n">1</span>, bestDiv = <span class="n">1</span>;
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> idx, ll val, ll divs, <span class="k">int</span> lim) {
+    <span class="k">if</span> (divs &gt; bestDiv || (divs == bestDiv &amp;&amp; val &lt; bestVal)) {
+        bestDiv = divs;
+        bestVal = val;
+    }
+    <span class="k">if</span> (idx == <span class="n">10</span>) <span class="k">return</span>;
+    ll cur = val;
+    <span class="k">for</span> (<span class="k">int</span> e = <span class="n">1</span>; e &lt;= lim; ++e) {
+        <span class="k">if</span> (cur &gt; n / P[idx]) <span class="k">break</span>;
+        cur *= P[idx];
+        <span class="f">dfs</span>(idx + <span class="n">1</span>, cur, divs * (e + <span class="n">1</span>), e);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="f">dfs</span>(<span class="n">0</span>, <span class="n">1</span>, <span class="n">1</span>, <span class="n">31</span>);
+    <span class="k">cout</span> &lt;&lt; bestVal &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b44">时间复杂度由搜索树节点数决定（<code>n = 2 × 10⁹</code> 时仅遍历约 1600 个状态，耗时 &lt; 1ms），空间复杂度 <code>O(10)</code>；输入 <code>1000</code> 输出 <code>840</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b45">竞赛用法：数论最值题先打表看最优解的素因子结构，常能直接提炼出单调性/连续性剪枝；注意更新答案时「约数更多优先，约数相同数值更小优先」的双关键字判定。</p><div class="tags" id="b46"><span>模型：打表性质剪枝</span> <span>O(千级状态)</span> <span>坑：溢出与双关键字更新</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b47">分段打表（Chunked Table）：离线锚点与在线余数补算的折中术</b><span class="icover" id="b48">覆盖：分段打表原理 / 骨架 / 锚点区间图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b49"><b>分段打表</b>用于求解满足前缀可加性或状态可延续的大值域单点查询（如求 <code>[1, n]</code> 的答案，<code>n ≤ 10⁸ ~ 10⁹</code>）：把值域按固定块长 <code>B</code> 划分为若干段，<b>本地离线</b>跑出每个整块右端点 <code>k · B</code> 处的前缀答案 <code>anchor[k]</code> 硬编码进源程序；提交评测时，在线只需读取锚点 <code>anchor[n / B]</code>，再补算长度不超过 <code>B</code> 的零散区间 <code>(⌊n / B⌋ · B, n]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b50"><b>把在线时间从 O(N) 压到 O(B)</b>：同时把源码长度控制在 <code>O(N / B)</code> 字节，规避 OJ 源码 50KB/100KB 上限；</li><li id="b51"><b>适用前提</b>：目标函数必须支持「从任意锚点 <code>k·B</code> 起步独立补算后面一小段」，例如区间筛素数、前缀计数、递推状态可保存的线性序列；</li><li id="b52"><b>不适用场景</b>：若状态本身极大无法塞进源码（如每次需保存几万个 DP 值），或题目是多组大范围随机区间且无前缀可减性，则不宜分段打表。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b53">分段打表基本框架</div><pre id="b54"><code><span class="c">// 分段打表在线查询通用骨架</span>
+<span class="k">const</span> <span class="k">int</span> B = <span class="n">5000000</span>;
+<span class="k">const</span> <span class="k">int</span> ANCHOR[] = { <span class="n">0</span>, <span class="n">348513</span>, <span class="n">664579</span>, <span class="c">/* ... 本地离线生成 */</span> };
+
+<span class="k">int</span> <span class="f">solve</span>(<span class="k">int</span> n) {
+    <span class="k">int</span> k = n / B;                 <span class="c">// 找到左侧最近锚点</span>
+    <span class="k">int</span> ans = ANCHOR[k];           <span class="c">// O(1) 取出前 k*B 的前缀结果</span>
+    <span class="k">int</span> L = k * B + <span class="n">1</span>, R = n;      <span class="c">// 只需补算长度 &lt; B 的零散段</span>
+    <span class="k">if</span> (L &lt;= R) ans += <span class="f">calc_range</span>(L, R);
+    <span class="k">return</span> ans;
+}</code></pre><figure class="dia dia-array"><figcaption id="b55">分段打表（B = 5×10⁶）查询 n = 12345678 的锚点与补算区间示意</figcaption><div class="darr"><div class="dcell"><b>0</b></div><div class="dcell"><b>5×10⁶ (348513)</b></div><div class="dcell hl"><b>10⁷ (664579)</b><u>锚点 k=2</u></div><div class="dcell hl"><b>补算 (10⁷, 12345678]</b><u>在线区段</u></div><div class="dcell"><b>1.5×10⁷ (970704)</b></div></div><div class="dnote">前 10⁷ 的 664579 个素数直接查表 O(1) 拿到，在线仅对长度 2.34×10⁶ 的区间做一次区间埃氏筛。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b56"><div class="tq">分段打表时，如果目标值很大导致每个锚点数字占 10 个字符，OJ 限制代码长度 50KB，块长 B 最小应怎么估算？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：设上限 N = 10^9，每个锚点含逗号约占 12 字节，50KB 最多放约 4000 个锚点，因此块长 B 至少需取 N / 4000 = 2.5×10^5（实战常留安全余量取 10^6 ~ 5×10^6）。理由：代码体积与锚点个数 N/B 成正比，若 B 选太小会导致源码超过 OJ 字符限制无法提交；选太大又会让在线补算超时。常见错路：只算在线耗时不估算数组字符数，结果本地写完贴进评测机报代码过长。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b57">分段打表的块长平衡与区间补算加速</b><span class="dcover" id="b58">覆盖：块长权衡 / 区间筛起点公式</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b59">问题：统计 <code>1..n</code>（<code>n ≤ 10⁸</code>）内素数个数。全范围筛 <code>10⁸</code> 需开大数组并耗时较长；若用分段打表，怎样做到<b>源码极短（仅 21 个锚点）</b>且<b>在线内存 &lt; 2MB、耗时仅数毫秒</b>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b60">① 选定块长 B = 5 × 10⁶ 与锚点预计算</span></div><p id="b61">令 <code>B = 5 × 10⁶</code>，<code>[0, 10⁸]</code> 只需 <code>21</code> 个锚点（从 <code>anchor[0] = 0</code> 到 <code>anchor[20] = 5761455</code>），硬编码进源码不到 200 字节。在线补算区间 <code>[L, R] = [k·B + 1, n]</code> 的长度至多 <code>5 × 10⁶</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b62">验证：任何不超过 <code>10⁸</code> 的合数必有不超过 <code>√10⁸ = 10⁴</code> 的质因子。因此在线只需先用普通埃氏筛求出 <code>≤ 10⁴</code> 的 <code>1229</code> 个小素数，再用它们筛掉区间 <code>[L, R]</code> 内的所有合数即可。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b63">② 区间埃氏筛的起点定位公式</span></div><p id="b64">对每个小素数 <code>p ≤ √R</code>，它在区间 <code>[L, R]</code> 内第一个需要标记的合数是 <code>start = max(p · p, ⌈L / p⌉ · p) = max(p · p, ((L + p - 1) / p) · p)</code>。再以步长 <code>p</code> 标记到 <code>R</code>，数组下标平移为 <code>x - L</code>，仅需 <code>5 × 10⁶</code> 字节（约 5MB，用 <code>bitset</code> 更只需 0.6MB）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b65">验证：取 <code>L = 10⁷ + 1, p = 3</code>，<code>((10000001 + 2) / 3) * 3 = 10000002</code>，恰为区间内第一个 3 的倍数且大于 <code>3² = 9</code>；若 <code>L = 1, p = 3</code>，<code>max(9, 3) = 9</code> 避免把素数 3 自己筛掉。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b66">结论：21 个离线锚点 + <code>√R</code> 小素数区间筛，在线时间仅 <code>O(B log log R)</code>、内存不足 1MB，在零风险代码体积下把素数计数提速一个数量级。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b67">分段打表落地：亿级素数计数</b><span class="cover" id="b68">覆盖：洛谷 P3912 / 分段打表与区间筛</span></div><div class="walk-req"><b>需求</b><p id="b69">例题 · 素数个数 · <a href="https://www.luogu.com.cn/problem/P3912" target="_blank" rel="noopener">洛谷 P3912</a> <span class="badge diff">普及-</span> —— 给定整数 <code>n</code>（<code>1 ≤ n ≤ 10⁸</code>），输出 <code>1</code> 到 <code>n</code> 中素数的总个数。</p></div><div class="walk-step"><div class="ws-h" id="b70"><span class="ws-n">1</span> ① 21 个精确锚点与区间筛补算</div><div class="cap" id="b71">核心锚点与区间补算</div><pre id="b72"><code><span class="k">const</span> <span class="k">int</span> B = <span class="n">5000000</span>;
+<span class="k">const</span> <span class="k">int</span> ANCHOR[<span class="n">21</span>] = {
+    <span class="n">0</span>, <span class="n">348513</span>, <span class="n">664579</span>, <span class="n">970704</span>, <span class="n">1270607</span>, <span class="n">1565927</span>,
+    <span class="n">1857859</span>, <span class="n">2146775</span>, <span class="n">2433654</span>, <span class="n">2718160</span>, <span class="n">3001134</span>,
+    <span class="n">3282200</span>, <span class="n">3562115</span>, <span class="n">3840554</span>, <span class="n">4118064</span>, <span class="n">4394304</span>,
+    <span class="n">4669382</span>, <span class="n">4943731</span>, <span class="n">5216954</span>, <span class="n">5489749</span>, <span class="n">5761455</span>
+};
+<span class="c">// 区间筛 [L, R] 内的合数</span>
+<span class="k">for</span> (<span class="k">int</span> p : smallPrimes) {
+    <span class="k">if</span> (<span class="n">1LL</span> * p * p &gt; R) <span class="k">break</span>;
+    <span class="k">long</span> <span class="k">long</span> st = <span class="k">max</span>(<span class="n">1LL</span> * p * p, (L + p - <span class="n">1</span>) / p * p);
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> j = st; j &lt;= R; j += p) isComp[j - L] = <span class="n">1</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b73"><code>ANCHOR[k]</code> 保存 <code>[1, k · 5×10⁶]</code> 的精确素数个数；<code>st</code> 用 <code>long long</code> 计算防止 <code>j += p</code> 接近 <code>10⁸</code> 或更大范围时溢出，若 <code>L == 1</code> 需把 <code>1</code> 手动标为合数。</p></div></div><div class="walk-step"><div class="ws-h" id="b74"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b75">完整可编译代码（C++17）</div><pre id="b76"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> B = <span class="n">5000000</span>;
+<span class="k">const</span> <span class="k">int</span> ANCHOR[<span class="n">21</span>] = {
+    <span class="n">0</span>, <span class="n">348513</span>, <span class="n">664579</span>, <span class="n">970704</span>, <span class="n">1270607</span>, <span class="n">1565927</span>,
+    <span class="n">1857859</span>, <span class="n">2146775</span>, <span class="n">2433654</span>, <span class="n">2718160</span>, <span class="n">3001134</span>,
+    <span class="n">3282200</span>, <span class="n">3562115</span>, <span class="n">3840554</span>, <span class="n">4118064</span>, <span class="n">4394304</span>,
+    <span class="n">4669382</span>, <span class="n">4943731</span>, <span class="n">5216954</span>, <span class="n">5489749</span>, <span class="n">5761455</span>
+};
+
+bitset&lt;B + <span class="n">5</span>&gt; isComp;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> k = n / B;
+    <span class="k">int</span> ans = ANCHOR[k];
+    <span class="k">long</span> <span class="k">long</span> L = <span class="n">1LL</span> * k * B + <span class="n">1</span>, R = n;
+    <span class="k">if</span> (L &lt;= R) {
+        <span class="k">int</span> lim = (<span class="k">int</span>)<span class="k">sqrt</span>((<span class="k">double</span>)R) + <span class="n">1</span>;
+        <span class="k">vector</span>&lt;uint8_t&gt; <span class="f">small</span>(lim + <span class="n">1</span>, <span class="n">0</span>);
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; primes;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= lim; ++i) {
+            <span class="k">if</span> (!small[i]) {
+                primes.<span class="k">push_back</span>(i);
+                <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> j = <span class="n">1LL</span> * i * i; j &lt;= lim; j += i)
+                    small[(<span class="k">int</span>)j] = <span class="n">1</span>;
+            }
+        }
+        <span class="k">if</span> (L == <span class="n">1</span>) isComp[<span class="n">0</span>] = <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> p : primes) {
+            <span class="k">if</span> (<span class="n">1LL</span> * p * p &gt; R) <span class="k">break</span>;
+            <span class="k">long</span> <span class="k">long</span> st = <span class="k">max</span>(<span class="n">1LL</span> * p * p, (L + p - <span class="n">1</span>) / p * p);
+            <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> j = st; j &lt;= R; j += p) isComp[(<span class="k">int</span>)(j - L)] = <span class="n">1</span>;
+        }
+        <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> x = L; x &lt;= R; ++x)
+            <span class="k">if</span> (!isComp[(<span class="k">int</span>)(x - L)]) ++ans;
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b77">时间复杂度 <code>O(B log log n)</code>（<code>n = 10⁸</code> 时在线最多筛 <code>5 × 10⁶</code> 个数，耗时约 15ms），空间仅 <code>0.6MB</code>；输入 <code>10</code> 输出 <code>4</code>，输入 <code>100000000</code> 直接 <code>O(1)</code> 输出 <code>5761455</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b78">竞赛用法：凡是大值域单点前缀计数题（如区间素数、数位统计、单点阶乘取模）都可用分段打表压时间；切记本地打表程序必须和在线补算的边界口径严格一致（左开右闭 <code>(kB, n]</code> 切勿重算或漏算 <code>kB</code>）。</p><div class="tags" id="b79"><span>模型：分段打表</span> <span>O(B log log n)</span> <span>坑：锚点边界 L=1 与溢出</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b80">常数优化（卡常）：压榨 I/O、缓存局部性与取模指令</b><span class="icover" id="b81">覆盖：I/O / Cache / 算术卡常与避坑对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b82"><b>常数优化</b>指在算法渐近复杂度不变的前提下，针对计算机体系结构瓶颈（I/O 缓冲、CPU Cache 命中率、除法/取模延迟、分支预测失败、容器动态分配开销）做定点改造，常能把运行时间压缩 <b>2 ~ 10 倍</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b83"><b>I/O 加速</b>：<code>ios::sync_with_stdio(false); cin.tie(nullptr);</code> 搭配 <code>'\n'</code>（禁 <code>endl</code>），百万级读入进一步用 <code>fread</code> 块缓冲快读可将 800ms 压到 40ms；</li><li id="b84"><b>内存与缓存友好</b>：多维数组按行主序（内层连续下标）遍历；布尔大数组改用 <code>bitset</code> 或 <code>uint8_t</code>；邻接表用紧凑数组/预留 <code>reserve</code> 减少堆碎片；</li><li id="b85"><b>算术指令降耗</b>：取模 <code>%</code> 与除法比加减法慢一个数量级，模加改 <code>if (a &gt;= MOD) a -= MOD</code>，循环中把 <code>i * p &lt;= n</code> 换成定界遍历。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b86">fread 快读基本框架</div><pre id="b87"><code><span class="c">// fread 块缓冲快读模板（百万整数输入必备，文件结束安全）</span>
+<span class="k">namespace</span> FastIO {
+    <span class="k">static</span> <span class="k">char</span> buf[<span class="n">1</span> &lt;&lt; <span class="n">20</span>], *p1 = buf, *p2 = buf;
+    <span class="k">inline</span> <span class="k">char</span> <span class="f">gc</span>() {
+        <span class="k">return</span> p1 == p2 &amp;&amp; (p2 = (p1 = buf) + <span class="f">fread</span>(buf, <span class="n">1</span>, <span class="n">1</span> &lt;&lt; <span class="n">20</span>, stdin), p1 == p2) ? EOF : *p1++;
+    }
+    <span class="k">inline</span> <span class="k">int</span> <span class="f">read</span>() {
+        <span class="k">int</span> x = <span class="n">0</span>, sgn = <span class="n">1</span>; <span class="k">char</span> c = <span class="f">gc</span>();
+        <span class="k">while</span> (c != EOF &amp;&amp; (c &lt; <span class="s">'0'</span> || c &gt; <span class="s">'9'</span>)) { <span class="k">if</span> (c == <span class="s">'-'</span>) sgn = -<span class="n">1</span>; c = <span class="f">gc</span>(); }
+        <span class="k">while</span> (c &gt;= <span class="s">'0'</span> &amp;&amp; c &lt;= <span class="s">'9'</span>) { x = x * <span class="n">10</span> + (c ^ <span class="n">48</span>); c = <span class="f">gc</span>(); }
+        <span class="k">return</span> x * sgn;
+    }
+}</code></pre><figure class="dia dia-compare"><figcaption id="b88">高收益常数优化 vs 常见无效/负优化对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">高收益卡常（实测 2x~10x）</div><ul><li id="b89">fread 快读 + 缓冲快写（百万 I/O 提速 5x+）</li><li id="b90">矩阵/DP 改行主序遍历提升 Cache 命中率</li><li id="b91">大布尔表改 bitset / 奇偶压位减少访存 8x~16x</li><li id="b92">模加用减法替代 %，减少循环内除法指令</li></ul></div><div class="dcmp r"><div class="dcmp-h">常见无效或负优化（避坑）</div><ul><li id="b93">现代 C++17 盲加 register（已被废弃/无效果）</li><li id="b94">用 endl 刷新缓冲区（百万行输出慢 20 倍）</li><li id="b95">unordered_map 不 reserve 且被卡哈希冲突</li><li id="b96">先不优化算法复杂度就乱加 inline 宏定义</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b97"><div class="tq">为什么在矩阵乘法中仅仅把循环顺序从 i-j-k 改成 i-k-j，代码一行逻辑没变却能快 3~5 倍？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：改序后内层循环对 B[k][j] 和 C[i][j] 均为连续顺序访存，极大提升了 CPU L1/L2 Cache 命中率。理由：C++ 二维数组按行优先连续存放，i-j-k 写法在内层按列跳步读取 B[k][j]，几乎每次访问都触发 Cache Miss 去读主存；改为 i-k-j 后 A[i][k] 固定在寄存器，B[k][j] 与 C[i][j] 均顺序步进 1，硬件预取器全速命中。常见错路：只数循环次数都是 n^3，误以为运行时间必然相同。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b98">用法 · 常数优化综合落地：亿级线性筛与百万查询快读快写</b><span class="cover" id="b99">覆盖：洛谷 P3383 / 压位筛与块缓冲快读快写</span></div><div class="walk-req"><b>需求</b><p id="b100">对应题目：<a href="https://www.luogu.com.cn/problem/P3383" target="_blank" rel="noopener">洛谷 P3383 【模板】线性筛素数</a> <span class="badge diff">普及-</span> —— 给定上限 <code>n ≤ 10⁸</code> 与 <code>q ≤ 10⁶</code> 次询问，每次询问第 <code>k</code> 小的素数。该题兼具「亿级筛法访存」与「百万次 I/O」两大经典卡常场景。</p></div><div class="walk-step"><div class="ws-h" id="b101"><span class="ws-n">1</span> ① bitset 压内存 + 奇偶特判降访存 + 块缓冲快写</div><div class="cap" id="b102">压位线性筛核心</div><pre id="b103"><code>bitset&lt;<span class="n">100000001</span>&gt; vis;           <span class="c">// 仅占 12.5MB，比 bool 数组省 8 倍带宽</span>
+<span class="k">int</span> primes[<span class="n">6000005</span>], pcnt = <span class="n">0</span>;   <span class="c">// 10^8 内共 5,761,455 个素数</span>
+<span class="c">// 线性筛：仅枚举奇数可进一步把外层和访存减半</span>
+primes[pcnt++] = <span class="n">2</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">3</span>; i &lt;= n; i += <span class="n">2</span>) {
+    <span class="k">if</span> (!vis[i]) primes[pcnt++] = i;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; pcnt; ++j) {
+        <span class="k">int</span> p = primes[j];
+        <span class="k">if</span> (<span class="n">1LL</span> * i * p &gt; n) <span class="k">break</span>;
+        vis[i * p] = <span class="n">1</span>;
+        <span class="k">if</span> (i % p == <span class="n">0</span>) <span class="k">break</span>;
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b104">用 <code>bitset</code> 将 100MB 压缩到 12.5MB 大幅降低内存带宽压力；直接跳过所有偶数（仅保留 <code>2</code> 并从 <code>j = 1</code> 起枚举奇素数）令外层循环减半，内层用 <code>1LL * i * p &gt; n</code> 避免频繁除法。</p></div></div><div class="walk-step"><div class="ws-h" id="b105"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b106">完整可编译代码（C++17）</div><pre id="b107"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">namespace</span> FastIO {
+    <span class="k">static</span> <span class="k">char</span> ibuf[<span class="n">1</span> &lt;&lt; <span class="n">20</span>], *p1 = ibuf, *p2 = ibuf;
+    <span class="k">static</span> <span class="k">char</span> obuf[<span class="n">1</span> &lt;&lt; <span class="n">20</span>], *op = obuf;
+    <span class="k">inline</span> <span class="k">char</span> <span class="f">gc</span>() {
+        <span class="k">return</span> p1 == p2 &amp;&amp; (p2 = (p1 = ibuf) + <span class="f">fread</span>(ibuf, <span class="n">1</span>, <span class="n">1</span> &lt;&lt; <span class="n">20</span>, stdin), p1 == p2) ? EOF : *p1++;
+    }
+    <span class="k">inline</span> <span class="k">int</span> <span class="f">read</span>() {
+        <span class="k">int</span> x = <span class="n">0</span>; <span class="k">char</span> c = <span class="f">gc</span>();
+        <span class="k">while</span> (c != EOF &amp;&amp; (c &lt; <span class="s">'0'</span> || c &gt; <span class="s">'9'</span>)) c = <span class="f">gc</span>();
+        <span class="k">while</span> (c &gt;= <span class="s">'0'</span> &amp;&amp; c &lt;= <span class="s">'9'</span>) { x = x * <span class="n">10</span> + (c ^ <span class="n">48</span>); c = <span class="f">gc</span>(); }
+        <span class="k">return</span> x;
+    }
+    <span class="k">inline</span> <span class="k">void</span> <span class="f">flush</span>() { <span class="f">fwrite</span>(obuf, <span class="n">1</span>, op - obuf, stdout); op = obuf; }
+    <span class="k">inline</span> <span class="k">void</span> <span class="f">pc</span>(<span class="k">char</span> c) {
+        <span class="k">if</span> (op == obuf + (<span class="n">1</span> &lt;&lt; <span class="n">20</span>)) <span class="f">flush</span>();
+        *op++ = c;
+    }
+    <span class="k">inline</span> <span class="k">void</span> <span class="f">write</span>(<span class="k">int</span> x) {
+        <span class="k">char</span> s[<span class="n">12</span>]; <span class="k">int</span> t = <span class="n">0</span>;
+        <span class="k">do</span> { s[t++] = <span class="k">char</span>(<span class="s">'0'</span> + x % <span class="n">10</span>); x /= <span class="n">10</span>; } <span class="k">while</span> (x);
+        <span class="k">while</span> (t--) <span class="f">pc</span>(s[t]);
+        <span class="f">pc</span>(<span class="s">'\n'</span>);
+    }
+}
+
+bitset&lt;<span class="n">100000001</span>&gt; vis;
+<span class="k">int</span> primes[<span class="n">6000005</span>], pcnt = <span class="n">0</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n = FastIO::<span class="f">read</span>();
+    <span class="k">int</span> q = FastIO::<span class="f">read</span>();
+    <span class="k">if</span> (n &gt;= <span class="n">2</span>) primes[pcnt++] = <span class="n">2</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">3</span>; i &lt;= n; i += <span class="n">2</span>) {
+        <span class="k">if</span> (!vis[i]) primes[pcnt++] = i;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; pcnt; ++j) {
+            <span class="k">int</span> p = primes[j];
+            <span class="k">if</span> (<span class="n">1LL</span> * i * p &gt; n) <span class="k">break</span>;
+            vis[i * p] = <span class="n">1</span>;
+            <span class="k">if</span> (i % p == <span class="n">0</span>) <span class="k">break</span>;
+        }
+    }
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> k = FastIO::<span class="f">read</span>();
+        FastIO::<span class="f">write</span>(primes[k - <span class="n">1</span>]);
+    }
+    FastIO::<span class="f">flush</span>();
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b108">时间复杂度 <code>O(n + q)</code>，空间约 36MB（<code>bitset</code> 12.5MB + <code>primes</code> 23MB）；配合 <code>fread / fwrite</code> 缓冲，<code>n = 10⁸, q = 10⁶</code> 总耗时可压至 0.4 秒内。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b109">竞赛用法：当 <code>q ≥ 5 × 10⁵</code> 或数组规模达到 <code>10⁸</code> 时，优先从「快读快写 + bitset 压位 + 跳过偶数/无效分支」三处下手；务必在程序退出前调用 <code>FastIO::flush()</code> 刷出输出缓冲。</p><div class="tags" id="b110"><span>模型：常数优化综合</span> <span>O(n + q)</span> <span>坑：漏 flush 与下标偏移</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b111"><div class="tq">使用 fread 快读后，还能在同一份程序里混用 scanf 或 cin 读入其余字符串吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不能混用，否则后续读入会出现截断或读空。理由：fread 一次性把标准输入流的一大块（如 1MB）提前搬进自定义数组 ibuf，操作系统或 C 库底层文件指针已经被推到很后面，此时再调 cin/scanf 只能读到 1MB 之后的数据甚至直接 EOF。常见错路：只用快读读整数、遇到字符串随手换回 cin，结果本地测小文件直接读不到内容。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b112">这一节最容易犯的 4 个错</div><p id="b113"><b>错 1（分段打表边界重算/漏算）：</b>若 <code>ANCHOR[k]</code> 记录的是闭区间 <code>[1, k·B]</code> 的答案，在线补算必须从 <code>k·B + 1</code> 开始到 <code>n</code>；写成从 <code>k·B</code> 开始会把端点素数重复计数一次。</p><p id="b114"><b>错 2（快写忘记最后 flush）：</b>使用 <code>fwrite</code> 输出缓冲区时，程序结束前漏调 <code>flush()</code> 会导致最后一批答案留在内存没输出，直接整题 WA。</p><p id="b115"><b>错 3（fread 与 cin/scanf 混用）：</b><code>fread</code> 预读了整块输入流，混用标准流会导致读取错位；同一份代码必须统一输入通道。</p><p id="b116"><b>错 4（盲目卡常不先查复杂度）：</b>用 <code>O(n²)</code> 暴力去套快读和位运算永远过不了 <code>n = 10⁵</code>；常数优化只在复杂度正确且耗时在时限 1~5 倍内时才真正有效。</p></div><div class="reproduce"><div class="rt" id="b117">自己动手复现</div><p id="b118">独立编写一份本地暴力程序，验证反素数前 15 项并自己重新生成 P3912 的 21 个锚点数组，核对每一个锚点是否与文中完全一致。</p><p id="b119">用一份 100 万行整数的测试文件分别测试 cin（带 endl）、关闭同步 cin（带 '\n'）和 fread/fwrite 块缓冲的真实耗时差距。</p></div><div class="mathcard"><div class="mt" id="b120">数学补给 · 数学补给：素数密度估算与空间预算</div><p id="b121"><b>1. 素数定理与数组开多大：</b>不超过 <code>n</code> 的素数个数满足渐近公式 <code>π(n) ≈ n / ln(n)</code>。当 <code>n = 10⁸</code> 时，<code>10⁸ / ln(10⁸) ≈ 5.43 × 10⁶</code>，精确值为 <code>5,761,455</code>，因此 <code>primes</code> 数组开 <code>6 × 10⁶</code> 既不越界也不浪费内存。</p><p id="b122"><b>2. 内存与字节估算：</b><code>bool[10⁸]</code> 占 <code>100MB</code>，而 <code>bitset&lt;10⁸&gt;</code> 按 1 bit 存储仅占 <code>12.5MB</code>；每个 <code>int</code> 占 4 字节，<code>6 × 10⁶</code> 个 <code>int</code> 约 <code>22.9MB</code>。分段打表场景下，<code>N = 10⁹</code> 若要求源码内表体积 &lt; 30KB，每个数平均 10 字节则最多放 3000 个锚点，块长 <code>B</code> 至少应取 <code>3.5 × 10⁵</code> 以上。</p></div><div class="box tip"><div class="t" id="b123">自测：能全部回答再进下一节</div><ul><li id="b124">能针对未知规律题写出小数据暴力打表程序，并通过差分、质因数分解或密度统计定位隐藏结构。</li><li id="b125">能独立设计分段打表的块长 B、离线生成锚点并在在线代码中无误补算余数区间。</li><li id="b126">能默写 fread/fwrite 快读快写，并说清行主序缓存、bitset 压位与减少取模生效的底层原因。</li></ul></div><div class="challenge"><div class="ct" id="b127">挑战题 · [SDOI2008] 仪仗队</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b128">洛谷 P2158</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2158" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b129">给出 <code>n × n</code>（<code>1 ≤ n ≤ 40000</code>）的方阵，你站在左下角 <code>(0, 0)</code> 位置，方阵人员位于 <code>(x, y)</code>（<code>0 ≤ x, y &lt; n</code>）。视线被连线上的其他人遮挡时看不到后方，求你一共能看到多少人。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b130">先对 n = 1, 2, 3, 4, 5, 6 暴力判断 gcd(x, y) == 1 打表输出答案序列。</p><p id="b131">观察相邻两项的差值 ans[n] - ans[n - 1]：依次是 3, 2, 4, 4, 8, 4……这正是 2 倍的哪个经典数论函数？</p><p id="b132">注意特判 n = 1 时方阵里只有自己一个人，答案为 0。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b133">打表小数据得 <code>n = 1..6</code> 答案为 <code>0, 3, 5, 9, 13, 21</code>；除坐标轴上 <code>(1,0)、(0,1)</code> 与对角线 <code>(1,1)</code> 共 3 人外，其余可见点 <code>(x, y)</code> 充要条件为 <code>gcd(x, y) = 1</code>。</p><p id="b134">按 <code>x &gt; y</code> 与 <code>x &lt; y</code> 对称统计：对每个 <code>x ∈ [2, n - 1]</code>，满足 <code>1 ≤ y &lt; x</code> 且 <code>gcd(x, y) = 1</code> 的 <code>y</code> 恰好有 <code>φ(x)</code> 个，故 <code>n ≥ 2</code> 时总数为 <code>3 + 2 ∑<sub>i=2..n-1</sub> φ(i)</code>。</p><p id="b135">线性筛在 <code>O(n)</code> 内一次预处理全部欧拉函数 <code>φ(i)</code> 即可秒杀。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b136">参考代码</div><pre id="b137"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">if</span> (n == <span class="n">1</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">phi</span>(n, <span class="n">0</span>), primes;
+    <span class="k">vector</span>&lt;uint8_t&gt; <span class="f">vis</span>(n, <span class="n">0</span>);
+    phi[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt; n; ++i) {
+        <span class="k">if</span> (!vis[i]) {
+            primes.<span class="k">push_back</span>(i);
+            phi[i] = i - <span class="n">1</span>;
+        }
+        <span class="k">for</span> (<span class="k">int</span> p : primes) {
+            <span class="k">if</span> (<span class="n">1LL</span> * i * p &gt;= n) <span class="k">break</span>;
+            vis[i * p] = <span class="n">1</span>;
+            <span class="k">if</span> (i % p == <span class="n">0</span>) {
+                phi[i * p] = phi[i] * p;
+                <span class="k">break</span>;
+            }
+            phi[i * p] = phi[i] * (p - <span class="n">1</span>);
+        }
+    }
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">3</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt; n; ++i) ans += <span class="n">2LL</span> * phi[i];
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b138">关键片段拆解</div><table class="lines"><thead><tr><th id="b139">片段</th><th id="b140">作用</th></tr></thead><tbody><tr><td id="b141"><code>if (n == 1) cout &lt;&lt; 0</code></td><td id="b142">方阵仅有 (0, 0) 自己一人，公式 3 + 2∑φ 仅适用于 n ≥ 2，必须特判。</td></tr><tr><td id="b143"><code>phi[i * p] = phi[i] * p / (p - 1)</code></td><td id="b144">线性筛利用欧拉函数积性与质因子整除性质在 O(n) 内算出全部 φ(i)。</td></tr><tr><td id="b145"><code>ans += 2LL * phi[i]</code></td><td id="b146">对称累加 x > y 与 x < y 两侧互质点对，用 long long 防止大 n 溢出。</td></tr></tbody></table><div class="box warn"><div class="t" id="b147">这题最容易错的地方</div><ul><li id="b148">忘记特判 n = 1 输出 3 导致 WA。</li><li id="b149">循环上限写成 i <= n 而不是 i < n，坐标范围是 0..n-1 而非 1..n。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b150">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b151">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b152">挑战 2 · 魔法指纹</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b153">洛谷 P1822</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P1822" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b154">定义变换 <code>f(x)</code> 为将正整数 <code>x</code> 相邻两位十进制数字作差的绝对值依次拼成的新整数（去掉前导零，全零则为 0）。若不断施加 <code>f</code> 最终能得到 <code>7</code>，则称 <code>x</code> 为幸运数。求闭区间 <code>[A, B]</code>（<code>1 ≤ A ≤ B ≤ 10⁹</code>）内幸运数的个数。</p></div><div class="cap" id="b155">样例</div><div class="csample">输入：
+1 100
+
+输出：
+6</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b156">先写暴力统计 [1, 10000] 内有多少个幸运数：你会惊讶地发现只有 121 个！整个 [1, 10^9] 内有效解其实非常稀疏。</p><p id="b157">既然解极少且每个幸运数 x 变一步后仍是幸运数 y = f(x)，可以反过来从 7 出发，由 y 反向还原所有满足 f(x) = y 的原像 x。</p><p id="b158">小心前导零！例如 f(1118) = 007 = 7，所以 x 的前若干位可能完全相同，对应 f(x) 开头被删掉的若干个 0。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b159">打表发现幸运数极其稀疏：<code>[1, 10⁹]</code> 内仅有 <code>160,218</code> 个幸运数（<code>10⁹</code> 本身变换得 <code>1</code> 非幸运，故所有解均不超过 9 位数）。</p><p id="b160">使用反向 BFS + DFS 生成全部不超过 <code>B</code> 的幸运数：队列初始放 <code>7</code>；对队头 <code>L</code> 位数字 <code>y</code>，枚举原像 <code>x</code> 的首数字 <code>d<sub>0</sub> ∈ [1, 9]</code> 与连续重复次数（对应 <code>f(x)</code> 被抹去的前导 0 个数），随后按 <code>y</code> 的各位差值逐位向后扩展 <code>last ± d</code>。</p><p id="b161">注意当某位差值 <code>d == 0</code> 时 <code>last + 0</code> 与 <code>last - 0</code> 相同，只能扩展一次避免重复计数；统计所有落在 <code>[A, B]</code> 内的生成数即可，耗时仅约 5ms（本题也支持离线分段打表，反向生成则兼具极简与零体积）。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b162">参考代码</div><pre id="b163"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">long</span> <span class="k">long</span> A, B, ans = <span class="n">0</span>;
+<span class="k">int</span> ds[<span class="n">12</span>], L;
+<span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">long</span> <span class="k">long</span> cur, <span class="k">int</span> idx) {
+    <span class="k">if</span> (cur &gt; B) <span class="k">return</span>;
+    <span class="k">if</span> (idx == L) {
+        <span class="k">if</span> (cur &gt;= A) ++ans;
+        <span class="k">if</span> (cur &lt; <span class="n">100000000LL</span>) q.<span class="f">push</span>((<span class="k">int</span>)cur);
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> last = (<span class="k">int</span>)(cur % <span class="n">10</span>);
+    <span class="k">int</span> d = ds[idx];
+    <span class="k">if</span> (d == <span class="n">0</span>) {
+        <span class="f">dfs</span>(cur * <span class="n">10</span> + last, idx + <span class="n">1</span>);
+    } <span class="k">else</span> {
+        <span class="k">if</span> (last + d &lt;= <span class="n">9</span>) <span class="f">dfs</span>(cur * <span class="n">10</span> + last + d, idx + <span class="n">1</span>);
+        <span class="k">if</span> (last - d &gt;= <span class="n">0</span>) <span class="f">dfs</span>(cur * <span class="n">10</span> + last - d, idx + <span class="n">1</span>);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; A &gt;&gt; B;
+    <span class="k">if</span> (<span class="n">7</span> &gt;= A &amp;&amp; <span class="n">7</span> &lt;= B) ++ans;
+    <span class="k">if</span> (<span class="n">7</span> &lt;= B) q.<span class="f">push</span>(<span class="n">7</span>);
+
+    <span class="k">long</span> <span class="k">long</span> pw10[<span class="n">10</span>] = {<span class="n">1</span>};
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">9</span>; ++i) pw10[i] = pw10[i - <span class="n">1</span>] * <span class="n">10</span>;
+
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> y = q.<span class="f">front</span>();
+        q.<span class="f">pop</span>();
+        L = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> t = y; t; t /= <span class="n">10</span>) ds[L++] = t % <span class="n">10</span>;
+        <span class="k">reverse</span>(ds, ds + L);
+
+        <span class="k">for</span> (<span class="k">int</span> d0 = <span class="n">1</span>; d0 &lt;= <span class="n">9</span>; ++d0) {
+            <span class="k">long</span> <span class="k">long</span> cur = d0;
+            <span class="k">for</span> (<span class="k">int</span> totLen = L + <span class="n">1</span>; totLen &lt;= <span class="n">9</span>; ++totLen) {
+                <span class="k">if</span> (cur * pw10[L] &gt; B) <span class="k">break</span>;
+                <span class="f">dfs</span>(cur, <span class="n">0</span>);
+                cur = cur * <span class="n">10</span> + d0;
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b164">关键片段拆解</div><table class="lines"><thead><tr><th id="b165">片段</th><th id="b166">作用</th></tr></thead><tbody><tr><td id="b167"><code>for (int totLen = L + 1; totLen &lt;= 9; ++totLen)</code></td><td id="b168">枚举 f(x) 被剥离的前导零个数：totLen - L 个连续相同首数字 d0 产生 totLen - L - 1 个前导零。</td></tr><tr><td id="b169"><code>if (d == 0) dfs(cur * 10 + last, ...)</code></td><td id="b170">差值为 0 时 +0 与 -0 是同一分支，必须单分支递归，否则答案翻倍。</td></tr><tr><td id="b171"><code>if (cur &lt; 100000000LL) q.push(cur)</code></td><td id="b172">不超过 8 位的幸运数才能继续反向扩展出 ≤ 9 位的合法原像，10^9 本身非幸运数。</td></tr></tbody></table><div class="box warn"><div class="t" id="b173">这题最容易错的地方</div><ul><li id="b174">遗漏 f(x) 存在前导零的情况（如 118 → 07 → 7），少算大量幸运数。</li><li id="b175">差值 d == 0 时写了两次递归分支导致同一数字被重复计入答案。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b176">延伸阅读 / 参考</div><ul><li id="b177">OI Wiki · 打表与常数优化</li><li id="b178">《算法竞赛进阶指南》数论与搜索剪枝章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">学会用暴力打表挖掘稀疏解集与数论剪枝，掌握分段打表锚点平衡及 I/O、缓存与压位常数优化技巧。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 打表找规律：用小规模暴力暴露数学结构与稀疏解集</a><a class="rt-i lv1" href="#b23" data-t="b23">推导 · 从反素数打表到「质因子连续且指数非递增」定理</a><a class="rt-i lv1" href="#b34" data-t="b34">落地 · 打表找规律落地：反素数剪枝搜索</a><a class="rt-i lv1" href="#b47" data-t="b47">说明 · 分段打表（Chunked Table）：离线锚点与在线余数补算的折中术</a><a class="rt-i lv1" href="#b57" data-t="b57">推导 · 分段打表的块长平衡与区间补算加速</a><a class="rt-i lv1" href="#b67" data-t="b67">落地 · 分段打表落地：亿级素数计数</a><a class="rt-i lv1" href="#b80" data-t="b80">说明 · 常数优化（卡常）：压榨 I/O、缓存局部性与取模指令</a><a class="rt-i lv1" href="#b98" data-t="b98">落地 · 用法 · 常数优化综合落地：亿级线性筛与百万查询快读快写</a><a class="rt-i lv2" href="#b112" data-t="b112">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b117" data-t="b117">自己动手复现</a><a class="rt-i lv1" href="#b120" data-t="b120">数学补给 · 数学补给：素数密度估算与空间预算</a><a class="rt-i lv2" href="#b123" data-t="b123">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b127" data-t="b127">挑战题 · [SDOI2008] 仪仗队</a><a class="rt-i lv1" href="#b152" data-t="b152">挑战 2 · 魔法指纹</a><a class="rt-i lv2" href="#b176" data-t="b176">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="117.html">← 117 随机化算法：爬山算法与模拟退火</a><a href="119.html">119 动态规划入门：线性 DP 四步法 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

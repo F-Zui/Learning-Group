@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>带修莫队与回滚莫队 · 算竞教程</title>
+<meta name="description" content="突破普通莫队「不能修改」与「必须 O(1) 双向增删」两大局限：用三维时空指针 + n^(2/3) 块长实现带修莫队，用单调扩展 + 快照撤销实现不删除与不插入回滚莫队。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="115" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 115 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>115 · 带修莫队与回滚莫队</h1><div class="sub" id="b0">突破普通莫队「不能修改」与「必须 O(1) 双向增删」两大局限：用三维时空指针 + n^(2/3) 块长实现带修莫队，用单调扩展 + 快照撤销实现不删除与不插入回滚莫队。</div><div class="meta"><span class="badge diff">提高+/省选-</span><span>预计 80 分钟</span><span>带修莫队</span><span>回滚莫队</span><span>不删除莫队</span></div><p id="b1">普通莫队有两个天然限制：一是只能处理静态序列，遇到单点修改立刻失效；二是要求增删操作都能在 O(1) 内互逆维护，遇到区间最大值、最远同值距离或 mex 时单侧收缩难以回退。本节按两组逐一突破：先用<b>带修莫队</b>引入第三维时间指针处理单点修改（P1903），再用<b>回滚莫队</b>通过「单调扩展 + 快照撤销」消灭难逆方向（P5906）。</p><div class="quote" id="b2">带修莫队把二维区间扩充为三维时空窗口 (l, r, t)，最优块长跃迁为 n^(2/3)；回滚莫队放弃右端点的奇偶锯齿，只做容易的方向，另一端靠快照撤销。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">带修莫队：把区间窗口升级为三维时空窗口 (L, R, T)</b><span class="icover" id="b4">覆盖：三维时空窗口 / 三关键字排序 / 六指针骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">在普通莫队的空间窗口 <code>[L, R]</code> 上叠加时间指针 <code>T</code>（当前已生效的单点修改条数）。每条询问附带时间戳 <code>t</code>（此前发生的修改总数），按 <code>(bel[l], bel[r], t)</code> 三关键字排序。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">离线处理「单点修改 + 区间计数类询问」（不同颜色数、频次统计等），时间 O(n^(5/3))，在 n ≤ 1.5×10<sup>5</sup> 下 1 s 内稳过；</li><li id="b7">利用 <code>swap(a[pos], mods[t].val)</code> 让时间前进与倒退共用同一段代码。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">带修莫队三维指针骨架</div><pre id="b9"><code><span class="k">struct</span> Query { <span class="k">int</span> l, r, t, id; };   <span class="c">// 按 (bel[l], bel[r], t) 升序</span>
+<span class="k">struct</span> Mod   { <span class="k">int</span> pos, val; };      <span class="c">// 初始保留原数组 a[]，修改存入 mods[]</span>
+<span class="c">// 六指针转移：先扩缩 L/R，再调 T</span>
+<span class="k">while</span> (L &gt; ql) <span class="f">add</span>(a[--L]);  <span class="k">while</span> (R &lt; qr) <span class="f">add</span>(a[++R]);
+<span class="k">while</span> (L &lt; ql) <span class="f">del</span>(a[L++]);  <span class="k">while</span> (R &gt; qr) <span class="f">del</span>(a[R--]);
+<span class="k">while</span> (T &lt; qt) <span class="f">apply_mod</span>(++T);
+<span class="k">while</span> (T &gt; qt) <span class="f">apply_mod</span>(T--);</code></pre><figure class="dia dia-array"><figcaption id="b10">带修莫队三维窗口 (L, R, T)：时间指针跨越修改位置 pos 时的增量更新</figcaption><div class="darr"><div class="dcell"><b>c[1]=2</b></div><div class="dcell hl"><b>c[2]=5</b><u>L</u></div><div class="dcell hl"><b>c[3]=1</b><u>pos(改)</u></div><div class="dcell hl"><b>c[4]=5</b><u>R</u></div><div class="dcell"><b>c[5]=3</b></div><div class="dcell"><b>c[6]=2</b></div></div><div class="dnote">当时间指针执行修改 (pos, val) 时：仅当 L &lt;= pos &lt;= R 才同步删旧增新；无论是否在区间内都执行 swap(a[pos], mod[t].val)，天然支持正向生效与反向回退。</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b11">为什么最优块长跃迁为 n^(2/3)，以及 swap 双向回退</b><span class="dcover" id="b12">覆盖：B=n^(2/3) 推导 / swap 互逆回退</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b13">问题：带修莫队为什么不能沿用普通莫队的 <code>B = sqrt(n)</code>？时间指针前进与回退怎样才能不写两套易错的撤销逻辑？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b14">第一步：三维指针总移动量平衡出 B = n^(2/3)</span></div><p id="b15">按 <code>(bel[l], bel[r], t)</code> 排序（块长 B，共 n/B 块），三指针总步数分别为：</p><ul><li id="b16"><b>L 指针：</b>O(m B)；</li><li id="b17"><b>R 指针：</b>O(m B + n² / B)；</li><li id="b18"><b>T 指针：</b>每对固定的 <code>(bel[l], bel[r])</code> 内单调扫过总修改数 C，共 (n/B)² 对组合，合计 O(C · n² / B²)。</li></ul><div class="cap" id="b19">最优块长推导</div><pre id="b20"><code><span class="c">// 三维总步数（设 m, C 与 n 同阶）</span>
+<span class="c">// f(B) = n * B + n^3 / B^2</span>
+<span class="c">// 令 n * B = n^3 / B^2  ==&gt;  B^3 = n^2  ==&gt;  B = n^(2/3)</span>
+<span class="k">int</span> B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="f">pow</span>(n, <span class="n">2.0</span> / <span class="n">3.0</span>));</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b21">验证：若沿用 B = sqrt(n)，T 指针会飙升至 O(n² ) 直接 TLE；取 B = n^(2/3)（n = 1.33×10<sup>5</sup> 时 B ≈ 2600），三项平衡为 O(n^(5/3))。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b22">第二步：用 swap 技巧统一前进与回退</span></div><p id="b23">执行 <code>apply_mod(t)</code> 时：若 <code>L &lt;= pos &amp;&amp; pos &lt;= R</code>，先 <code>del(a[pos])</code> 再 <code>add(mods[t].val)</code>；随后直接 <code>swap(a[pos], mods[t].val)</code>。交换后 <code>mods[t].val</code> 存的恰是修改前的旧值，下次时间倒退再调一次 <code>apply_mod(t)</code> 即自动复原。</p><div class="dcheck"><b>验证 / 关键</b><p id="b24">验证：初始 a[3] = 1, mod[1] = {3, 7}：首次执行得 a[3] = 7, mod[1].val = 1；倒退再执行得 a[3] = 1, mod[1].val = 7，完全互逆。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b25">结论：<b>带修莫队取块长 B = n^(2/3) 实现 O(n^(5/3))</b>，并用 <code>swap(a[pos], mods[t].val)</code> 统一时间维的正反向切换。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b26"><div class="tq">如果带修莫队中修改次数 C 远小于询问次数 m（例如 n = 1e5, m = 1e5, C = 100），块长还应该机械取 n^(2/3) 吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不应机械取 n^(2/3)，最优块长应按公式 B = (n^2 · C / m)^(1/3) 动态计算。理由：总移动量是 O(m B + n^2 C / B^2)，令两项相等解得 B = cbrt(n^2 · C / m)。当 C 很小时，B 会明显变小接近 sqrt(n)，让左右指针跑得更快；若 C = 0（无修改），退化回普通莫队。常见错路：不管修改次数多少都硬套固定常数 2500，在无修改或少修改测试点白白多跑几倍步数。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b27">数颜色 / 维护队列：带修莫队标准模板</b><span class="cover" id="b28">覆盖：洛谷 P1903 / 带修莫队 / 时间指针 swap 技巧</span></div><div class="walk-req"><b>需求</b><p id="b29">例题 · [国家集训队] 数颜色 / 维护队列 · <a href="https://www.luogu.com.cn/problem/P1903" target="_blank" rel="noopener">洛谷 P1903</a> <span class="badge diff">提高+/省选-</span> —— 长为 n ≤ 133333 的彩色序列（m ≤ 133333，颜色值 ≤ 10<sup>6</sup>），支持 <code>Q l r</code> 查区间不同颜色种数与 <code>R p col</code> 单点改色。</p><div class="cap" id="b30">样例</div><pre id="b31"><code>输入：
+<span class="n">6</span> <span class="n">5</span>
+<span class="n">1</span> <span class="n">2</span> <span class="n">3</span> <span class="n">4</span> <span class="n">5</span> <span class="n">5</span>
+Q <span class="n">1</span> <span class="n">4</span>
+Q <span class="n">2</span> <span class="n">6</span>
+R <span class="n">1</span> <span class="n">2</span>
+Q <span class="n">1</span> <span class="n">4</span>
+Q <span class="n">2</span> <span class="n">6</span>
+
+输出：
+<span class="n">4</span>
+<span class="n">4</span>
+<span class="n">3</span>
+<span class="n">4</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b32"><span class="ws-n">1</span> ① 分离询问与修改并按 (bel[l], bel[r], t) 排序</div><p id="b33">读入时原样保留初始 <code>a[]</code>，用计数器 <code>mcnt</code> 给每条查询打上时间戳 <code>t</code>，修改按顺序记入 <code>mods[]</code>，以 <code>B = pow(n, 2.0/3.0)</code> 排序。</p><div class="cap" id="b34">三维询问与修改结构体</div><pre id="b35"><code><span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, t, id;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Query&amp; o) <span class="k">const</span> {
+        <span class="k">if</span> (bel[l] != bel[o.l]) <span class="k">return</span> bel[l] &lt; bel[o.l];
+        <span class="k">if</span> (bel[r] != bel[o.r]) <span class="k">return</span> bel[r] &lt; bel[o.r];
+        <span class="k">return</span> t &lt; o.t;
+    }
+};
+<span class="k">struct</span> Mod { <span class="k">int</span> pos, val; };</code></pre><div class="ws-why"><b>为什么</b><p id="b36">带修莫队从 <code>T = 0</code> 起步，读入阶段绝不能直接覆盖初始数组 <code>a[]</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b37"><span class="ws-n">2</span> ② 颜色频次增删与时间维 swap 转移</div><p id="b38"><code>cnt[x]</code> 从 0 变 1 时 <code>++cur</code>、从 1 变 0 时 <code>--cur</code>；时间前进写 <code>apply_mod(++T)</code>，倒退写 <code>apply_mod(T--)</code>。</p><div class="cap" id="b39">区间增删与时间维双向切换</div><pre id="b40"><code><span class="k">inline</span> <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> x) { <span class="k">if</span> (++cnt[x] == <span class="n">1</span>) ++cur; }
+<span class="k">inline</span> <span class="k">void</span> <span class="f">del</span>(<span class="k">int</span> x) { <span class="k">if</span> (--cnt[x] == <span class="n">0</span>) --cur; }
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_mod</span>(<span class="k">int</span> t) {
+    <span class="k">int</span> p = mods[t].pos;
+    <span class="k">if</span> (L &lt;= p &amp;&amp; p &lt;= R) {
+        <span class="f">del</span>(a[p]);
+        <span class="f">add</span>(mods[t].val);
+    }
+    <span class="k">swap</span>(a[p], mods[t].val);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b41">前进时第 <code>T + 1</code> 号修改未生效故先自增，倒退时第 <code>T</code> 号修改正生效故先撤销再自减。</p></div></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">3</span> ③ 完整可编译程序（洛谷 P1903）</div><p id="b43">整合排序与六指针转移得到完整 C++17 程序。</p><div class="cap" id="b44">洛谷 P1903 带修莫队完整代码</div><pre id="b45"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">133340</span>;
+<span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">1000005</span>;
+
+<span class="k">int</span> n, m, B, qcnt, mcnt;
+<span class="k">int</span> a[MAXN], bel[MAXN], cnt[MAXV], ans[MAXN];
+<span class="k">int</span> L = <span class="n">1</span>, R = <span class="n">0</span>, T = <span class="n">0</span>, cur = <span class="n">0</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, t, id;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Query&amp; o) <span class="k">const</span> {
+        <span class="k">if</span> (bel[l] != bel[o.l]) <span class="k">return</span> bel[l] &lt; bel[o.l];
+        <span class="k">if</span> (bel[r] != bel[o.r]) <span class="k">return</span> bel[r] &lt; bel[o.r];
+        <span class="k">return</span> t &lt; o.t;
+    }
+} qs[MAXN];
+
+<span class="k">struct</span> Mod {
+    <span class="k">int</span> pos, val;
+} mods[MAXN];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (++cnt[x] == <span class="n">1</span>) ++cur;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">del</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (--cnt[x] == <span class="n">0</span>) --cur;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_mod</span>(<span class="k">int</span> t) {
+    <span class="k">int</span> p = mods[t].pos;
+    <span class="k">if</span> (L &lt;= p &amp;&amp; p &lt;= R) {
+        <span class="f">del</span>(a[p]);
+        <span class="f">add</span>(mods[t].val);
+    }
+    <span class="k">swap</span>(a[p], mods[t].val);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">char</span> op;
+        <span class="k">int</span> x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="s">'Q'</span>) {
+            ++qcnt;
+            qs[qcnt] = {x, y, mcnt, qcnt};
+        } <span class="k">else</span> {
+            mods[++mcnt] = {x, y};
+        }
+    }
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="f">pow</span>(n, <span class="n">2.0</span> / <span class="n">3.0</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) bel[i] = (i - <span class="n">1</span>) / B + <span class="n">1</span>;
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + qcnt + <span class="n">1</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= qcnt; ++i) {
+        <span class="k">int</span> ql = qs[i].l, qr = qs[i].r, qt = qs[i].t;
+        <span class="k">while</span> (L &gt; ql) <span class="f">add</span>(a[--L]);
+        <span class="k">while</span> (R &lt; qr) <span class="f">add</span>(a[++R]);
+        <span class="k">while</span> (L &lt; ql) <span class="f">del</span>(a[L++]);
+        <span class="k">while</span> (R &gt; qr) <span class="f">del</span>(a[R--]);
+        <span class="k">while</span> (T &lt; qt) <span class="f">apply_mod</span>(++T);
+        <span class="k">while</span> (T &gt; qt) <span class="f">apply_mod</span>(T--);
+        ans[qs[i].id] = cur;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= qcnt; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b46">时间 O(n^(5/3))，空间 O(n + V)；四空间指针依然坚持「先扩再缩」防止空区间计负。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b47">竞赛用法：n ≤ 1.5×10<sup>5</sup> 的离线单点修改 + 区间频次统计直接套用带修莫队，注意 <code>cnt</code> 按颜色值域上限开。</p><div class="tags" id="b48"><span>模型：带修莫队</span> <span>O(n^(5/3))</span> <span>坑：T++ 与 T-- 边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b49"><div class="tq">在 `apply_mod(t)` 中，如果某次修改刚好发生在 `L = 1, R = 0`（空区间）时，会错误地调用 `del` 和 `add` 吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不会出错，因为 `L &lt;= p &amp;&amp; p &lt;= R` 对空区间 `1 &lt;= p &amp;&amp; p &lt;= 0` 恒为假。理由：空区间中没有任何合法下标满足 `1 &lt;= p &lt;= 0`，因此不会触发增删，只会安全地执行 `swap(a[p], mods[t].val)` 更新底层数组。常见错路：把主循环里四个空间指针的移动写在时间指针之后，虽然不出错但若先扩缩再调时间，也能同样保证 `L &lt;= R` 始终成立。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b50">回滚莫队：单调扩展 + 快照撤销消灭难逆方向</b><span class="icover" id="b51">覆盖：回滚莫队定位 / 三种莫队核心参数对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b52">面对「插入易维护、删除难逆」（如区间 max、最远同值距离）或「删除易维护、插入难逆」（如区间 mex）的离线静态询问，回滚莫队把右指针锁死为单向推进，左端临时试探后用快照与撤销栈复原。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b53">在保持 O((n + m) sqrt(n)) 复杂度的前提下，彻底消除无法 O(1) 实现的那一侧指针操作；</li><li id="b54">分「不删除回滚莫队」（同块 r 升序）与「不插入回滚莫队」（同块 r 降序）两种对称写法。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><figure class="dia dia-compare"><figcaption id="b55">普通莫队、带修莫队与回滚莫队核心参数对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">带修莫队（处理单点修改）</div><ul><li id="b56">维度：(L, R, T) 三维指针</li><li id="b57">排序：(bel[l], bel[r], t)</li><li id="b58">最优块长：B = n^(2/3)</li><li id="b59">复杂度：O(n^(5/3))，支持双向增删与时间 swap</li></ul></div><div class="dcmp r"><div class="dcmp-h">回滚莫队（处理难逆操作）</div><ul><li id="b60">维度：(L, R) 二维指针 + 快照撤销</li><li id="b61">排序：(bel[l], r) 升序（不删除）或降序（不插入）</li><li id="b62">最优块长：B = sqrt(n)（严禁奇偶排序）</li><li id="b63">复杂度：O((n + m) sqrt(n))，彻底消灭难逆方向</li></ul></div></div><div class="dnote">普通莫队：二维无修、B = sqrt(n)、推荐奇偶优化；三者按「有无修改」「能否 O(1) 双向撤销」精准对号入座。</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b64">回滚莫队的单调不变式与禁止奇偶排序的原因</b><span class="dcover" id="b65">覆盖：三段不变式 / 禁止奇偶排序证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b66">问题：不删除回滚莫队如何在完全不写 <code>del()</code> 的情况下回答任意区间询问？又为什么必须关闭普通莫队的奇偶排序优化？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b67">第一步：建立「同块暴力 + 右端单调 + 左端快照回滚」不变式</span></div><p id="b68">以「只插入不删除」为例，把询问按 <code>(bel[l], r)</code> 严格升序分组处理第 b 块：</p><ul><li id="b69"><b>同块询问（bel[l] == bel[r]）：</b>长度 ≤ B，独立暴力 O(B) 算完并逐点清零，不碰主结构；</li><li id="b70"><b>跨块主窗口：</b>左端钉死在块右端外侧 <code>L = R_end[b] + 1</code>，右指针 R 从 <code>R_end[b]</code> 向右<b>只增不减</b>，累计维护主窗口答案 <code>cur</code>；</li><li id="b71"><b>临时左扩与回滚：</b>拍下快照 <code>snap = cur</code>，左指针从 <code>R_end[b]</code> 向左一路只插不删扩到 <code>ql</code> 得到答案；随后逆序撤销左散块数组改动并直接赋回 <code>cur = snap</code>。</li></ul><div class="dcheck"><b>验证 / 关键</b><p id="b72">验证：对「只删除不插入」问题（如 mex），对称改为同块内 r 降序、初始窗口 <code>[block_L[b], n]</code>，R 只减不增、L 临时右删后回滚。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b73">第二步：为何严禁开启奇偶排序优化</span></div><p id="b74">若开启奇偶排序让奇数块的 r 降序，右指针 R 就会被迫向左收缩，立刻触发本就被禁止的删除操作，直接破坏单调不变式。</p><div class="dcheck"><b>验证 / 关键</b><p id="b75">验证：关闭奇偶排序后，每块 R 最多右移 n 步，tot = n/B 块共 O(n²/B)，加上左试探 O(mB)，取 B = sqrt(n) 仍为 O((n + m) sqrt(n))。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b76">结论：<b>回滚莫队必须按 (bel[l], r) 严格单调排序（严禁奇偶翻转）</b>，用快照与撤销栈将任意单向易维护问题彻底去逆。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b77"><div class="tq">回滚莫队中，为什么左散块回滚只需要恢复计数数组和把答案赋回 snap，而不需要把撤销操作套进复杂的数据结构里？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为左散块扩展是一次性的临时试探，扩展前的状态早已作为快照完整保存。理由：主窗口 `[R_end[b] + 1, R]` 的答案 `cur` 已经被提前备份到局部变量 `snap` 中；撤销左散块时只需把临时改动的计数数组（或位置数组）还原为扩展前的值，根本不需要在回滚过程中重新计算最大值，直接 `cur = snap` 即可 O(1) 复原答案。常见错路：在撤销左散块时试图再次维护 max，结果又绕回了删除无法维护最大值的死胡同。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b78">用法 · 回滚莫队（不删除）：区间相同元素最远距离</b><span class="cover" id="b79">覆盖：回滚莫队 / 洛谷 P5906 / 撤销栈与单调右扩</span></div><div class="walk-req"><b>需求</b><p id="b80">对应题目：<a href="https://www.luogu.com.cn/problem/P5906" target="_blank" rel="noopener">洛谷 P5906 【模板】回滚莫队&amp;不删除莫队</a> <span class="badge diff">提高+/省选-</span> —— 长为 n ≤ 2×10<sup>5</sup> 的序列（aᵢ ≤ 2×10<sup>9</sup>），m ≤ 2×10<sup>5</sup> 次询问区间 [l, r] 内满足 aᵢ = aⱼ 的最大距离 j - i。</p><div class="cap" id="b81">样例</div><pre id="b82"><code>输入：
+<span class="n">5</span>
+<span class="n">1</span> <span class="n">2</span> <span class="n">1</span> <span class="n">2</span> <span class="n">1</span>
+<span class="n">3</span>
+<span class="n">1</span> <span class="n">2</span>
+<span class="n">1</span> <span class="n">4</span>
+<span class="n">2</span> <span class="n">5</span>
+
+输出：
+<span class="n">0</span>
+<span class="n">2</span>
+<span class="n">2</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b83"><span class="ws-n">1</span> ① 严格升序比较器与块处理流程</div><p id="b84">先离散化到 <code>1..U</code>，询问严格按 <code>(bel[l], r)</code> 升序排序（禁止奇偶翻转）；同块询问用独立 <code>bf_first[]</code> 暴力求解并逐点清零。</p><div class="cap" id="b85">回滚莫队严格升序比较器</div><pre id="b86"><code><span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, id;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Query&amp; o) <span class="k">const</span> {
+        <span class="k">if</span> (bel[l] != bel[o.l]) <span class="k">return</span> bel[l] &lt; bel[o.l];
+        <span class="k">return</span> r &lt; o.r;
+    }
+};</code></pre><figure class="dia dia-flow"><figcaption id="b87">只增不删回滚莫队单块处理流程图</figcaption><div class="dflow"><div class="dn">按左块号 b 分组，初始化 R = block_R[b]，清空上块用过的 first / last</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>当前询问 bel[ql] == bel[qr]？</div><div class="darms"><span class="arm ok"><i>是</i>独立暴力扫 [ql, qr] 求答案并逐点清零</span><span class="arm no"><i>否</i>进入跨块回滚流程</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>while (R &lt; qr) expand_right(++R);</code></div><div class="dt">右指针单调右移，更新 first[v]、last[v] 与 cur_ans</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>int tmp_ans = cur_ans;</code></div><div class="dt">拍下当前主窗口答案快照</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for (i = block_R[b]; i &gt;= ql; --i) ...</code></div><div class="dt">左指针从块右端向左试探，若 last[v]==0 则暂记 last[v]=i 并入撤销栈</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>while (!undo.empty()) last[undo.pop()] = 0;</code></div><div class="dt">记录答案后，按撤销栈还原 last[]，丢弃 tmp_ans</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b88">左端从 <code>block_R[b]</code> 向左扫时，位置 i 能配出的最远同值位置必是 <code>last_pos[v]</code>，因此左试探只读/暂写 <code>last_pos[]</code>，不碰 <code>first_pos[]</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b89"><span class="ws-n">2</span> ② 右端单调扩展 + 左端试探与撤销栈</div><p id="b90">右扩展记录 <code>first_pos[v]</code>、<code>last_pos[v]</code> 与 <code>touched</code>（换块清零）；左试探仅在 <code>last_pos[v] == 0</code> 时暂记并压入 <code>undo</code>，试探完把 <code>undo</code> 中元素的 <code>last_pos</code> 全清回 0。</p><div class="cap" id="b91">右扩展 + 左试探 + 撤销栈</div><pre id="b92"><code><span class="k">while</span> (R &lt; qr) {
+    <span class="k">int</span> v = a[++R];
+    <span class="k">if</span> (!first_pos[v]) {
+        first_pos[v] = R;
+        touched.<span class="k">push_back</span>(v);
+    }
+    last_pos[v] = R;
+    cur_ans = <span class="k">max</span>(cur_ans, R - first_pos[v]);
+}
+<span class="k">int</span> tmp_ans = cur_ans;
+<span class="k">for</span> (<span class="k">int</span> i = block_r; i &gt;= ql; --i) {
+    <span class="k">int</span> v = a[i];
+    <span class="k">if</span> (!last_pos[v]) {
+        last_pos[v] = i;
+        undo.<span class="k">push_back</span>(v);
+    } <span class="k">else</span> {
+        tmp_ans = <span class="k">max</span>(tmp_ans, last_pos[v] - i);
+    }
+}
+ans[qs[idx].id] = tmp_ans;
+<span class="k">for</span> (<span class="k">int</span> v : undo) last_pos[v] = <span class="n">0</span>;
+undo.<span class="f">clear</span>();</code></pre><div class="ws-why"><b>为什么</b><p id="b93">右半段已有值的 <code>last_pos[v]</code> 非零，左试探只读不写，故撤销栈里所有项直接归 0 即完美复原。</p></div></div><div class="walk-step"><div class="ws-h" id="b94"><span class="ws-n">3</span> ③ 完整可编译程序（洛谷 P5906）</div><p id="b95">离散化、按左块分组、同块暴力与跨块回滚整合为完整 C++17 代码。</p><div class="cap" id="b96">洛谷 P5906 回滚莫队完整代码</div><pre id="b97"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, id;
+};
+
+<span class="k">int</span> n, m, B, tot;
+<span class="k">int</span> a[MAXN], bel[MAXN], block_R[MAXN], ans[MAXN];
+<span class="k">int</span> first_pos[MAXN], last_pos[MAXN], bf_first[MAXN];
+Query qs[MAXN];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">vals</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        vals[i - <span class="n">1</span>] = a[i];
+    }
+    <span class="k">sort</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>());
+    vals.<span class="f">erase</span>(<span class="k">unique</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>()), vals.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        a[i] = (<span class="k">int</span>)(<span class="k">lower_bound</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>(), a[i]) - vals.<span class="k">begin</span>()) + <span class="n">1</span>;
+    }
+
+    <span class="k">cin</span> &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">cin</span> &gt;&gt; qs[i].l &gt;&gt; qs[i].r;
+        qs[i].id = i;
+    }
+
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+    tot = (n + B - <span class="n">1</span>) / B;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+        block_R[k] = <span class="k">min</span>(n, k * B);
+        <span class="k">for</span> (<span class="k">int</span> i = (k - <span class="n">1</span>) * B + <span class="n">1</span>; i &lt;= block_R[k]; ++i) bel[i] = k;
+    }
+
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + m + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+        <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+        <span class="k">return</span> x.r &lt; y.r;
+    });
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; touched, undo;
+    touched.<span class="f">reserve</span>(n);
+    undo.<span class="f">reserve</span>(B + <span class="n">5</span>);
+
+    <span class="k">int</span> idx = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> b = <span class="n">1</span>; b &lt;= tot &amp;&amp; idx &lt;= m; ++b) {
+        <span class="k">int</span> br = block_R[b];
+        <span class="k">int</span> R = br, cur_ans = <span class="n">0</span>;
+        <span class="k">while</span> (idx &lt;= m &amp;&amp; bel[qs[idx].l] == b) {
+            <span class="k">int</span> ql = qs[idx].l, qr = qs[idx].r;
+            <span class="k">if</span> (bel[qr] == b) {
+                <span class="k">int</span> res = <span class="n">0</span>;
+                <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+                    <span class="k">int</span> v = a[i];
+                    <span class="k">if</span> (!bf_first[v]) bf_first[v] = i;
+                    <span class="k">else</span> res = <span class="k">max</span>(res, i - bf_first[v]);
+                }
+                <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) bf_first[a[i]] = <span class="n">0</span>;
+                ans[qs[idx].id] = res;
+                ++idx;
+                <span class="k">continue</span>;
+            }
+            <span class="k">while</span> (R &lt; qr) {
+                <span class="k">int</span> v = a[++R];
+                <span class="k">if</span> (!first_pos[v]) {
+                    first_pos[v] = R;
+                    touched.<span class="k">push_back</span>(v);
+                }
+                last_pos[v] = R;
+                cur_ans = <span class="k">max</span>(cur_ans, R - first_pos[v]);
+            }
+            <span class="k">int</span> tmp_ans = cur_ans;
+            <span class="k">for</span> (<span class="k">int</span> i = br; i &gt;= ql; --i) {
+                <span class="k">int</span> v = a[i];
+                <span class="k">if</span> (!last_pos[v]) {
+                    last_pos[v] = i;
+                    undo.<span class="k">push_back</span>(v);
+                } <span class="k">else</span> {
+                    tmp_ans = <span class="k">max</span>(tmp_ans, last_pos[v] - i);
+                }
+            }
+            ans[qs[idx].id] = tmp_ans;
+            <span class="k">for</span> (<span class="k">int</span> v : undo) last_pos[v] = <span class="n">0</span>;
+            undo.<span class="f">clear</span>();
+            ++idx;
+        }
+        <span class="k">for</span> (<span class="k">int</span> v : touched) first_pos[v] = last_pos[v] = <span class="n">0</span>;
+        touched.<span class="f">clear</span>();
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b98">总时间 O((n + m) sqrt(n))，空间 O(n + m)，换块按 <code>touched</code> 精准清零常数极低。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b99">竞赛用法：离线静态区间询问中「插入易、删除难」（max / 并查集合并）选不删除回滚莫队；「删除易、插入难」（mex）选不插入回滚莫队。</p><div class="tags" id="b100"><span>模型：不删除回滚莫队</span> <span>O((n+m)sqrt(n))</span> <span>坑：禁止奇偶排序</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b101"><div class="tq">在 P5906 中，如果把换块时的清空写成 `memset(first_pos, 0, sizeof(first_pos))`，总复杂度会退化成 O(n^2) 吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不会退化到 O(n^2)，而是 O(n sqrt(n))，但常数会变大且在小块多块时明显拖慢速度。理由：全过程最多换 `tot = sqrt(n)` 次块，每次 `memset` 花 O(n)，总清零代价是 O(n sqrt(n))，与算法主复杂度同阶；不过用 `touched` 列表只清实际出现过的值，能把常数压到最低，在卡常题里优势非常明显。常见错路：把 `memset` 放进了每条询问内部而不是换块外层，那才会立刻 TLE 到 O(mn)。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b102">带修莫队与回滚莫队最容易犯的 4 个错</div><p id="b103"><b>错 1：带修莫队沿用 `B = sqrt(n)`。</b>时间指针移动次数会飙升到 O(n^2)，直接 TLE；务必按 `pow(n, 2.0 / 3.0)` 取块长。</p><p id="b104"><b>错 2：回滚莫队顺手套了奇偶排序优化。</b>奇偶排序会让奇数块的右指针 R 从右向左倒退，直接破坏单调性并触发不允许的删除操作。</p><p id="b105"><b>错 3：回滚莫队换块忘记清空主窗口状态。</b>从左块 b 切换到 b + 1 时，上一块右指针走过的 `first_pos` / `last_pos` / `cnt` 必须全部清零，否则会污染新块的统计。</p><p id="b106"><b>错 4：带修莫队把 `T++` 与 `++T` 写反。</b>前进时要应用下一条修改 `apply_mod(++T)`，回退时要撤销当前已生效的最后一条修改 `apply_mod(T--)`，写反会错位一整步。</p></div><div class="reproduce"><div class="rt" id="b107">自己动手复现</div><p id="b108">独立默写带修莫队（P1903）与不删除回滚莫队（P5906），分别造 n = 50 的随机数据与 O(nm) 暴力程序对拍 1000 组。</p><p id="b109">在 P1903 中特意构造连续多次修改同一位置、修改后再改回原值的测试点；在 P5906 中特意构造大量同块询问和全相等序列测试边界。</p></div><div class="mathcard"><div class="mt" id="b110">数学补给 · 带修莫队三维分块复杂度与奇偶块长讨论</div><p id="b111">设序列长度为 n，询问数为 m，修改数为 C，块长为 B（总块数 K = ceil(n / B)）。左指针在每条询问内移动 O(B) 且跨块总移动 O(n)，合计 O(m B + n)。右指针在 (bel[l], bel[r]) 固定时移动 O(B)，当 bel[l] 固定而 bel[r] 递增时最多走遍一次序列 O(n)，共 K 个 bel[l] 块，合计 O(m B + n^2 / B)。</p><p id="b112">时间指针 T 在每一对固定的 (bel[l], bel[r]) 内单调走过至多 C 次修改，而不同的 (bel[l], bel[r]) 组合至多有 K^2 = (n / B)^2 对，因此 T 指针总移动量为 O(C n^2 / B^2)。当 n、m、C 同阶时，总步数 T(B) = n B + n^3 / B^2，求导得 T'(B) = n - 2 n^3 / B^3 = 0，解得极值点 B = (2)^(1/3) · n^(2/3)，代入得 O(n^(5/3))。</p><p id="b113">回滚莫队中，设总块数 K = n / B，每个左块最多把 R 单调推进 O(n) 步，合计 O(n^2 / B)；每条询问的左端试探与同块暴力各不超过 B 步，合计 O(m B)。平衡得 B = n / sqrt(m)，总复杂度 O(n sqrt(m))。</p></div><div class="box tip"><div class="t" id="b114">自测：能全部回答再进下一节</div><ul><li id="b115">能从三维指针移动量推导出带修莫队最优块长 B = n^(2/3) 与 O(n^(5/3)) 复杂度。</li><li id="b116">能不看代码写出 `apply_mod` 的 swap 互逆结构，且分清 `apply_mod(++T)` 与 `apply_mod(T--)`。</li><li id="b117">能独立实现不删除回滚莫队与不插入回滚莫队，说清为何两者都禁止奇偶排序。</li></ul></div><div class="challenge"><div class="ct" id="b118">挑战题 · [JOISC 2014] 历史的研究（区间最大 权值×频次）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b119">洛谷 AT_joisc2014_c</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/AT_joisc2014_c" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b120">给定长度为 n 的事件类型序列 X[1..n]（1 &lt;= n, q &lt;= 1e5，1 &lt;= X_i &lt;= 1e9），进行 q 次询问：每次给出区间 [l, r]，定义某种类型 v 的重要度为 `v × (v 在 [l, r] 中出现的次数)`，求区间内所有类型的最大重要度。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b121">插入一个元素时，新答案只需 `cur = max(cur, orig[v] * (++cnt[v]))`，是 O(1) 的；但删除一个元素时，无法在 O(1) 内知道剩下的最大值。</p><p id="b122">标准不删除回滚莫队：右指针只增不减维护 `cnt[]` 和 `cur`，左散块先快照 `snap = cur`，临时加完计入 `tmp_ans`，随后直接 `--cnt[a[i]]` 回滚即可！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b123">先将 X[1..n] 离散化为 1..U，保留原值表 `orig[]`（注意 `orig[v] * cnt[v]` 可达 1e14，必须用 `long long`）。</p><p id="b124">取块长 B = sqrt(n)，询问按 `(bel[l], r)` 升序排序。同块询问用独立计数数组 `bf_cnt[]` 暴力求解并逐点清零。</p><p id="b125">跨块询问按左块 b 分组：右指针 R 从 `block_R[b]` 单调右移，维护 `cnt[v]` 与 `cur_ans`；回答单条询问时拍下 `tmp_ans = cur_ans`，左指针从 `block_R[b]` 向左扫到 `ql` 临时递增 `cnt[v]` 并更新 `tmp_ans`；记录答案后，逐个执行 `--cnt[a[i]]` 撤销左散块改动，直接恢复 `cur_ans`。总复杂度 O((n + q) sqrt(n))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b126">参考代码</div><pre id="b127"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, id;
+};
+
+<span class="k">int</span> n, q, B, tot;
+<span class="k">int</span> a[MAXN], bel[MAXN], block_R[MAXN];
+<span class="k">int</span> cnt[MAXN], bf_cnt[MAXN];
+<span class="k">long</span> <span class="k">long</span> orig[MAXN], ans[MAXN];
+Query qs[MAXN];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; q)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">vals</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; vals[i - <span class="n">1</span>];
+        a[i] = (<span class="k">int</span>)i;
+    }
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; raw = vals;
+    <span class="k">sort</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>());
+    vals.<span class="f">erase</span>(<span class="k">unique</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>()), vals.<span class="k">end</span>());
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; (<span class="k">int</span>)vals.<span class="k">size</span>(); ++i) orig[i + <span class="n">1</span>] = vals[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        a[i] = (<span class="k">int</span>)(<span class="k">lower_bound</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>(), raw[i - <span class="n">1</span>]) - vals.<span class="k">begin</span>()) + <span class="n">1</span>;
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) {
+        <span class="k">cin</span> &gt;&gt; qs[i].l &gt;&gt; qs[i].r;
+        qs[i].id = i;
+    }
+
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+    tot = (n + B - <span class="n">1</span>) / B;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+        block_R[k] = <span class="k">min</span>(n, k * B);
+        <span class="k">for</span> (<span class="k">int</span> i = (k - <span class="n">1</span>) * B + <span class="n">1</span>; i &lt;= block_R[k]; ++i) bel[i] = k;
+    }
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + q + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+        <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+        <span class="k">return</span> x.r &lt; y.r;
+    });
+
+    <span class="k">int</span> idx = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> b = <span class="n">1</span>; b &lt;= tot &amp;&amp; idx &lt;= q; ++b) {
+        <span class="k">int</span> br = block_R[b];
+        <span class="k">int</span> R = br;
+        <span class="k">long</span> <span class="k">long</span> cur_ans = <span class="n">0</span>;
+        <span class="k">while</span> (idx &lt;= q &amp;&amp; bel[qs[idx].l] == b) {
+            <span class="k">int</span> ql = qs[idx].l, qr = qs[idx].r;
+            <span class="k">if</span> (bel[qr] == b) {
+                <span class="k">long</span> <span class="k">long</span> res = <span class="n">0</span>;
+                <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) {
+                    <span class="k">int</span> v = a[i];
+                    res = <span class="k">max</span>(res, orig[v] * (++bf_cnt[v]));
+                }
+                <span class="k">for</span> (<span class="k">int</span> i = ql; i &lt;= qr; ++i) bf_cnt[a[i]] = <span class="n">0</span>;
+                ans[qs[idx].id] = res;
+                ++idx;
+                <span class="k">continue</span>;
+            }
+            <span class="k">while</span> (R &lt; qr) {
+                <span class="k">int</span> v = a[++R];
+                cur_ans = <span class="k">max</span>(cur_ans, orig[v] * (++cnt[v]));
+            }
+            <span class="k">long</span> <span class="k">long</span> tmp_ans = cur_ans;
+            <span class="k">for</span> (<span class="k">int</span> i = br; i &gt;= ql; --i) {
+                <span class="k">int</span> v = a[i];
+                tmp_ans = <span class="k">max</span>(tmp_ans, orig[v] * (++cnt[v]));
+            }
+            ans[qs[idx].id] = tmp_ans;
+            <span class="k">for</span> (<span class="k">int</span> i = br; i &gt;= ql; --i) --cnt[a[i]];
+            ++idx;
+        }
+        <span class="k">for</span> (<span class="k">int</span> i = br + <span class="n">1</span>; i &lt;= R; ++i) cnt[a[i]] = <span class="n">0</span>;
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= q; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b128">关键片段拆解</div><table class="lines"><thead><tr><th id="b129">片段</th><th id="b130">作用</th></tr></thead><tbody><tr><td id="b131"><code>for (int i = br; i &gt;= ql; --i) --cnt[a[i]];</code></td><td id="b132">左散块回滚只需要把刚加过的计数减回去，不需要更新 cur_ans，因为 cur_ans 从未被修改。</td></tr><tr><td id="b133"><code>for (int i = br + 1; i &lt;= R; ++i) cnt[a[i]] = 0;</code></td><td id="b134">换块时只清空本块右指针真正走过的区间 [br + 1, R]，保证 O(n sqrt(n)) 零冗余清零。</td></tr></tbody></table><div class="box warn"><div class="t" id="b135">这题最容易错的地方</div><ul><li id="b136">重要度 `orig[v] * cnt[v]` 最大可达 1e9 × 1e5 = 1e14，必须用 `long long` 存储 `orig`、`cur_ans` 和 `ans`。</li><li id="b137">离散化后不能用离散化下标乘以 `cnt[v]`，必须乘以原始权值 `orig[v]`。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b138">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b139">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b140">挑战 2 · Rmq Problem / mex（不插入只删除回滚莫队）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b141">洛谷 P4137</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P4137" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b142">给定长度为 n 的非负整数序列 a[1..n]（1 &lt;= n, m &lt;= 2e5，0 &lt;= a_i &lt;= 2e5），m 次询问区间 [l, r] 内没有出现过的最小非负整数（mex）。</p></div><div class="cap" id="b143">样例</div><div class="csample">输入：
+5 5
+2 1 0 2 1
+3 3
+2 3
+2 4
+1 2
+3 5
+
+输出：
+1
+2
+3
+0
+3</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b144">插入一个数时，mex 可能跳跃式上升，很难 O(1) 维护；但删除一个数 x 时，若 `--cnt[x] == 0`，新的 mex 一定等于 `min(cur_mex, x)`，仅需 O(1)！</p><p id="b145">改为「只删除不插入」回滚莫队：同块内按 r 降序排列！每块初始窗口设为 `[block_L[b], n]`，R 从 n 向左单调删到 qr，L 再临时从 `block_L[b]` 向右删到 `ql - 1` 后回滚。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b146">任何长度 &lt;= n 的区间，其 mex 绝不超过 n，因此所有 &gt; n 的元素对答案毫无影响，可直接忽略。</p><p id="b147">先统计整段 [1, n] 的计数数组 `cnt[]` 并求出全局 `block_mex`。把询问按 `(bel[l], -r)` 排序（同一左块内 r 从大到小）。</p><p id="b148">进入左块 b 时，当前 `cnt[]` 恰对应后缀 `[block_L[b], n]`，其 mex 为 `block_mex`。令 `R = n, cur_mex = block_mex`：依次处理左块 b 内的所有询问（甚至同块询问也能统一处理无需分支），先将 R 单调左删至 `qr` 并更新 `cur_mex`；快照 `tmp_mex = cur_mex`，将 L 从 `block_L[b]` 临时右删至 `ql - 1` 更新 `tmp_mex`；记下答案后把 `block_L[b]..ql-1` 的计数加回 `cnt[]`。</p><p id="b149">整块 b 处理完后，先将 R 走过的 `qr+1..n` 计数加回恢复 `[block_L[b], n]`，再删除整个第 b 块 `[block_L[b], block_R[b]]` 并同步更新 `block_mex`，即自然过渡到下一块 `[block_L[b+1], n]`！总复杂度 O((n + m) sqrt(n))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b150">参考代码</div><pre id="b151"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+
+<span class="k">struct</span> Query {
+    <span class="k">int</span> l, r, id;
+};
+
+<span class="k">int</span> n, m, B, tot;
+<span class="k">int</span> a[MAXN], bel[MAXN], block_L[MAXN], block_R[MAXN];
+<span class="k">int</span> cnt[MAXN], ans[MAXN];
+Query qs[MAXN];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        <span class="k">if</span> (a[i] &lt;= n) ++cnt[a[i]];
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">cin</span> &gt;&gt; qs[i].l &gt;&gt; qs[i].r;
+        qs[i].id = i;
+    }
+
+    B = <span class="k">max</span>(<span class="n">1</span>, (<span class="k">int</span>)<span class="k">sqrt</span>(n));
+    tot = (n + B - <span class="n">1</span>) / B;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= tot; ++k) {
+        block_L[k] = (k - <span class="n">1</span>) * B + <span class="n">1</span>;
+        block_R[k] = <span class="k">min</span>(n, k * B);
+        <span class="k">for</span> (<span class="k">int</span> i = block_L[k]; i &lt;= block_R[k]; ++i) bel[i] = k;
+    }
+    <span class="k">sort</span>(qs + <span class="n">1</span>, qs + m + <span class="n">1</span>, [](<span class="k">const</span> Query&amp; x, <span class="k">const</span> Query&amp; y) {
+        <span class="k">if</span> (bel[x.l] != bel[y.l]) <span class="k">return</span> bel[x.l] &lt; bel[y.l];
+        <span class="k">return</span> x.r &gt; y.r;
+    });
+
+    <span class="k">int</span> block_mex = <span class="n">0</span>;
+    <span class="k">while</span> (cnt[block_mex] &gt; <span class="n">0</span>) ++block_mex;
+
+    <span class="k">int</span> idx = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> b = <span class="n">1</span>; b &lt;= tot &amp;&amp; idx &lt;= m; ++b) {
+        <span class="k">int</span> bl = block_L[b], br = block_R[b];
+        <span class="k">int</span> R = n, cur_mex = block_mex;
+        <span class="k">while</span> (idx &lt;= m &amp;&amp; bel[qs[idx].l] == b) {
+            <span class="k">int</span> ql = qs[idx].l, qr = qs[idx].r;
+            <span class="k">while</span> (R &gt; qr) {
+                <span class="k">int</span> v = a[R--];
+                <span class="k">if</span> (v &lt;= n &amp;&amp; --cnt[v] == <span class="n">0</span>) cur_mex = <span class="k">min</span>(cur_mex, v);
+            }
+            <span class="k">int</span> tmp_mex = cur_mex;
+            <span class="k">for</span> (<span class="k">int</span> i = bl; i &lt; ql; ++i) {
+                <span class="k">int</span> v = a[i];
+                <span class="k">if</span> (v &lt;= n &amp;&amp; --cnt[v] == <span class="n">0</span>) tmp_mex = <span class="k">min</span>(tmp_mex, v);
+            }
+            ans[qs[idx].id] = tmp_mex;
+            <span class="k">for</span> (<span class="k">int</span> i = bl; i &lt; ql; ++i) {
+                <span class="k">if</span> (a[i] &lt;= n) ++cnt[a[i]];
+            }
+            ++idx;
+        }
+        <span class="c">// 恢复 R 到 n</span>
+        <span class="k">while</span> (R &lt; n) {
+            <span class="k">int</span> v = a[++R];
+            <span class="k">if</span> (v &lt;= n) ++cnt[v];
+        }
+        <span class="c">// 永久删去第 b 块，推进到下一块后缀 [block_L[b+1], n]</span>
+        <span class="k">for</span> (<span class="k">int</span> i = bl; i &lt;= br; ++i) {
+            <span class="k">int</span> v = a[i];
+            <span class="k">if</span> (v &lt;= n &amp;&amp; --cnt[v] == <span class="n">0</span>) block_mex = <span class="k">min</span>(block_mex, v);
+        }
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b152">关键片段拆解</div><table class="lines"><thead><tr><th id="b153">片段</th><th id="b154">作用</th></tr></thead><tbody><tr><td id="b155"><code>return x.r &gt; y.r;</code></td><td id="b156">只删除回滚莫队要求同块内右端点严格降序，保证 R 从 n 向左只删不增。</td></tr><tr><td id="b157"><code>if (v &lt;= n &amp;&amp; --cnt[v] == 0) cur_mex = min(cur_mex, v);</code></td><td id="b158">删除一个元素时 mex 只会单调不增，仅当某值计数降为 0 时取 min 即可 O(1) 维护。</td></tr><tr><td id="b159"><code>while (R &lt; n) ...; for (int i = bl; i &lt;= br; ++i) ...</code></td><td id="b160">块尾先还原 R 到 n，再永久删掉第 b 块同步更新 block_mex，无需每块 O(n) 重新扫描计数数组。</td></tr></tbody></table><div class="box warn"><div class="t" id="b161">这题最容易错的地方</div><ul><li id="b162">忘记过滤 `a[i] > n` 会导致访问 `cnt[a[i]]` 越界 RE；注意 mex 永远落在 `[0, n]` 之间，大于 n 的元素完全无需入桶。</li><li id="b163">回滚恢复 `cnt[]` 时不需要也不应该去更新 `cur_mex`，因为 `cur_mex` 始终保持在删除左散块前的快照状态。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b164">延伸阅读 / 参考</div><ul><li id="b165">OI Wiki · 带修改莫队与回滚莫队</li><li id="b166">《算法竞赛进阶指南》· 莫队进阶</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">突破普通莫队「不能修改」与「必须 O(1) 双向增删」两大局限：用三维时空指针 + n^(2/3) 块长实现带修莫队，用单调扩展 + 快照撤销实现不删除与不插入回滚莫队。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 带修莫队：把区间窗口升级为三维时空窗口 (L, R, T)</a><a class="rt-i lv1" href="#b11" data-t="b11">推导 · 为什么最优块长跃迁为 n^(2/3)，以及 swap 双向回退</a><a class="rt-i lv1" href="#b27" data-t="b27">落地 · 数颜色 / 维护队列：带修莫队标准模板</a><a class="rt-i lv1" href="#b50" data-t="b50">说明 · 回滚莫队：单调扩展 + 快照撤销消灭难逆方向</a><a class="rt-i lv1" href="#b64" data-t="b64">推导 · 回滚莫队的单调不变式与禁止奇偶排序的原因</a><a class="rt-i lv1" href="#b78" data-t="b78">落地 · 用法 · 回滚莫队（不删除）：区间相同元素最远距离</a><a class="rt-i lv2" href="#b102" data-t="b102">带修莫队与回滚莫队最容易犯的 4 个错</a><a class="rt-i lv2" href="#b107" data-t="b107">自己动手复现</a><a class="rt-i lv1" href="#b110" data-t="b110">数学补给 · 带修莫队三维分块复杂度与奇偶块长讨论</a><a class="rt-i lv2" href="#b114" data-t="b114">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b118" data-t="b118">挑战题 · [JOISC 2014] 历史的研究（区间最大 权值×频次）</a><a class="rt-i lv1" href="#b140" data-t="b140">挑战 2 · Rmq Problem / mex（不插入只删除回滚莫队）</a><a class="rt-i lv2" href="#b164" data-t="b164">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="114.html">← 114 数列分块：块内排序与懒标记维护</a><a href="116.html">116 树上莫队 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

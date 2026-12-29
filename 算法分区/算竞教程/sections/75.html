@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LCA 进阶与 Kruskal 重构树 · 算竞教程</title>
+<meta name="description" content="掌握 O(n) 空间高速树剖 LCA、离线 Tarjan LCA，以及用 Kruskal 重构树将限权连通块转化为树上子树的省选核心套路。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="75" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 75 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>75 · LCA 进阶与 Kruskal 重构树</h1><div class="sub" id="b0">掌握 O(n) 空间高速树剖 LCA、离线 Tarjan LCA，以及用 Kruskal 重构树将限权连通块转化为树上子树的省选核心套路。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 75 分钟</span><span>Tarjan LCA</span><span>树剖 LCA</span><span>Kruskal 重构树</span></div><p id="b1">倍增 LCA（第 94 节）虽直观，但在 n = 5×10<sup>5</sup> 时仅倍增表就要占 40 MB 内存且跳步常数偏大。本节先补全另外两把 LCA 利器——<b>O(n) 空间极小常数的树剖 LCA</b> 与 <b>O(n + q α(n)) 离线 Tarjan LCA</b>；随后把 Kruskal 过程与 LCA 深度融合，引出省选高频结构<b>Kruskal 重构树</b>，把「只走合法边权可达的连通块」直接压成树上的一棵子树。</p><div class="quote" id="b2">树剖 LCA 用线性空间换来最快在线查询，Tarjan LCA 用一次 DFS 回溯通吃离线询问；Kruskal 重构树把边化为虚点，让「限权连通块」瞬间等价于「倍增祖先的整棵子树」。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">树剖 LCA 与离线 Tarjan LCA：突破倍增的时空常数</b><span class="icover" id="b4">覆盖：树剖 LCA / 离线 Tarjan LCA / 三法选型对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>重链剖分 LCA（树剖 LCA）</b>为每个非叶节点挑出子树最大的「重儿子」，连成若干互不相交的「重链」，查询 LCA 时每次让链顶更深的一侧直接跳到其链顶的父亲，直到两点落入同一重链后返回较浅点。<b>离线 Tarjan LCA</b>把所有询问先挂到对应点上，在一次 DFS 中借助并查集维护「已回溯子树的合并根」，每扫到已访问的询问另一端，其并查集根即为 LCA。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>树剖 LCA</b>：在线算法，O(n) 预处理、<b>O(n) 空间</b>（无 log 倍表）、单次查询 O(log n) 且常数极小，实测比倍增快 3~5 倍，同时是第 76 节树链剖分的直接前奏；</li><li id="b7"><b>离线 Tarjan LCA</b>：离线算法，仅需一遍 DFS 与并查集，总时间 <b>O(n + q α(n))</b>、空间 O(n + q)，当询问全离线且无需维护路径极值时极为轻便。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">树剖 LCA 与离线 Tarjan LCA 最小骨架</div><pre id="b9"><code><span class="c">// 树剖 LCA 极简查询（预处理 sz/son/fa/dep/top 后仅 6 行）</span>
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="c">// 离线 Tarjan LCA 核心回溯</span>
+<span class="k">void</span> <span class="f">tarjan</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    vis[u] = <span class="k">true</span>;
+    dsu[u] = u;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == p) <span class="k">continue</span>;
+        <span class="f">tarjan</span>(v, u);
+        dsu[v] = u; <span class="c">// 子树 v 全部回溯完，并入父节点 u</span>
+    }
+    <span class="k">for</span> (<span class="k">auto</span> [v, id] : qry[u])
+        <span class="k">if</span> (vis[v]) ans[id] = <span class="f">find_set</span>(v);
+}</code></pre><figure class="dia dia-compare"><figcaption id="b10">倍增 / 树剖 / 离线 Tarjan 三种 LCA 算法综合对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">在线查询：倍增 vs 树剖</div><ul><li id="b11">倍增：O(n log n) 时空，方便顺手维护路径最值与 k 级祖先</li><li id="b12">树剖：O(n) 预处理与空间，在线 O(log n) 但常数极小</li><li id="b13">n = 5×10⁵ 模板题中树剖耗时与内存全面碾压倍增</li><li id="b14">注：Euler 序 + ST 表还可做到 O(n log n) 预处理、O(1) 查询</li></ul></div><div class="dcmp r"><div class="dcmp-h">离线批量：Tarjan LCA</div><ul><li id="b15">必须提前读入全部 q 次询问并双向挂在节点上</li><li id="b16">单次 DFS + 并查集，时间近线性 O(n + q α(n))</li><li id="b17">空间仅 O(n + q)，代码极短</li><li id="b18">不支持强制在线询问，也不能顺手查路径边权最值</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b19"><div class="tq">离线 Tarjan LCA 中，为什么必须把 dsu[v] = u 写在递归 tarjan(v, u) 返回之后，而不是在进入 tarjan(v, u) 之前就提前把 v 合并到 u？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：若在递归前就执行 dsu[v] = u，会把子树 v 内部点对的 LCA 全部错算成 u（甚至更上层仍在栈中的祖先）。理由：Tarjan 依赖的关键不变量是「当前仍在递归栈上的节点自身就是所在并查集的根，而已完整回溯的子树才被挂到其栈中父节点上」。只有等子树 v 内所有点的内部询问全部处理完、准备退回 u 时，才把 v 并入 u，这样后续访问 u 的其他子树时查到 v 内部任意点都能准确落到 u。常见错路：把并查集合并提前到遍历邻点之前，导致所有同子树内询问全错。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b20">树剖跳链对数上界与 Tarjan 回溯着色不变量</b><span class="dcover" id="b21">覆盖：轻边减半证明 / Tarjan 不变量证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b22">问题：树剖每次只跳一条重链，为什么最坏也不会退化成 O(n)？Tarjan 仅凭一个 <code>vis</code> 数组和一个并查集，凭什么对任意询问 (u, v) 恰好只算准一次？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b23">① 树剖轻边减半证明 O(log n) 查询</span></div><p id="b24">称 u 连向非重儿子的边为<b>轻边</b>。设 (p, c) 是一条轻边，因 c 不是 p 的重儿子，p 必有另一个重儿子 s 满足 <code>sz[s] ≥ sz[c]</code>，从而 <code>sz[p] ≥ sz[s] + sz[c] + 1 &gt; 2·sz[c]</code>。因此每跨过一条轻边向上走，子树规模至少翻倍！从任意节点走到根，最多跨过 <code>⌊log<sub>2</sub> n⌋</code> 条轻边，也就最多经过 <code>⌊log<sub>2</sub> n⌋ + 1</code> 条重链，故 <code>while (top[u] != top[v])</code> 迭代次数严格 ≤ 2 log<sub>2</sub> n。</p><div class="dcheck"><b>验证 / 关键</b><p id="b25">验证：即使整棵树是一条长为 n 的链，整条链只有 1 条重链（无轻边），<code>top[u] == top[v]</code> 一次也不进 while 循环，查询瞬间 O(1) 返回！</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b26">② Tarjan 回溯时的状态不变量</span></div><p id="b27">对询问 (u, v)，不失一般性设 DFS 中 v 比 u 更早访问完或正在 u 的祖先链上。进入 u 处理挂在 u 上的询问时：① 若 v 在 u 的祖先链上，v 仍在栈中尚未回溯，<code>dsu[v] == v</code>，<code>find_set(v) = v = LCA(u, v)</code>；② 若 v 在已回溯的其他子树中，设 w = LCA(u, v)，那么包含 v 的那棵 w 的儿子子树已经完整回溯并合并到了 w，而 w 本身仍在递归栈上尚未合并给父节点，故 <code>find_set(v) = w = LCA(u, v)</code>！</p><div class="dcheck"><b>验证 / 关键</b><p id="b28">验证：如果把 <code>vis[u] = true</code> 写在进 <code>tarjan(u)</code> 的第一行，那么即使出现自询问 <code>u == v</code> 或先处理儿子后扫询问，也能在 <code>u</code> 处准确命中并得 <code>find_set(u) == u</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b29">结论：树剖 LCA 以 O(n) 空间实现极快在线 O(log n) 查询；Tarjan LCA 以单遍 DFS 回溯实现 O(n + q α(n)) 离线批量查询。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b30">LCA 进阶落地：O(n) 空间高速在线树剖 LCA（附 Tarjan 对照）</b><span class="cover" id="b31">覆盖：洛谷 P3379 / 树剖 LCA 模板</span></div><div class="walk-req"><b>需求</b><p id="b32">例题 · 【模板】最近公共祖先（LCA） · <a href="https://www.luogu.com.cn/problem/P3379" target="_blank" rel="noopener">洛谷 P3379</a> <span class="badge diff">普及+/提高</span> —— 给定 n ≤ 5×10<sup>5</sup> 个节点、以 s 为根的树，在线回答 m ≤ 5×10<sup>5</sup> 次询问两点 (u, v) 的最近公共祖先。</p></div><div class="walk-step"><div class="ws-h" id="b33"><span class="ws-n">1</span> ① 两次 DFS 剖分重链（dfs1 求重儿子，dfs2 赋链顶 top）</div><div class="cap" id="b34">树剖 LCA 预处理两遍 DFS</div><pre id="b35"><code><span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    fa[u] = p; dep[u] = dep[p] + <span class="n">1</span>; sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == p) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> tp) {
+    top[u] = tp;
+    <span class="k">if</span> (!son[u]) <span class="k">return</span>;
+    <span class="f">dfs2</span>(son[u], tp); <span class="c">// 重儿子延续当前链顶</span>
+    <span class="k">for</span> (<span class="k">int</span> v : g[u])
+        <span class="k">if</span> (v != fa[u] &amp;&amp; v != son[u]) <span class="f">dfs2</span>(v, v); <span class="c">// 轻儿子新开重链</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b36"><code>dfs1</code> 求出每个点的子树大小 <code>sz</code> 与重儿子 <code>son</code>；<code>dfs2</code> 让重儿子继承父节点的链顶 <code>tp</code>，轻儿子以自身作为新链顶。整套仅需 5 个一维 int 数组，内存约 10 MB。</p></div></div><div class="walk-step"><div class="ws-h" id="b37"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b38">完整可编译代码（C++17）</div><pre id="b39"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[N];
+<span class="k">int</span> fa[N], dep[N], sz[N], son[N], top[N];
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    fa[u] = p;
+    dep[u] = dep[p] + <span class="n">1</span>;
+    sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (v == p) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> tp) {
+    top[u] = tp;
+    <span class="k">if</span> (!son[u]) <span class="k">return</span>;
+    <span class="f">dfs2</span>(son[u], tp);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u])
+        <span class="k">if</span> (v != fa[u] &amp;&amp; v != son[u]) <span class="f">dfs2</span>(v, v);
+}
+
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, s;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; s;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v);
+        g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs1</span>(s, <span class="n">0</span>);
+    <span class="f">dfs2</span>(s, s);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="k">cout</span> &lt;&lt; <span class="f">lca</span>(u, v) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b40">预处理 O(n)，单次询问 O(log n) 且极少缓存未命中。若本题改为离线 Tarjan 写法，只需将查询成对压入 <code>qry[u]</code> 与 <code>qry[v]</code>，跑一遍 <code>tarjan(s, 0)</code> 即可。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b41">竞赛用法：纯求在线 LCA 首选树剖 LCA（省空间、速度快、代码短）；若还需倍增上跳 k 级祖先或限权跳祖先（如下文的 Kruskal 重构树），再选倍增 LCA。</p><div class="tags" id="b42"><span>模型：树剖 LCA</span> <span>O(n) 空间 + O(log n)</span> <span>坑：判断 dep[top[u]] 而非 dep[u]</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b43"><div class="tq">树剖 LCA 的 while 循环里，为什么必须比较 dep[top[u]] 与 dep[top[v]] 来决定谁往上跳，而不能比较 dep[u] 与 dep[v]？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：若比较 dep[u] 与 dep[v]，较深点所在的重链链顶反而可能比另一点更浅，一旦向上跳到 fa[top[u]] 就会直接越过真正的 LCA！理由：假设 LCA 是点 1，u 挂在一条从 1 延伸到深度 10 的长重链底端（top[u] = 1, dep[u] = 10），而 v 是一条从深度 3 分叉出去的轻边叶子（top[v] = v, dep[v] = 4）。若按 dep[u] > dep[v] 让 u 跳到 fa[top[u]] = 0，直接跳过根节点 1 死循环或错解；只有让链顶更深的 v 先跳到 fa[top[v]]（深度 3），才能安全汇入 u 所在重链。常见错路：手滑少打了一层 top[] 写成 dep[u] < dep[v]。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b44">Kruskal 重构树：把图上边权门槛变成树上子树</b><span class="icover" id="b45">覆盖：Kruskal 重构树定义 / 四大核心性质 / 建树骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b46">在执行 Kruskal 算法按边权排序合并两个连通块 r<sub>u</sub>、r<sub>v</sub> 时，<b>不直接连边</b>，而是新建一个编号为 <code>++tot</code> 的虚点，将当前边权 <code>w</code> 赋给虚点点权 <code>val[tot] = w</code>，并把 r<sub>u</sub> 与 r<sub>v</sub> 设为 <code>tot</code> 的左右儿子，同时将并查集两者的根都指向 <code>tot</code>。由此建出的一棵（或一片）最多含 <b>2n − 1 个节点</b>的二叉树，称为<b>Kruskal 重构树</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b47"><b>原图节点全是叶子，新虚点全是度 2 内部点</b>：1..n 为原图节点，n+1..tot 为合并虚点；</li><li id="b48"><b>点权满足二叉堆单调性</b>：按边权升序建树时，父节点点权 ≥ 子节点点权（大根堆）；按边权降序建树时，父节点点权 ≤ 子节点点权（小根堆）；</li><li id="b49"><b>最小/最大瓶颈路即 LCA 点权</b>：升序重构树中，原图 u 到 v 所有路径最大边权的最小值 = <code>val[LCA(u, v)]</code>；降序重构树中对应最小边权的最大值；</li><li id="b50"><b>限权连通块即单棵子树</b>：从 u 出发只走权 ≤ x（升序建树）或 &gt; p（降序建树）的边能到达的全部原图点，恰好是从 u 倍增上跳到最高满足条件祖先的<b>子树内所有叶子</b>！</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b51">Kruskal 重构树建树最小骨架</div><pre id="b52"><code><span class="c">// Kruskal 重构树建树骨架（升序建大根堆；降序只需改排序方向）</span>
+<span class="k">int</span> tot = n;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) dsu[i] = i;
+<span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) { <span class="k">return</span> a.w &lt; b.w; });
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+    <span class="k">int</span> ru = <span class="f">find_set</span>(e[i].u), rv = <span class="f">find_set</span>(e[i].v);
+    <span class="k">if</span> (ru != rv) {
+        ++tot;
+        val[tot] = e[i].w;
+        dsu[ru] = dsu[rv] = tot;
+        tr[tot].<span class="k">push_back</span>(ru);
+        tr[tot].<span class="k">push_back</span>(rv);
+    }
+}</code></pre><table><thead><tr><th id="b53">关键量</th><th id="b54">规模与注意点</th></tr></thead><tbody><tr><td id="b55">节点数 tot</td><td id="b56">连通图恰为 2n - 1，所有树上数组（dsu/tr/fa/val/dfn）必须开 2N！</td></tr><tr><td id="b57">val[u]</td><td id="b58">虚点存对应合并边权；实点 (1..n) 升序建树常设 0，降序建树常设 +INF</td></tr><tr><td id="b59">森林处理</td><td id="b60">若原图不连通，重构结果是森林：遍历所有 dsu[i] == i 的根分别 DFS</td></tr></tbody></table><figure class="dia dia-btree"><figcaption id="b61">4 点图（边 (1,2)=2, (3,4)=3, (2,3)=5）按升序建出的 Kruskal 重构树（大根堆）</figcaption><svg class="btree" viewBox="0 0 408 326" width="408" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M204.0 48.0 L306.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L357.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">7 [val=5]</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">5 [val=2]</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">1</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">2</text><rect class="bt-box" x="273.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="130.0" text-anchor="middle">6 [val=3]</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">3</text><rect class="bt-box" x="324.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="222.0" text-anchor="middle">4</text></svg><div class="dnote">只走边权 &lt;= 3 的边从点 4 出发：倍增上跳到最高 val &lt;= 3 的祖先 6，其子树叶子 {3, 4} 即全部可达点；1 与 4 最小瓶颈路为 val[LCA(1,4)] = val[7] = 5。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b62"><div class="tq">Kruskal 重构树的数组空间为什么必须开到 2N，且如果原图本身不连通，对重构树跑 DFS 预处理时应该怎么找根？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：每合并一次连通块就新增 1 个虚点，n 个点最多合并 n - 1 次，所以总点数最多 2n - 1，所有节点数组必须开 2N；若原图不连通则构成森林，不能只从 tot 一个点开始 DFS，必须枚举所有满足 find_set(i) == i（或尚未访问的根）分别启动 DFS。理由：不连通图的重构树有多个连通分量根，只从 tot 开始会漏掉其余连通块的倍增表和 DFS 序。常见错路：惯性把 fa[N][LOG] 开成 1 倍 N 导致数组越界 RE，或者直接 dfs(tot, 0) 忽略多连通块。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b63">重构树为何能把「动态限权连通块」转化为「静态单棵子树」</b><span class="dcover" id="b64">覆盖：连通块与子树双射证明 / 倍增定位原理</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b65">问题：原图随着每次询问的门槛 x 不同，合法边集合在不停变化，为什么一棵预处理好的静态重构树就能应对任意 x 的在线询问？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b66">① 并查集合并历史的树化保留</span></div><p id="b67">考虑按边权升序运行 Kruskal 直到恰好处理完所有权 ≤ x 的边。此刻并查集里的每一个连通块，恰好就是原图只保留权 ≤ x 的边后的连通块！在重构树里，这一时刻每个连通块对应的恰是一棵以某虚点 r 为根的完整子树——且子树内所有虚点都是之前合并的（权 ≤ x），而 r 之后才会被更重的边合并（故 r 的父点权 &gt; x，或 r 为树根）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b68">验证：因此「从点 u 出发只走权 ≤ x 的边可达的所有原图点」，与「从叶子 u 沿重构树向上走到最高满足 <code>val[anc] ≤ x</code> 的祖先，其整棵子树的叶子集合」严格一一对应。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b69">② 堆单调性支持 O(log n) 倍增定位 + 子树信息维护</span></div><p id="b70">因为从任意叶子向上到根的路径上，虚点权值单调递增（降序建树则单调递减），所以「<code>val[anc] ≤ x</code>」（或降序时的「<code>val[anc] &gt; p</code>」）在根链上具有严格二分单调性，用倍增表 <code>fa[u][k]</code> 从高位到低位试跳即可在 O(log n) 精准停在最高合法祖先。定位到祖先 <code>anc</code> 后：求子树最小/最大值可直接预处理静态数组 <code>best[anc]</code> O(1) 返回；求子树第 k 大则把叶子按 DFS 序拍平后套主席树（见挑战 2）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b71">验证：降序建树（如归程只走海拔 &gt; p 的边）中，令虚拟根父 <code>val[0] = -1</code>（小于任何合法水位 p ≥ 0），倍增条件写 <code>fa[v][k] &amp;&amp; val[fa[v][k]] &gt; p</code>，永远不会越过树根。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b72">结论：Kruskal 重构树把每次询问动态变化的「限权连通块」永久冻结为静态树子树，配合倍增 O(log n) 定位，瞬间嫁接所有树上维护工具（DP、DFS 序、主席树）。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b73"><div class="tq">如果题目给的限制不是「只能走边权 <= x 的边」，而是「只能经过点权 <= x 的点」，还能套用 Kruskal 重构树吗？怎么转化？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全可以！把每条无向边 (u, v) 的边权定义为两端点权的最大值 w(u, v) = max(a[u], a[v])（若限制为点权 >= x 则取 min(a[u], a[v])），再按新边权建 Kruskal 重构树即可。理由：一条路径上所有中间点和端点都满足点权 <= x，当且仅当路径上每一条边都满足 max(a[u], a[v]) <= x（前提起点本身满足 a[s] <= x，否则连起点都不合法需单独特判）。常见错路：忘了特判起点自身点权超限的情况，导致把起点当作合法连通块输出。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b74">Kruskal 重构树落地：强制在线「开车 + 步行」最短归程</b><span class="cover" id="b75">覆盖：洛谷 P4768 / Kruskal 重构树经典模板</span></div><div class="walk-req"><b>需求</b><p id="b76">例题 · [NOI2018] 归程 · <a href="https://www.luogu.com.cn/problem/P4768" target="_blank" rel="noopener">洛谷 P4768</a> <span class="badge diff">省选/NOI-</span> —— 多测，n ≤ 2×10<sup>5</sup> 点、m ≤ 4×10<sup>5</sup> 条无向边（含长度 l 与海拔 a），Q ≤ 4×10<sup>5</sup> 次强制在线询问：从 v 出发免费开车经任意多条海拔 &gt; p 的边，下车后步行回 1 号点，求最小步行总长度。</p></div><div class="walk-step"><div class="ws-h" id="b77"><span class="ws-n">1</span> ① Dijkstra 预处理步行最短路 + 按海拔降序建重构树维护子树最小距离</div><div class="cap" id="b78">降序建重构树与子树最值维护</div><pre id="b79"><code><span class="c">// 1) 从 1 号点跑一次 Dijkstra，得每个点步行回 1 的最短路 dist[u]</span>
+<span class="c">// 2) 按海拔 a 降序建 Kruskal 重构树，并自底向上直接维护子树最小 dist</span>
+<span class="k">sort</span>(edges.<span class="k">begin</span>(), edges.<span class="k">end</span>(), [](<span class="k">const</span> Edge&amp; x, <span class="k">const</span> Edge&amp; y) {
+    <span class="k">return</span> x.a &gt; y.a;
+});
+<span class="k">int</span> tot = n;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) dsu[i] = i;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) min_d[i] = dist[i], val[i] = <span class="k">INT_MAX</span>;
+<span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; e : edges) {
+    <span class="k">int</span> ru = <span class="f">find_set</span>(e.u), rv = <span class="f">find_set</span>(e.v);
+    <span class="k">if</span> (ru != rv) {
+        ++tot;
+        val[tot] = e.a;
+        min_d[tot] = <span class="k">min</span>(min_d[ru], min_d[rv]);
+        dsu[ru] = dsu[rv] = tot;
+        tr[tot].<span class="k">push_back</span>(ru);
+        tr[tot].<span class="k">push_back</span>(rv);
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b80">离线 Tarjan LCA 回溯 &amp; Kruskal 重构树倍增跳祖先核心流程</figcaption><div class="dflow"><div class="dn">先从 1 号点跑堆优化 Dijkstra，预处理所有点步行回家的最短路 dist[1..n]</div><div class="dar" aria-hidden="true"></div><div class="dn">将所有边按海拔 a 降序排列，建出小根堆性质的 Kruskal 重构树，同时维护 min_d[tot] = min(min_d[ru], min_d[rv])</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>dfs(tot, 0);</code></div><div class="dt">在重构树上预处理倍增祖先表 fa[u][k]</div></div><div class="dar" aria-hidden="true"></div><div class="dn">解密强制在线询问 (v, p)，从叶子 v 开始从高位到低位倍增上跳</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>fa[v][k] != 0 且 val[fa[v][k]] &gt; p？</div><div class="darms"><span class="arm ok"><i>是</i>令 v = fa[v][k] 继续上跳</span><span class="arm no"><i>否</i>尝试更小步长 k - 1</span></div><div class="dar" aria-hidden="true"></div><div class="dn">最终停在最高可达祖先 v，输出 lastans = min_d[v]</div></div></figure><div class="ws-why"><b>为什么</b><p id="b81">把「开车」与「步行」彻底解耦：下车点就是从 v 只走海拔 &gt; p 的边能到达的连通块里的任意点，因此答案就是该连通块中 <code>dist[u]</code> 的最小值——即重构树最高合法祖先的 <code>min_d[anc]</code>！</p></div></div><div class="walk-step"><div class="ws-h" id="b82"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b83">完整可编译代码（C++17）</div><pre id="b84"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">int</span> LOG = <span class="n">19</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v; <span class="k">long</span> <span class="k">long</span> l; <span class="k">int</span> a; };
+
+<span class="k">int</span> n, m, tot;
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">long</span> <span class="k">long</span>&gt;&gt; g[N];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; tr[<span class="n">2</span> * N];
+<span class="k">long</span> <span class="k">long</span> dist_arr[N], min_d[<span class="n">2</span> * N];
+<span class="k">int</span> dsu[<span class="n">2</span> * N], val[<span class="n">2</span> * N], fa[<span class="n">2</span> * N][LOG];
+
+<span class="k">int</span> <span class="f">find_set</span>(<span class="k">int</span> x) { <span class="k">return</span> dsu[x] == x ? x : dsu[x] = <span class="f">find_set</span>(dsu[x]); }
+
+<span class="k">void</span> <span class="f">dijkstra</span>() {
+    <span class="k">fill</span>(dist_arr + <span class="n">1</span>, dist_arr + n + <span class="n">1</span>, INF);
+    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; pq;
+    dist_arr[<span class="n">1</span>] = <span class="n">0</span>;
+    pq.<span class="f">push</span>({<span class="n">0</span>, <span class="n">1</span>});
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();
+        pq.<span class="f">pop</span>();
+        <span class="k">if</span> (d &gt; dist_arr[u]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+            <span class="k">if</span> (dist_arr[v] &gt; d + w) {
+                dist_arr[v] = d + w;
+                pq.<span class="f">push</span>({dist_arr[v], v});
+            }
+        }
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs_tree</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    fa[u][<span class="n">0</span>] = p;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; LOG; ++k)
+        fa[u][k] = fa[fa[u][k - <span class="n">1</span>]][k - <span class="n">1</span>];
+    <span class="k">for</span> (<span class="k">int</span> v : tr[u]) <span class="f">dfs_tree</span>(v, u);
+}
+
+<span class="k">void</span> <span class="f">solve</span>() {
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) g[i].<span class="f">clear</span>();
+    <span class="k">vector</span>&lt;Edge&gt; <span class="f">edges</span>(m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">cin</span> &gt;&gt; edges[i].u &gt;&gt; edges[i].v &gt;&gt; edges[i].l &gt;&gt; edges[i].a;
+        g[edges[i].u].<span class="k">push_back</span>({edges[i].v, edges[i].l});
+        g[edges[i].v].<span class="k">push_back</span>({edges[i].u, edges[i].l});
+    }
+    <span class="f">dijkstra</span>();
+    <span class="k">sort</span>(edges.<span class="k">begin</span>(), edges.<span class="k">end</span>(), [](<span class="k">const</span> Edge&amp; x, <span class="k">const</span> Edge&amp; y) {
+        <span class="k">return</span> x.a &gt; y.a;
+    });
+    tot = n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) {
+        dsu[i] = i;
+        tr[i].<span class="f">clear</span>();
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        min_d[i] = dist_arr[i];
+        val[i] = <span class="k">INT_MAX</span>;
+    }
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; e : edges) {
+        <span class="k">int</span> ru = <span class="f">find_set</span>(e.u), rv = <span class="f">find_set</span>(e.v);
+        <span class="k">if</span> (ru != rv) {
+            ++tot;
+            val[tot] = e.a;
+            min_d[tot] = <span class="k">min</span>(min_d[ru], min_d[rv]);
+            dsu[ru] = dsu[rv] = tot;
+            tr[tot].<span class="k">push_back</span>(ru);
+            tr[tot].<span class="k">push_back</span>(rv);
+        }
+    }
+    <span class="f">dfs_tree</span>(tot, <span class="n">0</span>);
+    <span class="k">int</span> Q, K;
+    <span class="k">long</span> <span class="k">long</span> S;
+    <span class="k">cin</span> &gt;&gt; Q &gt;&gt; K &gt;&gt; S;
+    <span class="k">long</span> <span class="k">long</span> lastans = <span class="n">0</span>;
+    <span class="k">while</span> (Q--) {
+        <span class="k">long</span> <span class="k">long</span> v0, p0;
+        <span class="k">cin</span> &gt;&gt; v0 &gt;&gt; p0;
+        <span class="k">int</span> v = (<span class="k">int</span>)((v0 + K * lastans - <span class="n">1</span>) % n + <span class="n">1</span>);
+        <span class="k">long</span> <span class="k">long</span> p = (p0 + K * lastans) % (S + <span class="n">1</span>);
+        <span class="k">for</span> (<span class="k">int</span> k = LOG - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k) {
+            <span class="k">if</span> (fa[v][k] &amp;&amp; val[fa[v][k]] &gt; p) v = fa[v][k];
+        }
+        lastans = min_d[v];
+        <span class="k">cout</span> &lt;&lt; lastans &lt;&lt; <span class="s">'\n'</span>;
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) <span class="f">solve</span>();
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">单组测试时间 O((m + Q) log n)，空间 O(n log n + m)。注意本题卡 SPFA，第一步求最短路必须写堆优化 Dijkstra，且多组数据务必清空 <code>g[1..n]</code> 与 <code>tr[1..2n]</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b86">竞赛用法：只要看到「给定门槛值，允许任意免费经过满足权值条件的边，再对可达点集求最值/第 k 大/个数」，立即锁定 Kruskal 重构树 + 倍增跳祖先。</p><div class="tags" id="b87"><span>模型：Kruskal重构树+Dijkstra</span> <span>O((m+Q) log n)</span> <span>坑：2N 空间与多测清空</span></div></div></div><div class="box warn"><div class="t" id="b88">这一节最容易犯的 4 个错</div><p id="b89"><b>错 1（重构树节点数组只开 N 导致 RE）：</b>Kruskal 重构树最多有 2n − 1 个节点，<code>dsu</code>、<code>val</code>、<code>tr</code>、<code>fa[2*N][LOG]</code> 以及倍增层数 <code>LOG</code>（2n = 4×10<sup>5</sup> 需 LOG = 19）必须全部按 2N 配置。</p><p id="b90"><b>错 2（树剖 LCA 比深写成 dep[u] &lt; dep[v]）：</b>跳重链时必须比较链顶深度 <code>dep[top[u]] &lt; dep[top[v]]</code>，写成 <code>dep[u] &lt; dep[v]</code> 会直接跳过正确 LCA。</p><p id="b91"><b>错 3（重构树倍增条件漏判根节点 0 或方向搞反）：</b>升序建树（大根堆）走边权 ≤ x，条件是 <code>fa[u][k] &amp;&amp; val[fa[u][k]] &lt;= x</code>；降序建树（小根堆）走边权 &gt; p，条件是 <code>fa[u][k] &amp;&amp; val[fa[u][k]] &gt; p</code>。漏写 <code>fa[u][k]</code> 会跳到 0 号虚点。</p><p id="b92"><b>错 4（P4768 误用 SPFA 或多测清空不彻底）：</b>P4768 明确卡 SPFA，必须写堆优化 Dijkstra；多测时每次要清空 <code>tr[1..2n]</code> 并重置 <code>lastans = 0</code>，且强制在线解密中间乘法 <code>K * lastans</code> 必须用 <code>long long</code>。</p></div><div class="reproduce"><div class="rt" id="b93">自己动手复现</div><p id="b94">独立默写「树剖 LCA」与「Kruskal 重构树建树 + 倍增定位」，用随机无向带权图与暴力 BFS 找限权连通块的程序对拍 500 组（含不连通图与重边）。</p><p id="b95">刻意把重构树升序排序改成降序或去掉 <code>if (fa[v][k])</code> 判断，观察对拍报错并确认定位逻辑。</p></div><div class="mathcard"><div class="mt" id="b96">数学补给 · 数学补给：重链剖分轻边上界与重构树倍增内存估算</div><p id="b97">树剖 LCA 证明补充：从任意节点 u 到根的路径上，经过的轻边条数满足每次子树规模严格翻倍，因此轻边数 ≤ log<sub>2</sub> n，重链切换次数 ≤ log<sub>2</sub> n。由于随机树或绝大多数构造树上重链极长，平均仅需跳 2~4 次即落入同链，常数远小于固定扫描 18 位的倍增 LCA。</p><p id="b98">Kruskal 重构树内存估算：n = 2×10<sup>5</sup> 时 2n = 4×10<sup>5</sup>，取 <code>LOG = 19</code>（2<sup>18</sup> = 262144 &lt; 4×10<sup>5</sup> &lt; 2<sup>19</sup> = 524288），<code>fa[400005][19]</code> 占约 30.4 MB，加上边表与邻接表总内存约 65 MB，在 512 MB 空间内绰绰有余。</p></div><div class="box tip"><div class="t" id="b99">自测：能全部回答再进下一节</div><ul><li id="b100">能根据在线/离线、内存限制与是否要维护路径信息，在倍增 / 树剖 / Tarjan 三种 LCA 中快速选型。</li><li id="b101">能一次写对树剖 LCA（记住比较 dep[top[u]] 与 dep[top[v]]）以及 Tarjan LCA 的回溯合并时机。</li><li id="b102">能清晰区分升序建树（大根堆，限权 ≤ x）与降序建树（小根堆，限权 > p），记住 2N 空间与多连通块森林遍历。</li></ul></div><div class="challenge"><div class="ct" id="b103">挑战题 · 星际导航</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b104">洛谷 P2245</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2245" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b105">给定 n ≤ 10<sup>5</sup> 个星球、m ≤ 3×10<sup>5</sup> 条无向航道（各有危险度 w），以及 q ≤ 10<sup>5</sup> 次询问：求从星球 x 到星球 y 的所有路径中，路径上「最大边权」的最小值；若两星球不连通，输出 <code>impossible</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b106">任意两点路径上最大边权的最小值，就是最小生成树上路径的最大边权，也恰好等于<b>升序 Kruskal 重构树</b>上两点的 LCA 点权！</p><p id="b107">原图可能不连通，建出来的是重构森林：先用并查集判 <code>find(x) != find(y)</code> 输出 <code>impossible</code>，连通再用树剖 LCA 查 <code>val[lca(x, y)]</code>。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b108">按边权升序建 Kruskal 重构树，树中任意两原图点 x、y 的最近公共祖先（LCA）正是 Kruskal 合并它们所在连通块的那条关键边，其点权 <code>val[LCA(x, y)]</code> 即为路径最大边权的最小值。</p><p id="b109">由于原图可能不连通，对所有根节点（<code>find_set(i) == i</code>）分别跑树剖 LCA 的 <code>dfs1</code> 和 <code>dfs2</code>，预处理 O(n) 且空间仅需一维数组（2N 规模）。</p><p id="b110">回答询问时，先判 <code>find_set(x) != find_set(y)</code> 输出 <code>impossible</code>；否则直接输出 <code>val[lca(x, y)]</code>。总时间 O(m log m + q log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b111">参考代码</div><pre id="b112"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> V = <span class="n">2</span> * N;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; };
+<span class="k">int</span> dsu[V], val[V];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; tr[V];
+<span class="k">int</span> fa[V], dep[V], sz[V], son[V], top[V];
+
+<span class="k">int</span> <span class="f">find_set</span>(<span class="k">int</span> x) { <span class="k">return</span> dsu[x] == x ? x : dsu[x] = <span class="f">find_set</span>(dsu[x]); }
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    fa[u] = p;
+    dep[u] = dep[p] + <span class="n">1</span>;
+    sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : tr[u]) {
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> tp) {
+    top[u] = tp;
+    <span class="k">if</span> (!son[u]) <span class="k">return</span>;
+    <span class="f">dfs2</span>(son[u], tp);
+    <span class="k">for</span> (<span class="k">int</span> v : tr[u])
+        <span class="k">if</span> (v != son[u]) <span class="f">dfs2</span>(v, v);
+}
+
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;Edge&gt; <span class="f">edges</span>(m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) <span class="k">cin</span> &gt;&gt; edges[i].u &gt;&gt; edges[i].v &gt;&gt; edges[i].w;
+    <span class="k">sort</span>(edges.<span class="k">begin</span>(), edges.<span class="k">end</span>(), [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+        <span class="k">return</span> a.w &lt; b.w;
+    });
+    <span class="k">int</span> tot = n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) dsu[i] = i;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; e : edges) {
+        <span class="k">int</span> ru = <span class="f">find_set</span>(e.u), rv = <span class="f">find_set</span>(e.v);
+        <span class="k">if</span> (ru != rv) {
+            ++tot;
+            val[tot] = e.w;
+            dsu[ru] = dsu[rv] = tot;
+            tr[tot].<span class="k">push_back</span>(ru);
+            tr[tot].<span class="k">push_back</span>(rv);
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= tot; ++i) {
+        <span class="k">if</span> (<span class="f">find_set</span>(i) == i) {
+            <span class="f">dfs1</span>(i, <span class="n">0</span>);
+            <span class="f">dfs2</span>(i, i);
+        }
+    }
+    <span class="k">int</span> q;
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> x, y;
+        <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (<span class="f">find_set</span>(x) != <span class="f">find_set</span>(y)) <span class="k">cout</span> &lt;&lt; <span class="s">"impossible\n"</span>;
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; val[<span class="f">lca</span>(x, y)] &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b113">关键片段拆解</div><table class="lines"><thead><tr><th id="b114">片段</th><th id="b115">作用</th></tr></thead><tbody><tr><td id="b116"><code>find_set(i) == i</code></td><td id="b117">遍历重构森林中每个连通块的根节点分别做树剖预处理</td></tr><tr><td id="b118"><code>val[lca(x, y)]</code></td><td id="b119">树剖 LCA 与 Kruskal 重构树联手，省去了整个倍增二维数组</td></tr></tbody></table><div class="box warn"><div class="t" id="b120">这题最容易错的地方</div><ul><li id="b121">切勿忘记判不连通输出 impossible，否则不同连通块的两个点调 lca 会跳到 0 输出错误值。</li><li id="b122">若询问 x == y，原图点 val[x] 初始为 0，符合题意。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b123">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b124">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b125">挑战 2 · Peaks</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b126">洛谷 P4197</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4197" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b127">给定 n ≤ 10<sup>5</sup> 座山峰（各有高度 h<sub>i</sub> ≤ 10<sup>9</sup>）和 m ≤ 5×10<sup>5</sup> 条无向路径（各有困难度 w<sub>i</sub> ≤ 10<sup>9</sup>）。回答 q ≤ 5×10<sup>5</sup> 次询问 (v, x, k)：从山峰 v 出发只经过困难度 ≤ x 的路径能到达的山峰中，高度第 k 大的值是多少（不足 k 座输出 −1）。</p></div><div class="cap" id="b128">样例</div><div class="csample">输入：
+5 4 3
+1 2 3 4 5
+1 2 1
+2 3 2
+3 4 3
+4 5 4
+1 2 2
+1 2 4
+3 3 1
+
+输出：
+2
+-1
+4</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b129">用升序 Kruskal 重构树把「从 v 出发只走困难度 ≤ x 可达的山峰集合」转化为某祖先 u 的整棵子树里的全部叶子。</p><p id="b130">DFS 序把该子树的叶子集合拍平成连续区间 <code>[in[u], out[u]]</code>，问题瞬间化为静态区间第 k 大（用可持久化权值线段树/主席树求解，详见第 107 节，此处给出完整自包含实现）。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b131">第一步：把所有山峰高度离散化到 <code>1..U</code>；按困难度升序建出 Kruskal 重构树（注意处理不连通森林，数组开 2N）。</p><p id="b132">第二步：在重构树上 DFS，仅当访问到叶子（1..n）时令 <code>++timer</code> 并把该山峰离散化后的高度插入可持久化权值线段树（主席树）；内部虚点记录子树覆盖的叶子编号区间 <code>[in[u], out[u]]</code>，同时预处理倍增表 <code>fa[u][k]</code>。</p><p id="b133">第三步：对每次询问 (v, x, k)，从 v 倍增上跳到最高满足 <code>val[anc] ≤ x</code> 的祖先 u。可达山峰总数 <code>cnt = out[u] − in[u] + 1</code>：若 <code>cnt &lt; k</code> 输出 −1，否则在主席树区间 <code>[in[u], out[u]]</code> 上查第 k 大（优先走右子树）还原原高度即可。总时间 O(m log m + (n + q) log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b134">参考代码</div><pre id="b135"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> V = <span class="n">2</span> * N;
+<span class="k">const</span> <span class="k">int</span> LOG = <span class="n">18</span>;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; };
+<span class="k">int</span> n, m, q, U, tot, timer_cnt;
+<span class="k">int</span> h[N], dsu[V], val[V], fa[V][LOG], in_id[V], out_id[V];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; tr[V], vals;
+
+<span class="c">// 可持久化权值线段树（主席树，详见第 107 节）</span>
+<span class="k">int</span> rt[N], lc[N * <span class="n">22</span>], rc[N * <span class="n">22</span>], sum[N * <span class="n">22</span>], seg_cnt;
+
+<span class="k">int</span> <span class="f">find_set</span>(<span class="k">int</span> x) { <span class="k">return</span> dsu[x] == x ? x : dsu[x] = <span class="f">find_set</span>(dsu[x]); }
+
+<span class="k">int</span> <span class="f">update</span>(<span class="k">int</span> prev, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">int</span> cur = ++seg_cnt;
+    lc[cur] = lc[prev];
+    rc[cur] = rc[prev];
+    sum[cur] = sum[prev] + <span class="n">1</span>;
+    <span class="k">if</span> (l == r) <span class="k">return</span> cur;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) lc[cur] = <span class="f">update</span>(lc[prev], l, mid, pos);
+    <span class="k">else</span> rc[cur] = <span class="f">update</span>(rc[prev], mid + <span class="n">1</span>, r, pos);
+    <span class="k">return</span> cur;
+}
+
+<span class="k">int</span> <span class="f">kth_largest</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> rcnt = sum[rc[v]] - sum[rc[u]];
+    <span class="k">if</span> (k &lt;= rcnt) <span class="k">return</span> <span class="f">kth_largest</span>(rc[u], rc[v], mid + <span class="n">1</span>, r, k);
+    <span class="k">return</span> <span class="f">kth_largest</span>(lc[u], lc[v], l, mid, k - rcnt);
+}
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    fa[u][<span class="n">0</span>] = p;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; LOG; ++k)
+        fa[u][k] = fa[fa[u][k - <span class="n">1</span>]][k - <span class="n">1</span>];
+    <span class="k">if</span> (u &lt;= n) {
+        in_id[u] = out_id[u] = ++timer_cnt;
+        <span class="k">int</span> rk = (<span class="k">int</span>)(<span class="k">lower_bound</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>(), h[u]) - vals.<span class="k">begin</span>()) + <span class="n">1</span>;
+        rt[timer_cnt] = <span class="f">update</span>(rt[timer_cnt - <span class="n">1</span>], <span class="n">1</span>, U, rk);
+        <span class="k">return</span>;
+    }
+    in_id[u] = timer_cnt + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : tr[u]) <span class="f">dfs</span>(v, u);
+    out_id[u] = timer_cnt;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; q;
+    vals.<span class="f">reserve</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; h[i];
+        vals.<span class="k">push_back</span>(h[i]);
+    }
+    <span class="k">sort</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>());
+    vals.<span class="f">erase</span>(<span class="k">unique</span>(vals.<span class="k">begin</span>(), vals.<span class="k">end</span>()), vals.<span class="k">end</span>());
+    U = (<span class="k">int</span>)vals.<span class="k">size</span>();
+
+    <span class="k">vector</span>&lt;Edge&gt; <span class="f">edges</span>(m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) <span class="k">cin</span> &gt;&gt; edges[i].u &gt;&gt; edges[i].v &gt;&gt; edges[i].w;
+    <span class="k">sort</span>(edges.<span class="k">begin</span>(), edges.<span class="k">end</span>(), [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+        <span class="k">return</span> a.w &lt; b.w;
+    });
+    tot = n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">2</span> * n; ++i) dsu[i] = i;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; e : edges) {
+        <span class="k">int</span> ru = <span class="f">find_set</span>(e.u), rv = <span class="f">find_set</span>(e.v);
+        <span class="k">if</span> (ru != rv) {
+            ++tot;
+            val[tot] = e.w;
+            dsu[ru] = dsu[rv] = tot;
+            tr[tot].<span class="k">push_back</span>(ru);
+            tr[tot].<span class="k">push_back</span>(rv);
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= tot; ++i)
+        <span class="k">if</span> (<span class="f">find_set</span>(i) == i) <span class="f">dfs</span>(i, <span class="n">0</span>);
+
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> v, x, k;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; x &gt;&gt; k;
+        <span class="k">for</span> (<span class="k">int</span> j = LOG - <span class="n">1</span>; j &gt;= <span class="n">0</span>; --j)
+            <span class="k">if</span> (fa[v][j] &amp;&amp; val[fa[v][j]] &lt;= x) v = fa[v][j];
+        <span class="k">int</span> cnt = out_id[v] - in_id[v] + <span class="n">1</span>;
+        <span class="k">if</span> (cnt &lt; k) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; vals[<span class="f">kth_largest</span>(rt[in_id[v] - <span class="n">1</span>], rt[out_id[v]], <span class="n">1</span>, U, k) - <span class="n">1</span>] &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b136">关键片段拆解</div><table class="lines"><thead><tr><th id="b137">片段</th><th id="b138">作用</th></tr></thead><tbody><tr><td id="b139"><code>仅叶子 u &lt;= n 推进 timer_cnt</code></td><td id="b140">只把原图山峰放入主席树序列，避免把无高度的虚点混入区间计数</td></tr><tr><td id="b141"><code>kth_largest 先判右子树 rcnt</code></td><td id="b142">直接求第 k 大，无需再换算第 (cnt - k + 1) 小，语义更直白</td></tr></tbody></table><div class="box warn"><div class="t" id="b143">这题最容易错的地方</div><ul><li id="b144">忘记给不连通森林的所有根都跑 DFS，会导致部分山峰的 in_id / fa 保持 0。</li><li id="b145">主席树节点池大小至少开 N * 20（n = 10^5 时 22*N 约 2.2×10^6 个节点），开太小会越界 RE。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b146">延伸阅读 / 参考</div><ul><li id="b147">OI Wiki · 最近公共祖先 / Kruskal 重构树</li><li id="b148">NOI 2018《归程》官方题解</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握 O(n) 空间高速树剖 LCA、离线 Tarjan LCA，以及用 Kruskal 重构树将限权连通块转化为树上子树的省选核心套路。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 树剖 LCA 与离线 Tarjan LCA：突破倍增的时空常数</a><a class="rt-i lv1" href="#b20" data-t="b20">推导 · 树剖跳链对数上界与 Tarjan 回溯着色不变量</a><a class="rt-i lv1" href="#b30" data-t="b30">落地 · LCA 进阶落地：O(n) 空间高速在线树剖 LCA（附 Tarjan 对照）</a><a class="rt-i lv1" href="#b44" data-t="b44">说明 · Kruskal 重构树：把图上边权门槛变成树上子树</a><a class="rt-i lv1" href="#b63" data-t="b63">推导 · 重构树为何能把「动态限权连通块」转化为「静态单棵子树」</a><a class="rt-i lv1" href="#b74" data-t="b74">落地 · Kruskal 重构树落地：强制在线「开车 + 步行」最短归程</a><a class="rt-i lv2" href="#b88" data-t="b88">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b93" data-t="b93">自己动手复现</a><a class="rt-i lv1" href="#b96" data-t="b96">数学补给 · 数学补给：重链剖分轻边上界与重构树倍增内存估算</a><a class="rt-i lv2" href="#b99" data-t="b99">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b103" data-t="b103">挑战题 · 星际导航</a><a class="rt-i lv1" href="#b125" data-t="b125">挑战 2 · Peaks</a><a class="rt-i lv2" href="#b146" data-t="b146">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="74.html">← 74 树论基础：树的遍历、DFS 序、直径、重心与树上差分</a><a href="76.html">76 树链剖分：重链剖分与长链剖分 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

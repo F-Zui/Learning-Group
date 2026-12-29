@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>可持久化线段树（主席树）：静态第 k 小 · 算竞教程</title>
+<meta name="description" content="用动态开点路径复制保留线段树全部历史版本，掌握可持久化数组、静态区间第 k 小、二维数点与树上路径第 k 小。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="107" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 107 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>107 · 可持久化线段树（主席树）：静态第 k 小</h1><div class="sub" id="b0">用动态开点路径复制保留线段树全部历史版本，掌握可持久化数组、静态区间第 k 小、二维数点与树上路径第 k 小。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 80 分钟</span><span>主席树</span><span>可持久化</span><span>静态第k小</span></div><p id="b1">普通线段树每次修改都会原地覆盖旧节点，历史状态随之消失。<b>可持久化线段树（主席树）</b>通过动态开点与路径复制保留全部历史版本。本节按三个主题依次展开：① 前缀权值主席树与静态区间第 <code>k</code> 小；② 支持历史版本回退的<b>可持久化数组</b>；③ 按前驱位置建模的<b>在线区间数颜色（静态二维数点）</b>。</p><div class="quote" id="b2">单点修改只影响从根到叶子的 1 条链（共 ⌈log₂n⌉ + 1 个节点）；每次只复制这条链并复用其余未改子树，即可用 O((n + q) log n) 的时空保存全部历史版本。</div><figure class="dia dia-steps"><figcaption id="b3">主席树解决静态区间第 k 小的四个阶段</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>离散化原数组到 [1, m]</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>按位置 1..n 依次建版本 rt[i]</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>用 rt[r] - rt[l-1] 差分得区间计数</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>在两棵权值树上同步二分下走</span></div></div></figure><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">可持久化权值线段树（主席树）：动态开点与路径复制</b><span class="icover" id="b5">覆盖：可持久化线段树定义 / 动态开点与路径复制图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">用动态开点指针 <code>ls[u]</code>、<code>rs[u]</code> 打破堆式 <code>2p / 2p+1</code> 下标绑定；每次基于旧版本 <code>pre</code> 插入单点时，仅新建根到叶路径上的 <code>⌈log₂m⌉ + 1</code> 个节点，未修改那一侧直接指向旧版本子树，从而共享绝大部分节点。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7"><code>O(n log n)</code> 建出 <code>n</code> 个前缀权值版本，单次静态区间第 <code>k</code> 小查询 <code>O(log n)</code>；</li><li id="b8">支持任意区间 <code>[l, r]</code> 的值域计数（落在 <code>[x, y]</code> 的个数）、区间严格众数与树上路径第 <code>k</code> 小；</li><li id="b9">空间复杂度 <code>O(n log m)</code>，节点池通常按 <code>N × (⌈log₂N⌉ + 5)</code> 开 <code>25×N ~ 32×N</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b10">核心数组 / 接口</th><th id="b11">作用与注意事项</th></tr></thead><tbody><tr><td id="b12"><code>rt[i]</code></td><td id="b13">第 <code>i</code> 个前缀版本的根节点编号（静态第 k 小直接令 <code>rt[0] = 0</code> 省建空树）</td></tr><tr><td id="b14"><code>ls[u], rs[u], cnt[u]</code></td><td id="b15">动态开点左右儿子下标与当前值域区间内的元素计数</td></tr><tr><td id="b16"><code>update(pre, l, r, pos)</code></td><td id="b17">先拷贝 <code>ls[u]=ls[pre], rs[u]=rs[pre], cnt[u]=cnt[pre]+1</code>，再递归修改单侧</td></tr><tr><td id="b18"><code>query(u, v, l, r, k)</code></td><td id="b19">同步携带 <code>u = rt[l-1], v = rt[r]</code>，用 <code>cnt[ls[v]] - cnt[ls[u]]</code> 决定走向</td></tr></tbody></table><div class="cap" id="b20">路径复制单点加 1 骨架</div><pre id="b21"><code><span class="k">int</span> <span class="f">update</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre]; rs[u] = rs[pre];
+    cnt[u] = cnt[pre] + <span class="n">1</span>;
+    <span class="k">if</span> (l == r) <span class="k">return</span> u;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">update</span>(ls[pre], l, mid, pos);
+    <span class="k">else</span>            rs[u] = <span class="f">update</span>(rs[pre], mid + <span class="n">1</span>, r, pos);
+    <span class="k">return</span> u;
+}</code></pre><figure class="dia dia-btree"><figcaption id="b22">版本 v2 在 [1,4] 中插入值 2：仅新建标 * 的 3 个节点，[3,4] 与 [1,1] 直接复用 v1</figcaption><svg class="btree" viewBox="0 0 306 326" width="306" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M153.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="85.5" y="165.0" text-anchor="middle">复用</text><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="165.0" text-anchor="middle">新建</text><path class="bt-edge" d="M153.0 48.0 L255.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="213.0" y="73.0" text-anchor="middle">复用</text><rect class="bt-box" x="120.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="38.0" text-anchor="middle">v2*:[1,4]=2</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">v2*:[1,2]=2</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">v1:[1,1]=1</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">v2*:[2,2]=1</text><rect class="bt-box" x="222.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="130.0" text-anchor="middle">v1:[3,4]=0</text></svg><div class="dnote">v1 已有元素 1（总计 1）；v2 插入元素 2，只新开 3 个节点，左右孩子通过数组 ls[]/rs[] 指向旧节点或新节点。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b23"><div class="tq">为什么要把 <code>ls[u] = ls[pre]; rs[u] = rs[pre];</code> 写在递归之前？如果漏掉未修改那一侧的复制会怎样？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：必须在递归前把旧节点的左右儿子都完整拷给新节点，漏掉任意一侧都会导致半棵子树丢失。理由：新建节点 <code>u</code> 的 <code>ls[u]</code> 与 <code>rs[u]</code> 默认为 0（空树），递归只覆盖被修改的那一侧，另一侧如果没继承 <code>pre</code> 的指针，就等于把历史版本里另外一半元素全部清零。常见错路：只写了 <code>ls[u] = update(...)</code> 却忘了 <code>rs[u] = rs[pre]</code>，样例往往会在查询右半值域时直接返回 0 或越界。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b24">为什么能存下 n 个版本不爆空间，且任意区间可差分？</b><span class="dcover" id="b25">覆盖：节点数上界推导 / 前缀可减性 / 同步二分</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b26">问题：给定长为 <code>n = 2×10⁵</code> 的静态数组，若为每个前缀 <code>[1, i]</code> 单独建完整权值树需 <code>4nm ≈ 1.6×10¹¹</code> 个节点。如何既省空间又支持任意区间 <code>[l, r]</code> 的第 <code>k</code> 小查询？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b27">第一步：相邻版本仅差 1 条根到叶路径</span></div><p id="b28">前缀 <code>[1, i]</code> 相比 <code>[1, i-1]</code> 仅多插入 1 个元素 <code>a[i]</code>，只有包含 <code>id(a[i])</code> 的一条链计数 +1，其余子树完全复用于 <code>rt[i-1]</code>。离散化后值域 <code>m ≤ 2×10⁵</code>，树高不超过 <code>⌈log₂m⌉ + 1 = 19</code>，<code>n</code> 个版本总共只需约 <code>3.8×10⁶</code> 个节点。</p><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：从空版本 <code>rt[0] = 0</code> 起步（<code>ls[0]=rs[0]=cnt[0]=0</code>），无需显式 <code>build</code> 空树，还能再省 <code>2m</code> 个节点。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b30">第二步：同构前缀树的可减性与同步二分</span></div><p id="b31">所有版本共享完全相同的值域划分 <code>[1, m]</code>，因此区间 <code>[l, r]</code> 在任意值域节点上的频次严格等于 <code>cnt[v] - cnt[u]</code>（其中 <code>v</code> 走 <code>rt[r]</code>、<code>u</code> 走 <code>rt[l-1]</code>）。每层算出左半差分计数 <code>left_cnt</code>：若 <code>k ≤ left_cnt</code> 则双指针同步入左，否则令 <code>k -= left_cnt</code> 同步入右。</p><figure class="dia dia-rangebars"><figcaption id="b32">前缀树差分得到任意区间 [3, 6] 的权值分布（以序列 [5, 2, 8, 2, 7, 3, 9, 1] 为例）</figcaption><div class="rangebars" style="--n:8"><div class="rb-head"><span class="rb-name">覆盖区间</span><span class="rb-idx">1</span><span class="rb-idx">2</span><span class="rb-idx">3</span><span class="rb-idx">4</span><span class="rb-idx">5</span><span class="rb-idx">6</span><span class="rb-idx">7</span><span class="rb-idx">8</span></div><div class="rb-row"><span class="rb-name">rt[6] 前缀</span><span class="rb-bar" style="grid-column:2/8">元素 {5,2,8,2,7,3}</span></div><div class="rb-row"><span class="rb-name">rt[2] 前缀</span><span class="rb-bar" style="grid-column:2/4">元素 {5,2}</span></div><div class="rb-row"><span class="rb-name">rt[6]-rt[2]</span><span class="rb-bar" style="grid-column:4/8">目标 [3,6]={8,2,7,3}</span></div></div><div class="dnote">两棵树在每个值域节点上同步作差，等价于在 [3, 6] 专属的权值线段树上查询。</div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：对 <code>[3, 6] = {8, 2, 7, 3}</code> 查第 3 小：左半 <code>{2, 3}</code> 差分计数 <code>2 &lt; 3</code>，带着 <code>k - 2 = 1</code> 同步走右，在 <code>{7, 8}</code> 中得第 1 小 <code>7</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b34">结论：路径复制 + 前缀差分实现 <code>O(n log n)</code> 预处理与 <code>O(log n)</code> 单次静态区间第 <code>k</code> 小查询。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b35"><div class="tq">静态第 k 小一定要先 build 一棵空树 <code>rt[0]</code> 吗？直接让 <code>rt[0] = 0</code> 有什么区别？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：静态第 k 小不需要预先 build 空树，直接令 <code>rt[0] = 0</code> 既正确又省空间。理由：空节点 0 的 <code>ls[0] = rs[0] = cnt[0] = 0</code>，任何从 0 节点继续向下复制的链都会自动继承 0，且查询时在 0 节点上读到的计数恒为 0，与显式空树完全等价，还能省去 <code>2m</code> 个空节点。常见错路：把「可持久化数组（P3919，需要初始值 <code>a[i]</code>）」和「主席树空前缀」混为一谈，前者必须 <code>build</code> 写入初值，后者完全不必。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b36">静态区间第 k 小：前缀主席树与同步二分</b><span class="cover" id="b37">覆盖：洛谷 P3834 / 静态区间第 k 小</span></div><div class="walk-req"><b>需求</b><p id="b38">对应题目：<a href="https://www.luogu.com.cn/problem/P3834" target="_blank" rel="noopener">洛谷 P3834 【模板】可持久化线段树 2</a> <span class="badge diff">提高+/省选-</span> —— 给定长为 <code>n ≤ 2×10⁵</code>（<code>|a[i]| ≤ 10⁹</code>）的静态数组与 <code>m ≤ 2×10⁵</code> 次询问，每次求区间 <code>a[l..r]</code> 中第 <code>k</code> 小的值。</p></div><div class="walk-step"><div class="ws-h" id="b39"><span class="ws-n">1</span> ① 离散化并依次建立 n 个前缀版本</div><p id="b40">将原数组拷贝排序去重映射到 <code>[1, len]</code>（规避负数下标并把树高压缩到 19），节点池按 <code>25 × MAXN</code> 预留，顺序从 <code>rt[i-1]</code> 派生 <code>rt[i]</code>。</p><div class="cap" id="b41">离散化与前缀建树</div><pre id="b42"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) b[i] = a[i];
+<span class="k">sort</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>);
+<span class="k">int</span> len = (<span class="k">int</span>)(<span class="k">unique</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>) - (b + <span class="n">1</span>));
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">int</span> pos = (<span class="k">int</span>)(<span class="k">lower_bound</span>(b + <span class="n">1</span>, b + len + <span class="n">1</span>, a[i]) - b);
+    rt[i] = <span class="f">update</span>(rt[i - <span class="n">1</span>], <span class="n">1</span>, len, pos);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b43">离散化后树高严格 ≤ 19，比直接值域 <code>[-10⁹, 10⁹]</code> 动态开点节省近 40% 内存且无负数截断隐患。</p></div></div><div class="walk-step"><div class="ws-h" id="b44"><span class="ws-n">2</span> ② 双指针同步二分查询第 k 小</div><p id="b45">入口传入 <code>(rt[l - 1], rt[r])</code>，每层用 <code>cnt[ls[v]] - cnt[ls[u]]</code> 算出左半频次决定走向。</p><div class="cap" id="b46">双指针同步二分</div><pre id="b47"><code><span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> left_cnt = cnt[ls[v]] - cnt[ls[u]];
+    <span class="k">if</span> (k &lt;= left_cnt) <span class="k">return</span> <span class="f">query</span>(ls[u], ls[v], l, mid, k);
+    <span class="k">return</span> <span class="f">query</span>(rs[u], rs[v], mid + <span class="n">1</span>, r, k - left_cnt);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b48">主席树 query(u, v, l, r, k) 的核心逻辑流</figcaption><div class="dflow"><div class="dn">入口：u = rt[l-1], v = rt[r]，区间 [1, len]</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>l == r（到达叶子）？</div><div class="darms"><span class="arm ok"><i>是</i>返回离散化下标 l，输出 b[l]</span><span class="arm no"><i>否</i>继续二分</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>left_cnt = cnt[ls[v]] - cnt[ls[u]];</code></div><div class="dt">算出区间 [l, r] 在左半值域的元素总数</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>k &lt;= left_cnt ？</div><div class="darms"><span class="arm ok"><i>是</i>同步入左：query(ls[u], ls[v], l, mid, k)</span><span class="arm no"><i>否</i>同步入右：query(rs[u], rs[v], mid+1, r, k - left_cnt)</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b49">减法方向必须是 <code>rt[r] - rt[l - 1]</code>，进右子树时别忘把 <code>k</code> 减去 <code>left_cnt</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b50"><span class="ws-n">3</span> ③ 完整可编译程序（P3834）</div><p id="b51">汇总离散化、路径复制建树与同步二分，叶子返回离散化编号 <code>id</code> 后输出原值 <code>b[id]</code>。</p><div class="cap" id="b52">洛谷 P3834 完整代码</div><pre id="b53"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">25</span>;
+
+<span class="k">int</span> n, m, len, tot;
+<span class="k">int</span> a[MAXN], b[MAXN], rt[MAXN];
+<span class="k">int</span> ls[MAXM], rs[MAXM], cnt[MAXM];
+
+<span class="k">int</span> <span class="f">update</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre];
+    rs[u] = rs[pre];
+    cnt[u] = cnt[pre] + <span class="n">1</span>;
+    <span class="k">if</span> (l == r) <span class="k">return</span> u;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">update</span>(ls[pre], l, mid, pos);
+    <span class="k">else</span> rs[u] = <span class="f">update</span>(rs[pre], mid + <span class="n">1</span>, r, pos);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> left_cnt = cnt[ls[v]] - cnt[ls[u]];
+    <span class="k">if</span> (k &lt;= left_cnt) <span class="k">return</span> <span class="f">query</span>(ls[u], ls[v], l, mid, k);
+    <span class="k">return</span> <span class="f">query</span>(rs[u], rs[v], mid + <span class="n">1</span>, r, k - left_cnt);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        b[i] = a[i];
+    }
+    <span class="k">sort</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>);
+    len = (<span class="k">int</span>)(<span class="k">unique</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>) - (b + <span class="n">1</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> pos = (<span class="k">int</span>)(<span class="k">lower_bound</span>(b + <span class="n">1</span>, b + len + <span class="n">1</span>, a[i]) - b);
+        rt[i] = <span class="f">update</span>(rt[i - <span class="n">1</span>], <span class="n">1</span>, len, pos);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> l, r, k;
+        <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
+        <span class="k">int</span> id = <span class="f">query</span>(rt[l - <span class="n">1</span>], rt[r], <span class="n">1</span>, len, k);
+        <span class="k">cout</span> &lt;&lt; b[id] &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b54">总时间 <code>O((n + m) log n)</code>，空间 <code>O(n log n)</code>；若需查区间内数值落在 <code>[x, y]</code> 的个数，只需在同一组树上做常规区间和作差。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b55">识别信号：静态序列（无单点修改）+ 在线多次区间排名 / 第 k 小 / 值域计数。</p><div class="tags" id="b56"><span>模型：主席树</span> <span>O((n+m) log n)</span> <span>坑：空间 25 倍</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b57"><div class="tq">如果把查询里的 <code>rt[l - 1]</code> 错写成 <code>rt[l]</code>，会漏掉什么？样例能查出来吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：写成 <code>rt[l]</code> 会把左端点元素 <code>a[l]</code> 本身也减掉，导致查询区间从 <code>[l, r]</code> 缩水成 <code>(l, r]</code>。理由：<code>rt[i]</code> 统计的是闭区间 <code>[1, i]</code> 的频次，根据前缀和差分恒等式，闭区间 <code>[l, r]</code> 必须用 <code>[1, r] - [1, l-1]</code>；当 <code>l == r</code> 时 <code>rt[r] - rt[l]</code> 恒为 0，连第 1 小都查不到。常见错路：习惯性传 <code>(rt[l], rt[r])</code>，导致 <code>l == r</code> 的单点查询全部输出最大值 <code>b[len]</code>。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b58">可持久化数组：带历史版本的下标线段树</b><span class="icover" id="b59">覆盖：可持久化数组定义 / 三接口与复杂度</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b60">以数组下标 <code>[1, n]</code> 建可持久化线段树，仅叶子节点保存 <code>val[u] = a[l]</code>。与静态第 k 小空前缀不同，0 号版本必须先 <code>build(1, n)</code> 写入初始数组。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b61">基于任意历史版本 <code>v</code> 单点修改并派生新版本：<code>O(log n)</code> 时间与节点增量；</li><li id="b62">查询任意历史版本 <code>v</code> 的 <code>a[loc]</code>：<code>O(log n)</code> 时间、<b>零新增节点</b>（直接 <code>rt[i] = rt[v]</code> 继承版本号）；</li><li id="b63">作为第 108 节可持久化并查集等一切依赖数组的历史版本结构的底层引擎。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b64">操作</th><th id="b65">实现要点与复杂度</th></tr></thead><tbody><tr><td id="b66"><code>build(1, n)</code></td><td id="b67">构建初始 <code>rt[0]</code>，消耗 <code>2n - 1</code> 个节点，叶子写 <code>val[u] = a[l]</code></td></tr><tr><td id="b68"><code>modify(rt[v], 1, n, loc, val)</code></td><td id="b69">路径复制新开 ≤ <code>⌈log₂n⌉ + 1</code> 个节点，叶子改写新值</td></tr><tr><td id="b70"><code>query(rt[v], 1, n, loc)</code></td><td id="b71">纯只读二分下走，版本直接复用 <code>rt[i] = rt[v]</code></td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b72"><div class="tq">在可持久化线段树上如果需要同时支持「区间加」和「可持久化」，直接把普通线段树的 pushdown 照搬过来会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：直接照搬原地 pushdown 会破坏历史版本，必须改成「标记永久化」或「下传时先复制两个儿子节点」。理由：pushdown 会修改左右儿子的 <code>sum</code> 与 <code>tag</code>，但左右儿子可能正被之前的历史版本共享；一旦原地改写，旧版本的查询结果会立刻串味。常见错路：在可持久化区间修改题里照抄普通线段树模板，结果单次修改没建新儿子，导致回退历史版本时输出被污染的数值。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b73">用法 · 可持久化数组：支持回退历史版本的单点改与单点查</b><span class="cover" id="b74">覆盖：可持久化数组 / 洛谷 P3919</span></div><div class="walk-req"><b>需求</b><p id="b75">对应题目：<a href="https://www.luogu.com.cn/problem/P3919" target="_blank" rel="noopener">洛谷 P3919 【模板】可持久化线段树 1（可持久化数组）</a> <span class="badge diff">提高+/省选-</span> —— 长 <code>n ≤ 10⁶</code> 的数组，<code>m ≤ 10⁶</code> 次操作，每次基于历史版本 <code>v</code> 单点修改或单点查询并生成版本 <code>i</code>。</p></div><div class="walk-step"><div class="ws-h" id="b76"><span class="ws-n">1</span> ① 建初始版本 rt[0] 与修改/查询函数</div><p id="b77">先递归 <code>build(1, n)</code> 建立 <code>rt[0]</code>；修改时路径复制，查询时只读并令 <code>rt[i] = rt[v]</code> 零开销完成版本继承。</p><div class="cap" id="b78">build 与 modify 核心</div><pre id="b79"><code><span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> u = ++tot;
+    <span class="k">if</span> (l == r) { val[u] = a[l]; <span class="k">return</span> u; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">build</span>(l, mid);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="k">return</span> u;
+}
+<span class="k">int</span> <span class="f">modify</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> v) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre]; rs[u] = rs[pre];
+    <span class="k">if</span> (l == r) { val[u] = v; <span class="k">return</span> u; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">modify</span>(ls[pre], l, mid, pos, v);
+    <span class="k">else</span>            rs[u] = <span class="f">modify</span>(rs[pre], mid + <span class="n">1</span>, r, pos, v);
+    <span class="k">return</span> u;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b80">查询操作不修改任何节点，切忌在查询时也复制链导致空间白白翻倍。</p></div></div><div class="walk-step"><div class="ws-h" id="b81"><span class="ws-n">2</span> ② 完整可编译程序（适配 n, m &lt;= 10⁶）</div><p id="b82"><code>n, m = 10⁶</code> 时树高最多 21，节点总数约 <code>2.3×10⁷</code>，数组开 <code>2.5×10⁷</code>（约 300 MB，满足 512 MB 限制）。</p><div class="cap" id="b83">洛谷 P3919 完整代码</div><pre id="b84"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">25000005</span>;
+
+<span class="k">int</span> n, m, tot;
+<span class="k">int</span> a[MAXN], rt[MAXN];
+<span class="k">int</span> ls[MAXM], rs[MAXM], val[MAXM];
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> u = ++tot;
+    <span class="k">if</span> (l == r) {
+        val[u] = a[l];
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">build</span>(l, mid);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">modify</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> v) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre];
+    rs[u] = rs[pre];
+    <span class="k">if</span> (l == r) {
+        val[u] = v;
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">modify</span>(ls[pre], l, mid, pos, v);
+    <span class="k">else</span> rs[u] = <span class="f">modify</span>(rs[pre], mid + <span class="n">1</span>, r, pos, v);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> val[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="k">return</span> <span class="f">query</span>(ls[u], l, mid, pos);
+    <span class="k">return</span> <span class="f">query</span>(rs[u], mid + <span class="n">1</span>, r, pos);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    rt[<span class="n">0</span>] = <span class="f">build</span>(<span class="n">1</span>, n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> v, op, loc;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; op &gt;&gt; loc;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> value;
+            <span class="k">cin</span> &gt;&gt; value;
+            rt[i] = <span class="f">modify</span>(rt[v], <span class="n">1</span>, n, loc, value);
+        } <span class="k">else</span> {
+            <span class="k">cout</span> &lt;&lt; <span class="f">query</span>(rt[v], <span class="n">1</span>, n, loc) &lt;&lt; <span class="s">'\n'</span>;
+            rt[i] = rt[v];
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">总时间 <code>O((n + m) log n)</code>；若题目允许离线，可建操作版本树 DFS 回溯撤销把空间压到 <code>O(n)</code>，强制在线则必须使用本卡模板。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b86">竞赛用法：任何依赖普通数组（如并查集 <code>fa[]</code>）又要求强制在线访问历史版本的结构，只需把底层数组替换为可持久化数组，单次读写由 <code>O(1)</code> 变为 <code>O(log n)</code>。</p><div class="tags" id="b87"><span>模型：可持久化数组</span> <span>O((n+m) log n)</span> <span>坑：千万级节点池</span></div></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b88">用法 · 在线区间数颜色：按前驱位置建主席树</b><span class="cover" id="b89">覆盖：主席树二维数点 / 洛谷 P1972</span></div><div class="walk-req"><b>需求</b><p id="b90">对应题目：<a href="https://www.luogu.com.cn/problem/P1972" target="_blank" rel="noopener">洛谷 P1972 [SDOI2009] HH的项链</a> <span class="badge diff">提高+/省选-</span> —— 在线询问长 <code>n</code> 的颜色序列任意区间 <code>[l, r]</code> 中不同颜色的种数。记 <code>pre[i]</code> 为 <code>a[i]</code> 左侧最近相同颜色下标（无则为 0），则问题等价于统计 <code>i ∈ [l, r]</code> 中满足 <code>pre[i] &lt; l</code> 的点数。</p></div><div class="walk-step"><div class="ws-h" id="b91"><span class="ws-n">1</span> ① 按 pre[i] 建主席树并做前缀值域和查询</div><p id="b92">扫描序列维护 <code>last_pos[a[i]]</code>，把 <code>pre[i]</code> 直接插进值域 <code>[0, n]</code> 的主席树（0 直接纳入值域省去偏移）；询问 <code>[l, r]</code> 即在 <code>rt[r] - rt[l - 1]</code> 上统计 <code>[0, l - 1]</code> 的计数和。</p><div class="cap" id="b93">统计 pre[i] &lt;= l - 1 的个数</div><pre id="b94"><code><span class="k">int</span> <span class="f">query_prefix</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> lim) {
+    <span class="k">if</span> (r &lt;= lim) <span class="k">return</span> cnt[v] - cnt[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> res = <span class="f">query_prefix</span>(ls[u], ls[v], l, mid, lim);
+    <span class="k">if</span> (lim &gt; mid) res += <span class="f">query_prefix</span>(rs[u], rs[v], mid + <span class="n">1</span>, r, lim);
+    <span class="k">return</span> res;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b95">由于查询区间左端恒为 <code>0</code>，只需传右边界 <code>lim = l - 1</code>，当 <code>r &lt;= lim</code> 时整棵子树打包相减，常数更小。</p></div></div><div class="walk-step"><div class="ws-h" id="b96"><span class="ws-n">2</span> ② 完整可编译程序（在线二维数点写法）</div><p id="b97">在线主席树写法可无缝推广到一切强制在线的静态二维数点（如 <code>a[i] ∈ [x, y]</code> 计数、区间 MEX 等）。</p><div class="cap" id="b98">在线主席树数颜色完整代码</div><pre id="b99"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">500005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">1000005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">24</span>;
+
+<span class="k">int</span> n, m, tot;
+<span class="k">int</span> a[MAXN], last_pos[MAXV], rt[MAXN];
+<span class="k">int</span> ls[MAXM], rs[MAXM], cnt[MAXM];
+
+<span class="k">int</span> <span class="f">update</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre];
+    rs[u] = rs[pre];
+    cnt[u] = cnt[pre] + <span class="n">1</span>;
+    <span class="k">if</span> (l == r) <span class="k">return</span> u;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">update</span>(ls[pre], l, mid, pos);
+    <span class="k">else</span> rs[u] = <span class="f">update</span>(rs[pre], mid + <span class="n">1</span>, r, pos);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">query_prefix</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> lim) {
+    <span class="k">if</span> (r &lt;= lim) <span class="k">return</span> cnt[v] - cnt[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> res = <span class="f">query_prefix</span>(ls[u], ls[v], l, mid, lim);
+    <span class="k">if</span> (lim &gt; mid) res += <span class="f">query_prefix</span>(rs[u], rs[v], mid + <span class="n">1</span>, r, lim);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        <span class="k">int</span> p = last_pos[a[i]];
+        last_pos[a[i]] = i;
+        rt[i] = <span class="f">update</span>(rt[i - <span class="n">1</span>], <span class="n">0</span>, n, p);
+    }
+    <span class="k">cin</span> &gt;&gt; m;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> l, r;
+        <span class="k">cin</span> &gt;&gt; l &gt;&gt; r;
+        <span class="k">cout</span> &lt;&lt; <span class="f">query_prefix</span>(rt[l - <span class="n">1</span>], rt[r], <span class="n">0</span>, n, l - <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b100">对区间 <code>[3, 5]</code>（颜色 <code>3, 4, 3</code>），<code>pre</code> 为 <code>0, 0, 3</code>，满足 <code>pre &lt; 3</code> 的恰有 2 个，单次查询严格 <code>O(log n)</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b101">竞赛用法：任何「静态二维偏序计数」（<code>x ∈ [l, r]</code> 且 <code>y ∈ [L, R]</code>）把 <code>x</code> 当版本号、<code>y</code> 当权值下标即可用主席树在线 <code>O(log n)</code> 回答；离线题优先扫描线+树状数组省空间。</p><div class="tags" id="b102"><span>模型：二维数点</span> <span>O((n+m) log n)</span> <span>坑：前驱下标 0 边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b103"><div class="tq">如果题目把「离线区间数颜色」改成「强制在线区间数颜色」，为何树状数组离线做法失效，而主席树依然成立？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：树状数组扫描线必须把所有询问按右端点排序后离线处理，一旦强制在线加密输入就无法排序；主席树保留了所有前缀 <code>r</code> 的快照，允许以任意顺序在线查询。理由：离线扫描线只在当前右端点 <code>r</code> 维护「每种颜色最后一次出现位置」的 0/1 标记，无法回退到任意旧的 <code>r</code>；而主席树把全部 <code>n</code> 个前缀的 <code>pre[i]</code> 分布持久化在内存中，拿到加密解密后的 <code>[l, r]</code> 即可立即作差。常见错路：只背了 P1972 的树状数组离线板子，遇到强制在线变体时不知如何转型。</div></details></li></ol></div></div><figure class="dia dia-compare"><figcaption id="b104">主席树常见空间/查询失误对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">易踩坑写法</div><ul><li id="b105">节点池只开 4×N → 建几十个版本就数组越界 RE</li><li id="b106">查询传 (rt[l], rt[r]) → 漏掉左端点 a[l]</li><li id="b107">离散化后查原值或忘记还原 b[id] → 输出排名而非数值</li></ul></div><div class="dcmp r"><div class="dcmp-h">规范写法</div><ul><li id="b108">节点池按 N × (⌈log₂N⌉ + 4) 开 25×N 以上</li><li id="b109">闭区间 [l, r] 严格传 (rt[l - 1], rt[r])</li><li id="b110">值域用 [1, len]，叶子返回下标 id 后输出 b[id]</li></ul></div></div></figure><div class="box warn"><div class="t" id="b111">这一节最容易犯的 4 个错</div><p id="b112"><b>错 1（空间倍数开小）：</b>习惯普通线段树的 <code>4×N</code>，导致主席树在 <code>n = 2×10⁵</code> 时瞬间越界 RE；应按 <code>N × (⌈log₂N⌉ + 5)</code> 估算（通常开 <code>25×N</code> ~ <code>32×N</code>），若含多次修改则把修改次数一并计入。</p><p id="b113"><b>错 2（区间差分边界写错）：</b>查询 <code>[l, r]</code> 时误传 <code>rt[l]</code> 与 <code>rt[r]</code>，把 <code>a[l]</code> 减掉；正确写法是 <code>rt[l - 1]</code> 与 <code>rt[r]</code>。</p><p id="b114"><b>错 3（右走忘记减左子树计数）：</b><code>query</code> 进入右子树时忘记把 <code>k</code> 更新为 <code>k - left_cnt</code>，导致所有落在右半值域的答案全部偏大甚至越界。</p><p id="b115"><b>错 4（复制顺序错误或未离散化负数）：</b>若直接在未离散化的 <code>[-10⁹, 10⁹]</code> 上递归，<code>(l + r) &gt;&gt; 1</code> 在负数区间不会出错但直接 <code>(l + r) / 2</code> 会向零截断导致死循环；尽量离散化到 <code>[1, len]</code>。</p></div><div class="reproduce"><div class="rt" id="b116">自己动手复现</div><p id="b117">关掉页面独立默写 P3834 模板（离散化 + update + query），写一份 <code>O(n log n)</code> 暴力拷贝排序程序，对 <code>n = 100</code>、含大量重复值和负数的随机数据对拍 1000 组。</p><p id="b118">刻意把 <code>k - left_cnt</code> 改成 <code>k</code> 或把 <code>rt[l - 1]</code> 改成 <code>rt[l]</code>，观察对拍抓出的最小反例，加深对二分偏移和差分边界的肌肉记忆。</p></div><div class="mathcard"><div class="mt" id="b119">数学补给 · 主席树的节点数上界与内存精确估算</div><p id="b120">设值域大小为 <code>m</code>，共进行 <code>u</code> 次单点插入（或修改），初始空树 <code>rt[0] = 0</code>。每次插入经过的区间长度依次减半：<code>m → ⌈m/2⌉ → … → 1</code>，路径上的节点个数严格不超过 <code>⌈log₂m⌉ + 1</code>。</p><p id="b121">对于 <code>n = 2×10⁵</code> 的静态第 k 小：<code>⌈log₂(2×10⁵)⌉ + 1 = 19</code>，总节点数 <code>tot ≤ 3.8×10⁶</code>。每个节点存 <code>ls, rs, cnt</code> 三个 32 位 <code>int</code>（共 12 字节），实际内存约 <code>3.8×10⁶ × 12 B ≈ 45.6 MB</code>；即便数组开到 <code>25 × 2×10⁵ = 5×10⁶</code>，也仅占 <code>60 MB</code>，远低于常见 128MB / 256MB 限制。</p><p id="b122">若题目支持树上路径第 k 小（如挑战 2），树上每个节点继承其父节点版本 <code>rt[u] = update(rt[fa[u]], ...)</code>，节点总数仍恰好为 <code>n × (⌈log₂m⌉ + 1)</code>，与序列主席树完全同阶。</p></div><div class="box tip"><div class="t" id="b123">自测：能全部回答再进下一节</div><ul><li id="b124">能解释为何每次单点修改只新建 ⌈log₂m⌉ + 1 个节点，并准确算出给定 n、m 下的数组大小与内存（MB）。</li><li id="b125">能不看代码默写 P3834 静态区间第 k 小，以及 P3919 可持久化数组两套模板。</li><li id="b126">能说明为什么主席树要求维护的信息满足「可减性」，以及不能直接照搬原地 pushdown 的原因。</li><li id="b127">能把树上路径 (u, v) 的点集表示为 rt[u] + rt[v] - rt[lca] - rt[fa[lca]] 并完成同步二分。</li></ul></div><div class="challenge"><div class="ct" id="b128">挑战题 · [POI 2014] KUR-Couriers（区间严格众数）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b129">洛谷 P3567</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P3567" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b130">给定长度为 <code>n</code> 的正整数序列 <code>a[1..n]</code>（<code>1 ≤ a[i] ≤ n ≤ 5×10⁵</code>）与 <code>m</code> 次询问（<code>m ≤ 5×10⁵</code>）。每次询问给出区间 <code>[l, r]</code>，若区间内存在某个数出现次数<b>严格大于</b>区间长度的一半（即 <code>&gt; (r - l + 1) / 2</code>），输出这个数；否则输出 <code>0</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b131">一个区间里最多有几个数出现次数严格超过区间长度的一半？</p><p id="b132">在主席树的每个节点上，左半值域总频次和右半值域总频次最多有几侧能严格大于 <code>half = (r - l + 1) / 2</code>？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b133">记 <code>half = (r - l + 1) / 2</code>。若区间 <code>[l, r]</code> 存在出现次数严格大于 <code>half</code> 的数，则该数必然唯一，且它所在的那一侧子树（左半值域或右半值域）的差分计数一定严格大于 <code>half</code>。</p><p id="b134">不可能同时有左右两侧计数都严格大于 <code>half</code>（因为总和等于区间长度），因此每层最多只会向一个方向递归！</p><p id="b135">从 <code>rt[l-1]</code> 与 <code>rt[r]</code> 的根出发：若 <code>cnt[ls[v]] - cnt[ls[u]] &gt; half</code> 进左；else if <code>cnt[rs[v]] - cnt[rs[u]] &gt; half</code> 进右；否则直接返回 0。到达叶子即为唯一候选且计数必然大于 <code>half</code>。</p><p id="b136">值域本身在 <code>[1, n]</code> 内无需离散化，单次查询 <code>O(log n)</code>，总时间 <code>O((n + m) log n)</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b137">参考代码</div><pre id="b138"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">500005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">22</span>;
+
+<span class="k">int</span> n, m, tot;
+<span class="k">int</span> rt[MAXN], ls[MAXM], rs[MAXM], cnt[MAXM];
+
+<span class="k">int</span> <span class="f">update</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre];
+    rs[u] = rs[pre];
+    cnt[u] = cnt[pre] + <span class="n">1</span>;
+    <span class="k">if</span> (l == r) <span class="k">return</span> u;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">update</span>(ls[pre], l, mid, pos);
+    <span class="k">else</span> rs[u] = <span class="f">update</span>(rs[pre], mid + <span class="n">1</span>, r, pos);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> half) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (cnt[ls[v]] - cnt[ls[u]] &gt; half)
+        <span class="k">return</span> <span class="f">query</span>(ls[u], ls[v], l, mid, half);
+    <span class="k">if</span> (cnt[rs[v]] - cnt[rs[u]] &gt; half)
+        <span class="k">return</span> <span class="f">query</span>(rs[u], rs[v], mid + <span class="n">1</span>, r, half);
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> x;
+        <span class="k">cin</span> &gt;&gt; x;
+        rt[i] = <span class="f">update</span>(rt[i - <span class="n">1</span>], <span class="n">1</span>, n, x);
+    }
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> l, r;
+        <span class="k">cin</span> &gt;&gt; l &gt;&gt; r;
+        <span class="k">int</span> half = (r - l + <span class="n">1</span>) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (cnt[rt[r]] - cnt[rt[l - <span class="n">1</span>]] &lt;= half) {
+            <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">cout</span> &lt;&lt; <span class="f">query</span>(rt[l - <span class="n">1</span>], rt[r], <span class="n">1</span>, n, half) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b139">关键片段拆解</div><table class="lines"><thead><tr><th id="b140">片段</th><th id="b141">作用</th></tr></thead><tbody><tr><td id="b142"><code>if (cnt[ls[v]] - cnt[ls[u]] &gt; half)</code></td><td id="b143">左半值域总数严格过半时，绝对众数若存在一定在左子树，且右子树绝不可能过半</td></tr><tr><td id="b144"><code>return 0;</code></td><td id="b145">左右两半均未严格过半，说明不存在任何出现次数 > half 的数，提前剪枝返回 0</td></tr><tr><td id="b146"><code>const int MAXM = MAXN * 22;</code></td><td id="b147">n = 5e5 时树高 20，22 倍节点池约 1.1e7 节点（132 MB），满足 256MB 空间限制</td></tr></tbody></table><div class="box warn"><div class="t" id="b148">这题最容易错的地方</div><ul><li id="b149">判断条件必须是严格大于 <code>&gt; half</code>（<code>half = (r - l + 1) / 2</code>），写成 <code>&gt;=</code> 会把刚好占一半的数误判为众数。</li><li id="b150"><code>n = 5×10⁵</code> 时若节点池开到 35 倍以上可能超空间，按 <code>⌈log₂(5×10⁵)⌉ + 2 = 21</code> 开 22 倍最合适。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b151">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b152">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b153">挑战 2 · Count on a tree（树上路径第 k 小）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b154">洛谷 P2633</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P2633" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b155">给定一棵 <code>n</code> 个节点的树（<code>n, m ≤ 10⁵</code>），每个节点有点权 <code>w[i]</code>。有 <code>m</code> 次强制在线查询：给出 <code>u, v, k</code>（其中 <code>u</code> 需与上一次答案 <code>last_ans</code> 异或解密），求树上从 <code>u</code> 到 <code>v</code> 简单路径上所有点权中的第 <code>k</code> 小。</p></div><div class="cap" id="b156">样例</div><div class="csample">输入：
+8 5
+105 2 9 3 8 5 7 7
+1 2
+1 3
+1 4
+3 5
+3 6
+3 7
+4 8
+2 5 1
+0 5 2
+10 5 3
+11 5 4
+110 8 2
+
+输出：
+2
+8
+9
+105
+7</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b157">序列主席树中版本 <code>i</code> 继承自 <code>i - 1</code>；在树上，节点 <code>u</code> 的版本应该继承自谁？</p><p id="b158">如何用 4 个根到节点的前缀版本加减，精确凑出树上路径 <code>u → v</code> 的点集（每个点恰好算 1 次）？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b159">DFS 遍历整棵树，令每个节点 <code>u</code> 的权值线段树版本继承自其父节点：<code>rt[u] = update(rt[fa[u]], 1, len, id(w[u]))</code>，于是 <code>rt[u]</code> 维护从根到 <code>u</code> 路径上的所有点权。</p><p id="b160">记 <code>g = lca(u, v)</code>，根据树上点差分公式，简单路径 <code>(u, v)</code> 上落在任意值域区间内的点数为：<code>cnt[rt[u]] + cnt[rt[v]] - cnt[rt[g]] - cnt[rt[fa[g]]]</code>。</p><p id="b161">查询时同步维护 4 个节点指针 <code>(a, b, c, d) = (rt[u], rt[v], rt[g], rt[fa[g]])</code>，计算左子树计数 <code>left_cnt = cnt[ls[a]] + cnt[ls[b]] - cnt[ls[c]] - cnt[ls[d]]</code>，按与序列版完全一致的规则同步向左或向右走。</p><p id="b162">配合倍增求 LCA，预处理 <code>O(n log n)</code>，每次在线查询 <code>O(log n)</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b163">参考代码</div><pre id="b164"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">22</span>;
+<span class="k">const</span> <span class="k">int</span> LOGN = <span class="n">18</span>;
+
+<span class="k">int</span> n, m, len, tot;
+<span class="k">int</span> w[MAXN], b[MAXN], rt[MAXN];
+<span class="k">int</span> ls[MAXM], rs[MAXM], cnt[MAXM];
+<span class="k">int</span> up[MAXN][LOGN], dep[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; adj[MAXN];
+
+<span class="k">int</span> <span class="f">update</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre];
+    rs[u] = rs[pre];
+    cnt[u] = cnt[pre] + <span class="n">1</span>;
+    <span class="k">if</span> (l == r) <span class="k">return</span> u;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">update</span>(ls[pre], l, mid, pos);
+    <span class="k">else</span> rs[u] = <span class="f">update</span>(rs[pre], mid + <span class="n">1</span>, r, pos);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
+    up[u][<span class="n">0</span>] = fa;
+    dep[u] = dep[fa] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; LOGN; ++j) up[u][j] = up[up[u][j - <span class="n">1</span>]][j - <span class="n">1</span>];
+    <span class="k">int</span> pos = (<span class="k">int</span>)(<span class="k">lower_bound</span>(b + <span class="n">1</span>, b + len + <span class="n">1</span>, w[u]) - b);
+    rt[u] = <span class="f">update</span>(rt[fa], <span class="n">1</span>, len, pos);
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v != fa) <span class="f">dfs</span>(v, u);
+    }
+}
+
+<span class="k">int</span> <span class="f">get_lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">int</span> diff = dep[u] - dep[v];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; LOGN; ++j)
+        <span class="k">if</span> ((diff &gt;&gt; j) &amp; <span class="n">1</span>) u = up[u][j];
+    <span class="k">if</span> (u == v) <span class="k">return</span> u;
+    <span class="k">for</span> (<span class="k">int</span> j = LOGN - <span class="n">1</span>; j &gt;= <span class="n">0</span>; --j) {
+        <span class="k">if</span> (up[u][j] != up[v][j]) {
+            u = up[u][j];
+            v = up[v][j];
+        }
+    }
+    <span class="k">return</span> up[u][<span class="n">0</span>];
+}
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> a, <span class="k">int</span> b_, <span class="k">int</span> c, <span class="k">int</span> d, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> left_cnt = cnt[ls[a]] + cnt[ls[b_]] - cnt[ls[c]] - cnt[ls[d]];
+    <span class="k">if</span> (k &lt;= left_cnt)
+        <span class="k">return</span> <span class="f">query</span>(ls[a], ls[b_], ls[c], ls[d], l, mid, k);
+    <span class="k">return</span> <span class="f">query</span>(rs[a], rs[b_], rs[c], rs[d], mid + <span class="n">1</span>, r, k - left_cnt);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; w[i];
+        b[i] = w[i];
+    }
+    <span class="k">sort</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>);
+    len = (<span class="k">int</span>)(<span class="k">unique</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>) - (b + <span class="n">1</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        adj[u].<span class="k">push_back</span>(v);
+        adj[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">int</span> last_ans = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> u, v, k;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; k;
+        u ^= last_ans;
+        <span class="k">int</span> g = <span class="f">get_lca</span>(u, v);
+        <span class="k">int</span> id = <span class="f">query</span>(rt[u], rt[v], rt[g], rt[up[g][<span class="n">0</span>]], <span class="n">1</span>, len, k);
+        last_ans = b[id];
+        <span class="k">cout</span> &lt;&lt; last_ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b165">关键片段拆解</div><table class="lines"><thead><tr><th id="b166">片段</th><th id="b167">作用</th></tr></thead><tbody><tr><td id="b168"><code>rt[u] = update(rt[fa], 1, len, pos);</code></td><td id="b169">树上主席树只需把前驱版本从 i-1 改为父节点 fa</td></tr><tr><td id="b170"><code>cnt[ls[a]] + cnt[ls[b_]] - cnt[ls[c]] - cnt[ls[d]]</code></td><td id="b171">四棵树同步差分精确扣除 LCA 以上的重复祖先，同时恰好保留 LCA 本身 1 次</td></tr><tr><td id="b172"><code>u ^= last_ans;</code></td><td id="b173">题目强制在线加密，仅对读入的 u 异或上一次答案</td></tr></tbody></table><div class="box warn"><div class="t" id="b174">这题最容易错的地方</div><ul><li id="b175">点差分必须是 <code>u + v - lca - fa[lca]</code>，若误写成边差分 <code>u + v - 2*lca</code> 会把 LCA 本身的点权减没。</li><li id="b176">根节点 1 的父节点是 0，恰好 <code>rt[0] = 0</code> 代表空树，无需特判 <code>g == 1</code>。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b177">延伸阅读 / 参考</div><ul><li id="b178">OI Wiki · 可持久化线段树</li><li id="b179">《算法竞赛进阶指南》· 数据结构进阶</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">用动态开点路径复制保留线段树全部历史版本，掌握可持久化数组、静态区间第 k 小、二维数点与树上路径第 k 小。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · 可持久化权值线段树（主席树）：动态开点与路径复制</a><a class="rt-i lv1" href="#b24" data-t="b24">推导 · 为什么能存下 n 个版本不爆空间，且任意区间可差分？</a><a class="rt-i lv1" href="#b36" data-t="b36">落地 · 静态区间第 k 小：前缀主席树与同步二分</a><a class="rt-i lv1" href="#b58" data-t="b58">说明 · 可持久化数组：带历史版本的下标线段树</a><a class="rt-i lv1" href="#b73" data-t="b73">落地 · 用法 · 可持久化数组：支持回退历史版本的单点改与单点查</a><a class="rt-i lv1" href="#b88" data-t="b88">落地 · 用法 · 在线区间数颜色：按前驱位置建主席树</a><a class="rt-i lv2" href="#b111" data-t="b111">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b116" data-t="b116">自己动手复现</a><a class="rt-i lv1" href="#b119" data-t="b119">数学补给 · 主席树的节点数上界与内存精确估算</a><a class="rt-i lv2" href="#b123" data-t="b123">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b128" data-t="b128">挑战题 · [POI 2014] KUR-Couriers（区间严格众数）</a><a class="rt-i lv1" href="#b153" data-t="b153">挑战 2 · Count on a tree（树上路径第 k 小）</a><a class="rt-i lv2" href="#b177" data-t="b177">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="106.html">← 106 替罪羊树与经典平衡树家族对比</a><a href="108.html">108 可持久化拓展：并查集、Trie、左偏树与平衡树 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

@@ -12,7 +12,8 @@ sys.path.insert(0, HERE)
 
 
 def main():
-    ids = [int(x) for x in sys.argv[1:]] or list(range(1, 61))
+    import curriculum
+    ids = [int(x) for x in sys.argv[1:]] or [m["id"] for m in curriculum.all_lessons()]
     bad = 0
     total = 0
     for lid in ids:
@@ -28,7 +29,7 @@ def main():
             for b in bs or []:
                 if not isinstance(b, dict):
                     continue
-                if b.get("kind") in ("derive", "walk"):
+                if b.get("kind") in ("intro_card", "derive", "walk"):
                     for it in b.get("think") or []:
                         think.append(it[0]); ans.append(it[1] if len(it) > 1 else "")
                 if b.get("blocks"):

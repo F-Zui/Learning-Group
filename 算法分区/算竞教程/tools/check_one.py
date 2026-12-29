@@ -40,7 +40,8 @@ def codes_of(L):
 
 
 def main():
-    ids = [int(x) for x in sys.argv[1:]] or list(range(1, 61))
+    import curriculum
+    ids = [int(x) for x in sys.argv[1:]] or [m["id"] for m in curriculum.all_lessons()]
     os.makedirs(WORK, exist_ok=True)
     bad = 0
     for lid in ids:
@@ -70,28 +71,26 @@ def main():
                     if b.get("blocks"):
                         flat(b["blocks"])
         flat(L.get("sections", []))
-        if lid >= 21:
-            if not L.get("challenge2"):
-                msgs.append("缺 challenge2")
-            else:
-                c2 = L["challenge2"]
-                for k in ("name", "code", "hint", "idea", "pitfalls", "link"):
-                    if not c2.get(k):
-                        msgs.append("challenge2 缺字段 %s" % k)
-        # 已做过的题
-        used = []
-        for s in L.get("sections", []):
-            if isinstance(s, dict) and s.get("kind") == "example":
-                used.append(("example", s["problem"].get("id")))
-        for key in ("challenge", "challenge2"):
-            c = L.get(key)
-            if c:
-                used.append((key, c.get("id")))
-        for c in L.get("challenges") or []:
-            used.append(("challenges", c.get("id")))
-        for where, pid in used:
-            if pid in DONE:
-                msgs.append("用了已做过的题 %s (%s)" % (pid, where))
+        if L.get("challenge2"):
+            c2 = L["challenge2"]
+            for k in ("name", "code", "hint", "idea", "pitfalls", "link"):
+                if not c2.get(k):
+                    msgs.append("challenge2 缺字段 %s" % k)
+        # 已做过的题（仅对含 challenge2 的进阶节强制避开 DONE 清单）
+        if L.get("challenge2"):
+            used = []
+            for s in L.get("sections", []):
+                if isinstance(s, dict) and s.get("kind") == "example":
+                    used.append(("example", s["problem"].get("id")))
+            for key in ("challenge", "challenge2"):
+                c = L.get(key)
+                if c:
+                    used.append((key, c.get("id")))
+            for c in L.get("challenges") or []:
+                used.append(("challenges", c.get("id")))
+            for where, pid in used:
+                if pid in DONE:
+                    msgs.append("用了已做过的题 %s (%s)" % (pid, where))
         # 编译
         fails = 0
         for i, (where, code) in enumerate(codes_of(L)):

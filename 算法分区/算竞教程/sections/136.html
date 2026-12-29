@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DP 优化（四）：斜率优化进阶（二分、CDQ 与李超线段树） · 算竞教程</title>
+<meta name="description" content="突破单调队列的双单调限制，系统掌握凸包二分、中序 O(n log n) CDQ 分治与李超线段树（含离散化与树上合并），覆盖全部斜率优化场景。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="136" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 136 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>136 · DP 优化（四）：斜率优化进阶（二分、CDQ 与李超线段树）</h1><div class="sub" id="b0">突破单调队列的双单调限制，系统掌握凸包二分、中序 O(n log n) CDQ 分治与李超线段树（含离散化与树上合并），覆盖全部斜率优化场景。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 85 分钟</span><span>斜率优化</span><span>CDQ 分治</span><span>李超线段树</span></div><p id="b1">上一节的单调队列斜率优化依赖一条硬前提：决策点横坐标 <code>x<sub>j</sub></code> 与查询斜率 <code>k<sub>i</sub></code> 必须同时单调。实际省选与 NOI 真题中，只要任务耗时出现负数、汇率上下波动或树高乱序，这两条单调性就会依次崩塌。本节按限制逐步放宽的顺序，依次掌握<b>凸包上二分</b>、<b>CDQ 分治维护凸包</b>与<b>李超线段树</b>三种进阶工具，彻底打通任意斜率优化题的解法选型。</p><div class="quote" id="b2">斜率不单调就保留整条凸壳做二分；连横坐标也不单调，要么用 CDQ 分治按 x 离线归并建凸壳，要么直接把决策看作一次函数丢进李超线段树。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">凸包上二分：横坐标仍单调、查询斜率任意波动时的 O(n log n) 解法</b><span class="icover" id="b4">覆盖：凸包二分原理、骨架与执行流程</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">当 <code>x<sub>j</sub></code> 依然单调递增（如费用系数 <code>C<sub>i</sub> &ge; 0</code> 使前缀和单调），但查询斜率 <code>k<sub>i</sub></code> 不再单调（如任务时间 <code>T<sub>i</sub></code> 可为负）时，队头已不能弹出，必须保留整条下凸壳 <code>q[0..t]</code>，并在相邻斜率单调递增的凸壳上<b>二分查找</b>第一个满足 <code>slope(q[m], q[m + 1]) &gt; k<sub>i</sub></code> 的切点。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>保留全部凸包顶点</b>：插入新点时仍只需 <code>O(1)</code> 均摊弹队尾，不再弹队头；</li><li id="b7"><b>单次查询 O(log n)</b>：凸壳上相邻边斜率严格递增，具备二分单调性，总时间 <code>O(n log n)</code>；</li><li id="b8"><b>防垂直线段</b>：当 <code>x<sub>j</sub></code> 允许相等（非严格单调）时，入队前必须对相等横坐标去重，维持 <code>X(q[0]) &lt; &hellip; &lt; X(q[t])</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架：下凸壳二分切点</div><pre id="b10"><code><span class="c">// 凸包上二分找最小截距切点（q[0..t] 为严格 x 递增的下凸壳）</span>
+<span class="k">auto</span> query = [&amp;](<span class="k">long</span> <span class="k">long</span> k) -&gt; <span class="k">int</span> {
+    <span class="k">int</span> l = <span class="n">0</span>, r = t; <span class="c">// 答案落在 [0, t]</span>
+    <span class="k">while</span> (l &lt; r) {
+        <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> ((__int128)(<span class="f">Y</span>(q[m + <span class="n">1</span>]) - <span class="f">Y</span>(q[m])) &lt;= (__int128)k * (<span class="f">X</span>(q[m + <span class="n">1</span>]) - <span class="f">X</span>(q[m])))
+            l = m + <span class="n">1</span>;
+        <span class="k">else</span>
+            r = m;
+    }
+    <span class="k">return</span> q[l];
+};</code></pre><figure class="dia dia-flow"><figcaption id="b11">斜率不单调时的凸包二分 + 入栈维护流程</figcaption><div class="dflow"><div class="dn">读入并计算前缀和 st[i]（可负）与 sc[i]（非减），q[0] = 0</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>k = S + st[i];</code></div><div class="dt">当前斜率无单调性，不能弹队头</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>j = binary_search(q[0..t], k);</code></div><div class="dt">在凸壳上二分第一个右邻斜率 &gt; k 的顶点</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>X(i) == X(q[t]) ?</div><div class="darms"><span class="arm ok"><i>是</i>仅保留 Y 更小的点（防分母为 0）</span><span class="arm no"><i>否</i>弹队尾保持下凸后入栈 q[++t] = i</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b12"><div class="tq">在任务安排 P5785 中，为什么只因为 T_i 可以是负数，就绝对不能继续使用单调队列弹队头？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为 T_i < 0 会导致前缀和 st[i] 下降，查询斜率 k_i = S + st[i] 不再单调递增。理由：假设前一步斜率 k_{i-1} = 10 弹掉了斜率段为 5 的旧队头 j0，而下一步遇到负数 T_i 使 k_i 跌回 2，此时 j0 重新成为最优切点，但 j0 已被永久删除无法找回。常见错路：只看到 C_i >= 0 便沿用单调队列，在含负 T_i 的数据点 WA。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b13">任务安排费用提前计算与等横坐标防除零推导</b><span class="dcover" id="b14">覆盖：费用提前计算 / 相等横坐标保护</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b15">问题：将 <code>n</code> 个任务顺序分批加工，每批启动耗时 <code>S</code>，任务 <code>i</code> 耗时 <code>T<sub>i</sub></code>（可负）、费用系数 <code>C<sub>i</sub> &ge; 0</code>，同批任务在该批结束时刻统一结算费用，求最小总费用（<code>n &le; 3 &times; 10<sup>5</sup></code>）。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b16">① 费用提前计算消去「批数」维度</span></div><p id="b17">若直接记录当前批数，状态会变成 <code>O(n<sup>2</sup>)</code>。改为把每批新增启动时间 <code>S</code> 对<b>该批及之后全部任务</b>的影响提前计入当前批次，记 <code>st[i] = &sum; T</code>、<code>sc[i] = &sum; C</code>，转移立即降为一维：<code>f[i] = min<sub>0 &le; j &lt; i</sub> { f[j] + st[i](sc[i] - sc[j]) + S(sc[n] - sc[j]) }</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b18">验证：整理出交叉项得 <code>f[j] = (S + st[i]) &middot; sc[j] + (f[i] - st[i] sc[i] - S sc[n])</code>，即 <code>x<sub>j</sub> = sc[j]</code>、<code>y<sub>j</sub> = f[j]</code>、<code>k<sub>i</sub> = S + st[i]</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b19">② 严格维持 x 递增解决 C_i = 0 退化</span></div><p id="b20">由于 <code>C<sub>i</sub></code> 可能为 <code>0</code>，会出现 <code>sc[i] == sc[q[t]]</code>。若两条相邻点横坐标相同，交叉乘会出现 <code>0 &ge; 0</code>，甚至把 <code>y</code> 更小的旧点误弹。只要在入栈前特判：若 <code>X(i) == X(q[t])</code>，若 <code>Y(i) &ge; Y(q[t])</code> 直接忽略 <code>i</code>，否则弹出 <code>q[t]</code> 再继续正常维护下凸壳，即可保证栈内 <code>X</code> 严格递增、一切分母恒正。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">验证：当 <code>C<sub>i</sub> = 0</code> 时 <code>X(i) == X(i - 1)</code>，两点横坐标重合，截距最小化永远只可能选纵坐标 <code>Y</code> 更小者，丢弃较大者严格保优。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b22">结论：费用提前计算 + 严格递增横坐标下凸壳 + <code>__int128</code> 凸包二分，总时间 <code>O(n log n)</code>、空间 <code>O(n)</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b23"><div class="tq">二分查找切点时，为什么循环范围要设为 [0, t] 且当 slope(m, m + 1) <= k 时移动 l = m + 1？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：这样能精确找到最靠右的使左侧边斜率 <= k、右侧边斜率 > k 的切点，同时兼容队尾作为答案。理由：当 l == r == t 时不进入循环不会访问 q[t + 1] 越界；每当 l < r 必有 m < r <= t，访问 q[m + 1] 绝对合法；若斜率相等也右移，等价于选下标更大的同优决策。常见错路：把上界设成 t - 1 导致队尾 q[t] 永远无法被选中。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b24">凸包二分落地：任务安排（含负耗时）</b><span class="cover" id="b25">覆盖：洛谷 P5785 / 凸包二分落地</span></div><div class="walk-req"><b>需求</b><p id="b26">例题 · [SDOI2012] 任务安排 · <a href="https://www.luogu.com.cn/problem/P5785" target="_blank" rel="noopener">洛谷 P5785</a> <span class="badge diff">提高+/省选-</span> —— <code>n</code> 个任务分批加工，每批启动耗时 <code>S</code>，费用为各任务完成时刻乘 <code>C<sub>i</sub></code>，求最小总费用（<code>n &le; 3 &times; 10<sup>5</sup></code>，<code>|T<sub>i</sub>| &le; 256</code>，<code>0 &le; C<sub>i</sub> &le; 256</code>）。</p></div><div class="walk-step"><div class="ws-h" id="b27"><span class="ws-n">1</span> ① 二分查询与等横坐标保护入栈</div><div class="cap" id="b28">二分切点核心片段</div><pre id="b29"><code><span class="k">int</span> l = <span class="n">0</span>, r = t;
+<span class="k">while</span> (l &lt; r) {
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> ((__int128)(<span class="f">Y</span>(q[m + <span class="n">1</span>]) - <span class="f">Y</span>(q[m])) &lt;= (__int128)k * (<span class="f">X</span>(q[m + <span class="n">1</span>]) - <span class="f">X</span>(q[m])))
+        l = m + <span class="n">1</span>;
+    <span class="k">else</span>
+        r = m;
+}
+<span class="k">int</span> j = q[l];
+f[i] = f[j] + st[i] * (sc[i] - sc[j]) + S * (sc[n] - sc[j]);</code></pre><div class="ws-why"><b>为什么</b><p id="b30">仅当 <code>l &lt; r</code> 时取中点 <code>m</code>，确保 <code>m + 1 &le; t</code> 永不越界，并全程使用 <code>__int128</code> 防乘积溢出。</p></div></div><div class="walk-step"><div class="ws-h" id="b31"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b32">完整可编译代码（C++17）</div><pre id="b33"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">long</span> <span class="k">long</span> S;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; S)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">st</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">sc</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">f</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> t, c;
+        <span class="k">cin</span> &gt;&gt; t &gt;&gt; c;
+        st[i] = st[i - <span class="n">1</span>] + t;
+        sc[i] = sc[i - <span class="n">1</span>] + c;
+    }
+    <span class="k">auto</span> X = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> sc[j]; };
+    <span class="k">auto</span> Y = [&amp;](<span class="k">int</span> j) -&gt; <span class="k">long</span> <span class="k">long</span> { <span class="k">return</span> f[j]; };
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">q</span>(n + <span class="n">1</span>);
+    <span class="k">int</span> t = <span class="n">0</span>;
+    q[<span class="n">0</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> k = S + st[i];
+        <span class="k">int</span> l = <span class="n">0</span>, r = t;
+        <span class="k">while</span> (l &lt; r) {
+            <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+            <span class="k">if</span> ((__int128)(<span class="f">Y</span>(q[m + <span class="n">1</span>]) - <span class="f">Y</span>(q[m]))
+                &lt;= (__int128)k * (<span class="f">X</span>(q[m + <span class="n">1</span>]) - <span class="f">X</span>(q[m]))) {
+                l = m + <span class="n">1</span>;
+            } <span class="k">else</span> {
+                r = m;
+            }
+        }
+        <span class="k">int</span> j = q[l];
+        f[i] = f[j] + st[i] * (sc[i] - sc[j]) + S * (sc[n] - sc[j]);
+
+        <span class="k">if</span> (<span class="f">X</span>(i) == <span class="f">X</span>(q[t])) {
+            <span class="k">if</span> (<span class="f">Y</span>(i) &gt;= <span class="f">Y</span>(q[t])) <span class="k">continue</span>;
+            --t;
+        }
+        <span class="k">while</span> (t &gt; <span class="n">0</span> &amp;&amp; (__int128)(<span class="f">Y</span>(q[t]) - <span class="f">Y</span>(q[t - <span class="n">1</span>])) * (<span class="f">X</span>(i) - <span class="f">X</span>(q[t]))
+                     &gt;= (__int128)(<span class="f">Y</span>(i) - <span class="f">Y</span>(q[t])) * (<span class="f">X</span>(q[t]) - <span class="f">X</span>(q[t - <span class="n">1</span>]))) {
+            --t;
+        }
+        q[++t] = i;
+    }
+    <span class="k">cout</span> &lt;&lt; f[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b34">总时间 <code>O(n log n)</code>，空间 <code>O(n)</code>；在样例 <code>n = 5, S = 1</code> 下精确输出 <code>153</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b35">竞赛用法：只要发现 <code>x<sub>j</sub></code> 单调而 <code>k<sub>i</sub></code> 不单调，保留单调队列的弹尾逻辑、把弹头换成 6 行二分即可无痛升级。</p><div class="tags" id="b36"><span>模型：凸包上二分</span> <span>O(n log n)</span> <span>坑：C_i=0 等横坐标</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b37">CDQ 分治维护凸包：当横坐标 x_j 与斜率 k_i 均不单调时</b><span class="icover" id="b38">覆盖：CDQ 分治斜率优化原理、骨架与分治树</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b39">若连决策点横坐标 <code>x<sub>j</sub></code> 也不单调，新点会随机插到凸包中间，数组栈无法直接维护。<b>CDQ 分治</b>按时间（下标 <code>1..n</code>）中序递归：先算完左半边 <code>[l, mid]</code> 并将其按 <code>x</code> 归并排好序，再把左半边建成静态凸包一次性更新按 <code>k</code> 排好序的右半边 <code>[mid + 1, r]</code>，最后递归右半边。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b40"><b>彻底摆脱平衡树</b>：无需手写动态凸包 Splay / set，用纯数组归并实现双不单调斜率优化；</li><li id="b41"><b>时间复杂度 O(n log n)</b>：每层把查询按斜率排序只需全局预排一次，分治中线性拆分 + 线性归并 <code>x</code>，总复杂度严格 <code>O(n log n)</code>；</li><li id="b42"><b>必须中序遍历</b>：严格按「左递归 &rarr; 左更新右 &rarr; 右递归」顺序，否则左半边状态未算完时 <code>(x<sub>j</sub>, y<sub>j</sub>)</code> 根本不存在。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b43">基本框架：中序 CDQ 分治维护凸包</div><pre id="b44"><code><span class="c">// CDQ 分治维护上凸壳标准骨架（按 id 中序递归）</span>
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l == r) {
+        f[l] = <span class="k">max</span>(f[l], f[l - <span class="n">1</span>]);
+        <span class="f">calcXY</span>(l); <span class="c">// 用最终 f[l] 算出决策点坐标 (x[l], y[l])</span>
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="c">// 1. 按 id &lt;= mid / id &gt; mid 稳定拆开，保持两边各自按斜率 K 有序</span>
+    <span class="f">partition_by_id</span>(l, mid, r);
+    <span class="c">// 2. 先算左半边（返回后 p[l..mid] 已按 x 升序）</span>
+    <span class="f">solve</span>(l, mid);
+    <span class="c">// 3. 左半边 O(len) 建凸包，单指针扫右半边更新 f[id]</span>
+    <span class="f">build_hull_and_update</span>(l, mid, r);
+    <span class="c">// 4. 再算右半边</span>
+    <span class="f">solve</span>(mid + <span class="n">1</span>, r);
+    <span class="c">// 5. 按 x 升序归并 p[l..mid] 与 p[mid+1..r]</span>
+    <span class="f">merge_by_x</span>(l, mid, r);
+}</code></pre><figure class="dia dia-btree"><figcaption id="b45">CDQ 分治按时间下标中序执行：左子树按 x 归并建凸包 → 更新右子树 → 归并 x 返回上层</figcaption><svg class="btree" viewBox="0 0 408 326" width="408" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="162.0" y="73.0" text-anchor="middle">先算并按x排好</text><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M204.0 48.0 L306.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="264.0" y="73.0" text-anchor="middle">受[1,2]凸包更新后递归</text><path class="bt-edge" d="M306.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L357.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">solve(1,4)</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">1.左 solve(1,2)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">1:算x1,y1</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">2:算x2,y2</text><rect class="bt-box" x="273.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="130.0" text-anchor="middle">2.右 solve(3,4)</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">3:算x3,y3</text><rect class="bt-box" x="324.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="222.0" text-anchor="middle">4:算x4,y4</text></svg><div class="dnote">关键顺序：必须先完成左子树递归，才能用 [1,2] 已知坐标建凸包去更新 [3,4]，最后递归 [3,4] 并归并 x</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b46"><div class="tq">如果把 CDQ 分治里的三步顺序改成普通分治的『先左递归、再右递归、最后左更新右』，为什么会立刻出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会导致右半边的 DP 值以及由此计算出的决策点坐标 (x, y) 全部错误。理由：右半边第 i 个点的最终 f[i] 依赖左半边 [l, mid] 的贡献，且 i 的横纵坐标 (x_i, y_i) 又是由 f[i] 决定的；如果不等左半边先更新完右半边就直接递归右半边，右半边内部互相转移时用的都是残缺的 f 值。常见错路：套用普通三维偏序后序 CDQ 模板写进 DP 题。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b47">货币兑换模型化直线与 CDQ 线性双指针推导</b><span class="dcover" id="b48">覆盖：货币兑换上凸壳推导与 CDQ 降 log</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b49">问题：初始有现金 <code>S</code>，第 <code>i</code> 天 A、B 券单价为 <code>A<sub>i</sub>, B<sub>i</sub></code>，买入时数量比固定 <code>A : B = R<sub>i</sub> : 1</code>，每天可任意买入或卖出，求 <code>n</code> 天后最大现金（<code>n &le; 10<sup>5</sup></code>）。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b50">① 贪心全买全卖推导出线性交叉项</span></div><p id="b51">由于最优方案必然存在只用全仓买入与全仓卖出的策略，记 <code>f[j]</code> 为第 <code>j</code> 天最多现金。若在第 <code>j</code> 天把 <code>f[j]</code> 全部换成金券，可买得 B 券 <code>y<sub>j</sub> = f[j] / (A<sub>j</sub> R<sub>j</sub> + B<sub>j</sub>)</code>、A 券 <code>x<sub>j</sub> = R<sub>j</sub> y<sub>j</sub></code>。到第 <code>i</code> 天全部卖出可得 <code>A<sub>i</sub> x<sub>j</sub> + B<sub>i</sub> y<sub>j</sub></code>，故 <code>f[i] = max(f[i - 1], max<sub>j &lt; i</sub> (A<sub>i</sub> x<sub>j</sub> + B<sub>i</sub> y<sub>j</sub>))</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b52">验证：两边同除以 <code>B<sub>i</sub> &gt; 0</code> 得 <code>y<sub>j</sub> = (-A<sub>i</sub> / B<sub>i</sub>) x<sub>j</sub> + f[i] / B<sub>i</sub></code>。此时 <code>x<sub>j</sub></code> 与斜率 <code>K<sub>i</sub> = -A<sub>i</sub> / B<sub>i</sub></code> 均随汇率波动完全无序，且需要最大化截距（维护<b>上凸壳</b>）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b53">② 全局预排 K + 递归内线性拆分把 O(n log^2 n) 压到 O(n log n)</span></div><p id="b54">在分治开始前先把全部下标按 <code>K<sub>i</sub> = -A<sub>i</sub> / B<sub>i</sub></code> <b>降序</b>排好（与上凸壳边斜率递减方向一致）。每层 <code>solve(l, r)</code> 只需线性扫描当前区间，把 <code>id &le; mid</code> 放左、<code>id &gt; mid</code> 放右，即可不重新排序就保证右半边保持 <code>K</code> 降序；左半边建完上凸壳后，用一个单调右移指针 <code>ptr</code> 在 <code>O(r - l)</code> 内更新完整个右半边！</p><div class="dcheck"><b>验证 / 关键</b><p id="b55">验证：样例 <code>n = 3, S = 100</code>，三天参数 <code>(1,1,1)</code>、<code>(1,2,2)</code>、<code>(2,2,3)</code>，算得 <code>f[1] = 100</code>（<code>x=50, y=50</code>）、<code>f[2] = 150</code>（<code>x=75, y=37.5</code>）、<code>f[3] = 225.000</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b56">结论：全局按查询斜率预排 + 中序 CDQ 归并 <code>x</code>，把双不单调斜率优化从 <code>O(n log<sup>2</sup> n)</code> 压至严格 <code>O(n log n)</code>。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b57">用法 · CDQ 分治斜率优化：货币兑换最大收益</b><span class="cover" id="b58">覆盖：CDQ 分治斜率优化 / 洛谷 P4027</span></div><div class="walk-req"><b>需求</b><p id="b59">对应题目：<a href="https://www.luogu.com.cn/problem/P4027" target="_blank" rel="noopener">洛谷 P4027 [NOI2007] 货币兑换</a> <span class="badge diff">省选/NOI-</span> —— 给出 <code>n</code> 天的 A/B 券价格 <code>A<sub>i</sub>, B<sub>i</sub></code>、买入比例 <code>R<sub>i</sub></code> 与初始现金 <code>S</code>，求第 <code>n</code> 天结束时的最大现金，保留 3 位小数（<code>n &le; 10<sup>5</sup></code>）。</p></div><div class="walk-step"><div class="ws-h" id="b60"><span class="ws-n">1</span> ① CDQ 中序建上凸壳与双指针更新</div><div class="cap" id="b61">上凸壳单调指针更新核心</div><pre id="b62"><code><span class="k">int</span> top = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= mid; ++i) {
+    <span class="k">while</span> (top &gt;= <span class="n">2</span> &amp;&amp; <span class="f">slope</span>(stk[top - <span class="n">1</span>], stk[top]) &lt;= <span class="f">slope</span>(stk[top], p[i]) + EPS)
+        --top;
+    stk[++top] = p[i];
+}
+<span class="k">int</span> ptr = <span class="n">1</span>;
+<span class="k">for</span> (<span class="k">int</span> i = mid + <span class="n">1</span>; i &lt;= r; ++i) {
+    <span class="k">int</span> id = p[i];
+    <span class="k">while</span> (ptr &lt; top &amp;&amp; <span class="f">slope</span>(stk[ptr], stk[ptr + <span class="n">1</span>]) &gt;= K[id]) ++ptr;
+    <span class="k">int</span> j = stk[ptr];
+    f[id] = <span class="k">max</span>(f[id], A[id] * X[j] + B[id] * Y[j]);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b63">左半边 <code>p[l..mid]</code> 已按 <code>X</code> 升序，右半边 <code>p[mid+1..r]</code> 按 <code>K</code> 降序，因此构建上凸壳和单指针更新右半边均只需线性时间。</p></div></div><div class="walk-step"><div class="ws-h" id="b64"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b65">完整可编译代码（C++17）</div><pre id="b66"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">double</span> INF = <span class="n">1e20</span>;
+
+<span class="k">int</span> n;
+<span class="k">vector</span>&lt;<span class="k">double</span>&gt; A, B, R, K, X, Y, f;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; p, tmp, stk;
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">slope</span>(<span class="k">int</span> a, <span class="k">int</span> b) {
+    <span class="k">if</span> (<span class="f">fabs</span>(X[b] - X[a]) &lt; EPS) <span class="k">return</span> Y[b] &gt; Y[a] ? INF : -INF;
+    <span class="k">return</span> (Y[b] - Y[a]) / (X[b] - X[a]);
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l == r) {
+        f[l] = <span class="k">max</span>(f[l], f[l - <span class="n">1</span>]);
+        Y[l] = f[l] / (A[l] * R[l] + B[l]);
+        X[l] = Y[l] * R[l];
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> p1 = l, p2 = mid + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+        <span class="k">if</span> (p[i] &lt;= mid) tmp[p1++] = p[i];
+        <span class="k">else</span> tmp[p2++] = p[i];
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) p[i] = tmp[i];
+
+    <span class="f">solve</span>(l, mid);
+
+    <span class="k">int</span> top = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= mid; ++i) {
+        <span class="k">while</span> (top &gt;= <span class="n">2</span> &amp;&amp; <span class="f">slope</span>(stk[top - <span class="n">1</span>], stk[top]) &lt;= <span class="f">slope</span>(stk[top], p[i]) + EPS)
+            --top;
+        stk[++top] = p[i];
+    }
+    <span class="k">int</span> ptr = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = mid + <span class="n">1</span>; i &lt;= r; ++i) {
+        <span class="k">int</span> id = p[i];
+        <span class="k">while</span> (ptr &lt; top &amp;&amp; <span class="f">slope</span>(stk[ptr], stk[ptr + <span class="n">1</span>]) &gt;= K[id]) ++ptr;
+        <span class="k">int</span> j = stk[ptr];
+        f[id] = <span class="k">max</span>(f[id], A[id] * X[j] + B[id] * Y[j]);
+    }
+
+    <span class="f">solve</span>(mid + <span class="n">1</span>, r);
+
+    <span class="k">int</span> i = l, j = mid + <span class="n">1</span>, k = l;
+    <span class="k">while</span> (i &lt;= mid &amp;&amp; j &lt;= r) {
+        <span class="k">if</span> (X[p[i]] &lt; X[p[j]] || (<span class="f">fabs</span>(X[p[i]] - X[p[j]]) &lt; EPS &amp;&amp; Y[p[i]] &lt; Y[p[j]]))
+            tmp[k++] = p[i++];
+        <span class="k">else</span>
+            tmp[k++] = p[j++];
+    }
+    <span class="k">while</span> (i &lt;= mid) tmp[k++] = p[i++];
+    <span class="k">while</span> (j &lt;= r) tmp[k++] = p[j++];
+    <span class="k">for</span> (<span class="k">int</span> t = l; t &lt;= r; ++t) p[t] = tmp[t];
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">double</span> S;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; S)) <span class="k">return</span> <span class="n">0</span>;
+    A.<span class="f">resize</span>(n + <span class="n">1</span>); B.<span class="f">resize</span>(n + <span class="n">1</span>); R.<span class="f">resize</span>(n + <span class="n">1</span>);
+    K.<span class="f">resize</span>(n + <span class="n">1</span>); X.<span class="f">resize</span>(n + <span class="n">1</span>); Y.<span class="f">resize</span>(n + <span class="n">1</span>);
+    f.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0.0</span>);
+    p.<span class="f">resize</span>(n + <span class="n">1</span>); tmp.<span class="f">resize</span>(n + <span class="n">1</span>); stk.<span class="f">resize</span>(n + <span class="n">1</span>);
+    f[<span class="n">0</span>] = S;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; A[i] &gt;&gt; B[i] &gt;&gt; R[i];
+        K[i] = -A[i] / B[i];
+        p[i] = i;
+    }
+    <span class="k">sort</span>(p.<span class="k">begin</span>() + <span class="n">1</span>, p.<span class="k">end</span>(), [&amp;](<span class="k">int</span> u, <span class="k">int</span> v) { <span class="k">return</span> K[u] &gt; K[v]; });
+    <span class="f">solve</span>(<span class="n">1</span>, n);
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">3</span>) &lt;&lt; f[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b67">注意归并时若 <code>X</code> 几乎相等需按 <code>Y</code> 升序排列，配合 <code>slope</code> 返回 <code>+INF</code> 可在建上凸壳时把纵坐标更小的旧点自动弹出。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b68">竞赛用法：当 <code>x<sub>j</sub></code> 与 <code>k<sub>i</sub></code> 皆无单调性且转移方程含浮点数不方便离散化值域时，中序 CDQ 分治是最稳健的 <code>O(n log n)</code> 通用方案。</p><div class="tags" id="b69"><span>模型：CDQ 分治斜率优化</span> <span>O(n log n)</span> <span>坑：必须中序递归</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b70">李超线段树优化斜率 DP：直接维护一次函数族，零凸包细节</b><span class="icover" id="b71">覆盖：李超线段树优化 DP 与四种手段对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b72">把含交叉项的转移直接改写为求一组一次函数 <code>L<sub>j</sub>(x) = k<sub>j</sub> x + b<sub>j</sub></code> 在查询点 <code>x = x<sub>i</sub></code> 处的最值：<b>李超线段树</b>把每个节点代表的区间中点处占优的直线永久留在当前节点，只把在左右某一侧可能反超的劣直线继续下传，插入全局直线仅 <code>O(log V)</code>、单点查最值仅 <code>O(log V)</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b73"><b>免维护凸包与单调性</b>：完全不在乎斜率 <code>k<sub>j</sub></code> 和查询点 <code>x<sub>i</sub></code> 是否单调，直接在线插入与查询；</li><li id="b74"><b>代码极短且易与树上合并结合</b>：全长不到 35 行，还支持动态开点与线段树合并解决树形斜率优化 DP；</li><li id="b75"><b>大坐标通用</b>：若查询点 <code>x<sub>i</sub></code> 范围达 <code>10<sup>12</sup></code> 或为实数，只需离线把全部查询横坐标离散化进数组 <code>xs[1..m]</code>，在下标区间 <code>[1, m]</code> 上建李超树。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b76">基本框架：离散化最小值李超线段树</div><pre id="b77"><code><span class="c">// 最小值李超线段树（支持离散化坐标 xs[1..m]）</span>
+<span class="k">struct</span> Line { <span class="k">double</span> k, b; };
+<span class="k">double</span> <span class="f">eval</span>(<span class="k">const</span> Line&amp; L, <span class="k">int</span> idx) { <span class="k">return</span> L.k * xs[idx] + L.b; }
+<span class="k">void</span> <span class="f">insert</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, Line nw) {
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (<span class="f">eval</span>(nw, m) &lt; <span class="f">eval</span>(tr[p], m)) <span class="k">swap</span>(tr[p], nw);
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">if</span> (<span class="f">eval</span>(nw, l) &lt; <span class="f">eval</span>(tr[p], l)) <span class="f">insert</span>(p &lt;&lt; <span class="n">1</span>, l, m, nw);
+    <span class="k">if</span> (<span class="f">eval</span>(nw, r) &lt; <span class="f">eval</span>(tr[p], r)) <span class="f">insert</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, nw);
+}
+<span class="k">double</span> <span class="f">query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">double</span> res = <span class="f">eval</span>(tr[p], pos);
+    <span class="k">if</span> (l == r) <span class="k">return</span> res;
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= m) <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span>, l, m, pos));
+    <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, pos));
+}</code></pre><figure class="dia dia-compare"><figcaption id="b78">四种斜率优化维护手段选型对照（从单调到全无序）</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">单调队列 / 凸包二分</div><ul><li id="b79">单调队列：x、k 双单调，O(n) 常数最小</li><li id="b80">凸包二分：x 单调、k 不单调，O(n log n) 代码极短</li><li id="b81">两者均无法直接处理 x 不单调情形</li></ul></div><div class="dcmp r"><div class="dcmp-h">CDQ 分治 / 李超线段树</div><ul><li id="b82">CDQ 分治：x、k 均不单调，离线 O(n log n)，不依赖值域</li><li id="b83">李超线段树：x、k 均不单调，在线 O(n log V)，代码最简且可合并</li><li id="b84">全局插直线无额外 log，考场容错率最高</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b85"><div class="tq">在李超线段树的 insert 中，为什么只把中点落败的直线向左右两个子区间中『至多一侧』递归，而不会两侧同时递归导致退化为 O(V)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：两条不同直线至多有一个交点，因此在中点落败的一方至多只能在左端点或右端点中的一侧反超。理由：设原直线与新直线在 m 处满足旧优新劣，若在左端点 l 处新直线更优，说明交点必在 [l, m) 内，那么在 m 右侧两条直线已彻底分开，右端点 r 处新直线必定更劣，绝不会进入右子树递归；故每条全局直线至多沿一条根到叶的路径下传 O(log V) 层。常见错路：漏写 l == r 递归出口或对线段区间修改忘记先拆分 O(log V) 个覆盖节点。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b86">用法 · 离散化李超线段树优化 DP：基站建设最小费用</b><span class="cover" id="b87">覆盖：李超线段树优化 DP / 洛谷 P2497</span></div><div class="walk-req"><b>需求</b><p id="b88">对应题目：<a href="https://www.luogu.com.cn/problem/P2497" target="_blank" rel="noopener">洛谷 P2497 [SDOI2012] 基站建设</a> <span class="badge diff">省选/NOI-</span> —— 直线上有 <code>n</code> 个基站按坐标 <code>x<sub>i</sub></code> 升序排列（1 号为移动公司），发射半径 <code>r<sub>i</sub></code>、启动费 <code>v<sub>i</sub></code>；<code>i</code> 从左侧 <code>j</code>（<code>x<sub>j</sub> &lt; x<sub>i</sub></code>）接收信号需令两切地圆外切并支付 <code>&radic;r&prime;<sub>i</sub></code>，求信号传到坐标 <code>m</code> 的最小总费用，保留 3 位小数（<code>n &le; 5 &times; 10<sup>4</sup></code>）。</p></div><div class="walk-step"><div class="ws-h" id="b89"><span class="ws-n">1</span> ① 两圆外切几何化简与直线构造</div><div class="cap" id="b90">几何化简为一次函数插进李超树</div><pre id="b91"><code><span class="c">// 切地两圆外切：(r'_i + r_j)^2 = (r'_i - r_j)^2 + (x_i - x_j)^2</span>
+<span class="c">// 化简得 r'_i = (x_i - x_j)^2 / (4 * r_j)，附加费 sqrt(r'_i) = (x_i - x_j) / (2 * sqrt(r_j))</span>
+<span class="c">// 故 f[i] = v[i] + min_{j &lt; i} { (1 / (2*sqrt(r_j))) * x_i + (f[j] - x_j / (2*sqrt(r_j))) }</span>
+<span class="k">double</span> kj = <span class="n">1.0</span> / (<span class="n">2.0</span> * <span class="k">sqrt</span>((<span class="k">double</span>)r[j]));
+<span class="k">double</span> bj = f[j] - kj * (<span class="k">double</span>)x[j];
+<span class="f">insert</span>(<span class="n">1</span>, <span class="n">1</span>, U, {kj, bj});</code></pre><div class="ws-why"><b>为什么</b><p id="b92">每个已连通基站 <code>j</code> 直接对应一条一次函数 <code>k<sub>j</sub> x + b<sub>j</sub></code>，斜率 <code>k<sub>j</sub></code> 无单调性；对所有 <code>x<sub>i</sub></code> 离散化后插入李超树，查询单点 <code>pos[i]</code> 即得最优前驱。</p></div></div><div class="walk-step"><div class="ws-h" id="b93"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b94">完整可编译代码（C++17）</div><pre id="b95"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">double</span> INF = <span class="n">1e30</span>;
+
+<span class="k">struct</span> Line {
+    <span class="k">double</span> k, b;
+};
+
+<span class="k">vector</span>&lt;<span class="k">double</span>&gt; xs;
+<span class="k">vector</span>&lt;Line&gt; tr;
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">eval</span>(<span class="k">const</span> Line&amp; L, <span class="k">int</span> idx) {
+    <span class="k">return</span> L.k * xs[idx] + L.b;
+}
+
+<span class="k">void</span> <span class="f">insert</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, Line nw) {
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (<span class="f">eval</span>(nw, m) &lt; <span class="f">eval</span>(tr[p], m)) <span class="k">swap</span>(tr[p], nw);
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">if</span> (<span class="f">eval</span>(nw, l) &lt; <span class="f">eval</span>(tr[p], l)) <span class="f">insert</span>(p &lt;&lt; <span class="n">1</span>, l, m, nw);
+    <span class="k">else</span> <span class="k">if</span> (<span class="f">eval</span>(nw, r) &lt; <span class="f">eval</span>(tr[p], r)) <span class="f">insert</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, nw);
+}
+
+<span class="k">double</span> <span class="f">query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">double</span> res = <span class="f">eval</span>(tr[p], pos);
+    <span class="k">if</span> (l == r) <span class="k">return</span> res;
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= m) <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span>, l, m, pos));
+    <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, pos));
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">long</span> <span class="k">long</span> mPos;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; mPos)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">x</span>(n + <span class="n">1</span>), <span class="f">r</span>(n + <span class="n">1</span>), <span class="f">v</span>(n + <span class="n">1</span>);
+    xs.<span class="f">assign</span>(<span class="n">1</span>, <span class="n">0.0</span>); <span class="c">// 1-indexed 占位，使下标严格对齐 [1, U]</span>
+    xs.<span class="f">reserve</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; x[i] &gt;&gt; r[i] &gt;&gt; v[i];
+        xs.<span class="k">push_back</span>((<span class="k">double</span>)x[i]);
+    }
+    <span class="k">sort</span>(xs.<span class="k">begin</span>() + <span class="n">1</span>, xs.<span class="k">end</span>());
+    xs.<span class="f">erase</span>(<span class="k">unique</span>(xs.<span class="k">begin</span>() + <span class="n">1</span>, xs.<span class="k">end</span>()), xs.<span class="k">end</span>());
+    <span class="k">int</span> U = <span class="k">int</span>(xs.<span class="k">size</span>()) - <span class="n">1</span>;
+    tr.<span class="f">assign</span>(<span class="n">4</span> * U + <span class="n">4</span>, {<span class="n">0.0</span>, INF});
+
+    <span class="k">vector</span>&lt;<span class="k">double</span>&gt; <span class="f">f</span>(n + <span class="n">1</span>, INF);
+    f[<span class="n">1</span>] = (<span class="k">double</span>)v[<span class="n">1</span>];
+    <span class="k">auto</span> add_line = [&amp;](<span class="k">int</span> j) {
+        <span class="k">if</span> (f[j] &gt;= INF / <span class="n">2</span>) <span class="k">return</span>;
+        <span class="k">double</span> kj = <span class="n">1.0</span> / (<span class="n">2.0</span> * <span class="k">sqrt</span>((<span class="k">double</span>)r[j]));
+        <span class="k">double</span> bj = f[j] - kj * (<span class="k">double</span>)x[j];
+        <span class="f">insert</span>(<span class="n">1</span>, <span class="n">1</span>, U, {kj, bj});
+    };
+    <span class="k">int</span> cur = <span class="n">1</span>;
+    <span class="k">while</span> (cur &lt;= n) {
+        <span class="k">int</span> nxt = cur;
+        <span class="k">while</span> (nxt &lt;= n &amp;&amp; x[nxt] == x[cur]) ++nxt;
+        <span class="k">if</span> (cur &gt; <span class="n">1</span>) {
+            <span class="k">int</span> pos = <span class="k">int</span>(<span class="k">lower_bound</span>(xs.<span class="k">begin</span>() + <span class="n">1</span>, xs.<span class="k">end</span>(), (<span class="k">double</span>)x[cur]) - xs.<span class="k">begin</span>());
+            <span class="k">double</span> best = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, U, pos);
+            <span class="k">for</span> (<span class="k">int</span> i = cur; i &lt; nxt; ++i)
+                f[i] = best + (<span class="k">double</span>)v[i];
+        }
+        <span class="k">for</span> (<span class="k">int</span> i = cur; i &lt; nxt; ++i) <span class="f">add_line</span>(i);
+        cur = nxt;
+    }
+    <span class="k">double</span> ans = INF;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">if</span> (x[i] + r[i] &gt;= mPos) ans = <span class="k">min</span>(ans, f[i]);
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">3</span>) &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b96">按相同坐标 <code>x</code> 成批先查后插，严格满足「只能从 <code>x<sub>j</sub> &lt; x<sub>i</sub></code> 接收信号」的题意；<code>xs</code> 在 0 号位占位，确保离散化下标 <code>pos</code> 与李超线段树根区间 <code>[1, U]</code> 严格 1-based 对齐，总时间 <code>O(n log n)</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b97">竞赛用法：当斜率优化能直接写成 <code>min/max(k<sub>j</sub> x<sub>i</sub> + b<sub>j</sub>)</code> 且 <code>x<sub>i</sub></code> 已知离线时，离散化 + 李超线段树通常比 CDQ 分治更短、更快写出。</p><div class="tags" id="b98"><span>模型：李超线段树优化 DP</span> <span>O(n log n)</span> <span>坑：离散化下标对齐</span></div></div></div><div class="box warn"><div class="t" id="b99">这一节最容易犯的 4 个错</div><p id="b100"><b>错 1（凸包二分漏掉端点或越界）：</b>右边界写成 <code>t - 1</code> 会漏选队尾 <code>q[t]</code>；写成 <code>l &le; r</code> 会在 <code>m == t</code> 时访问 <code>q[t + 1]</code> 越界。</p><p id="b101"><b>错 2（CDQ 分治未用中序遍历）：</b>先递归完右半边再做左更新右，导致右半边内部转移读取到尚未更新的残缺 DP 值。</p><p id="b102"><b>错 3（李超树节点初值未设哨兵直线）：</b>最小值李超树节点必须初始化为 <code>{0, +INF}</code>（最大值设为 <code>{0, -INF}</code>），若默认初始化为 <code>{0, 0}</code> 会把所有正截距直线全部挡掉。</p><p id="b103"><b>错 4（离散化 0-based 与 1-based 混用）：</b>把 <code>lower_bound - xs.begin()</code>（范围 <code>0..U - 1</code>）直接传给建在 <code>[1, U]</code> 上的李超树，会导致所有查询左偏一格甚至越界。</p></div><div class="reproduce"><div class="rt" id="b104">自己动手复现</div><p id="b105">分别用「凸包二分」「CDQ 分治」「李超线段树」三种方式独立实现同一道随机生成的斜率优化 DP，并对拍 1000 组检验结果完全一致。</p><p id="b106">测一测当数据规模 n = 10^5 时，三种写法在本地开启 -O2 后的运行耗时与内存占用，感受常数差异。</p></div><div class="mathcard"><div class="mt" id="b107">数学补给 · 数学补给：CDQ 分治与李超线段树的复杂度精算</div><p id="b108">在 CDQ 分治中，若每层都调用 <code>std::sort</code> 按 <code>x</code> 或 <code>K</code> 排序，递归式为 <code>T(n) = 2 T(n / 2) + O(n log n)</code>，主定理给出 <code>O(n log<sup>2</sup> n)</code>；而采用「入口预排一次 <code>K</code> + 层内线性拆分 + 层尾归并 <code>x</code>」后，递推式变为 <code>T(n) = 2 T(n / 2) + O(n)</code>，直接落回严格 <code>O(n log n)</code>。</p><p id="b109">李超线段树在全局插入直线时，每次调用至多向单侧递归 1 次，单次插线 <code>O(log V)</code>、单点查询 <code>O(log V)</code>；若需树上李超线段树合并（如挑战 2），每次把节点 <code>v</code> 合并进 <code>u</code> 会把 <code>v</code> 节点的直线重新插入 <code>u</code> 所在区间，由于每条直线每下沉一层深度加 1 且总树高 <code>log V</code>，均摊势能保证总插入深度不超过 <code>O(n log V)</code>，全树合并总复杂度仍为 <code>O(n log V)</code>。</p></div><div class="box tip"><div class="t" id="b110">自测：能全部回答再进下一节</div><ul><li id="b111">看到任意斜率优化 DP 方程，能在 30 秒内判断该选单调队列、凸包二分、CDQ 分治还是李超线段树。</li><li id="b112">能独立写出不依赖平衡树的中序 O(n log n) CDQ 分治维护凸包代码。</li><li id="b113">能默写 30 行值域/离散化李超线段树，以及支持树形斜率优化的动态开点李超树合并。</li></ul></div><div class="challenge"><div class="ct" id="b114">挑战题 · [CEOI 2017] Building Bridges</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b115">洛谷 P4655</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4655" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b116">有 <code>n</code> 根柱子，高度 <code>h<sub>1..n</sub></code>，拆除代价 <code>w<sub>1..n</sub></code>（<code>w<sub>i</sub></code> 可负）。需建若干座桥把 1 号与 <code>n</code> 号柱连通，在 <code>j</code> 与 <code>i</code> 间建桥费用为 <code>(h<sub>i</sub> - h<sub>j</sub>)<sup>2</sup></code>，未连桥的柱子必须全部拆除，求最小总代价（<code>2 &le; n &le; 10<sup>5</sup></code>，<code>0 &le; h<sub>i</sub> &le; 10<sup>6</sup></code>，<code>|w<sub>i</sub>| &le; 10<sup>7</sup></code>）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b117">设总拆除代价 sw[n] = sum(w_1..w_n)，保留柱子等价于在总拆除代价里减去它的 w_i，从而把拆柱子费用折成前缀和差值。</p><p id="b118">展开 (h_i - h_j)^2 后 h_j 与 h_i 均不单调，但值域 h_i 在 [0, 10^6] 之间，极其适合直接上值域李超线段树！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b119"><b>化简方程</b>：记前缀和 sw[i] = sum(w_1..w_i)，f[i] 为连通 1..i 且保留第 i 根柱子时的最小总代价（已计入 1..i 中间所有被拆柱子的代价），初值 f[1] = 0。转移：f[i] = min_{1 <= j < i} { f[j] + (h[i] - h[j])^2 + sw[i - 1] - sw[j] }。</p><p id="b120"><b>写成一次函数</b>：展开得 f[i] = h[i]^2 + sw[i - 1] + min_{j < i} { (-2 * h[j]) * h[i] + (f[j] + h[j]^2 - sw[j]) }。</p><p id="b121"><b>值域李超线段树</b>：每个决策 j 对应直线 k_j = -2 * h[j]、b_j = f[j] + h[j]^2 - sw[j]；在值域 [0, 10^6] 上建最小值李超线段树，每次先查 h[i] 处最小值算出 f[i]，再插入直线 j = i。总时间 O(n log H)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b122">参考代码</div><pre id="b123"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">int</span> MAXH = <span class="n">1000000</span>;
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">struct</span> Line {
+    <span class="k">long</span> <span class="k">long</span> k, b;
+    <span class="k">long</span> <span class="k">long</span> <span class="f">eval</span>(<span class="k">long</span> <span class="k">long</span> x) <span class="k">const</span> { <span class="k">return</span> k * x + b; }
+};
+
+Line tr[<span class="n">4</span> * (MAXH + <span class="n">5</span>)];
+<span class="k">bool</span> has[<span class="n">4</span> * (MAXH + <span class="n">5</span>)];
+
+<span class="k">void</span> <span class="f">insert</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, Line nw) {
+    <span class="k">if</span> (!has[p]) {
+        has[p] = <span class="k">true</span>;
+        tr[p] = nw;
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (nw.<span class="f">eval</span>(m) &lt; tr[p].<span class="f">eval</span>(m)) <span class="k">swap</span>(tr[p], nw);
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">if</span> (nw.<span class="f">eval</span>(l) &lt; tr[p].<span class="f">eval</span>(l)) <span class="f">insert</span>(p &lt;&lt; <span class="n">1</span>, l, m, nw);
+    <span class="k">else</span> <span class="k">if</span> (nw.<span class="f">eval</span>(r) &lt; tr[p].<span class="f">eval</span>(r)) <span class="f">insert</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, nw);
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> x) {
+    <span class="k">long</span> <span class="k">long</span> res = has[p] ? tr[p].<span class="f">eval</span>(x) : INF;
+    <span class="k">if</span> (l == r) <span class="k">return</span> res;
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (x &lt;= m) <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span>, l, m, x));
+    <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, m + <span class="n">1</span>, r, x));
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">h</span>(n + <span class="n">1</span>), <span class="f">w</span>(n + <span class="n">1</span>), <span class="f">sw</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">f</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; h[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; w[i];
+        sw[i] = sw[i - <span class="n">1</span>] + w[i];
+    }
+    f[<span class="n">1</span>] = <span class="n">0</span>;
+    <span class="f">insert</span>(<span class="n">1</span>, <span class="n">0</span>, MAXH, {-<span class="n">2</span> * h[<span class="n">1</span>], f[<span class="n">1</span>] + h[<span class="n">1</span>] * h[<span class="n">1</span>] - sw[<span class="n">1</span>]});
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> best = <span class="f">query</span>(<span class="n">1</span>, <span class="n">0</span>, MAXH, (<span class="k">int</span>)h[i]);
+        f[i] = h[i] * h[i] + sw[i - <span class="n">1</span>] + best;
+        <span class="f">insert</span>(<span class="n">1</span>, <span class="n">0</span>, MAXH, {-<span class="n">2</span> * h[i], f[i] + h[i] * h[i] - sw[i]});
+    }
+    <span class="k">cout</span> &lt;&lt; f[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b124">关键片段拆解</div><table class="lines"><thead><tr><th id="b125">片段</th><th id="b126">作用</th></tr></thead><tbody><tr><td id="b127"><code>bool has[...] 标记空节点</code></td><td id="b128">避免给空节点填 {0, INF} 后在 eval 时参与溢出判断，空节点直接接管新直线返回。</td></tr><tr><td id="b129"><code>insert(1, 0, MAXH, ...)</code></td><td id="b130">注意题目允许 h_i = 0，因此值域左端点必须从 0 开始而非 1。</td></tr></tbody></table><div class="box warn"><div class="t" id="b131">这题最容易错的地方</div><ul><li id="b132">值域左端点写成 1 导致 h_i = 0 时越界或漏查。</li><li id="b133">转移中漏写 f[1] = 0 对应的初始直线插入，或把 sw[i - 1] - sw[j] 错写成 sw[i] - sw[j]（多算了保留柱子 i 的拆除费）。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b134">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b135">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b136">挑战 2 · Escape Through Leaf</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b137">洛谷 CF932F</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/CF932F" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b138">（Codeforces 英文真题）给定一棵以 <code>1</code> 为根的 <code>n</code> 个节点有根树，每个节点有权值 <code>a<sub>i</sub>, b<sub>i</sub></code>。每次可从节点 <code>u</code> 跳到其子树内任意不同节点 <code>v</code>，花费为 <code>a<sub>u</sub> &times; b<sub>v</sub></code>。求每个节点跳到任意叶子节点的最小总花费（叶子本身为 <code>0</code>；根节点即使度数为 1 也不算叶子）。数据范围：<code>2 &le; n &le; 10<sup>5</sup></code>，<code>-10<sup>5</sup> &le; a<sub>i</sub>, b<sub>i</sub> &le; 10<sup>5</sup></code>。</p></div><div class="cap" id="b139">样例</div><div class="csample">输入：
+3
+2 10 -1
+7 -7 5
+2 3
+2 1
+
+输出：
+10 50 0</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b140">写出树形 DP 转移：对非叶子 u，dp[u] = min_{v in sub(u), v != u} { b[v] * a[u] + dp[v] }，每个子树节点 v 恰好贡献一条直线 y = b[v] * x + dp[v]。</p><p id="b141">对每个子树维护一棵动态开点李超线段树（值域 [-10^5, 10^5]），DFS 回溯时把所有儿子的李超树合并到父节点上！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b142"><b>树上斜率优化</b>：节点 u 的最优跳跃目标 v 分布在 u 的整个子树中，转移式 dp[u] = min(b[v] * a[u] + dp[v]) 本质是在子树直线集合里查询 x = a[u] 的最小值。</p><p id="b143"><b>动态开点李超线段树合并</b>：为每个节点 u 开一棵动态开点李超树 rt[u]（值域 [-10^5, 10^5]）。DFS 先遍历全部儿子 c，将 rt[c] 合并入 rt[u]：合并两节点 p, q 时若某侧为空直接返回另一侧，否则递归合并左右子树并把 tr[q] 插入 p 节点所在区间。</p><p id="b144"><b>复杂度</b>：合并完所有儿子后，若 u 非叶子则查询 a[u] 处最小值得到 dp[u]；最后把直线 (b[u], dp[u]) 插入 rt[u]。势能分析保证全树总复杂度 O(n log V)，空间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b145">参考代码</div><pre id="b146"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">int</span> LMIN = -<span class="n">100000</span>;
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">int</span> LMAX = <span class="n">100000</span>;
+<span class="k">static</span> <span class="k">constexpr</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">struct</span> Line {
+    <span class="k">long</span> <span class="k">long</span> k, b;
+    <span class="k">long</span> <span class="k">long</span> <span class="f">eval</span>(<span class="k">long</span> <span class="k">long</span> x) <span class="k">const</span> { <span class="k">return</span> k * x + b; }
+};
+
+<span class="k">struct</span> Node {
+    <span class="k">int</span> ls = <span class="n">0</span>, rs = <span class="n">0</span>;
+    Line ln{<span class="n">0</span>, INF};
+};
+
+<span class="k">vector</span>&lt;Node&gt; tr;
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; adj;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; a, b, dp;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; rt;
+
+<span class="k">int</span> <span class="f">new_node</span>(<span class="k">const</span> Line&amp; ln) {
+    tr.<span class="k">push_back</span>({<span class="n">0</span>, <span class="n">0</span>, ln});
+    <span class="k">return</span> <span class="k">int</span>(tr.<span class="k">size</span>()) - <span class="n">1</span>;
+}
+
+<span class="k">int</span> <span class="f">insert</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, Line nw) {
+    <span class="k">if</span> (!p) <span class="k">return</span> <span class="f">new_node</span>(nw);
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (nw.<span class="f">eval</span>(m) &lt; tr[p].ln.<span class="f">eval</span>(m)) <span class="k">swap</span>(tr[p].ln, nw);
+    <span class="k">if</span> (l == r) <span class="k">return</span> p;
+    <span class="k">if</span> (nw.<span class="f">eval</span>(l) &lt; tr[p].ln.<span class="f">eval</span>(l)) {
+        <span class="k">int</span> c = <span class="f">insert</span>(tr[p].ls, l, m, nw);
+        tr[p].ls = c;
+    } <span class="k">else</span> <span class="k">if</span> (nw.<span class="f">eval</span>(r) &lt; tr[p].ln.<span class="f">eval</span>(r)) {
+        <span class="k">int</span> c = <span class="f">insert</span>(tr[p].rs, m + <span class="n">1</span>, r, nw);
+        tr[p].rs = c;
+    }
+    <span class="k">return</span> p;
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> p, <span class="k">int</span> q, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!p || !q) <span class="k">return</span> p | q;
+    <span class="k">if</span> (l == r) {
+        <span class="k">if</span> (tr[q].ln.<span class="f">eval</span>(l) &lt; tr[p].ln.<span class="f">eval</span>(l)) tr[p].ln = tr[q].ln;
+        <span class="k">return</span> p;
+    }
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> lc = <span class="f">merge_tree</span>(tr[p].ls, tr[q].ls, l, m);
+    <span class="k">int</span> rc = <span class="f">merge_tree</span>(tr[p].rs, tr[q].rs, m + <span class="n">1</span>, r);
+    tr[p].ls = lc;
+    tr[p].rs = rc;
+    Line qln = tr[q].ln;
+    <span class="k">return</span> <span class="f">insert</span>(p, l, r, qln);
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> x) {
+    <span class="k">if</span> (!p) <span class="k">return</span> INF;
+    <span class="k">long</span> <span class="k">long</span> res = tr[p].ln.<span class="f">eval</span>(x);
+    <span class="k">if</span> (l == r) <span class="k">return</span> res;
+    <span class="k">int</span> m = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (x &lt;= m) <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(tr[p].ls, l, m, x));
+    <span class="k">return</span> <span class="k">min</span>(res, <span class="f">query</span>(tr[p].rs, m + <span class="n">1</span>, r, x));
+}
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> fa) {
+    <span class="k">bool</span> is_leaf = <span class="k">true</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v == fa) <span class="k">continue</span>;
+        is_leaf = <span class="k">false</span>;
+        <span class="f">dfs</span>(v, u);
+        rt[u] = <span class="f">merge_tree</span>(rt[u], rt[v], LMIN, LMAX);
+    }
+    dp[u] = is_leaf ? <span class="n">0</span> : <span class="f">query</span>(rt[u], LMIN, LMAX, (<span class="k">int</span>)a[u]);
+    rt[u] = <span class="f">insert</span>(rt[u], LMIN, LMAX, {b[u], dp[u]});
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    a.<span class="f">resize</span>(n + <span class="n">1</span>); b.<span class="f">resize</span>(n + <span class="n">1</span>); dp.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    adj.<span class="f">assign</span>(n + <span class="n">1</span>, {}); rt.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    tr.<span class="f">reserve</span>(n * <span class="n">4</span>);
+    tr.<span class="k">push_back</span>(Node{}); <span class="c">// 0 号空节点占位</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; b[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        adj[u].<span class="k">push_back</span>(v);
+        adj[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (i &gt; <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+        <span class="k">cout</span> &lt;&lt; dp[i];
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b147">关键片段拆解</div><table class="lines"><thead><tr><th id="b148">片段</th><th id="b149">作用</th></tr></thead><tbody><tr><td id="b150"><code>int m = (l + r) &gt;&gt; 1;</code></td><td id="b151">算术右移在负区间 [-100000, 100000] 下严格向下取整（如 (-1) >> 1 == -1），保证 [l, m] 与 [m + 1, r] 永不死循环，切忌用 (l + r) / 2。</td></tr><tr><td id="b152"><code>int c = insert(tr[p].ls, ...); tr[p].ls = c;</code></td><td id="b153">先用局部变量接收新节点下标再写回 tr[p]，避免 vector 动态扩容导致对 tr[p].ls 的引用悬空。</td></tr></tbody></table><div class="box warn"><div class="t" id="b154">这题最容易错的地方</div><ul><li id="b155">在含负坐标的值域 [-10^5, 10^5] 中写 (l + r) / 2，C++ 向零取整会使 [-1, 0] 算出 m = 0 导致无限递归栈溢出，必须用 (l + r) >> 1。</li><li id="b156">用 vector<Node> 存动态开点树且传入 tr[p].ls 的引用，若 push_back 触发扩容会使引用悬空崩溃；要么改为静态数组，要么在 insert 中先用局部 int 接返回值再赋值。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b157">延伸阅读 / 参考</div><ul><li id="b158">OI Wiki · 李超线段树与斜率优化</li><li id="b159">OI Wiki · CDQ 分治优化 DP</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">突破单调队列的双单调限制，系统掌握凸包二分、中序 O(n log n) CDQ 分治与李超线段树（含离散化与树上合并），覆盖全部斜率优化场景。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 凸包上二分：横坐标仍单调、查询斜率任意波动时的 O(n log n) 解法</a><a class="rt-i lv1" href="#b13" data-t="b13">推导 · 任务安排费用提前计算与等横坐标防除零推导</a><a class="rt-i lv1" href="#b24" data-t="b24">落地 · 凸包二分落地：任务安排（含负耗时）</a><a class="rt-i lv1" href="#b37" data-t="b37">说明 · CDQ 分治维护凸包：当横坐标 x_j 与斜率 k_i 均不单调时</a><a class="rt-i lv1" href="#b47" data-t="b47">推导 · 货币兑换模型化直线与 CDQ 线性双指针推导</a><a class="rt-i lv1" href="#b57" data-t="b57">落地 · 用法 · CDQ 分治斜率优化：货币兑换最大收益</a><a class="rt-i lv1" href="#b70" data-t="b70">说明 · 李超线段树优化斜率 DP：直接维护一次函数族，零凸包细节</a><a class="rt-i lv1" href="#b86" data-t="b86">落地 · 用法 · 离散化李超线段树优化 DP：基站建设最小费用</a><a class="rt-i lv2" href="#b99" data-t="b99">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b104" data-t="b104">自己动手复现</a><a class="rt-i lv1" href="#b107" data-t="b107">数学补给 · 数学补给：CDQ 分治与李超线段树的复杂度精算</a><a class="rt-i lv2" href="#b110" data-t="b110">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b114" data-t="b114">挑战题 · [CEOI 2017] Building Bridges</a><a class="rt-i lv1" href="#b136" data-t="b136">挑战 2 · Escape Through Leaf</a><a class="rt-i lv2" href="#b157" data-t="b157">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="135.html">← 135 DP 优化（三）：斜率优化（单调队列与凸包维护）</a><a href="137.html">137 DP 优化（五）：决策单调性与四边形不等式优化 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

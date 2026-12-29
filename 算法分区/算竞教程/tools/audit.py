@@ -177,9 +177,10 @@ def code_blocks(lesson):
 
 def main():
     metas = {m["id"]: m for m in curriculum.all_lessons()}
+    target_ids = [int(x) for x in sys.argv[1:]] or sorted(metas)
     issues = []
     total_code = 0
-    for lid in sorted(metas):
+    for lid in target_ids:
         path = os.path.join(HERE, "lessons", "l%02d.py" % lid)
         if not os.path.exists(path):
             issues.append((lid, "缺少文件", path))
@@ -200,11 +201,18 @@ def main():
         blocks = L.get("sections", [])
         def _flat(bs):
             out = []
-            for b in bs:
+            for b in bs or []:
                 if isinstance(b, dict):
                     out.append(b.get("kind"))
-                    if b.get("blocks"):
-                        out.extend(_flat(b["blocks"]))
+                    for key in ("blocks", "statement", "req", "problem", "end", "oi",
+                                "what", "can", "frame"):
+                        if b.get(key):
+                            out.extend(_flat(b[key]))
+                    for st in b.get("steps") or []:
+                        if isinstance(st, (tuple, list)):
+                            for part in st[1:3]:
+                                if part:
+                                    out.extend(_flat(part))
             return out
         kinds = _flat(blocks)
         if metas[lid]["kind"] == "lesson":
@@ -227,7 +235,7 @@ def main():
                 for b in bs or []:
                     if not isinstance(b, dict):
                         continue
-                    if b.get("kind") in ("derive", "walk"):
+                    if b.get("kind") in ("intro_card", "derive", "walk"):
                         n += len(b.get("think") or [])
                     if b.get("blocks"):
                         n += _card_think(b["blocks"])
@@ -264,7 +272,7 @@ def main():
         if len(blob) < 2500:
             issues.append((lid, "正文偏短 %d 字" % len(blob), ""))
 
-    print("检查了 %d 节，代码块 %d 个，问题 %d 条" % (len(metas), total_code, len(issues)))
+    print("检查了 %d 节，代码块 %d 个，问题 %d 条" % (len(target_ids), total_code, len(issues)))
     for it in issues:
         print("  [%02d] %s %s" % it)
 

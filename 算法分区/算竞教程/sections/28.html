@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>双端队列与优先队列 · 算竞教程</title>
-<meta name="description" content="把 BFS 的 queue 拆成两种新工具：deque 用两端插入把 0-1 BFS 做到 O(V+E)，priority_queue 用堆顶取最值解决多路归并与 Top-K。重点在“队头最小”的不变式与比较器方向。">
+<title>遗传算法与元启发式搜索拓展 · 算竞教程</title>
+<meta name="description" content="掌握遗传算法种群进化、排列 OX 交叉、实数编码与模因局部精调，建立元启发式搜索（退火/遗传/禁忌/束搜索）的竞赛选型能力。">
 <link rel="stylesheet" href="../assets/style.css">
 <script>(function () { try { var t = localStorage.getItem('ac.theme');
 if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
@@ -13,277 +13,565 @@ document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
   <a href="../index.html">← 目录</a>
   <span class="spacer"></span>
   <span id="pageMark" class="page-mark"></span>
-  <span>第 28 / 60 节</span>
+  <span>第 28 / 162 节</span>
   <span class="spacer"></span>
-  <a href="../index.html">全部 60 节</a>
+  <a href="../index.html">全部 162 节</a>
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>28 · 双端队列与优先队列</h1><div class="sub">把 BFS 的 queue 拆成两种新工具：deque 用两端插入把 0-1 BFS 做到 O(V+E)，priority_queue 用堆顶取最值解决多路归并与 Top-K。重点在“队头最小”的不变式与比较器方向。</div><div class="meta"><span class="badge diff">普及/提高-</span><span>预计 60 分钟</span><span>deque</span><span>priority_queue</span><span>0-1 BFS</span></div><p id="b0">第 26 节的 BFS 只有一条规矩：所有点<b>从队尾进、从队头出</b>。这条规矩之所以对，是因为每条边的长度都等于 1 —— 先被发现的点一定不比后发现的远。可一旦边权出现 0，这个前提就断了：一个点是绕了三步才发现的，距离却可能和第一步就发现的点一样。<b>“第几层”不再等于“多远”</b>，所以要换容器。</p><p id="b1">本节的另一半内容方向刚好相反：有些问题根本不关心先后顺序，只关心<b>“当前最小的是谁”</b>。这时用 <code>priority_queue</code>（二叉堆），每次取最值 O(log n)，付出的代价是彻底放弃顺序。</p><div class="quote" id="b2">三种容器，三种规矩：queue 守顺序，deque 守“距离只差 0 或 1”，priority_queue 守“堆顶最值”。选错了不是慢一点，是答案错。</div><table><thead><tr><th id="b3">容器</th><th id="b4">元素怎么进出</th><th id="b5">能拿到什么</th><th id="b6">单次代价</th><th id="b7">用在哪种题上</th></tr></thead><tbody><tr><td id="b8">queue&lt;int&gt;</td><td id="b9">队尾进、队头出</td><td id="b10">最旧的元素</td><td id="b11">O(1)</td><td id="b12">边权全为 1 的 BFS、按层扩散</td></tr><tr><td id="b13">deque&lt;int&gt;</td><td id="b14">两端都能进、两端都能出</td><td id="b15">最旧的和最新的</td><td id="b16">O(1)</td><td id="b17">0-1 BFS、滑动窗口最值（第 19 节）</td></tr><tr><td id="b18">priority_queue&lt;int&gt;</td><td id="b19">随便进、只能从堆顶出</td><td id="b20">当前最大/最小</td><td id="b21">O(log n)</td><td id="b22">每步取当前最优、多路归并、Top-K</td></tr></tbody></table><p id="b23">表里只有 deque 那一行是新的容器，另外两个前面都见过。</p><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b24">deque：两端都能 O(1) 进出的队列</b><span class="dcover">覆盖：deque / 两端操作 / 0-1 BFS / 内存分段</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b25">上一节的 BFS 只有一条规矩：所有点从队尾进、从队头出。这条规矩之所以对，是因为每条边的长度都等于 1——先被发现的点一定不比后发现的远。</p><p id="b26">可一旦边权出现 0，这个前提就断了：一个点绕了三步才被发现，距离却可能和第一步就发现的点一样。<b>“第几层”不再等于“多远”</b>，队列的先进先出会把距离搞乱。</p><p id="b27">问题出在“只能从队尾进”。如果一个新点的距离和当前点相同（边权 0），它应该排在队头、马上被处理；如果距离 +1（边权 1），它才该排到队尾。有没有一种容器，两端都能进、两端都能出？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">两端都能进出，而且都是 O(1)</span></div><p id="b28">deque（双端队列）就是这样一个容器：<code>push_back / push_front</code> 两端都能进，<code>pop_back / pop_front</code> 两端都能出，四个动作都是 O(1)。</p><div class="cap" id="b29">两端操作</div><pre id="b30"><code>deque&lt;<span class="k">int</span>&gt; dq;
-dq.<span class="k">push_back</span>(<span class="n">1</span>);     <span class="c">// [1]</span>
-dq.<span class="k">push_back</span>(<span class="n">2</span>);     <span class="c">// [1, 2]</span>
-dq.<span class="f">push_front</span>(<span class="n">0</span>);    <span class="c">// [0, 1, 2]      只有 deque 能这么干</span>
-<span class="k">cout</span> &lt;&lt; dq.<span class="f">front</span>() &lt;&lt; dq.<span class="f">back</span>();        <span class="c">// 02</span>
-dq.<span class="f">pop_front</span>();      <span class="c">// [1, 2]</span>
-dq.<span class="k">pop_back</span>();       <span class="c">// [1]</span></code></pre><p id="b31">这正是 deque 与 vector 的实质区别：vector 的 <code>push_front</code> 是不存在的，<code>insert(begin(), x)</code> 是 O(n)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b32">为什么两端都能 O(1)：deque 的内存是<b>分段</b>的——一段一段申请，用一张表记录各段的首地址，头插就往前一段挂，尾插就往后一段挂，所以不像 vector 那样要把整块数据搬家。代价是元素不保证连续，<code>&amp;dq[0] + n</code> 这种指针算术在 deque 上是危险的。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">0-1 BFS：边权 0 进队头，边权 1 进队尾</span></div><p id="b33">有了 deque，0-1 BFS 的写法就一句话：当前点 u 扩展到 v 时，若这条边权为 0，把 v <code>push_front</code>；边权为 1 则 <code>push_back</code>。</p><p id="b34">这样队列里的距离序列始终非降：距离相同的点被推到最前面，马上处理；距离 +1 的点排在后面。BFS 的“按距离非降”就恢复了。</p><div class="dcheck"><b>验证 / 关键</b><p id="b35"><b>只有边权为 0 才允许 push_front</b>。把边权为 1 的也插到队头，队列的距离序列不再递增，同一个点会被反复松弛，答案虽然还对，但最坏退化成 SPFA 量级 → TLE。</p><p id="b36">deque 没有 <code>reserve()</code>，也不能用 <code>memcpy</code> / 指针遍历——内存是分段的。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">接口与边界：pop 不返回值，空容器不能取 front</span></div><p id="b37">六个动作的语义和 queue 一致：进、出、看两端、判空。区别只是两端都有。</p><table><thead><tr><th id="b38">组成</th><th id="b39">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b40">deque&lt;int&gt;</td><td id="b41">头文件 &lt;deque&gt;（bits 已包含）。带下标的双端队列，<b>两端插入删除都是 O(1)</b>。</td></tr><tr><td id="b42">push_back(x) / push_front(x)</td><td id="b43">在队尾 / 队头插入一个元素。这是 deque 与 vector 的实质区别：vector 的 push_front 是不存在的，insert(begin(), x) 是 O(n)。</td></tr><tr><td id="b44">pop_back() / pop_front()</td><td id="b45">删除队尾 / 队头元素，O(1)。<b>返回 void，不返回值</b>；要取值必须先 back() / front()。</td></tr><tr><td id="b46">front() / back()</td><td id="b47">读队头 / 队尾，O(1)，不删除。容器为空时调用是未定义行为，通常表现为 RE。</td></tr><tr><td id="b48">empty() / size()</td><td id="b49">判空 / 元素个数。pop 之前先判空，是本节所有代码的固定动作。</td></tr><tr><td id="b50">dq[i]</td><td id="b51">支持下标访问，O(1)。但一旦用下标，说明你只需要随机访问，那就该用 vector 了。</td></tr></tbody></table><div class="cap" id="b52">空容器的边界</div><pre id="b53"><code>deque&lt;<span class="k">int</span>&gt; d2;
-<span class="c">// d2.front();       // 空容器上取 front：未定义行为，现场 RE</span>
-<span class="k">if</span> (!d2.<span class="k">empty</span>()) d2.<span class="f">pop_front</span>();        <span class="c">// 正确写法：先判空</span></code></pre><div class="box warn"><div class="t" id="b54">注意</div><p id="b55">deque 没有 reserve()，也不能用 memcpy / 指针遍历 —— 内存是分段的。</p><p id="b56">0-1 BFS 里<b>只有边权为 0 才允许 push_front</b>。把边权为 1 的也插到队头，队列的距离序列不再递增，同一个点会被反复松弛，答案虽然还对，但最坏退化成 SPFA 量级 → TLE。</p></div><div class="dcheck"><b>验证 / 关键</b><p id="b57">判断该不该用 deque，只问一句：新元素有没有可能“插到最前面”？0-1 BFS、滑动窗口最值都要，普通 BFS、按层扩散都不要——不要的时候用 deque 只是多占一点常数。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b58">于是我们得到：<b>deque = 两端都能 O(1) 进出的队列</b>，<code>push_front / push_back / pop_front / pop_back</code> 四个动作配 <code>front / back</code> 两个读口。它存在的理由是：有一种算法需要“按距离插队”，而队列只允许从尾进。</p><p id="b59">这就是 0-1 BFS：边权 0 推到队头、边权 1 推到队尾，队列距离序列保持非降，每个点仍只被正确处理一次，复杂度 O(V + E)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b60"><div class="tq">如果边权只有 0、1、2 三种，deque 还够用吗？想想需要几个“桶”，以及为什么不能简单地用两个 deque 循环装（提示：取最小的时候要同时看两个桶的头）。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">不够，需要 3 个桶（值域 0..2，桶数 = 最大权 + 1）。0-1 BFS 之所以只要一个 deque，是因为队列里的距离只可能是 d 与 d+1 两种，两个桶正好；三种边权会产生 d、d+1、d+2 三种值，deque 只有两端装不下。这时的标准做法是 Dial 算法：开 W+1 个桶按距离取模循环使用，取最小距离时从当前桶的位置顺序往后找第一个非空桶。为什么不能“两个 deque 轮流取”：两个桶各自有序，但“全局最小”要同时看两个桶的队头，谁更小并不固定，轮流取一定取错。常见错路：把 0..2 的权值除以 2 硬塞进 0-1 框架——那会把 1 权当成 0 权，答案偏小。</div></details></li><li id="b61"><div class="tq">为什么 0-1 BFS 的队列里元素距离“最多只差 1”？如果图里有 −1 权边，这个性质会怎么坏掉？再想想为什么负权图需要 Bellman-Ford 而不是 Dijkstra。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">不变式是这样的：出队的点距离是 d，新压入的点距离只能是 d（0 权边）或 d+1（1 权边），而队里原有的点距离都不超过 d+1，所以队列里的取值始终只有 d 与 d+1 两种且非降——deque 的两个“桶”就是这个意思。有 −1 权边时，新点的距离可能是 d−1，会被塞到队头，可队里还压着距离 d 的点，队头不再最小；更糟的是 d−1 又能引出 d−2，距离没有下界，只能在环上无限“改进”，Bellman-Ford 正是靠“最多 n−1 轮、每轮扫所有边”兜住这种情况并检测负环。Dijkstra 的前提是“取出最小后它不可能再被改小”，负权边直接破坏这个前提。常见错路：以为“负权只要把 dist 初值调大就行”——问题不在初值，在“已确定的最短路可能被后来的负边推翻”。</div></details></li><li id="b62"><div class="tq">用 deque 求滑动窗口最大值（第 19 节单调队列）时，为什么被淘汰的元素从队尾弹，而不是队头？把“队头”和“队尾”的角色说清楚，你就真的懂 deque 了。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">因为淘汰的判据是“新元素更优且更晚过期”：a[r] 进队时，队尾那些 ≤ a[r] 的旧元素既比它小（做不了最大值），下标又比它小（会先离开窗口），永远不可能再成为答案，所以从队尾成批弹掉。队头淘汰的则是“下标滑出窗口”的过期元素，与值无关，所以从队头弹。两个方向的职责完全不同：队尾维护“值的单调递减”，队头维护“时间的有效性”。常见错路：从队头弹“比新元素小的”——那会打乱下标顺序、还可能丢掉仍在窗口内的候选；反过来从队尾弹过期元素也不行，下标在队列里是递增的，过期的只会在队头。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b63">priority_queue：只要“当前最大的是谁”</b><span class="dcover">覆盖：priority_queue / 三参数模板 / greater / 自定义比较器</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b64">有些问题根本不关心先后顺序，只关心一件事：<b>当前最小的（或最大的）是谁</b>。比如合并果子每步取最小的一堆、多路归并每步取 n 个候选里最小的那个。</p><p id="b65">用数组存所有候选，每步扫一遍找最小是 O(n)；n 到 10⁴、要做 10⁴ 次，就是 10⁸ 次比较。我们需要一个容器，每次取最值只要 O(log n)，而顺序可以彻底不要。</p><p id="b66">但它的模板长得有点怪：<code>priority_queue&lt;T, Container, Compare&gt;</code> 有三个参数。为什么取最小还要专门写一个比较器？这得从它的默认行为说起。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">默认是大根堆：top() 是最大值</span></div><p id="b67">priority_queue 只有三个动作：<code>push</code> 随便进、<code>top</code> 取堆顶、<code>pop</code> 删堆顶。默认的比较器是 <code>less&lt;T&gt;</code>，于是 <code>top()</code> 是最大值。</p><div class="cap" id="b68">默认行为</div><pre id="b69"><code><span class="k">priority_queue</span>&lt;<span class="k">int</span>&gt; q;   <span class="c">// 默认大根堆：q.top() 是最大值</span></code></pre><p id="b70">想要小根堆就要换比较器——这正是第二个、第三个模板参数的用武之地。</p><div class="dcheck"><b>验证 / 关键</b><p id="b71">它不能遍历、不能删除任意元素、<b>不能修改已入堆元素的值</b>（改了也不会重排）。要“改值”就再 push 一份新的，取出时和记录里的最新值比一下，旧的那份就跳过。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">三个参数：元素类型、底层容器、比较器</span></div><p id="b72">想换比较器，前两个也得一起写出来。只写 <code>priority_queue&lt;int, greater&lt;int&gt;&gt;</code> 会得到一屏指向 <code>&lt;bits/stl_queue.h&gt;</code> 的模板报错——因为第二个位置固定是容器。</p><div class="cap" id="b73">三个参数必须写全</div><pre id="b74"><code><span class="k">priority_queue</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;&gt; small;   <span class="c">// 小根堆</span></code></pre><p id="b75">底层容器要求随机访问 + <code>push_back</code> + <code>pop_back</code>，所以只能是 vector 或 deque，写 list 会编译失败。平时照抄 <code>vector&lt;T&gt;</code> 就行。</p><div class="dcheck"><b>验证 / 关键</b><p id="b76">自定义比较器要写函数对象：<code>struct Cmp { bool operator()(const Node &amp;x, const Node &amp;y) const { return x.w &gt; y.w; } };</code>，<b>不能直接传函数名</b>，除非用 decltype 取它的类型。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">比较器的语义：谁排在后面</span></div><p id="b77"><code>Cmp(a, b) == true</code> 表示 a 的优先级<b>更低</b>、排在 b 后面。所以想要小根堆，就要让“大的”优先级低——传 <code>greater</code>，或写 <code>x.w &gt; y.w</code>。</p><table><thead><tr><th id="b78">组成</th><th id="b79">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b80">T（第 1 个参数）</td><td id="b81">元素类型。可以是 int、long long、pair&lt;int,int&gt;，或自己写的 struct。</td></tr><tr><td id="b82">Container（第 2 个）</td><td id="b83">底层容器，默认 vector&lt;T&gt;。要求随机访问 + push_back + pop_back，所以只能是 vector 或 deque，<b>写 list 会编译失败</b>。平时照抄 vector&lt;T&gt;。</td></tr><tr><td id="b84">Compare（第 3 个）</td><td id="b85">比较器，回答“谁排在后面”。默认 less&lt;T&gt;，于是 top() 是最大值；写 greater&lt;T&gt; 则 top() 是最小值（第 17 节用过）。</td></tr><tr><td id="b86">三个参数必须写全</td><td id="b87">想换比较器，前两个也得一起写出来。只写 priority_queue&lt;int, greater&lt;int&gt;&gt; 会得到一屏指向 &lt;bits/stl_queue.h&gt; 的模板报错 —— 因为第二个位置固定是容器。</td></tr><tr><td id="b88">自定义比较器</td><td id="b89">写函数对象：struct Cmp { bool operator()(const Node &amp;x, const Node &amp;y) const { return x.w &gt; y.w; } }，然后 priority_queue&lt;Node, vector&lt;Node&gt;, Cmp&gt; q; <b>不能直接传函数名</b>，除非用 decltype 取它的类型。</td></tr><tr><td id="b90">Compare 的语义</td><td id="b91">Cmp(a, b) == true 表示 a 的优先级<b>更低</b>、排在 b 后面。所以想要小根堆，就要让“大的”优先级低 —— 传 greater，或写 x.w &gt; y.w。</td></tr></tbody></table><div class="cap" id="b92">三种写法</div><pre id="b93"><code><span class="c">// 写法一：小根堆</span>
-<span class="k">priority_queue</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;&gt; small;
-
-<span class="c">// 写法二：pair 默认按 first 比，first 相同再比 second</span>
-<span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; p;              <span class="c">// 默认大根堆</span>
-p.<span class="f">push</span>({<span class="n">2</span>, <span class="n">5</span>}); p.<span class="f">push</span>({<span class="n">2</span>, <span class="n">3</span>}); p.<span class="f">push</span>({<span class="n">1</span>, <span class="n">9</span>});
-<span class="k">cout</span> &lt;&lt; p.<span class="f">top</span>().<span class="k">first</span> &lt;&lt; <span class="s">' '</span> &lt;&lt; p.<span class="f">top</span>().<span class="k">second</span>; <span class="c">// 2 5（first 同，second 大的在前）</span>
-
-<span class="c">// 写法三：自定义比较器，按 w 小的优先</span>
-<span class="k">struct</span> Node { <span class="k">int</span> w, id; };
-<span class="k">struct</span> Cmp { <span class="k">bool</span> <span class="k">operator</span>()(<span class="k">const</span> Node &amp;x, <span class="k">const</span> Node &amp;y) <span class="k">const</span> { <span class="k">return</span> x.w &gt; y.w; } };
-<span class="k">priority_queue</span>&lt;Node, <span class="k">vector</span>&lt;Node&gt;, Cmp&gt; q;</code></pre><div class="box tip"><div class="t" id="b94">注意</div><p id="b95">priority_queue 不能遍历、不能删除任意元素、<b>不能修改已入堆元素的值</b>（改了也不会重排）。要“改值”就再 push 一份新的，取出时和记录里的最新值比一下，旧的那份就跳过。</p><p id="b96">pair 的默认比较是字典序：{dist, id} 放进小根堆，距离小的先出，距离相同时 id 小的先出。如果题目对同距离的顺序敏感，就别依赖这个次序。</p></div><div class="dcheck"><b>验证 / 关键</b><p id="b97">拿示例验一遍 pair：{2,5}、{2,3}、{1,9} 进大根堆，first 先比，2 都大于 1，所以 {2,5} 与 {2,3} 争第一，second 大的 {2,5} 在堆顶——输出 2 5。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b98">于是我们得到：<b>priority_queue = 随时取最值的容器</b>，<code>push / top / pop</code> 都是 O(log n)，代价是放弃顺序。三个模板参数依次是元素类型、底层容器、比较器。</p><p id="b99">最关键的语义只有一句：<b>比较器回答“谁排在后面”</b>。默认 less 让大数排在后面，于是堆顶是最大；要小根堆就传 greater，或者写一个“让大的优先级更低”的 Cmp。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b100"><div class="tq">Top-K 要改成“只求第 k 大、不要排序”时，还能更快吗？回忆第 13 节的 nth_element 与快速选择，为什么它的期望复杂度是 O(n) 而不是 O(n log k)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能更快：nth_element（快速选择）期望 O(n)。为什么是 O(n)：快速选择每轮只递归“含有第 k 小的那一半”，工作量 n + n/2 + n/4 + … = 2n；而堆要维护 k 个元素的有序结构，n 次操作共 O(n log k)。差值随 k 变化：k = 10 时 log k ≈ 3.3，堆的 3.3×10⁶ 次比较并不比快速选择的 2×10⁶ 差太多，而且堆还能顺带得到“最大的 k 个”；k = n/2 时 log k ≈ 16，nth_element 明显更快。常见错路：以为 nth_element 会给出完整排序（它只保证第 k 位就位，其余无序）；以及忽略它最坏 O(n²)，对最坏情况敏感时要随机化。</div></details></li><li id="b101"><div class="tq">把 0-1 BFS 的 deque 直接换成 priority_queue，答案还对吗？复杂度变成多少？在什么形状的数据上这两种写法几乎没差别？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">答案还对——priority_queue 版本就是 Dijkstra，0-1 BFS 只是它在“边权 0/1”下的特例；复杂度从 O(V+E) 变成 O(E log V)（每点出队一次、每边松弛一次，堆操作 O(log V)）。在“边几乎全是 1 权、0 权很少”或者“图很小很稠密”的数据上两者几乎没差别：松弛次数一样，只是容器常数不同，0-1 BFS 的 push_front 优势根本用不上。常见错路：以为换成优先队列就不用写松弛条件——Dijkstra 仍然必须写 <code>if (d + w &lt; dist[v])</code>，写成“没访问过才入队”就会漏掉更短的路。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b102">最小函数值：把无穷多个值看成 n 条有序序列</b><span class="cover">覆盖：洛谷 P2085 / 多路归并 + 小根堆</span></div><div class="walk-req"><b>需求</b><p id="b103">例题 · 最小函数值 · <a href="https://www.luogu.com.cn/problem/P2085" target="_blank" rel="noopener">洛谷 P2085</a> <span class="badge diff">普及/提高-</span></p><p id="b104">有 n 个函数 F_i(x) = a_i·x² + b_i·x + c_i，定义域是正整数 x = 1, 2, 3, …。把所有函数在所有正整数上取到的值合在一起，求其中最小的 m 个，按升序输出（重复的值各算一个）。</p><p id="b105">输入格式：第一行两个整数 n、m；接下来 n 行，每行三个正整数 a_i、b_i、c_i。输出格式：m 行，每行一个整数，依次为第 1 小、第 2 小……第 m 小的函数值。</p><p id="b106">数据范围：1 ≤ n, m ≤ 10⁴，a_i 恒为正（保证每个函数在正整数上单调递增）。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>第 1 步：先把每个函数变成一条递增序列</div><p id="b107">a_i &gt; 0，抛物线开口向上，对称轴在 x = −b_i/(2a_i) &lt; 0，所以整数部分 x ≥ 1 整段都落在增区间上：F_i(1) ≤ F_i(2) ≤ F_i(3) ≤ …。这一步把“无穷多个值”变成了“一条递增序列”。</p><div class="cap" id="b108">每个函数贡献一条序列</div><pre id="b109"><code><span class="k">struct</span> Func { <span class="k">long</span> <span class="k">long</span> a, b, c; };   <span class="c">// 系数只存一份，堆结点里不重复存</span>
-
-<span class="k">long</span> <span class="k">long</span> v = f[i].a + f[i].b + f[i].c;   <span class="c">// F_i(1) = a+b+c，a 是 long long 自动提升</span></code></pre><div class="ws-why"><b>为什么</b><p id="b110">函数值最大能到 a_i·x² 量级，x 可以到 10⁴，所以乘积必须用 long long 存——这一点靠 <code>long long a</code> 让整条表达式自动提升。</p><p id="b111">系数单独存在 vector 里，堆里每个结点只带 id，重算时回表取系数：结点小、拷贝便宜。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>第 2 步：问题变成 n 路归并——每步在 n 个候选里取最小</div><p id="b112">每个函数贡献一条递增序列，全局前 m 小就是这 n 条序列归并后的前 m 项。这和第 17 节合并果子是同一个结构：<b>每一步在 n 个候选里取最小</b>。</p><div class="cap" id="b113">初始候选：每个函数只放一项</div><pre id="b114"><code><span class="k">priority_queue</span>&lt;Node&gt; pq;          <span class="c">// 大小恒为 n：每个函数只放一个候选</span>
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
-    <span class="k">cin</span> &gt;&gt; f[i].a &gt;&gt; f[i].b &gt;&gt; f[i].c;
-    <span class="k">long</span> <span class="k">long</span> v = f[i].a + f[i].b + f[i].c;   <span class="c">// F_i(1) = a+b+c，a 是 long long 自动提升</span>
-    pq.<span class="f">push</span>({v, i, <span class="n">1</span>});
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b115">对第 i 个函数，只把“它当前还没输出的最小项”放进堆。堆顶就是全体候选的最小值，输出它，然后让这个函数往前走一格（x 加 1）再放回去。其他函数的候选没变，不用动。</p><p id="b116">为什么不会漏：堆里始终装着每条序列“尚未输出部分”的首元素。全局最小必然等于某条序列尚无输出的首元素，所以它一定在堆里——取堆顶就是取全局最小。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>第 3 步：取堆顶、输出、只推进这一个函数</div><p id="b117">核心只有三步：取堆顶、输出、同一函数推进一格。</p><div class="cap" id="b118">取堆顶 · 输出 · 推进</div><pre id="b119"><code>        Node cur = pq.<span class="f">top</span>();
-        pq.<span class="f">pop</span>();                     <span class="c">// pop 不返回值，所以先把堆顶存下来</span>
-        <span class="k">cout</span> &lt;&lt; cur.val &lt;&lt; <span class="s">'\n'</span>;
-
-        <span class="c">// 只让同一个函数往前走一格：其他函数的候选本来就在堆里，不需要重放</span>
-        <span class="k">const</span> Func &amp;g = f[cur.id];
-        <span class="k">int</span> nx = cur.x + <span class="n">1</span>;
-        <span class="k">long</span> <span class="k">long</span> nv = g.a * nx * nx + g.b * nx + g.c;
-        pq.<span class="f">push</span>({nv, cur.id, nx});</code></pre><div class="ws-why"><b>为什么</b><p id="b120"><code>pq.pop()</code> 返回 void，直接写 <code>cur = pq.pop()</code> 编译不过，所以先 <code>top()</code> 复制再 <code>pop()</code>。</p><p id="b121">输出的是值，不是下标 id、也不是自变量 x——这里最容易在改代码时手滑写成 <code>cur.id</code>。</p><p id="b122">推进时 id 必须沿用 <code>cur.id</code>：写成别的 id，那条序列就断层，答案偏大。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>第 4 步：小根堆靠重载 operator&lt; 反过来</div><p id="b123">默认的 priority_queue 是大根堆。这里把“val 大的排在后面”写成 <code>return val &gt; o.val;</code>，于是堆顶变成最小值。</p><div class="cap" id="b124">小根堆：重载 operator&lt;</div><pre id="b125"><code><span class="k">struct</span> Node {
-    <span class="k">long</span> <span class="k">long</span> val;                    <span class="c">// 这个函数当前能给出的最小值</span>
-    <span class="k">int</span> id, x;                        <span class="c">// 来自第 id 个函数，自变量取 x</span>
-    <span class="c">// 小根堆：val 大的"排在后面"。方向和 sort 的 cmp 相反（第 17 节）</span>
-    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Node &amp;o) <span class="k">const</span> { <span class="k">return</span> val &gt; o.val; }
-};</code></pre><div class="ws-why"><b>为什么</b><p id="b126">整个算法的方向由这一行决定。写成 <code>val &lt; o.val</code> 就是大根堆，每次弹出当前最大值，答案整片错。末尾的 <code>const</code> 不能漏，漏了报错会指向模板深处，很难看出问题在这里。</p><p id="b127"><code>priority_queue&lt;Node&gt;</code> 只写了第一个模板参数，另外两个用默认值：<code>vector&lt;Node&gt;</code> 和 <code>less&lt;Node&gt;</code>，而 <code>less&lt;Node&gt;</code> 恰好会去调我们刚重载的 <code>operator&lt;</code>。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>第 5 步：拼回完整程序，看清复杂度</div><p id="b128">完整代码如下：一出一进，堆的大小始终等于 n。</p><div class="cap" id="b129">完整代码</div><pre id="b130"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>28 · 遗传算法与元启发式搜索拓展</h1><div class="sub" id="b0">掌握遗传算法种群进化、排列 OX 交叉、实数编码与模因局部精调，建立元启发式搜索（退火/遗传/禁忌/束搜索）的竞赛选型能力。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 70 分钟</span><span>遗传算法</span><span>种群编码</span><span>启发式搜索</span></div><p id="b1">前面所学的双向 BFS、A*、IDA* 与 DLX 都是<b>精确搜索</b>，能严格证明最优，但在面对大规模 NP-Hard 组合优化或复杂多峰几何极值时，精确算法往往超过时限。第 117 节介绍了单点随机化搜索（爬山与模拟退火），而本节将其拓展到<b>群体并行进化与多元启发式框架</b>：以<b>遗传算法（Genetic Algorithm, GA）</b>为主线，讲清排列编码与实数编码的交叉/变异/精英保留机制，并横向梳理禁忌搜索、束搜索与模因混合算法在竞赛中的选型。</p><div class="quote" id="b2">单点退火靠温度概率爬出局部坑，遗传算法靠整个种群同时占据多个谷底并通过交叉拼合优秀基因片段；再配上轻量局部精调，就是竞赛中极稳的元启发式武器。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">遗传算法（GA）：种群并行进化的通用随机化框架</b><span class="icover" id="b4">覆盖：遗传算法定义 / 参数表 / 主循环流程图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">遗传算法维护一个包含 P 个候选解（个体/染色体）的<b>种群</b>。每一代按固定节拍执行五个算子：<b>适应度评估</b>（把目标函数映射为优劣得分）→ <b>精英保留</b>（前 E 名直接晋级防退化）→ <b>选择</b>（锦标赛或轮盘赌挑出较优双亲）→ <b>交叉</b>（重组双亲片段产生子代）→ <b>变异</b>（小概率随机扰动维持多样性）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>全局并行探索：</b>相比单点爬山/模拟退火，种群天然覆盖多处盆地，不易在单一局部最优死锁；</li><li id="b7"><b>灵活编码适配多题型：</b>排列编码适合调度/排序/最大团贪心序，二进制/分组编码适合划分，实数编码适合平面几何极值；</li><li id="b8"><b>适用边界：</b>遗传算法属于启发式近似算法，不保证数学意义上的 100% 精确最优；在 OI 中务必配合<b>卡时循环（clock）+ 精英局部精调（模因算法）</b>提高过题率。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">带精英保留与卡时的遗传算法主框架</div><pre id="b10"><code><span class="k">while</span> ((<span class="k">double</span>)(<span class="f">clock</span>() - st) / CLOCKS_PER_SEC &lt; TIME_LIM) {
+    <span class="k">sort</span>(pop.<span class="k">begin</span>(), pop.<span class="k">end</span>());                 <span class="c">// 按目标值优劣排序</span>
+    <span class="k">vector</span>&lt;Indiv&gt; <span class="f">nxt</span>(pop.<span class="k">begin</span>(), pop.<span class="k">begin</span>() + ELITE); <span class="c">// 精英保留</span>
+    <span class="k">while</span> ((<span class="k">int</span>)nxt.<span class="k">size</span>() &lt; POP) {
+        <span class="k">const</span> Indiv&amp; p1 = <span class="f">tournament</span>(pop);
+        <span class="k">const</span> Indiv&amp; p2 = <span class="f">tournament</span>(pop);
+        Indiv child = (<span class="f">rnd01</span>() &lt; Pc) ? <span class="f">crossover</span>(p1, p2) : p1;
+        <span class="k">if</span> (<span class="f">rnd01</span>() &lt; Pm) <span class="f">mutate</span>(child);
+        <span class="f">local_improve</span>(child);                     <span class="c">// 轻量局部精调</span>
+        nxt.<span class="k">push_back</span>(<span class="f">move</span>(child));
+    }
+    pop.<span class="k">swap</span>(nxt);
+}</code></pre><table><thead><tr><th id="b11">核心参数</th><th id="b12">竞赛推荐取值与作用</th></tr></thead><tbody><tr><td id="b13">种群规模 <code>POP</code></td><td id="b14">20~80：过小易早熟收敛，过大单代评估太慢、迭代代数不足</td></tr><tr><td id="b15">精英数 <code>ELITE</code></td><td id="b16">2~6：无损保留历史最优若干个体，保证最优值单调不退化</td></tr><tr><td id="b17">交叉/变异率 <code>Pc / Pm</code></td><td id="b18">Pc ≈ 0.7~0.9，Pm ≈ 0.1~0.3；连续多代无进步时提高 Pm 或重启非精英个体</td></tr><tr><td id="b19">时间上限 <code>TIME_LIM</code></td><td id="b20">如 0.75~0.85 秒（1s 时限题），用 <code>clock()</code> 安全收尾输出</td></tr></tbody></table><figure class="dia dia-steps"><figcaption id="b21">遗传算法单代演化六阶段</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>初始化种群</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>计算适应度</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>精英直接保留</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>锦标赛选双亲</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>5</b><span>交叉重组基因</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>6</b><span>变异与局部精调</span></div></div></figure><figure class="dia dia-flow"><figcaption id="b22">竞赛级遗传算法（含精英保留与卡时退出）主循环流程</figcaption><div class="dflow"><div class="dn">随机生成 POP 个合法个体并计算适应度，记录全局最优 best</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>已用时间是否超过 TIME_LIM（如 0.8s）？</div><div class="darms"><span class="arm ok"><i>是</i>立即终止进化，输出全局最优 best</span><span class="arm no"><i>否</i>进入下一代演化</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>nxt = top_E(pop);</code></div><div class="dt">精英保留：前 E 个最优个体直接拷贝进下一代</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>child = mutate(crossover(p1, p2));</code></div><div class="dt">锦标赛选父代并执行合法交叉与变异，叠加轻量 2-swap 精调</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>连续若干代最优值未刷新？</div><div class="darms"><span class="arm ok"><i>是</i>触发灾变：保留最优个体，其余个体随机重启以跳出局部最优</span><span class="arm no"><i>否</i>用 nxt 替换 pop，回到时间判断</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b23"><div class="tq">竞赛中实现遗传算法时，为什么一定要加入「精英保留（Elitism）」机制，不能完全靠概率选择生成下一代？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：缺少精英保留时，交叉和变异很容易在下一代破坏掉已经发现的全局最优解，导致历史最优值上下震荡甚至最终输出变差。理由：遗传算子本身是随机破坏再重组的过程，把每代前 E 名直接原样复制到新种群中，可严格保证种群最优适应度随代数单调不劣，且持续向后续子代输出高质量基因。常见错路：只维护外部 best 变量却不把 best 放回种群参与繁衍，白白浪费最优解的交叉价值。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b24">排列编码的顺序交叉（OX）与抑制早熟收敛</b><span class="dcover" id="b25">覆盖：OX 顺序交叉证明 / 防早熟策略</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b26">问题：很多搜索优化题的解是一个 1..N 的排列（如奶牛站位顺序、顶点贪心顺序）。若直接对两个排列做普通单点截断拼接，会产生什么错误？如何保证子代永远合法？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b27">① 单点交叉破坏排列合法性的反例与 OX 修正</span></div><p id="b28">取父代 A = <code>[1, 2, 3, 4, 5]</code> 与 B = <code>[3, 5, 1, 2, 4]</code>。若在下标 2 后直接拼接，会得到 <code>[1, 2, 1, 2, 4]</code>——数字 1、2 重复，3、5 丢失，彻底非法！<b>顺序交叉（Order Crossover, OX）</b>随机截取父代 A 的一段连续区间 <code>[l, r]</code> 原样拷贝到子代相同位置，再按父代 B 的相对顺序从头扫描，把未出现的元素依次填入剩余空位。</p><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：保留 A 的区间 [1, 3] 即 <code>[_, 2, 3, 4, _]</code>；按 B 的顺序 3, 5, 1, 2, 4 跳过已有的 2, 3, 4，剩下 5, 1 填入首尾，得合法排列 <code>[5, 2, 3, 4, 1]</code>，既继承了 A 的邻接块 (2,3,4) 又保留了 B 中 5 在 1 前的相对次序。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b30">② 锦标赛选择与灾变重启防早熟</span></div><p id="b31">若用原始轮盘赌（按适应度值正比抽签），一旦某次优个体得分显著高于均值，几代内整个种群就会全是它的克隆体，交叉失去意义（<b>早熟收敛</b>）。改用 <b>k-锦标赛选择</b>（每次随机抽 2~3 个个体取较优者）只依赖相对排名而不受数值量纲影响；当连续多代无改进时保留精英、重洗其余个体，再配合单步 2-swap 局部爬山（<b>模因算法 Memetic Algorithm</b>），能在毫秒内冲破高难度局部坑。</p><div class="dcheck"><b>验证 / 关键</b><p id="b32">验证：在 N=12 的排列题中，仅靠纯 GA 常需上千代，而每次变异后顺手做一轮 O(N^2) 或随机 2-swap 下降，往往几十代即可触达全局最优。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b33">结论：排列优化 = <b>OX 顺序交叉 + 交换/区间反转变异 + 锦标赛选择 + 局部 2-swap 精调</b>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b34"><div class="tq">在竞赛实现遗传算法时，为什么「锦标赛选择（Tournament Selection）」通常比教科书里的「轮盘赌选择」更稳、更好写？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：锦标赛选择对目标函数正负号、平移缩放完全免疫，且代码只需 5 行就能稳定控制选择压力。理由：轮盘赌要求适应度严格为正且对数值差距极度敏感——最小化问题还需取倒数或减最大值，极易出现超级个体垄断或全员概率趋同；而锦标赛只比较随机抽取的 k 个个体谁更优，天然支持任意最小化/最大化目标函数。常见错路：把最小化目标直接当权重做轮盘赌，导致越差的解反而越容易被选中。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b35">遗传算法落地：排列优化与顺序交叉（OX）</b><span class="cover" id="b36">覆盖：洛谷 P2210 / 排列遗传算法完整实现</span></div><div class="walk-req"><b>需求</b><p id="b37">例题 · [USACO13OPEN] Haywire B · <a href="https://www.luogu.com.cn/problem/P2210" target="_blank" rel="noopener">洛谷 P2210</a> <span class="badge diff">普及+/提高</span> —— 英文题简明题意：给定 N（4 &lt;= N &lt;= 12，N 为偶数）头奶牛，每头牛有 3 个互为好友的同伴。将这 N 头牛排成一排放在位置 1..N，每对好友 (u, v) 需铺设长度 |pos[u] - pos[v]| 的电线，求所有 3N/2 对好友电线总长度的最小值。</p></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">1</span> ① 适应度评估、OX 顺序交叉与局部 2-swap 精调</div><div class="cap" id="b39">OX 顺序交叉与目标函数</div><pre id="b40"><code><span class="k">int</span> <span class="f">eval</span>(<span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; p) {
+    <span class="k">static</span> <span class="k">int</span> pos[<span class="n">16</span>];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) pos[p[i]] = i;
+    <span class="k">int</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; n; ++u)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">3</span>; ++k) s += <span class="k">abs</span>(pos[u] - pos[fr[u][k]]);
+    <span class="k">return</span> s / <span class="n">2</span>;                               <span class="c">// 每条无向边被算了两次</span>
+}
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">ox_cross</span>(<span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; a, <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; b) {
+    <span class="k">int</span> l = <span class="f">rng</span>() % n, r = <span class="f">rng</span>() % n;
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">c</span>(n, -<span class="n">1</span>);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">used</span>(n, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) { c[i] = a[i]; used[a[i]] = <span class="n">1</span>; }
+    <span class="k">int</span> idx = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> x : b) <span class="k">if</span> (!used[x]) {
+        <span class="k">while</span> (c[idx] != -<span class="n">1</span>) ++idx;
+        c[idx] = x;
+    }
+    <span class="k">return</span> c;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b41">每条好友关系在双方邻接表里各出现一次，累加绝对差后除以 2 即真实总长；OX 交叉严格保证子代 <code>c</code> 是 0..n-1 的合法排列。</p></div></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b43">完整可编译代码（C++17）</div><pre id="b44"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">struct</span> Func { <span class="k">long</span> <span class="k">long</span> a, b, c; };   <span class="c">// 系数只存一份，堆结点里不重复存</span>
+<span class="k">int</span> n, fr[<span class="n">16</span>][<span class="n">3</span>];
+mt19937 <span class="f">rng</span>(<span class="n">20261229</span>);
 
-<span class="k">struct</span> Node {
-    <span class="k">long</span> <span class="k">long</span> val;                    <span class="c">// 这个函数当前能给出的最小值</span>
-    <span class="k">int</span> id, x;                        <span class="c">// 来自第 id 个函数，自变量取 x</span>
-    <span class="c">// 小根堆：val 大的"排在后面"。方向和 sort 的 cmp 相反（第 17 节）</span>
-    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Node &amp;o) <span class="k">const</span> { <span class="k">return</span> val &gt; o.val; }
+<span class="k">struct</span> Indiv {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; p;
+    <span class="k">int</span> cost;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Indiv&amp; o) <span class="k">const</span> { <span class="k">return</span> cost &lt; o.cost; }
 };
 
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+<span class="k">int</span> <span class="f">eval</span>(<span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; p) {
+    <span class="k">int</span> pos[<span class="n">16</span>];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) pos[p[i]] = i;
+    <span class="k">int</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; n; ++u)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">3</span>; ++k) s += <span class="k">abs</span>(pos[u] - pos[fr[u][k]]);
+    <span class="k">return</span> s / <span class="n">2</span>;
+}
 
-    <span class="k">int</span> n, m;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">vector</span>&lt;Func&gt; <span class="f">f</span>(n);
-    <span class="k">priority_queue</span>&lt;Node&gt; pq;          <span class="c">// 大小恒为 n：每个函数只放一个候选</span>
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
-        <span class="k">cin</span> &gt;&gt; f[i].a &gt;&gt; f[i].b &gt;&gt; f[i].c;
-        <span class="k">long</span> <span class="k">long</span> v = f[i].a + f[i].b + f[i].c;   <span class="c">// F_i(1) = a+b+c，a 是 long long 自动提升</span>
-        pq.<span class="f">push</span>({v, i, <span class="n">1</span>});
-    }
-
-    <span class="k">for</span> (<span class="k">int</span> t = <span class="n">0</span>; t &lt; m; ++t) {
-        Node cur = pq.<span class="f">top</span>();
-        pq.<span class="f">pop</span>();                     <span class="c">// pop 不返回值，所以先把堆顶存下来</span>
-        <span class="k">cout</span> &lt;&lt; cur.val &lt;&lt; <span class="s">'\n'</span>;
-
-        <span class="c">// 只让同一个函数往前走一格：其他函数的候选本来就在堆里，不需要重放</span>
-        <span class="k">const</span> Func &amp;g = f[cur.id];
-        <span class="k">int</span> nx = cur.x + <span class="n">1</span>;
-        <span class="k">long</span> <span class="k">long</span> nv = g.a * nx * nx + g.b * nx + g.c;
-        pq.<span class="f">push</span>({nv, cur.id, nx});
-    }
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b131">复杂度：输出 m 个数就结束；每个函数最多被推进 m 次，堆的大小恒为 n，总复杂度 O((n + m) log n)。n = m = 10⁴ 时是 2×10⁴ 次堆操作、每次约 14 次比较，总共几十万次比较，可以忽略不计。</p><p id="b132">初始 n 个候选、每轮一出一进，所以堆永远是 n 个元素——O(m log n) 的前提就靠这一点。如果每轮把所有函数的下一项都塞回堆，堆会膨胀到 mn。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b133">题型特征：每个对象各自贡献一条有序序列，要求全局的前 k 小（或前 k 大）。看到“每个函数单调”“每堆果子”“n 个有序表归并”，就是多路归并——每步只在 n 个候选里取最小。</p><p id="b134">复杂度 O((n + m) log n)：堆大小恒为 n，每次取堆顶 + 压回一个 O(log n)。若用数组每步扫一遍，是 O(nm) = 10⁸，勉强能过但常数差得多。</p><p id="b135">常见坑：<code>operator&lt;</code> 方向写反（小根堆变大根堆）；<code>pop()</code> 当有返回值用；推进时 id 写错导致序列断层；函数值用 int 溢出。</p><div class="tags"><span>模型：多路归并取前 k 小</span><span>O((n+m) log n)</span><span>坑：operator&lt; 要反着写</span><span>坑：堆大小恒为 n</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b136"><div class="tq">P2085 如果 m 到 10⁹ 而 n 只有 10，堆还合适吗？提示：二分答案 mid，数一数每个函数有几个 x 满足 F_i(x) ≤ mid —— 解一元二次不等式，O(n log C) 就能定位第 m 小。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">堆不合适：它每次只推进一个候选，要取第 m 小就得 push/pop m 次，m = 10⁹ 时是 10⁹ 次堆操作。改成二分第 m 小的值：对候选值 mid，<code>check(mid)</code> = Σ #{x ≥ 1 : a_i·x² + b_i·x + c_i ≤ mid}，每个函数解一元二次不等式就能 O(1) 算出个数，总 O(n log C)，C 为值域。但要注意题目要的是“输出前 m 个值”，m = 10⁹ 时光输出本身就不现实，所以这种改法只适合“只问第 m 小”的版本；真要输出还得靠堆按需推进。常见错路：用堆硬推（TLE）；或者二分时把“≤ mid 的个数”数成“&lt; mid”，边界差一，输出错值。</div></details></li><li id="b137"><div class="tq">P2085 如果 a_i 允许为负，单调性就没了。这时该怎么办？提示：抛物线顶点在 x₀ = −b/(2a)，从顶点往两边各是一条单调序列，相当于每个函数贡献两条序列。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">单调性没了：a 为负时 x ≥ 1 这一段可能先减后增，“每个函数贡献一条递增序列”的前提崩了。处理办法是求顶点 x₀ = −b/(2a)，把定义域 x ≥ 1 拆成两段：x ≤ x₀ 递减、x ≥ x₀ 递增；于是“n 个函数”变成“最多 2n 条有序序列”，多路归并的堆里每条序列放一个候选，取出后按它所在的方向推进（递减段 x 减 1、递增段 x 加 1）。x₀ &lt; 1 时整段递增，退化成原题。常见错路：只在顶点处放一个候选——取完顶点后两边都要能推进，只放一个就漏了一半；或者没处理“顶点不是整数”，两段分界重叠、同一个 x 被取两次。</div></details></li></ol></div></div><figure class="dia dia-btree"><figcaption>把例题扩成 4 个函数 F_i(x) = x² + x + i 时的初始堆：数组是 3 4 5 6，堆顶一定是 3</figcaption><svg class="btree" viewBox="0 0 204 326" width="204" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M102.0 64.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M51.0 156.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 64.0 L153.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-lab" x="102.0" y="8.0" text-anchor="middle">F₁(1)</text><rect class="bt-box" x="85.0" y="20.0" width="34.0" height="30.0" rx="4"/><rect class="bt-cell" x="90.0" y="23.0" width="24" height="24" rx="3"/><text class="bt-cv" x="102.0" y="40.0" text-anchor="middle">3</text><text class="bt-lab" x="51.0" y="100.0" text-anchor="middle">F₂(1)</text><rect class="bt-box" x="34.0" y="112.0" width="34.0" height="30.0" rx="4"/><rect class="bt-cell" x="39.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="51.0" y="132.0" text-anchor="middle">4</text><text class="bt-lab" x="51.0" y="192.0" text-anchor="middle">F₄(1)</text><rect class="bt-box" x="34.0" y="204.0" width="34.0" height="30.0" rx="4"/><rect class="bt-cell" x="39.0" y="207.0" width="24" height="24" rx="3"/><text class="bt-cv" x="51.0" y="224.0" text-anchor="middle">6</text><text class="bt-lab" x="153.0" y="100.0" text-anchor="middle">F₃(1)</text><rect class="bt-box" x="136.0" y="112.0" width="34.0" height="30.0" rx="4"/><rect class="bt-cell" x="141.0" y="115.0" width="24" height="24" rx="3"/><text class="bt-cv" x="153.0" y="132.0" text-anchor="middle">5</text></svg><div class="dnote">结点上方是这条候选来自哪个函数、x 取多少，方框里是它的值 F_i(1) = a + b + c。从上往下、从左往右读，物理存储就是一个数组 [3, 4, 5, 6]：下标 i 的父亲是 i/2，左儿子 2i，右儿子 2i+1（1 基编号；换成 0 基就是父 (i−1)/2、孩子 2i+1 与 2i+2）。「父亲 ≤ 儿子」这条堆序保证 top() 一定是全局最小（这里靠重载 operator&lt; 把大小关系反过来，逻辑上仍是小根堆），代价是除了堆顶之外什么都看不了。弹出 3 之后把 F₁(2) = 7 压回去，堆变成 4 5 6 7——大小恒等于函数个数 n。</div></figure><figure class="dia dia-flow"><figcaption>P2085 的输出循环：一出一进，堆里永远只有 n 个候选，被推进的只有刚取走的那一条序列</figcaption><div class="dflow"><div class="dn">读入 n 个函数，每个只压入 F_i(1) = a + b + c —— 堆大小一开始就是 n</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>已经输出 m 个？</div><div class="darms"><span class="arm ok"><i>是</i>结束（复现数据 n = 2、m = 4，输出 3 4 7 8）</span><span class="arm no"><i>否</i>cur = pq.top(); pq.pop() —— 先复制再删，pop 不返回值</span></div><div class="dar" aria-hidden="true"></div><div class="dn">输出 cur.val；注意输出的是值，不是下标 id、也不是自变量 x</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>int nx = cur.x + 1;</code></div><div class="dt">只让被取走的那个函数往前走一格，别的 n−1 条序列原地不动</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>pq.push({g.a*nx*nx + g.b*nx + g.c, cur.id, nx});</code></div><div class="dt">把同一函数的下一项放回堆；id 必须沿用 cur.id，写成别的 id 会让某条序列断层</div></div><div class="dar" aria-hidden="true"></div><div class="dn">回到循环条件：堆大小始终等于 n，所以总代价是 m 次 O(log n)，不是 m 次 O(n)</div></div></figure><p id="b138">同一个堆，反过来用：不是“下一个最小是谁”，而是只保留最好的 k 个。这时堆不是全集，而是一个大小为 k 的候选窗口。</p><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b139">用法 · Top-K：只留 k 个候选，小根堆的堆顶就是第 k 名</b><span class="cover">覆盖：Top-K / 大小为 k 的小根堆 / O(n log k)</span></div><div class="walk-req"><b>需求</b><p id="b140">给定 <code>n = 6</code> 个数 <code>5 1 9 3 7 2</code>，要求找出最大的 <code>k = 3</code> 个并按降序输出——本例答案是 <code>9 7 5</code>。n 可以到 10⁶，但 k 远小于 n，不需要把 n 个数全排完。</p><div class="cap" id="b141">样例</div><pre id="b142"><code>输入：<span class="n">6</span> <span class="n">3</span>
-<span class="n">5</span> <span class="n">1</span> <span class="n">9</span> <span class="n">3</span> <span class="n">7</span> <span class="n">2</span>
-输出：<span class="n">9</span> <span class="n">7</span> <span class="n">5</span></code></pre><p id="b143">对应题目：<a href="https://www.luogu.com.cn/problem/P1168" target="_blank" rel="noopener">洛谷 P1168 中位数</a><span class="badge diff">普及/提高-</span> —— 题目依次给 n 个数，每加进奇数个数就问一次当前这些数的中位数，要你按顺序输出每一次的答案；本卡第 2、3 步的做法在这里原样适用：把较小的一半放进大根堆、只看它的堆顶就是当前第 k 名，小根堆存另一半做缓冲，每次插入只要 O(log n)，总共 O(n log n)，n ≤ 10⁵ 轻松过。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>第 1 步：排序能做，但把不需要的部分也排了</div><p id="b144">最直接的办法是全部排序再取前 k 个：O(n log n)。n = 10⁶ 时约 2×10⁷ 次比较。可 k 只有 10 时，其实只需要维护 10 个候选，剩下的数连排序资格都没有。</p><div class="cap" id="b145">排序版：O(n log n)</div><pre id="b146"><code><span class="k">sort</span>(a, a + n, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;());   <span class="c">// O(n log n)：为了前 k 个，把 n 个全排了</span>
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) <span class="k">cout</span> &lt;&lt; a[i] &lt;&lt; <span class="s">' '</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b147">排序把“谁是前 k 名”和“前 k 名之间怎么排”一起算了出来。后者确实要，但前者完全可以在线判断：一个数只有比当前第 k 名大，才需要进入候选。</p><p id="b148">代价对比：n = 10⁶、k = 10 时，log k ≈ 3.3，堆只比较约 3.3×10⁶ 次；排序要 2×10⁷ 次，差一个量级。k 接近 n 时两者差不多，直接 sort 更省事。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>第 2 步：候选容器是大小为 k 的小根堆</div><p id="b149">维护一个<b>大小为 k 的小根堆</b>。堆顶是“当前第 k 大”，也就是候选里最差的那个——它正是下一次最该被替换的人。</p><div class="cap" id="b150">小根堆 + 前 k 个候选</div><pre id="b151"><code><span class="k">priority_queue</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;&gt; q;   <span class="c">// 小根堆，堆顶 = 第 k 大</span>
-<span class="c">// 前 k 个数直接进：q.size() &lt; k 时不做比较，只 push</span></code></pre><div class="ws-why"><b>为什么</b><p id="b152">为什么用小根堆而不是大根堆：需要随时拿到<b>候选里最差的那个</b>。小根堆的堆顶就是最小值，而“第 k 大”恰好是 k 个候选里最小的。</p><p id="b153">大根堆的堆顶是候选里最大的，那个数永远不会被替换，拿它做判断等于没判。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>第 3 步：扫描时只有比堆顶大才替换</div><p id="b154">新来的数 x 只有比堆顶大，才可能挤进前 k；否则直接扔掉。</p><div class="cap" id="b155">替换规则</div><pre id="b156"><code><span class="k">if</span> ((<span class="k">int</span>)q.<span class="k">size</span>() &lt; k) q.<span class="f">push</span>(x);               <span class="c">// 前 k 个直接进</span>
-<span class="k">else</span> <span class="k">if</span> (x &gt; q.<span class="f">top</span>()) {                         <span class="c">// 只有更大才值得换</span>
-    q.<span class="f">pop</span>();                                    <span class="c">// 弹掉候选里最差的那个</span>
-    q.<span class="f">push</span>(x);
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b157">为什么这样对：扫描到任意位置时，堆里恰好是“已扫描部分最大的 min(k, 已扫描个数) 个”。归纳一步：新数 x 若 ≤ 堆顶，则堆里已有 k 个数 ≥ 堆顶 ≥ x，x 挤不进前 k（最多与第 k 名并列）；若 x ＞ 堆顶，堆顶是 k 个里最差的，用 x 换掉它，剩下的仍然是最大的 k 个。</p><p id="b158"><b>堆顶永远是“当前候选里最差的那个”，被替换的永远是它。</b>求“最小的 k 个”时方向完全反过来 —— 用大根堆，堆顶是第 k 小，条件是 x ＜ 堆顶。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>第 4 步：弹出是升序，翻成降序；拼成完整程序</div><p id="b159">小根堆弹出来的顺序是从小到大，所以最后要 reverse 一次才是题目要的降序。</p><div class="cap" id="b160">完整代码</div><pre id="b161"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">int</span> n, k;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; k;
-    <span class="k">priority_queue</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;&gt; q;   <span class="c">// 小根堆，堆顶 = 第 k 大</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
-        <span class="k">int</span> x;
-        <span class="k">cin</span> &gt;&gt; x;
-        <span class="k">if</span> ((<span class="k">int</span>)q.<span class="k">size</span>() &lt; k) q.<span class="f">push</span>(x);               <span class="c">// 前 k 个直接进</span>
-        <span class="k">else</span> <span class="k">if</span> (x &gt; q.<span class="f">top</span>()) {                         <span class="c">// 只有更大才值得换</span>
-            q.<span class="f">pop</span>();
-            q.<span class="f">push</span>(x);
-        }
-    }
-    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ans;
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) { ans.<span class="k">push_back</span>(q.<span class="f">top</span>()); q.<span class="f">pop</span>(); }   <span class="c">// 弹出是升序</span>
-    <span class="k">reverse</span>(ans.<span class="k">begin</span>(), ans.<span class="k">end</span>());                   <span class="c">// 翻成降序</span>
-    <span class="k">for</span> (<span class="k">int</span> x : ans) <span class="k">cout</span> &lt;&lt; x &lt;&lt; <span class="s">' '</span>;
-    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b162">两个必须记住的细节：<b>①</b>堆的大小没到 k 时不能读 q.top()（空堆 RE），所以先判 size；<b>②</b>求“最小的 k 个”时用大根堆、条件是 x ＜ 堆顶。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b163">看到“n 很大、只要前 k 个 / 第 k 大”“数据流里维护 top-k”就用这套：大小为 k 的堆，每来一个数与堆顶比一次。复杂度 O(n log k)，空间 O(k)。</p><p id="b164">坑：堆顶是候选里最差的，比较方向与“求最大/最小”相反；k ≥ n 时直接用 sort；k = 0 时要特判，否则第一次读 q.top() 就 RE。</p><div class="tags"><span>模型：Top-K 小根堆</span><span>O(n log k)</span><span>坑：堆顶是候选里最差</span></div></div></div><p id="b165">同一种 deque，换到最短路问题上：当边权只有 0 和 1 时，它能把 Dijkstra 的堆换成两个桶。</p><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b166">用法 · 0-1 BFS：只有两种边权时，deque 当两个桶用</b><span class="cover">覆盖：0-1 BFS / deque 两个桶 / 只松弛不判访问</span></div><div class="walk-req"><b>需求</b><p id="b167">给定一个 <code>3 × 3</code> 的 0/1 权网格 <code>1 0 1 / 0 1 0 / 1 0 1</code>，从左上角走到右下角，每步上下左右，进入一格的代价等于该格的权值，求最小总代价——本例答案是 <code>2</code>（普通 BFS 数步数会答 4）。</p><div class="cap" id="b168">样例</div><pre id="b169"><code>输入：<span class="n">3</span> <span class="n">3</span>
-<span class="n">1</span> <span class="n">0</span> <span class="n">1</span>
-<span class="n">0</span> <span class="n">1</span> <span class="n">0</span>
-<span class="n">1</span> <span class="n">0</span> <span class="n">1</span>
-输出：<span class="n">2</span></code></pre><p id="b170">对应题目：<a href="https://www.luogu.com.cn/problem/P4667" target="_blank" rel="noopener">洛谷 P4667 电路维修</a><span class="badge diff">普及/提高-</span> —— 题目给一块 N×M 的电路板，每格上的 / 或反斜杠表示接着哪条对角线，每旋转一个元件算 1 次操作，要你求从左上到右下接通电路的最少旋转次数，接不通输出 NO SOLUTION；本卡第 2 步的两条规矩就是它的正解：接好的对角线代价 0、要旋转的那条代价 1，所以 0 权插队头、1 权排队尾，每个格点最多入队两次，总 O(NM)，比 Dijkstra 少一个 log。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>第 1 步：普通 BFS 不行，Dijkstra 又太贵</div><p id="b171">BFS 的正确性依赖“先发现的更近”，而这里边权有 0：同一个点可能被一条长路先发现（层数多），却被一条短路后到达（总代价小）。层数和距离脱钩了。</p><div class="cap" id="b172">Dijkstra 视角</div><pre id="b173"><code><span class="c">// Dijkstra 的取最小：每步从堆里取 dist 最小的点，O(nm log(nm))</span>
-<span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>,<span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; pq;
-pq.<span class="f">push</span>({<span class="n">0</span>, <span class="n">0</span>});</code></pre><div class="ws-why"><b>为什么</b><p id="b174">Dijkstra 行，但贵：nm 个点各有一个 dist，每次取最小要堆，复杂度 O(nm log(nm))。可是这里边权只有 0 和 1，<b>dist 的最小值只有两种可能</b>：当前值 d，或 d + 1。</p><p id="b175">两种值只需要两个“桶”，而 deque 恰好能当两个桶用 —— 这就是 0-1 BFS。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>第 2 步：规矩只有两条——0 权插队头，1 权排队尾</div><p id="b176">从队头取点 u 扩展；若走到 v 的边权是 0，把 v <code>push_front</code>；若是 1，把 v <code>push_back</code>。源点距离最小，也从队头进。</p><div class="cap" id="b177">两个桶</div><pre id="b178"><code>deque&lt;<span class="k">int</span>&gt; dq;                       <span class="c">// 存编号 x*m+y，省一个 pair 的拷贝</span>
-d[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">0</span>;
-dq.<span class="f">push_front</span>(<span class="n">0</span>);                    <span class="c">// 源点距离最小，从队头进</span>
-
-<span class="c">// 扩展时：</span>
-<span class="k">if</span> (w[nx][ny] == <span class="n">0</span>) dq.<span class="f">push_front</span>(nx * m + ny);   <span class="c">// 0 边：插队头</span>
-<span class="k">else</span>                dq.<span class="k">push_back</span>(nx * m + ny);    <span class="c">// 1 边：排队尾</span></code></pre><figure class="dia dia-flow"><figcaption>0-1 BFS 的主循环：整个算法的全部魔法只在「0 权插队头、1 权排队尾」这一行上</figcaption><div class="dflow"><div class="dn">d 全置 INF；d[0][0] = 0；dq.push_front(0) —— 源点从队头进</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>deque 非空？</div><div class="darms"><span class="arm ok"><i>是</i>id = dq.front(); dq.pop_front()</span><span class="arm no"><i>否</i>输出 d[n−1][m−1]，结束</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>越界 或 nd &gt;= d[nx][ny] ？</div><div class="darms"><span class="arm ok"><i>是</i>continue —— 没有更优就不进队（这里没有 visited）</span><span class="arm no"><i>否</i>d[nx][ny] = nd，准备入队</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>int nd = d[x][y] + w[nx][ny];</code></div><div class="dt">代价记在「进入 v」上，所以加的是 w[nx][ny]，不是 w[x][y]</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>w[nx][ny] == 0 ？</div><div class="darms"><span class="arm ok"><i>是</i>dq.push_front —— 0 权插到队头，和当前点同层</span><span class="arm no"><i>否</i>dq.push_back —— 1 权排队尾，进下一层</span></div><div class="dar" aria-hidden="true"></div><div class="dn">回到循环条件：队头永远是当前距离最小的点，这就是它代替优先队列的原因</div></div></figure><div class="ws-why"><b>为什么</b><p id="b179"><b>为什么队头一定是最小的。</b>设当前 dq 里的距离序列非递减，且只含 d 与 d + 1 两种值。从队头取出 dist = d 的点 u：边权 0 的新点距离也是 d，插到队头不破坏非递减；边权 1 的新点距离是 d + 1，插到队尾也不破坏非递减。<b>两条规矩都是为了保住这个不变式。</b>于是每次取出的都是当前最小，和 Dijkstra 一样，只是“堆”退化成了两个桶。</p><p id="b180">源点必须从队头进：它的距离 0 是全图最小的。用 push_back 也碰巧对，但会破坏“队头最小”的阅读直觉。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>第 3 步：没有 visited，只有松弛</div><p id="b181">同一个点可能入队两次：先被一条 1 边松弛到 d + 1，再被一条 0 边改小到 d。所以判断条件必须是 <code>nd &lt; d[nx][ny]</code>，而不是“没访问过就入队”。</p><div class="cap" id="b182">主循环</div><pre id="b183"><code><span class="k">int</span> x = id / m, y = id % m;      <span class="c">// 注意除的是列数 m，不是行数 n</span>
-<span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
-    <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
-    <span class="k">if</span> (nx &lt; <span class="n">0</span> || nx &gt;= n || ny &lt; <span class="n">0</span> || ny &gt;= m) <span class="k">continue</span>;
-    <span class="k">int</span> nd = d[x][y] + w[nx][ny];
-    <span class="k">if</span> (nd &gt;= d[nx][ny]) <span class="k">continue</span>;   <span class="c">// 不比已知更优，就不必再进队</span>
-    d[nx][ny] = nd;
-    <span class="k">if</span> (w[nx][ny] == <span class="n">0</span>) dq.<span class="f">push_front</span>(nx * m + ny);   <span class="c">// 0 边：插队头</span>
-    <span class="k">else</span>                dq.<span class="k">push_back</span>(nx * m + ny);    <span class="c">// 1 边：排队尾</span>
-}</code></pre><table><thead><tr><th id="b184">代码片段</th><th id="b185">含义与理由</th></tr></thead><tbody><tr><td id="b186">deque&lt;int&gt; dq; dq.push_front(0);</td><td id="b187">源点必须从队头进：它的距离 0 是全图最小的。用 push_back 也碰巧对，但会破坏“队头最小”的阅读直觉。</td></tr><tr><td id="b188">int x = id / m, y = id % m;</td><td id="b189">编号是按行铺开的，所以模和除都用列数 m。用成 n 时只有方阵能过，非方阵立刻 WA —— 这类错极难自查。</td></tr><tr><td id="b190">if (nd >= d[nx][ny]) continue;</td><td id="b191">这里没有 visited，而且<b>不能有</b>：同一个点可能入队两次 —— 先被一条 1 边松弛到 d + 1，再被一条 0 边改小到 d（新的一份插到队头，会先出队）。所以判断条件必须是 nd &lt; d[nx][ny]。这一行也是复杂度的保证：每个点的 dist 最多被改小一次，即最多入队两次，总代价 O(V + E)。</td></tr><tr><td id="b192">w[nx][ny] == 0 ? push_front : push_back</td><td id="b193">整个算法只有这一行在区分两种边。判断的对象是<b>进入 v 的这条边的权值</b>，不是 u 的权值，也不是 dist 的奇偶。写错就退化成 SPFA。</td></tr><tr><td id="b194">cout << d[n-1][m-1]</td><td id="b195">终点代价含终点自己的权值（因为代价计在“进入”上）。若题面把代价定义在出发格，就要改成 d[n-1][m-1] + w[0][0] —— 读题时确认一次。</td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b196">这一行也是复杂度的保证：每个点的 dist 最多被改小一次，即最多入队两次，总代价 O(V + E)。</p><p id="b197">判断的对象是<b>进入 v 的这条边的权值</b>，不是 u 的权值，也不是 dist 的奇偶。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>第 4 步：跑完样例，看清“层 ≠ 距离”</div><p id="b198">完整程序如下。样例的 3 × 3 网格跑完，dist 表是 0 0 1 / 0 1 1 / 1 1 2，终点答案是 2；普通 BFS 数步数会输出 4。</p><div class="cap" id="b199">0-1 BFS 的完整骨架</div><pre id="b200"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">1005</span>;
-<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
-<span class="k">int</span> n, m;
-<span class="k">int</span> w[N][N], d[N][N];
-<span class="k">int</span> dx[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>}, dy[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
-        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
-            <span class="k">cin</span> &gt;&gt; w[i][j];
-            d[i][j] = INF;
-        }
-
-    deque&lt;<span class="k">int</span>&gt; dq;                       <span class="c">// 存编号 x*m+y，省一个 pair 的拷贝</span>
-    d[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">0</span>;
-    dq.<span class="f">push_front</span>(<span class="n">0</span>);                    <span class="c">// 源点距离最小，从队头进</span>
-    <span class="k">while</span> (!dq.<span class="k">empty</span>()) {
-        <span class="k">int</span> id = dq.<span class="f">front</span>();
-        dq.<span class="f">pop_front</span>();
-        <span class="k">int</span> x = id / m, y = id % m;      <span class="c">// 注意除的是列数 m，不是行数 n</span>
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
-            <span class="k">int</span> nx = x + dx[k], ny = y + dy[k];
-            <span class="k">if</span> (nx &lt; <span class="n">0</span> || nx &gt;= n || ny &lt; <span class="n">0</span> || ny &gt;= m) <span class="k">continue</span>;
-            <span class="k">int</span> nd = d[x][y] + w[nx][ny];
-            <span class="k">if</span> (nd &gt;= d[nx][ny]) <span class="k">continue</span>;   <span class="c">// 不比已知更优，就不必再进队</span>
-            d[nx][ny] = nd;
-            <span class="k">if</span> (w[nx][ny] == <span class="n">0</span>) dq.<span class="f">push_front</span>(nx * m + ny);   <span class="c">// 0 边：插队头</span>
-            <span class="k">else</span>                dq.<span class="k">push_back</span>(nx * m + ny);    <span class="c">// 1 边：排队尾</span>
-        }
-    }
-    <span class="k">cout</span> &lt;&lt; d[n - <span class="n">1</span>][m - <span class="n">1</span>] &lt;&lt; <span class="s">'\n'</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><figure class="dia dia-matrix"><figcaption>3 × 3 的 0/1 权网格跑完 0-1 BFS 的 dist 表：普通 BFS 会答 4（数步数），它答 2（数代价）</figcaption><div class="dmatrix" style="--cols:4"><div class="dmh"></div><div class="dmh">j=0</div><div class="dmh">j=1</div><div class="dmh">j=2</div><div class="dmh dmhc">i=0</div><div class="dmc hl">0</div><div class="dmc">0</div><div class="dmc">1</div><div class="dmh dmhc">i=1</div><div class="dmc">0</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmh dmhc">i=2</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc hl">2</div></div><div class="dnote">格子权值 w 是 1 0 1 / 0 1 0 / 1 0 1，代价记在「进入」上（源点 (0,0) 的 0 是手动设的）。从 (0,0) 出发，进入 (0,1)、(1,0) 都不花代价；再往外走，四周全是 1 权格，想进 (1,1)、(0,2)、(2,0) 各要付 1。终点 (2,2) 只能从 (1,2) 或 (2,1) 进入，而这两个格子到起点已经各花了 1，于是再花 1 才能进终点 —— 答案 2。普通 BFS 数的是步数，会输出 4：边权出现 0 之后「层 ≠ 距离」，这就是 0-1 BFS 存在的理由。</div></figure><div class="ws-why"><b>为什么</b><p id="b201">终点代价含终点自己的权值（因为代价计在“进入”上）。若题面把代价定义在出发格，就要改成 <code>d[n-1][m-1] + w[0][0]</code> —— 读题时确认一次。</p><p id="b202">普通 BFS 会答 4：它把每条 0 权边也数成一步，四步到终点；0-1 BFS 数的是代价，两步就够。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b203">看到“边权只有 0 和 1”“每走一格代价是 0 或 1”的最短路，就是 0-1 BFS：deque 当两个桶，队头永远是距离最小的点，和 Dijkstra 一样，但把 log 省掉了。</p><p id="b204">复杂度 O(V + E)（每个点最多入队两次）。常见坑：把 visited 加回来；除/模用成行数 n；0 权也 push_back（答案对但退化成 SPFA 量级）；忘记把源点 push_front。</p><div class="tags"><span>模型：0-1 BFS</span><span>O(V + E)</span><span>坑：不能加 visited</span></div></div></div><p id="b205">把刚才的 3 × 3 网格快进两帧，只看 deque 本身：左边是队头、右边是队尾，0 权点从队头挤进来，1 权点从队尾排上去。</p><figure class="dia dia-queue"><figcaption>0-1 BFS 弹出源点后：两个 0 权邻居 (1,0)、(0,1) 都从队头插进来，距离仍是 0</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>(0,1) 步=0</b><u class="q-head">队头</u></div><div class="dcell hl"><i>1</i><b>(1,0) 步=0</b><u class="q-tail">队尾</u></div></div><div class="dnote">代码里先对 (1,0) 做 push_front，再对 (0,1) 做 push_front，所以 (0,1) 最后排到最前面。两次插队都发生在队头，队列里的距离仍然只有 0 一种——0 权边不产生新的一层。源点 (0,0) 已经弹出，这里看到的是它留下的两个 0 权邻居。</div></figure><figure class="dia dia-queue"><figcaption>再弹出 (0,1)：1 权邻居 (1,1)、(0,2) 从队尾排上去，距离变成 1 —— 队头仍是距离 0 的 (1,0)</figcaption><div class="darr"><div class="dcell"><i>0</i><b>(1,0) 步=0</b><u class="q-head">队头</u></div><div class="dcell hl"><i>1</i><b>(1,1) 步=1</b></div><div class="dcell hl"><i>2</i><b>(0,2) 步=1</b><u class="q-tail">队尾</u></div></div><div class="dnote">两个新点都走 1 权边，所以 push_back；队列里的距离只有 0 和 1 两种且非降，队头 (1,0) 依然是全局最小。这一条不变式就是 deque 能顶替优先队列的全部理由——一旦把 1 权点也 push_front，队头不再最小，算法退化成 SPFA 量级。</div></figure><figure class="dia dia-compare"><figcaption>priority_queue 的 operator&lt; 写反一个不等号：小根堆变多路归并，大根堆变「只吃一条序列」</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">return val &lt; o.val;（大根堆）</div><ul><li id="b206">top() 是当前最大的候选，题意要最小 → 方向全反</li><li id="b207">P2085 输出 4 8 14 22：四个数全来自 F₂，F₁ 一次都没出队</li><li id="b208">样例 n = 1 时完全看不出来，n ≥ 2 立刻 WA</li></ul></div><div class="dcmp r"><div class="dcmp-h">return val &gt; o.val;（小根堆）</div><ul><li id="b209">top() 是当前最小候选，正是多路归并要的</li><li id="b210">P2085 输出 3 4 7 8：3、7 来自 F₁，4、8 来自 F₂，两条序列交替出队</li><li id="b211">记法：operator&lt; 回答「谁该排在后面」，与 sort 的 cmp 正好相反</li></ul></div></div></figure><div class="box warn"><div class="t" id="b212">这一节的 7 个坑，每个都有具体症状</div><p id="b213">空 deque 上调用 front() / back() / pop_front()：未定义行为，几乎必然 <b>RE</b>。0-1 BFS 里忘记 push 源点，或者把 while 写成 do-while，第一轮就访问空容器。</p><p id="b214">0-1 BFS 把 0 边的 push_front 写成 push_back：距离序列不再非递减，同一个点被反复松弛，<b>答案仍然正确但会超时（TLE）</b>。这种错在随机小数据上完全看不出来，必须用长链数据压。</p><p id="b215">0-1 BFS 用 <code>int x = id / n</code>：只有 n == m 时才对，矩形网格一测就 <b>WA</b>。牢记“行优先编号，除和模都用列数”。</p><p id="b216">priority_queue 自定义比较器方向写反（想要小根堆却写 <code>return val &lt; o.val;</code>）：只有一个函数时看不出问题，n 个函数立刻 <b>WA</b>。方向口诀：cmp 写“谁在前”，operator&lt; 写“谁在后”。</p><p id="b217">Top-K 用默认大根堆还写 <code>if (x &gt; q.top())</code>：堆顶是候选里最大的，新数几乎永远比不过它，结果输出的是前 k 个输入数 → <b>WA</b>（数据 <code>5 1 9 3 7 2</code>、k = 3 时会输出 1 5 9，正确答案 9 7 5）。</p><p id="b218">用 int 存函数值或前缀乘积：P2085 里 a·x² 可到 10¹¹，溢出成负数后堆顶跑到最小端，输出一整片负数 → <b>WA</b>。凡是“平方”“乘积”“累加”，先估一遍量级。</p><p id="b219">想修改已经 push 进堆的元素（比如把某个点的 dist 改小后直接改结构体字段）：堆内部顺序不会重排，之后 top() 拿到的是错的值 → <b>WA</b>。正确做法是 push 一份新值，取出时判旧值并跳过。</p></div><div class="reproduce"><div class="rt" id="b220">自己动手复现</div><p id="b221">关掉页面，把 P2085 的代码从零敲一遍并提交。</p><p id="b222">自测数据：<code>2 4 / 1 1 1 / 1 1 2</code>，两个函数的值是 3,7,13,21 和 4,8,14,22，答案应为 3 4 7 8。手算一遍再对拍。</p><p id="b223">改一改①：把 <code>operator&lt;</code> 里的 <code>val &gt; o.val</code> 改成 <code>val &lt; o.val</code>（变成大根堆），同一组数据，输出从 3 4 7 8 变成 4 8 14 22 —— 四个数全取自第二个函数，第一个函数一次都没出队。只改一个字符，却是本节最高频的错。</p><p id="b224">改一改②：Top-K 代码把 <code>greater&lt;int&gt;</code> 删掉变成大根堆，跑 n = 6、k = 3、数据 <code>5 1 9 3 7 2</code>。正确答案是 9 7 5，改完得到 1 5 9 —— 亲手确认一次“堆顶是谁决定了一切”。</p></div><div class="mathcard"><div class="mt" id="b225">数学补给 · log 到底省了多少：堆的高度、Top-K 与两个桶</div><p id="b226">堆是一棵完全二叉树：n 个结点时高度 h = ⌊log₂ n⌋ + 1。一次 push 或 pop 沿着一条从根到叶的路径上下移动，最多比较 h 次，所以是 O(log n)。<b>堆的所有复杂度都来自这一条路径。</b></p><table><thead><tr><th id="b227">n</th><th id="b228">⌊log₂ n⌋</th><th id="b229">堆高 h</th><th id="b230">n·log₂n 次比较</th><th id="b231">n·log₂k（k = 10）次比较</th></tr></thead><tbody><tr><td id="b232">10³</td><td id="b233">9</td><td id="b234">10</td><td id="b235">10⁴</td><td id="b236">3.3×10³</td></tr><tr><td id="b237">10⁵</td><td id="b238">16</td><td id="b239">17</td><td id="b240">1.7×10⁶</td><td id="b241">3.3×10⁵</td></tr><tr><td id="b242">10⁶</td><td id="b243">19</td><td id="b244">20</td><td id="b245">2.0×10⁷</td><td id="b246">3.3×10⁶</td></tr><tr><td id="b247">10⁸</td><td id="b248">26</td><td id="b249">27</td><td id="b250">2.7×10⁹</td><td id="b251">3.3×10⁸</td></tr></tbody></table><p id="b252">速记：<b>2¹⁰ = 1024 ≈ 10³</b>，所以每 10 次二分大约跨越 3 个十进制位。log₂(10⁶) = 19.9，log₂(10⁹) = 29.9 —— 十亿也就 30 层。竞赛里 n ≤ 10⁶ 时，log n 的常数按 20 估，堆操作 10⁶ 次约 2×10⁷ 次比较，在 1 秒内很宽裕。</p><p id="b253">Top-K 的收益就来自把 log n 换成 log k：n = 10⁶、k = 10 时是 3.3×10⁶ 对 2.0×10⁷，差 6 倍；k = 10³ 时是 10⁷ 对 2×10⁷，只差 2 倍 —— <b>k 越大越不值得用堆</b>，这是选择排序还是堆的量化依据。</p><p id="b254">0-1 BFS 省掉的则是整个 log。Dijkstra 每次要取 dist 最小的点，所以需要堆；而边权只有 0 和 1 时，队列中的 dist 只可能是 d 与 d + 1 两个值，<b>“取最小”退化成“看队头属于哪个桶”</b>，O(log V) 变成 O(1)，总复杂度从 O(E log V) 降到 O(V + E)。</p><p id="b255">这类“值域很小的最短路”有统一名字：桶排序式的最短路（Dial 算法）。边权是 0…W 时开 W + 1 个桶循环使用，复杂度 O(E + W·V)；W = 1 就是本节的双端队列版本。</p></div><div class="box tip"><div class="t" id="b256">自测：能全部回答再进下一节</div><ul><li id="b257">能不看资料写出 deque 的四个两端操作，并说出它与 vector 的实质差别（以及它不能做什么）。</li><li id="b258">能写出 priority_queue 的三参数模板，并解释三个参数各自为什么不能省。</li><li id="b259">能说清 0-1 BFS 中 push_front 与 push_back 分别对应哪种权值，并给出“队头最小”的证明。</li><li id="b260">能证明 P2085 中每个函数只推进 m 次，并算出总复杂度 O((n + m) log n)。</li><li id="b261">能用一句话说明 Top-K 为什么用小根堆、堆顶代表什么、被替换的为什么是堆顶。</li><li id="b262">知道 priority_queue 不能修改已入堆的值，要用“重新 push 一份 + 取出时跳过旧值”的办法。</li></ul></div><div class="challenge"><div class="ct" id="b263">挑战题 · 序列合并</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1631</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1631" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b264">有两个长度都是 N 的序列 A、B。在 A 中取一个数、在 B 中取一个数相加，一共能得到 N² 个和。求这些和里最小的 N 个，按升序输出。</p><p id="b265">输入格式：第一行一个整数 N；第二行 N 个整数 A_i；第三行 N 个整数 B_i。</p><p id="b266">输出格式：一行 N 个整数，为最小的 N 个和，从小到大排列，用空格隔开。</p><p id="b267">数据范围：1 ≤ N ≤ 10⁵，1 ≤ A_i, B_i ≤ 10⁹。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b268">N² 个和存都存不下（N = 10⁵ 时是 10¹⁰ 个），必须利用“有序”。先把 A、B 都升序排序，再观察结构。</p><p id="b269">固定 A_i，序列 A_i + B_1, A_i + B_2, …, A_i + B_N 是递增的（因为 B 已排序）。于是 N² 个和 = N 个递增序列的并，问题变成多路归并。</p><p id="b270">要求全局第 1 小，只需在这 N 个序列的首元素里取最小 —— 用一个堆维护这 N 个候选，取出之后只把被取走的那条序列往前推一格。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b271"><b>排序。</b>把 A、B 都升序排。设排好后 A_1 ≤ … ≤ A_N，B_1 ≤ … ≤ B_N。</p><p id="b272"><b>转化。</b>对每个 i，S_i = (A_i + B_1, A_i + B_2, …, A_i + B_N) 是一条非递减序列。N² 个和正是这 N 条序列的全部元素。求最小的 N 个 = N 路归并取前 N 项。</p><p id="b273"><b>候选。</b>每个序列只把首元素 A_i + B_1 放进堆：堆结点存 (和, i, j)，i 是行号，j 是 B 的下标。堆里初始有 N 个元素。</p><p id="b274"><b>循环 N 次。</b>取堆顶输出；若 j &lt; N，把同一行的下一个 (A_i + B_{j+1}, i, j+1) 放回堆。一出一进，堆大小恒为 N。</p><p id="b275"><b>正确性。</b>堆里始终是每条序列“尚未输出部分”的首元素，而序列内部非递减，所以全局最小必定是某个序列的首元素 —— 它一定在堆里。取出后只推进该序列，其余序列的首元素不变，不变式保持。</p><p id="b276"><b>为什么只推进一格不会漏。</b>S_i 的第 j+1 项只有在第 j 项被取走之后，才可能成为全局最小（它 ≥ 第 j 项，而第 j 项当时就在堆里且更小）。</p><p id="b277"><b>复杂度。</b>排序 O(N log N)，归并 N 次、每次 O(log N)，总共 O(N log N)，N = 10⁵ 轻松过。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b278">参考代码</div><pre id="b279"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
-<span class="k">int</span> n;
-<span class="k">long</span> <span class="k">long</span> a[N], b[N];
-
-<span class="k">struct</span> Node {
-    <span class="k">long</span> <span class="k">long</span> val;          <span class="c">// 和：A_i + B_j</span>
-    <span class="k">int</span> i, j;               <span class="c">// 来自 A 的第 i 个、B 的第 j 个（1-indexed）</span>
-    <span class="c">// 小根堆：val 大的排在后面（与 sort 的 cmp 反着写）</span>
-    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Node &amp;o) <span class="k">const</span> { <span class="k">return</span> val &gt; o.val; }
-};
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; b[i];
-    <span class="k">sort</span>(a + <span class="n">1</span>, a + n + <span class="n">1</span>);
-    <span class="k">sort</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>);      <span class="c">// 两个都要排，只排一个序列就不单调了</span>
-
-    <span class="k">priority_queue</span>&lt;Node&gt; pq;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
-        pq.<span class="f">push</span>({a[i] + b[<span class="n">1</span>], i, <span class="n">1</span>});    <span class="c">// 每条序列只放首元素，共 N 个候选</span>
-
-    <span class="k">for</span> (<span class="k">int</span> t = <span class="n">1</span>; t &lt;= n; ++t) {
-        Node cur = pq.<span class="f">top</span>();
-        pq.<span class="f">pop</span>();                        <span class="c">// pop 不返回值，先存堆顶</span>
-        <span class="k">cout</span> &lt;&lt; cur.val &lt;&lt; (t == n ? <span class="s">'\n'</span> : <span class="s">' '</span>);
-
-        <span class="k">if</span> (cur.j &lt; n) {                 <span class="c">// 该行还有下一个，放回去</span>
-            <span class="k">int</span> nj = cur.j + <span class="n">1</span>;
-            pq.<span class="f">push</span>({a[cur.i] + b[nj], cur.i, nj});
-        }
-    }
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b280">关键片段拆解</div><table class="lines"><thead><tr><th id="b281">片段</th><th id="b282">作用</th></tr></thead><tbody><tr><td id="b283"><code>sort(a + 1, a + n + 1); sort(b + 1, b + n + 1);</code></td><td id="b284">两个序列都必须升序。只排 A 的话，固定 A_i 得到的 A_i + B_j 就不再单调，“堆里放首元素”的前提直接崩了。</td></tr><tr><td id="b285"><code>pq.push({a[i] + b[1], i, 1});</code></td><td id="b286">初始候选是每条序列的最小项，共 N 个。不要把所有 N² 个和都塞进去 —— 内存和时间都不允许。</td></tr><tr><td id="b287"><code>bool operator&lt;(const Node &amp;o) const { return val &gt; o.val; }</code></td><td id="b288">取最小 → 小根堆 → operator&lt; 里写 val &gt; o.val。方向反了就是每次输出当前最大，答案整片错。</td></tr><tr><td id="b289"><code>cout &lt;&lt; cur.val &lt;&lt; (t == n ? '\n' : ' ');</code></td><td id="b290">行末不能多空格，用一个条件表达式控制分隔符。写成先输出再判空也等价，但别两边都加空格。</td></tr><tr><td id="b291"><code>if (cur.j &lt; n)</code></td><td id="b292">边界：j = N 时该行已经取完，不能再 push。不加这个判断会访问 b[N+1]，读到 0 或脏数据 → WA。</td></tr><tr><td id="b293"><code>pq.push({a[cur.i] + b[nj], cur.i, nj});</code></td><td id="b294">只推进 cur 所在的这一行，i 必须沿用 cur.i。写成别的行号会让某条序列断层、另一条重复，答案错。</td></tr><tr><td id="b295"><code>long long val</code></td><td id="b296">A_i、B_i 到 10⁹，两个相加到 2×10⁹，已经贴着 int 上限；必须 long long。</td></tr></tbody></table><div class="box warn"><div class="t" id="b297">这题最容易错的地方</div><ul><li id="b298">只排序一个序列：固定 A_i 后 A_i + B_j 不单调，堆里放的“首元素”不是最小，WA。</li><li id="b299">把 N² 个和全部算出来再排序：N = 10⁵ 时是 10¹⁰ 个 long long，内存直接爆（MLE / RE）。</li><li id="b300">弹出后忘记 push 下一项：堆会提前变空，循环还没走完就对空堆 top() → RE；只忘了 j 加 1（一直 push 同一个 j）：输出一堆重复值 → WA。</li><li id="b301">用 int 存和：2×10⁹ 溢出成负数后堆序全乱 → WA。</li><li id="b302">行末多输出一个空格：本机看不出，严格比对时会 WA。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b303">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b304">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b305">挑战 2 · 电路维修</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P4667</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P4667" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b306">一块 N 行 M 列的电路板上，每个格子是一个正方形元件：它的两条对角线中，只有一条接着导线，另一条不接。元件上画 <code>/</code> 或 <code>\</code> 表示接着的是哪一条对角线。</p><p id="b307">电源接在电路板的左上角（格点），灯接在右下角（格点）。导线只在格点上相连，所以电流要沿着元件里的对角线一段一段走。</p><p id="b308">任意元件都可以旋转 90°（每旋转一个元件算 1 次操作）。求让灯亮起来所需的最少旋转次数；如果无论怎么转都接不通，输出 <code>NO SOLUTION</code>。</p><p id="b309">输入格式：第一行 N、M（1 ≤ N, M ≤ 500）；接下来 N 行，每行 M 个字符，只含 <code>/</code> 或 <code>\</code>。</p><p id="b310">输出格式：一行，最少旋转次数，或 <code>NO SOLUTION</code>。</p><p id="b311">样例：1×1 的元件画成 <code>/</code> 时，它接的是左下到右上，而电源在左上、灯在右下，通不了；旋转一次变成 <code>\</code> 就接通了，所以答案是 1。</p></div><div class="cap" id="b312">样例</div><div class="csample">输入：
-1 1
-/
-输出：
-1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b313">把“格点”当节点、把“元件里的导线”当边，这就是一张图。元件不需要转时这条边权是 0，需要转时权是 1。</p><p id="b314">边权只有 0 和 1，用普通 BFS 会错（它按边数分层，不按权值分层）。想想第 28 节的 deque 能怎么用：权 0 的边放到队头，权 1 的边放到队尾。</p><p id="b315">还有一个必须提前判掉的情况：从左上角走到右下角，横竖坐标之和的奇偶性是固定的——只有奇偶性匹配的格点才可能被走到，否则直接判无解。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b316"><b>建模。</b>把 (N+1)×(M+1) 个格点当作图的节点，编号 (i,j)（0 ≤ i ≤ N，0 ≤ j ≤ M）。每个元件 (i,j) 连接它的两条对角线中的一条：</p><p id="b317">{'kind': 'list', 'ordered': False, 'items': ['画 <code>\\</code>：连接左上 (i,j) 与右下 (i+1,j+1)；', '画 <code>/</code>：连接右上 (i,j+1) 与左下 (i+1,j)。']}</p><p id="b318"><b>边权。</b>从当前格点沿元件里真实存在的对角线走到对面格点，花费 0；如果元件方向不对、必须旋转才能沿这条对角线走，花费 1。于是“最少旋转次数”= 从 (0,0) 到 (N,M) 的 0-1 最短路。</p><p id="b319"><b>为什么普通 BFS 不行。</b>BFS 按“边数”分层，而这里一条 0 权边不花代价。若把 0/1 混在一起入队，某个点可能先被 1 权路径标记，之后又发现 0 权路径——没法更新。</p><p id="b320"><b>0-1 BFS 的做法。</b>队列换成 <code>deque</code>：边权 0 时把新点 <code>push_front</code>，边权 1 时 <code>push_back</code>。这样队列里的距离始终只有两种取值、且非降，和普通 BFS 的“两层”性质一模一样，只是每层内又把 0 权边先处理完。复杂度 O(V + E) = O(NM)，每个格点最多被“稳定”两次。</p><p id="b321"><b>松弛条件。</b>写成 <code>if (d + w &lt; dist[nx][ny]) { dist[nx][ny] = d + w; push... }</code>，而不是简单的“没访问过就入队”——因为同一个点可能先以较大的距离被访问，之后才找到更短的 0 权路。这是 0-1 BFS 与普通 BFS 最大的代码区别。</p><p id="b322"><b>无解的奇偶性判断。</b>每走一个元件，格点的 (i+j) 奇偶性都改变一次（因为两个端点的 i+j 相差 1）。从 (0,0)（偶）走到 (N,M) 需要 N+M 步，所以 N+M 必须是偶数；否则一步都走不到，直接输出 <code>NO SOLUTION</code>。这一句能在最前面挡掉一半的无解数据。</p><p id="b323"><b>量级。</b>节点数 (N+1)(M+1) ≤ 251001，每个节点 4 条出边，deque 操作均为 O(1)，总共约 10⁶ 次操作，1 秒内轻松跑完。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b324">参考代码</div><pre id="b325"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">505</span> * <span class="n">505</span>;
-<span class="k">int</span> n, m;
-<span class="k">string</span> g[<span class="n">505</span>];                     <span class="c">// g[i][j]：第 i 行第 j 列的元件（0-based）</span>
-<span class="k">int</span> dist[<span class="n">505</span>][<span class="n">505</span>];                <span class="c">// 到格点 (i,j) 的最少旋转次数，-1 表示没到过</span>
-
-<span class="k">struct</span> Node { <span class="k">int</span> x, y; };
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; g[i];
-
-    <span class="k">if</span> ((n + m) % <span class="n">2</span>) {             <span class="c">// 奇偶性不匹配，永远走不到</span>
-        <span class="k">cout</span> &lt;&lt; <span class="s">"NO SOLUTION\n"</span>;
-        <span class="k">return</span> <span class="n">0</span>;
-    }
-
-    <span class="k">memset</span>(dist, -<span class="n">1</span>, <span class="k">sizeof</span> dist);
-    deque&lt;Node&gt; dq;
-    dist[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">0</span>;
-    dq.<span class="f">push_front</span>({<span class="n">0</span>, <span class="n">0</span>});
-
-    <span class="c">// 四个方向：目标格点 (nx,ny)、涉及的元件坐标、走这条对角线元件"应该"画成什么</span>
-    <span class="k">int</span> dx[<span class="n">4</span>] = {<span class="n">1</span>, <span class="n">1</span>, -<span class="n">1</span>, -<span class="n">1</span>}, dy[<span class="n">4</span>] = {<span class="n">1</span>, -<span class="n">1</span>, <span class="n">1</span>, -<span class="n">1</span>};
-    <span class="k">char</span> want[<span class="n">4</span>] = {<span class="s">'\\'</span>, <span class="s">'/'</span>, <span class="s">'/'</span>, <span class="s">'\\'</span>};
-
-    <span class="k">while</span> (!dq.<span class="k">empty</span>()) {
-        Node u = dq.<span class="f">front</span>(); dq.<span class="f">pop_front</span>();
-        <span class="k">int</span> d = dist[u.x][u.y];
-        <span class="k">if</span> (u.x == n &amp;&amp; u.y == m) <span class="k">break</span>;            <span class="c">// 出了队首就说明它已是最短</span>
-
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
-            <span class="k">int</span> nx = u.x + dx[k], ny = u.y + dy[k];
-            <span class="k">if</span> (nx &lt; <span class="n">0</span> || nx &gt; n || ny &lt; <span class="n">0</span> || ny &gt; m) <span class="k">continue</span>;
-            <span class="k">int</span> cx = <span class="k">min</span>(u.x, nx), cy = <span class="k">min</span>(u.y, ny);   <span class="c">// 这一步跨过的元件坐标</span>
-            <span class="k">int</span> w = (g[cx][cy] == want[k]) ? <span class="n">0</span> : <span class="n">1</span>;     <span class="c">// 方向对 = 0，要转 = 1</span>
-            <span class="k">if</span> (dist[nx][ny] == -<span class="n">1</span> || d + w &lt; dist[nx][ny]) {
-                dist[nx][ny] = d + w;
-                <span class="k">if</span> (w == <span class="n">0</span>) dq.<span class="f">push_front</span>({nx, ny});    <span class="c">// 0 权走队头</span>
-                <span class="k">else</span>        dq.<span class="k">push_back</span>({nx, ny});     <span class="c">// 1 权走队尾</span>
+<span class="k">void</span> <span class="f">local_swap</span>(Indiv&amp; ind) {
+    <span class="k">bool</span> improved = <span class="k">true</span>;
+    <span class="k">while</span> (improved) {
+        improved = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; n; ++j) {
+                <span class="k">swap</span>(ind.p[i], ind.p[j]);
+                <span class="k">int</span> nc = <span class="f">eval</span>(ind.p);
+                <span class="k">if</span> (nc &lt; ind.cost) {
+                    ind.cost = nc;
+                    improved = <span class="k">true</span>;
+                } <span class="k">else</span> {
+                    <span class="k">swap</span>(ind.p[i], ind.p[j]);
+                }
             }
         }
     }
+}
 
-    <span class="k">if</span> (dist[n][m] == -<span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">"NO SOLUTION\n"</span>;
-    <span class="k">else</span>                  <span class="k">cout</span> &lt;&lt; dist[n][m] &lt;&lt; <span class="s">"\n"</span>;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">ox_cross</span>(<span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; a, <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; b) {
+    <span class="k">int</span> l = (<span class="k">int</span>)(<span class="f">rng</span>() % n), r = (<span class="k">int</span>)(<span class="f">rng</span>() % n);
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">c</span>(n, -<span class="n">1</span>);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">used</span>(n, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) { c[i] = a[i]; used[a[i]] = <span class="n">1</span>; }
+    <span class="k">int</span> idx = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> x : b) {
+        <span class="k">if</span> (!used[x]) {
+            <span class="k">while</span> (c[idx] != -<span class="n">1</span>) ++idx;
+            c[idx] = x;
+        }
+    }
+    <span class="k">return</span> c;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">3</span>; ++k) {
+            <span class="k">cin</span> &gt;&gt; fr[i][k];
+            --fr[i][k];
+        }
+    }
+    <span class="k">const</span> <span class="k">int</span> POP = <span class="n">36</span>, ELITE = <span class="n">4</span>;
+    <span class="k">vector</span>&lt;Indiv&gt; <span class="f">pop</span>(POP);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; POP; ++i) {
+        pop[i].p.<span class="f">resize</span>(n);
+        <span class="f">iota</span>(pop[i].p.<span class="k">begin</span>(), pop[i].p.<span class="k">end</span>(), <span class="n">0</span>);
+        <span class="f">shuffle</span>(pop[i].p.<span class="k">begin</span>(), pop[i].p.<span class="k">end</span>(), rng);
+        pop[i].cost = <span class="f">eval</span>(pop[i].p);
+        <span class="f">local_swap</span>(pop[i]);
+    }
+    <span class="k">int</span> best = <span class="n">1e9</span>;
+    clock_t st = <span class="f">clock</span>();
+    <span class="k">int</span> stale = <span class="n">0</span>;
+    <span class="k">while</span> ((<span class="k">double</span>)(<span class="f">clock</span>() - st) / CLOCKS_PER_SEC &lt; <span class="n">0.35</span>) {
+        <span class="k">sort</span>(pop.<span class="k">begin</span>(), pop.<span class="k">end</span>());
+        <span class="k">if</span> (pop[<span class="n">0</span>].cost &lt; best) { best = pop[<span class="n">0</span>].cost; stale = <span class="n">0</span>; }
+        <span class="k">else</span> ++stale;
+        <span class="k">vector</span>&lt;Indiv&gt; <span class="f">nxt</span>(pop.<span class="k">begin</span>(), pop.<span class="k">begin</span>() + ELITE);
+        <span class="k">auto</span> pick = [&amp;]() -&gt; <span class="k">const</span> Indiv&amp; {
+            <span class="k">int</span> a = (<span class="k">int</span>)(<span class="f">rng</span>() % POP), b = (<span class="k">int</span>)(<span class="f">rng</span>() % POP);
+            <span class="k">return</span> pop[a].cost &lt; pop[b].cost ? pop[a] : pop[b];
+        };
+        <span class="k">while</span> ((<span class="k">int</span>)nxt.<span class="k">size</span>() &lt; POP) {
+            Indiv ch;
+            <span class="k">if</span> (stale &gt; <span class="n">25</span> &amp;&amp; (<span class="k">int</span>)nxt.<span class="k">size</span>() &gt; POP / <span class="n">2</span>) {
+                ch.p.<span class="f">resize</span>(n);
+                <span class="f">iota</span>(ch.p.<span class="k">begin</span>(), ch.p.<span class="k">end</span>(), <span class="n">0</span>);
+                <span class="f">shuffle</span>(ch.p.<span class="k">begin</span>(), ch.p.<span class="k">end</span>(), rng);
+            } <span class="k">else</span> {
+                ch.p = <span class="f">ox_cross</span>(<span class="f">pick</span>().p, <span class="f">pick</span>().p);
+                <span class="k">if</span> (<span class="f">rng</span>() % <span class="n">100</span> &lt; <span class="n">35</span>) {
+                    <span class="k">int</span> l = (<span class="k">int</span>)(<span class="f">rng</span>() % n), r = (<span class="k">int</span>)(<span class="f">rng</span>() % n);
+                    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+                    <span class="k">if</span> (<span class="f">rng</span>() &amp; <span class="n">1</span>) <span class="k">swap</span>(ch.p[l], ch.p[r]);
+                    <span class="k">else</span> <span class="k">reverse</span>(ch.p.<span class="k">begin</span>() + l, ch.p.<span class="k">begin</span>() + r + <span class="n">1</span>);
+                }
+            }
+            ch.cost = <span class="f">eval</span>(ch.p);
+            <span class="f">local_swap</span>(ch);
+            nxt.<span class="k">push_back</span>(<span class="f">move</span>(ch));
+        }
+        <span class="k">if</span> (stale &gt; <span class="n">25</span>) stale = <span class="n">0</span>;
+        pop.<span class="k">swap</span>(nxt);
+    }
+    <span class="k">cout</span> &lt;&lt; best &lt;&lt; <span class="s">'\n'</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b326">关键片段拆解</div><table class="lines"><thead><tr><th id="b327">片段</th><th id="b328">作用</th></tr></thead><tbody><tr><td id="b329"><code>int dist[505][505];</code></td><td id="b330">存的是“最少旋转次数”，不是“步数”。它是 0/1 权最短路，取值范围 0..NM。</td></tr><tr><td id="b331"><code>if ((n + m) % 2) { cout &lt;&lt; "NO SOLUTION"; }</code></td><td id="b332">每走一个元件，(i+j) 的奇偶性必变。从 (0,0) 出发能到的格点必须满足 i+j 为偶数，所以 N+M 为奇数时终点根本不可达。这一句直接挡掉一半无解数据。</td></tr><tr><td id="b333"><code>deque&lt;Node&gt; dq;</code></td><td id="b334">普通 queue 只能从队尾进；0-1 BFS 需要把 0 权的新点插到队头，所以必须用双端队列。</td></tr><tr><td id="b335"><code>int cx = min(u.x, nx), cy = min(u.y, ny);</code></td><td id="b336">这一步跨过的元件的左上角坐标。因为 (nx,ny) 与 (u.x,u.y) 只差 1，取最小值正好是元件的位置。</td></tr><tr><td id="b337"><code>char want[4] = {'\\', '/', '/', '\\'};</code></td><td id="b338">四条对角线与“元件应有的字符”的对应表。注意反斜杠在 C++ 字符串里要写成 <code>'\\'</code>。四个方向与四个字符必须一一对应，写错一个答案就整体偏大。</td></tr><tr><td id="b339"><code>int w = (g[cx][cy] == want[k]) ? 0 : 1;</code></td><td id="b340">方向对就不用转（0），方向错就转一次（1）。这就是边权的全部来源。</td></tr><tr><td id="b341"><code>if (dist[nx][ny] == -1 || d + w &lt; dist[nx][ny])</code></td><td id="b342">必须用“松弛”而不是“没访问过才进”。同一个格点可能先被一条 1 权路径访问，之后才被 0 权路径找到更优值。</td></tr><tr><td id="b343"><code>if (w == 0) dq.push_front(...); else dq.push_back(...);</code></td><td id="b344">0-1 BFS 的核心一行：0 权插队头，1 权插队尾。这样队列里的距离始终只有两种取值。</td></tr><tr><td id="b345"><code>if (u.x == n &amp;&amp; u.y == m) break;</code></td><td id="b346">终点一出队就可以停。因为 deque 保证出队顺序的距离非降，第一次出队即最短。</td></tr></tbody></table><div class="box warn"><div class="t" id="b347">这题最容易错的地方</div><ul><li id="b348">用普通 BFS 的“没访问过就入队”：0 权边和 1 权边混在一起，答案偏大。</li><li id="b349">用了 deque 但仍然“访问过就不再更新”：漏掉了“后来发现更短的 0 权路”的情况。</li><li id="b350">方向字符表写错（<code>/</code> 与 <code>\</code> 对应反了）：所有边权整体反转，答案完全不对。</li><li id="b351">忘了奇偶性判断：N+M 为奇数时答案应为 NO SOLUTION，但程序可能输出一个错误的小数字。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b352">延伸阅读 / 参考</div><ul><li id="b353">《算法竞赛进阶指南》第 0x26 节：广搜的变形（双端队列 BFS）</li><li id="b354">《算法竞赛试炼场：洛谷 300 题精析》搜索章：0-1 BFS 与多路归并</li><li id="b355">洛谷 P2085、P1631 题解区的高赞思路</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把 BFS 的 queue 拆成两种新工具：deque 用两端插入把 0-1 BFS 做到 O(V+E)，priority_queue 用堆顶取最值解决多路归并与 Top-K。重点在“队头最小”的不变式与比较器方向。</div><nav class="rt-body"><a class="rt-i lv1" href="#b24" data-t="b24">推导 · deque：两端都能 O(1) 进出的队列</a><a class="rt-i lv1" href="#b63" data-t="b63">推导 · priority_queue：只要“当前最大的是谁”</a><a class="rt-i lv1" href="#b102" data-t="b102">落地 · 最小函数值：把无穷多个值看成 n 条有序序列</a><a class="rt-i lv1" href="#b139" data-t="b139">落地 · 用法 · Top-K：只留 k 个候选，小根堆的堆顶就是第 k 名</a><a class="rt-i lv1" href="#b166" data-t="b166">落地 · 用法 · 0-1 BFS：只有两种边权时，deque 当两个桶用</a><a class="rt-i lv2" href="#b212" data-t="b212">这一节的 7 个坑，每个都有具体症状</a><a class="rt-i lv2" href="#b220" data-t="b220">自己动手复现</a><a class="rt-i lv1" href="#b225" data-t="b225">数学补给 · log 到底省了多少：堆的高度、Top-K 与两个桶</a><a class="rt-i lv2" href="#b256" data-t="b256">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b263" data-t="b263">挑战题 · 序列合并</a><a class="rt-i lv1" href="#b305" data-t="b305">挑战 2 · 电路维修</a><a class="rt-i lv2" href="#b352" data-t="b352">延伸阅读 / 参考</a></nav></aside>
-<div class="nav"><a href="27.html">← 27 二分查找与二分答案</a><a href="29.html">29 栈与队列的应用 →</a></div>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b45">注意组合了两种变异：单点交换 <code>swap</code> 与区间翻转 <code>reverse</code>，并在停滞超过 25 代时重洗后半种群；在 N=12 上通常前 10ms 就已锁定全局精确最优。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b46">竞赛用法：遇到 N 在 12~50 的排列最优化、且状态压缩 DP 太慢或不好写时，OX 交叉 + 2-swap 局部精调的模因遗传算法是一套极易编写的通用解。</p><div class="tags" id="b47"><span>模型：排列遗传 + OX 交叉</span> <span>模因局部精调</span> <span>坑：勿用 rand() 与单点交叉</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b48"><div class="tq">在 P2210 代码中，把纯遗传算法加上每代子代的 local_swap 局部下降后，为什么收敛速度与稳定度都大幅提升？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：这构成「模因算法（Memetic Algorithm）」，把遗传算法的全局跨谷跳跃与爬山的谷底精修分工结合。理由：纯 GA 靠随机变异精准命中最后 1~2 个交换对的概率很低，容易停在离最优差 1~2 的次优解；而 local_swap 保证每个子代落地即滑到所属盆地的局部极小值，交叉只需负责在不同盆地间组合优质子结构，收敛效率提高数十倍。常见错路：只做局部爬山不做群体交叉，在多峰图上陷入深局部坑出不来。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b49">实数编码遗传与元启发式家族拓展（退火 / 禁忌 / 束搜索）</b><span class="icover" id="b50">覆盖：实数遗传 / 禁忌与束搜索 / 元启发式选型对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b51">当决策变量是连续实数坐标 <code>(x, y)</code> 时，个体直接存浮点向量：<b>算术交叉</b>取双亲的随机加权组合 <code>child = α·p1 + (1 - α)·p2</code>，<b>高斯变异</b>叠加随代数递减的步长扰动 <code>N(0, σ^2)</code>。除此之外，元启发式家族还有两个在 OI 常用利器：<b>禁忌搜索（Tabu Search）</b>用短记忆表禁止短期内撤销刚做过的移动以强行翻越局部坑；<b>束搜索（Beam Search）</b>则是带宽度上限 W 的分层启发式搜索，每层只保留估价最优的前 W 个状态继续扩展。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b52"><b>连续几何多峰优化：</b>种群初始撒在敌人/关键点聚集处，算术交叉在优质解连线上内插，衰减高斯变异精细逼近最优圆心/重心；</li><li id="b53"><b>元启发式按需选型：</b>单峰或弱多峰连续极值用模拟退火（代码最短）；强多峰组合或复杂几何用遗传+局部精调；路径构造/交互提答题常选束搜索（Beam Search）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b54">实数编码交叉与变异骨架</div><pre id="b55"><code><span class="c">// 实数编码算术交叉 + 步长衰减高斯变异</span>
+normal_distribution&lt;<span class="k">double</span>&gt; <span class="f">gauss</span>(<span class="n">0.0</span>, sigma);
+<span class="k">double</span> alpha = uniform_real_distribution&lt;<span class="k">double</span>&gt;(-<span class="n">0.2</span>, <span class="n">1.2</span>)(rng); <span class="c">// BLX-alpha 外扩交叉</span>
+<span class="k">double</span> cx = alpha * p1.x + (<span class="n">1.0</span> - alpha) * p2.x + <span class="f">gauss</span>(rng);
+<span class="k">double</span> cy = alpha * p1.y + (<span class="n">1.0</span> - alpha) * p2.y + <span class="f">gauss</span>(rng);</code></pre><figure class="dia dia-compare"><figcaption id="b56">单点启发式（爬山 / 模拟退火） vs 群体/多路启发式（遗传 / 束搜索）适用对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">爬山与模拟退火（单点）</div><ul><li id="b57">状态数：每次只维护 1 个当前解</li><li id="b58">跳出局部坑：爬山不能；SA 靠 exp(ΔE/T) 概率接受劣解</li><li id="b59">代码量极短（30~50 行），适合单次评估极快的题</li><li id="b60">风险：强多峰或大面积零梯度平台易走丢</li></ul></div><div class="dcmp r"><div class="dcmp-h">遗传算法 / 束搜索（群体）</div><ul><li id="b61">状态数：并行维护 POP 个个体或每层 W 个状态</li><li id="b62">跳出局部坑：多盆地并行探索 + 交叉重组 + 灾变重启</li><li id="b63">适应离散排列、连续实数、复合约束等多种编码</li><li id="b64">结合局部下降（模因算法）可在多峰难题上极其稳定</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b65">平面几何约束转化与阶跃目标函数的平滑化</b><span class="dcover" id="b66">覆盖：几何约束降维 / 平台平滑化设计</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b67">问题：在《炸弹攻击1》中，我们要在平面上选一个炸弹圆心 (x, y)，满足爆炸半径 r <= R 且不能碰到任何建筑圆，最大化覆盖敌人数。目标函数是离散整数（覆盖个数），在空白地带移动坐标适应度完全不变，种群怎么找到方向？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b68">① 固定圆心 (x, y) 时最大合法半径的 O(N) 解析解</span></div><p id="b69">一旦选定爆炸中心 P = (x, y)，炸弹能撑开的最大合法半径唯一确定：它既不能超过上限 R，又必须对每个建筑圆 (O_i, r_i) 满足 <code>r &lt;= dist(P, O_i) - r_i</code>。因此直接算 <code>rmax = min(R, min_i(dist(P, O_i) - r_i))</code>；若 <code>rmax &lt; 0</code>（落在建筑内部），合法覆盖数为 0。这样就把带几何禁区的三维搜索 (x, y, r) 降维成了无约束二维实数编码 (x, y)！</p><div class="dcheck"><b>验证 / 关键</b><p id="b70">验证：只需检查所有敌人到 P 的距离是否满足 <code>dist(P, E_j) &lt;= rmax + eps</code>，单次评估耗时仅 O(N + M)。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b71">② 打破整数平台：加入次级距离平滑项</span></div><p id="b72">若两个候选圆心都覆盖了 5 个敌人，纯按整数比较无法分辨谁离第 6 个敌人更近，导致遗传选择完全盲目。把适应度设计为 <code>score = cnt - 1e-4 * avg_dist_to_near</code>（或减去到最近未覆盖敌人的微小惩罚），主关键字仍是精确覆盖人数 <code>cnt</code>，同人数时优先保留紧贴剩余敌人集群的圆心，给交叉与变异提供清晰梯度。</p><div class="dcheck"><b>验证 / 关键</b><p id="b73">验证：由于 <code>1e-4</code> 远小于 1，绝不会把覆盖 6 人的解排到 5 人后面，同时在同分平台上把圆心持续拉向高密度区。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b74">结论：用解析公式消掉受约束变量 r，再用<b>主整数 + 副微距</b>打破零梯度平台，实数编码遗传即可稳定攻克平面多峰覆盖题。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b75"><div class="tq">如果《炸弹攻击1》的目标函数只返回整数「覆盖敌人数 cnt」，不做任何平滑微调也不从敌人坐标附近初始化，遗传算法为什么容易得分偏低？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：纯整数目标函数存在大片平坦高原（零梯度平台），群体在高原上无法区分移动方向。理由：在远离敌人或敌人稀疏的坐标区域，相邻圆心的覆盖数全是 0 或同一个整数 k，锦标赛选择退化成完全随机抽签，进化失去定向驱动力；把初始种群锚定在敌人坐标与质心附近，并在同分时比较离未覆盖敌人的距离，能瞬间恢复引导梯度。常见错路：在 [-1e4, 1e4] 瞎撒点且只比整数得分，浪费全部时间片。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b76">用法 · 实数编码遗传落地：带禁区的平面最大圆覆盖</b><span class="cover" id="b77">覆盖：洛谷 P5544 / 实数编码遗传落地</span></div><div class="walk-req"><b>需求</b><p id="b78">例题 · [JSOI2016] 炸弹攻击1 · <a href="https://www.luogu.com.cn/problem/P5544" target="_blank" rel="noopener">洛谷 P5544</a> <span class="badge diff">省选/NOI-</span> —— 平面上有 N（N &lt;= 10）个互不相交的建筑圆 (x_i, y_i, r_i) 与 M（M &lt;= 1000）个敌人点 (p_j, q_j)，最大爆炸半径为 R；任选圆心与半径 r &lt;= R（不覆盖任何建筑内部）求最多可炸毁的敌人数。</p></div><div class="walk-step"><div class="ws-h" id="b79"><span class="ws-n">1</span> ① 最大合法半径计算与平滑适应度函数</div><div class="cap" id="b80">禁区降维与次级平滑适应度</div><pre id="b81"><code><span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">double</span>&gt; <span class="f">eval_pt</span>(<span class="k">double</span> x, <span class="k">double</span> y) {
+    <span class="k">double</span> rmax = R_lim;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">double</span> d = <span class="f">hypot</span>(x - bx[i], y - by[i]) - br[i];
+        rmax = <span class="k">min</span>(rmax, d);
+    }
+    <span class="k">if</span> (rmax &lt; -<span class="n">1e</span>-<span class="n">9</span>) <span class="k">return</span> {<span class="n">0</span>, rmax};         <span class="c">// 在建筑内，rmax 越接近 0 越容易逃出</span>
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">double</span> nearest = <span class="n">1e18</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+        <span class="k">double</span> d = <span class="f">hypot</span>(x - ex[j], y - ey[j]);
+        <span class="k">if</span> (d &lt;= rmax + <span class="n">1e</span>-<span class="n">8</span>) ++cnt;
+        <span class="k">else</span> nearest = <span class="k">min</span>(nearest, d - rmax);  <span class="c">// 离最近未覆盖敌人的缺口</span>
+    }
+    <span class="k">double</span> <span class="k">tie</span> = (nearest &lt; <span class="n">1e17</span>) ? -nearest : <span class="n">0.0</span>;
+    <span class="k">return</span> {cnt, <span class="k">tie</span>};
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b82">当点不幸落在建筑内部时返回 <code>{0, rmax}</code>（负数越大越接近建筑边界），让进化能顺着梯度走出建筑禁区。</p></div></div><div class="walk-step"><div class="ws-h" id="b83"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b84">完整可编译代码（C++17）</div><pre id="b85"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">15</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">1005</span>;
+
+<span class="k">int</span> n, m;
+<span class="k">double</span> R_lim;
+<span class="k">double</span> bx[MAXN], by[MAXN], br[MAXN];
+<span class="k">double</span> ex[MAXM], ey[MAXM];
+mt19937 <span class="f">rng</span>(<span class="n">20261229</span>);
+
+<span class="k">struct</span> Indiv {
+    <span class="k">double</span> x, y;
+    <span class="k">int</span> cnt;
+    <span class="k">double</span> <span class="k">tie</span>;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Indiv&amp; o) <span class="k">const</span> {
+        <span class="k">if</span> (cnt != o.cnt) <span class="k">return</span> cnt &gt; o.cnt;
+        <span class="k">return</span> <span class="k">tie</span> &gt; o.<span class="k">tie</span>;
+    }
+};
+
+<span class="k">void</span> <span class="f">evaluate</span>(Indiv&amp; ind) {
+    <span class="k">double</span> rmax = R_lim;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">double</span> d = <span class="f">hypot</span>(ind.x - bx[i], ind.y - by[i]) - br[i];
+        rmax = <span class="k">min</span>(rmax, d);
+    }
+    <span class="k">if</span> (rmax &lt; -<span class="n">1e</span>-<span class="n">9</span>) {
+        ind.cnt = <span class="n">0</span>;
+        ind.<span class="k">tie</span> = rmax - <span class="n">1e9</span>;
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">double</span> near_gap = <span class="n">1e18</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+        <span class="k">double</span> d = <span class="f">hypot</span>(ind.x - ex[j], ind.y - ey[j]);
+        <span class="k">if</span> (d &lt;= rmax + <span class="n">1e</span>-<span class="n">8</span>) ++cnt;
+        <span class="k">else</span> near_gap = <span class="k">min</span>(near_gap, d - rmax);
+    }
+    ind.cnt = cnt;
+    ind.<span class="k">tie</span> = (near_gap &lt; <span class="n">1e17</span>) ? -near_gap : <span class="n">0.0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; R_lim)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; bx[i] &gt;&gt; by[i] &gt;&gt; br[i];
+    <span class="k">double</span> avgx = <span class="n">0</span>, avgy = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+        <span class="k">cin</span> &gt;&gt; ex[j] &gt;&gt; ey[j];
+        avgx += ex[j]; avgy += ey[j];
+    }
+    <span class="k">if</span> (m == <span class="n">0</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    avgx /= m; avgy /= m;
+
+    <span class="k">const</span> <span class="k">int</span> POP = <span class="n">40</span>, ELITE = <span class="n">6</span>;
+    <span class="k">vector</span>&lt;Indiv&gt; <span class="f">pop</span>(POP);
+    uniform_real_distribution&lt;<span class="k">double</span>&gt; <span class="f">u01</span>(<span class="n">0.0</span>, <span class="n">1.0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; POP; ++i) {
+        <span class="k">if</span> (i == <span class="n">0</span>) {
+            pop[i].x = avgx; pop[i].y = avgy;
+        } <span class="k">else</span> {
+            <span class="k">int</span> j = (<span class="k">int</span>)(<span class="f">rng</span>() % m);
+            pop[i].x = ex[j] + (<span class="f">u01</span>(rng) - <span class="n">0.5</span>) * R_lim * <span class="n">0.5</span>;
+            pop[i].y = ey[j] + (<span class="f">u01</span>(rng) - <span class="n">0.5</span>) * R_lim * <span class="n">0.5</span>;
+        }
+        <span class="f">evaluate</span>(pop[i]);
+    }
+
+    <span class="k">int</span> best_cnt = <span class="n">0</span>;
+    clock_t st = <span class="f">clock</span>();
+    <span class="k">double</span> sigma = <span class="k">max</span>(<span class="n">1.0</span>, R_lim);
+    <span class="k">int</span> gen = <span class="n">0</span>;
+    <span class="k">while</span> ((<span class="k">double</span>)(<span class="f">clock</span>() - st) / CLOCKS_PER_SEC &lt; <span class="n">0.72</span>) {
+        <span class="k">sort</span>(pop.<span class="k">begin</span>(), pop.<span class="k">end</span>());
+        best_cnt = <span class="k">max</span>(best_cnt, pop[<span class="n">0</span>].cnt);
+        <span class="k">vector</span>&lt;Indiv&gt; <span class="f">nxt</span>(pop.<span class="k">begin</span>(), pop.<span class="k">begin</span>() + ELITE);
+
+        <span class="c">// 围绕精英个体做一轮精细高斯微调</span>
+        normal_distribution&lt;<span class="k">double</span>&gt; <span class="f">g_fine</span>(<span class="n">0.0</span>, sigma * <span class="n">0.15</span>);
+        <span class="k">for</span> (<span class="k">int</span> e = <span class="n">0</span>; e &lt; ELITE; ++e) {
+            Indiv cand = pop[e];
+            cand.x += <span class="f">g_fine</span>(rng);
+            cand.y += <span class="f">g_fine</span>(rng);
+            <span class="f">evaluate</span>(cand);
+            <span class="k">if</span> (cand &lt; nxt[e]) nxt[e] = cand;
+        }
+
+        <span class="k">auto</span> pick = [&amp;]() -&gt; <span class="k">const</span> Indiv&amp; {
+            <span class="k">int</span> a = (<span class="k">int</span>)(<span class="f">rng</span>() % POP), b = (<span class="k">int</span>)(<span class="f">rng</span>() % POP);
+            <span class="k">return</span> (pop[a] &lt; pop[b]) ? pop[a] : pop[b];
+        };
+        normal_distribution&lt;<span class="k">double</span>&gt; <span class="f">g_mut</span>(<span class="n">0.0</span>, sigma);
+        <span class="k">while</span> ((<span class="k">int</span>)nxt.<span class="k">size</span>() &lt; POP) {
+            Indiv ch;
+            <span class="k">if</span> ((<span class="k">int</span>)nxt.<span class="k">size</span>() &gt;= POP - <span class="n">4</span>) {
+                <span class="k">int</span> j = (<span class="k">int</span>)(<span class="f">rng</span>() % m);
+                ch.x = ex[j] + <span class="f">g_mut</span>(rng) * <span class="n">0.5</span>;
+                ch.y = ey[j] + <span class="f">g_mut</span>(rng) * <span class="n">0.5</span>;
+            } <span class="k">else</span> {
+                <span class="k">const</span> Indiv&amp; p1 = <span class="f">pick</span>();
+                <span class="k">const</span> Indiv&amp; p2 = <span class="f">pick</span>();
+                <span class="k">double</span> alpha = <span class="f">u01</span>(rng) * <span class="n">1.4</span> - <span class="n">0.2</span>;
+                ch.x = alpha * p1.x + (<span class="n">1.0</span> - alpha) * p2.x;
+                ch.y = alpha * p1.y + (<span class="n">1.0</span> - alpha) * p2.y;
+                <span class="k">if</span> (<span class="f">u01</span>(rng) &lt; <span class="n">0.5</span>) {
+                    ch.x += <span class="f">g_mut</span>(rng);
+                    ch.y += <span class="f">g_mut</span>(rng);
+                }
+            }
+            <span class="f">evaluate</span>(ch);
+            nxt.<span class="k">push_back</span>(ch);
+        }
+        pop.<span class="k">swap</span>(nxt);
+        sigma *= <span class="n">0.992</span>;
+        <span class="k">if</span> (sigma &lt; <span class="n">1e</span>-<span class="n">3</span>) sigma = <span class="k">max</span>(<span class="n">1.0</span>, R_lim); <span class="c">// 周期升温重探索</span>
+        ++gen;
+    }
+    <span class="k">cout</span> &lt;&lt; best_cnt &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b86">每代留 4 个槽位从随机敌人附近重新撒种，加上步长 <code>sigma</code> 衰减到 1e-3 后周期性重抬，使种群兼顾全局多峰扫描与局部精确收敛。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b87">竞赛用法：实数编码遗传把「多起点模拟退火」与「群体交叉信息共享」合二为一，特别适合敌人分布成多个孤立团块的几何覆盖题。</p><div class="tags" id="b88"><span>模型：实数编码遗传</span> <span>约束降维 + 平台平滑</span> <span>坑：浮点精度 eps 与卡时</span></div></div></div><div class="box warn"><div class="t" id="b89">这一节最容易犯的 4 个错</div><p id="b90"><b>错 1：继续使用 C 标准库 rand()。</b>在 Windows 下 <code>RAND_MAX</code> 仅 32767 且低位周期极短，严重破坏随机化质量；务必一律改用 <code>mt19937</code> / <code>mt19937_64</code>。</p><p id="b91"><b>错 2：对排列或固定数量分组使用普通单点交叉。</b>会直接破坏排列互异性或分组人数约束，必须用 OX/PMX 或等长交换算子修复合法性。</p><p id="b92"><b>错 3：卡时阈值设太紧（如 0.98s）或每代耗时过长导致 TLE。</b>需预留至少 0.15~0.25s 缓冲，并在外层按时间退出。</p><p id="b93"><b>错 4：遇到明确可精确求解的多项式/DP 题滥用遗传算法。</b>元启发式适合 NP-Hard、强多峰几何或考场保底骗分，不可拿它去赌确定性大数据题。</p></div><div class="reproduce"><div class="rt" id="b94">自己动手复现</div><p id="b95">独立默写 P2210 的 OX 顺序交叉 + 精英保留遗传框架，把 local_swap 注释掉与开启做对照实验，统计两者收敛到最优解所需的平均代数。</p><p id="b96">在 P5544 中去掉次级平滑项 tie（只按整数 cnt 排序），对比有/无平滑项在同一随机种子下的覆盖效果差异。</p></div><div class="mathcard"><div class="mt" id="b97">数学补给 · 数学补给：模式定理直觉与探索—利用权衡</div><p id="b98"><b>1. 霍兰德模式定理（Schema Theorem）直觉：</b>记一个短且定义长度小、平均适应度高于种群均值的基因片段（模式 H）在第 t 代的拷贝数为 \(m(H, t)\)。在适度交叉率 \(P_c\) 与低变异率 \(P_m\) 下，短而优秀的基因积木块期望拷贝数近似满足 \(\mathbb{E}[m(H, t+1)] \ge m(H, t) \cdot \frac{\bar{f}(H)}{\bar{f}} \cdot (1 - P_c \frac{\delta(H)}{L-1} - o(H) P_m)\)，即高于平均水平的短积木块会在种群中以指数速度扩增，并通过交叉拼合成更长的高质量完整解。</p><p id="b99"><b>2. 算力预算分配：</b>单次评测总时间预算 \(T\) 内，若单次适应度评估耗 \(t_{\text{eval}}\)，则总评估次数上限约为 \(T / t_{\text{eval}} = \text{POP} \times \text{GEN}\)。实战经验是在保证 \(\text{POP} \in [20, 60]\) 维持多样性的前提下，尽量压低单次评估复杂度以换取更高的迭代代数 \(\text{GEN}\)。</p></div><div class="box tip"><div class="t" id="b100">自测：能全部回答再进下一节</div><ul><li id="b101">能口述遗传算法五大算子（评估、精英保留、选择、交叉、变异）的作用及早熟收敛的成因与对策。</li><li id="b102">能熟练写出排列编码的 OX 顺序交叉、实数编码的算术交叉/高斯变异，以及结合 2-swap 的模因精调框架。</li><li id="b103">能根据题目结构在爬山、模拟退火、遗传算法、禁忌搜索与束搜索之间合理选型，并规范使用 mt19937 与 clock() 卡时。</li></ul></div><div class="challenge"><div class="ct" id="b104">挑战题 · [SCOI2008] 城堡</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b105">洛谷 P2538</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P2538" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b106">给定 N（N &lt;= 50）座城市（0-based 编号 0..N-1），每座城市 i 有一条连向 r_i、长为 d_i 的无向道路，其中已有 M 座城市建有城堡。现在允许在其余城市中再新建 K 座城堡，求所有城市到最近城堡距离的最大值的最小值。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b107">N 只有 50，先跑一次 O(N^3) Floyd 预处理任意两城间最短路 dist[u][v]，单次评估一套选址方案只需 O(N·(M+K))。</p><p id="b108">每个个体是从非城堡候选城中选出 K 座的子集：交叉时继承双亲的交集再从分歧候选池中补足到 K 座，变异与模因局部精调直接枚举 1-swap（把一座已选新建城堡换成未选城市）。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b109">用 Floyd 预处理全源最短路 dist[u][v]（注意重边取 min、自环 dist[i][i] = 0）；若 M + K >= N 则所有城都能有城堡，直接输出 0。</p><p id="b110">个体编码为选中的 K 座候选城下标排列（前 K 个为新建城堡，后半为未选候选城），评估函数主关键字是最大距离 max_d，次关键字是达到 max_d 的城市数（平滑同分平台）。</p><p id="b111">采用子集交集交叉 + 随机 1~2 次交换变异 + 局部 1-swap 精调 + 精英保留与卡时循环，在 N <= 50 上能快速稳定地收敛到全局最优选址。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b112">参考代码</div><pre id="b113"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
+
+<span class="k">int</span> n, m, k;
+<span class="k">int</span> dist_g[<span class="n">55</span>][<span class="n">55</span>];
+<span class="k">int</span> base_d[<span class="n">55</span>];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; cand;
+mt19937 <span class="f">rng</span>(<span class="n">20261229</span>);
+
+<span class="k">struct</span> Indiv {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; idx; <span class="c">// cand 下标排列：前 k 个新建城堡，其余未选</span>
+    <span class="k">int</span> maxd;
+    <span class="k">int</span> worst_cnt;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Indiv&amp; o) <span class="k">const</span> {
+        <span class="k">if</span> (maxd != o.maxd) <span class="k">return</span> maxd &lt; o.maxd;
+        <span class="k">return</span> worst_cnt &lt; o.worst_cnt;
+    }
+};
+
+<span class="k">void</span> <span class="f">evaluate</span>(Indiv&amp; ind) {
+    <span class="k">int</span> md = <span class="n">0</span>, wc = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; n; ++u) {
+        <span class="k">int</span> d = base_d[u];
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) {
+            d = <span class="k">min</span>(d, dist_g[u][cand[ind.idx[i]]]);
+        }
+        <span class="k">if</span> (d &gt; md) { md = d; wc = <span class="n">1</span>; }
+        <span class="k">else</span> <span class="k">if</span> (d == md) ++wc;
+    }
+    ind.maxd = md;
+    ind.worst_cnt = wc;
+}
+
+<span class="k">void</span> <span class="f">local_swap</span>(Indiv&amp; ind) {
+    <span class="k">int</span> sz = (<span class="k">int</span>)cand.<span class="k">size</span>();
+    <span class="k">bool</span> improved = <span class="k">true</span>;
+    <span class="k">while</span> (improved) {
+        improved = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) {
+            <span class="k">for</span> (<span class="k">int</span> j = k; j &lt; sz; ++j) {
+                Indiv tmp = ind;
+                <span class="k">swap</span>(tmp.idx[i], tmp.idx[j]);
+                <span class="f">evaluate</span>(tmp);
+                <span class="k">if</span> (tmp &lt; ind) {
+                    ind = <span class="f">move</span>(tmp);
+                    improved = <span class="k">true</span>;
+                }
+            }
+        }
+    }
+}
+
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">subset_cross</span>(<span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; p1, <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; p2) {
+    <span class="k">int</span> sz = (<span class="k">int</span>)cand.<span class="k">size</span>();
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">mark</span>(sz, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) mark[p1[i]]++;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) mark[p2[i]]++;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; chosen, pool, rest;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; sz; ++i) {
+        <span class="k">if</span> (mark[i] == <span class="n">2</span>) chosen.<span class="k">push_back</span>(i);
+        <span class="k">else</span> <span class="k">if</span> (mark[i] == <span class="n">1</span>) pool.<span class="k">push_back</span>(i);
+        <span class="k">else</span> rest.<span class="k">push_back</span>(i);
+    }
+    <span class="f">shuffle</span>(pool.<span class="k">begin</span>(), pool.<span class="k">end</span>(), rng);
+    <span class="k">for</span> (<span class="k">int</span> x : pool) {
+        <span class="k">if</span> ((<span class="k">int</span>)chosen.<span class="k">size</span>() &lt; k) chosen.<span class="k">push_back</span>(x);
+        <span class="k">else</span> rest.<span class="k">push_back</span>(x);
+    }
+    chosen.<span class="f">insert</span>(chosen.<span class="k">end</span>(), rest.<span class="k">begin</span>(), rest.<span class="k">end</span>());
+    <span class="k">return</span> chosen;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">r</span>(n), <span class="f">d</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; r[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; d[i];
+    <span class="k">memset</span>(dist_g, <span class="n">0x3f</span>, <span class="k">sizeof</span>(dist_g));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) dist_g[i][i] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        dist_g[i][r[i]] = <span class="k">min</span>(dist_g[i][r[i]], d[i]);
+        dist_g[r[i]][i] = <span class="k">min</span>(dist_g[r[i]][i], d[i]);
+    }
+    <span class="k">for</span> (<span class="k">int</span> p = <span class="n">0</span>; p &lt; n; ++p)
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; ++j)
+                dist_g[i][j] = <span class="k">min</span>(dist_g[i][j], dist_g[i][p] + dist_g[p][j]);
+
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">has</span>(n, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> c;
+        <span class="k">cin</span> &gt;&gt; c;
+        has[c] = <span class="n">1</span>;
+    }
+    <span class="k">if</span> (m + k &gt;= n) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; n; ++u) {
+        base_d[u] = INF;
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; n; ++c)
+            <span class="k">if</span> (has[c]) base_d[u] = <span class="k">min</span>(base_d[u], dist_g[u][c]);
+        <span class="k">if</span> (!has[u]) cand.<span class="k">push_back</span>(u);
+    }
+    <span class="k">if</span> (k == <span class="n">0</span>) {
+        <span class="k">int</span> ans = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; n; ++u) ans = <span class="k">max</span>(ans, base_d[u]);
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="k">int</span> sz = (<span class="k">int</span>)cand.<span class="k">size</span>();
+    <span class="k">const</span> <span class="k">int</span> POP = <span class="n">28</span>, ELITE = <span class="n">4</span>;
+    <span class="k">vector</span>&lt;Indiv&gt; <span class="f">pop</span>(POP);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; POP; ++i) {
+        pop[i].idx.<span class="f">resize</span>(sz);
+        <span class="f">iota</span>(pop[i].idx.<span class="k">begin</span>(), pop[i].idx.<span class="k">end</span>(), <span class="n">0</span>);
+        <span class="f">shuffle</span>(pop[i].idx.<span class="k">begin</span>(), pop[i].idx.<span class="k">end</span>(), rng);
+        <span class="f">evaluate</span>(pop[i]);
+        <span class="f">local_swap</span>(pop[i]);
+    }
+
+    <span class="k">int</span> best = pop[<span class="n">0</span>].maxd;
+    clock_t st = <span class="f">clock</span>();
+    <span class="k">while</span> ((<span class="k">double</span>)(<span class="f">clock</span>() - st) / CLOCKS_PER_SEC &lt; <span class="n">0.65</span>) {
+        <span class="k">sort</span>(pop.<span class="k">begin</span>(), pop.<span class="k">end</span>());
+        best = <span class="k">min</span>(best, pop[<span class="n">0</span>].maxd);
+        <span class="k">vector</span>&lt;Indiv&gt; <span class="f">nxt</span>(pop.<span class="k">begin</span>(), pop.<span class="k">begin</span>() + ELITE);
+        <span class="k">auto</span> pick = [&amp;]() -&gt; <span class="k">const</span> Indiv&amp; {
+            <span class="k">int</span> a = (<span class="k">int</span>)(<span class="f">rng</span>() % POP), b = (<span class="k">int</span>)(<span class="f">rng</span>() % POP);
+            <span class="k">return</span> (pop[a] &lt; pop[b]) ? pop[a] : pop[b];
+        };
+        <span class="k">while</span> ((<span class="k">int</span>)nxt.<span class="k">size</span>() &lt; POP) {
+            Indiv ch;
+            ch.idx = <span class="f">subset_cross</span>(<span class="f">pick</span>().idx, <span class="f">pick</span>().idx);
+            <span class="k">int</span> ops = <span class="n">1</span> + (<span class="k">int</span>)(<span class="f">rng</span>() % <span class="n">2</span>);
+            <span class="k">while</span> (ops--) <span class="k">swap</span>(ch.idx[<span class="f">rng</span>() % k], ch.idx[k + <span class="f">rng</span>() % (sz - k)]);
+            <span class="f">evaluate</span>(ch);
+            <span class="f">local_swap</span>(ch);
+            nxt.<span class="k">push_back</span>(<span class="f">move</span>(ch));
+        }
+        pop.<span class="k">swap</span>(nxt);
+    }
+    <span class="k">cout</span> &lt;&lt; best &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b114">关键片段拆解</div><table class="lines"><thead><tr><th id="b115">片段</th><th id="b116">作用</th></tr></thead><tbody><tr><td id="b117"><code>base_d[u]</code></td><td id="b118">预先算好每座城到原有 M 座城堡的最短距离，评估时只需再和新建的 K 座城堡取 min，大幅压缩单次评估耗时。</td></tr><tr><td id="b119"><code>if (maxd != o.maxd) return maxd &lt; o.maxd; return worst_cnt &lt; o.worst_cnt;</code></td><td id="b120">加入次级关键字 worst_cnt（最远瓶颈城市数），打碎「最大距离相同」的平台，让局部 1-swap 能逐个消解瓶颈点。</td></tr></tbody></table><div class="box warn"><div class="t" id="b121">这题最容易错的地方</div><ul><li id="b122">题目城市编号是 0-based（0..N-1），且可能存在重边，建图必须用 min 取最短边权。</li><li id="b123">漏判 m + k >= n（答案为 0）或 k == 0（无需新建城堡）的退化边界，导致取模除零 RE。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b124">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b125">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b126">挑战 2 · 外太空旅行（无向图最大团）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b127">洛谷 P4212</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P4212" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b128">给定一个 N（1 &lt;= N &lt;= 50）个顶点的无向图（输入首行为 N，此后若干行直到 EOF 每行给出一对无向边 a b 表示两人互为朋友），求图中最大团的大小——即最多能选出多少人，使得任意两人之间都有边相连。</p></div><div class="cap" id="b129">样例</div><div class="csample">输入：
+5
+1 2
+1 3
+2 3
+3 4
+4 5
+
+输出：
+3</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b130">把遗传算法与「顺序贪心解码」结合：每个个体存一个 1..N 的顶点排列，解码时顺次扫描排列，只要当前顶点与已选团内所有点都连边就加入团中！</p><p id="b131">用 uint64_t 位掩码存每个点的邻接集合 adj[u]：检查点 u 是否与当前团 mask 全相连只需判断 (adj[u] & mask) == mask，单次解码 O(N) 极快！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b132">用 64 位位掩码 adj[u] 存储点 u 的邻居集合（N <= 50 恰好装进一个 uint64_t）。</p><p id="b133">每个个体是一个 0..N-1 的排列；解码函数按排列顺序贪心加入点 u，只需 O(1) 位运算 (adj[u] & mask) == mask，并顺手把入团的点提前到排列前端形成基因聚集（基因强化）。</p><p id="b134">用 OX 顺序交叉 + 交换/把非团点提至队首变异 + 锦标赛选择 + 卡时演化，单秒可完成数十万次解码，在 N <= 50 的最大团数据上极稳。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b135">参考代码</div><pre id="b136"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">using</span> u64 = <span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span>;
+
+<span class="k">int</span> n;
+u64 adj[<span class="n">55</span>];
+mt19937 <span class="f">rng</span>(<span class="n">20261229</span>);
+
+<span class="k">struct</span> Indiv {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; p;
+    <span class="k">int</span> sz;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Indiv&amp; o) <span class="k">const</span> { <span class="k">return</span> sz &gt; o.sz; }
+};
+
+<span class="k">int</span> <span class="f">decode</span>(<span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; p) {
+    u64 mask = <span class="n">0</span>;
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> u : p) {
+        <span class="k">if</span> ((adj[u] &amp; mask) == mask) {
+            mask |= (<span class="n">1ULL</span> &lt;&lt; u);
+            ++cnt;
+        }
+    }
+    <span class="k">return</span> cnt;
+}
+
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">ox_cross</span>(<span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; a, <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; b) {
+    <span class="k">int</span> l = (<span class="k">int</span>)(<span class="f">rng</span>() % n), r = (<span class="k">int</span>)(<span class="f">rng</span>() % n);
+    <span class="k">if</span> (l &gt; r) <span class="k">swap</span>(l, r);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">c</span>(n, -<span class="n">1</span>);
+    <span class="k">vector</span>&lt;<span class="k">char</span>&gt; <span class="f">used</span>(n, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) { c[i] = a[i]; used[a[i]] = <span class="n">1</span>; }
+    <span class="k">int</span> idx = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> x : b) {
+        <span class="k">if</span> (!used[x]) {
+            <span class="k">while</span> (c[idx] != -<span class="n">1</span>) ++idx;
+            c[idx] = x;
+        }
+    }
+    <span class="k">return</span> c;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> u, v;
+    <span class="k">while</span> (<span class="k">cin</span> &gt;&gt; u &gt;&gt; v) {
+        --u; --v;
+        <span class="k">if</span> (u != v) {
+            adj[u] |= (<span class="n">1ULL</span> &lt;&lt; v);
+            adj[v] |= (<span class="n">1ULL</span> &lt;&lt; u);
+        }
+    }
+    <span class="k">const</span> <span class="k">int</span> POP = <span class="n">40</span>, ELITE = <span class="n">6</span>;
+    <span class="k">vector</span>&lt;Indiv&gt; <span class="f">pop</span>(POP);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; POP; ++i) {
+        pop[i].p.<span class="f">resize</span>(n);
+        <span class="f">iota</span>(pop[i].p.<span class="k">begin</span>(), pop[i].p.<span class="k">end</span>(), <span class="n">0</span>);
+        <span class="k">if</span> (i == <span class="n">0</span>) {
+            <span class="c">// 按度数降序的启发式个体作为优质种子</span>
+            <span class="k">sort</span>(pop[i].p.<span class="k">begin</span>(), pop[i].p.<span class="k">end</span>(), [](<span class="k">int</span> x, <span class="k">int</span> y) {
+                <span class="k">return</span> <span class="f">__builtin_popcountll</span>(adj[x]) &gt; <span class="f">__builtin_popcountll</span>(adj[y]);
+            });
+        } <span class="k">else</span> {
+            <span class="f">shuffle</span>(pop[i].p.<span class="k">begin</span>(), pop[i].p.<span class="k">end</span>(), rng);
+        }
+        pop[i].sz = <span class="f">decode</span>(pop[i].p);
+    }
+
+    <span class="k">int</span> best = <span class="n">0</span>;
+    clock_t st = <span class="f">clock</span>();
+    <span class="k">int</span> stale = <span class="n">0</span>;
+    <span class="k">while</span> ((<span class="k">double</span>)(<span class="f">clock</span>() - st) / CLOCKS_PER_SEC &lt; <span class="n">0.65</span>) {
+        <span class="k">sort</span>(pop.<span class="k">begin</span>(), pop.<span class="k">end</span>());
+        <span class="k">if</span> (pop[<span class="n">0</span>].sz &gt; best) { best = pop[<span class="n">0</span>].sz; stale = <span class="n">0</span>; }
+        <span class="k">else</span> ++stale;
+        <span class="k">vector</span>&lt;Indiv&gt; <span class="f">nxt</span>(pop.<span class="k">begin</span>(), pop.<span class="k">begin</span>() + ELITE);
+        <span class="k">auto</span> pick = [&amp;]() -&gt; <span class="k">const</span> Indiv&amp; {
+            <span class="k">int</span> a = (<span class="k">int</span>)(<span class="f">rng</span>() % POP), b = (<span class="k">int</span>)(<span class="f">rng</span>() % POP);
+            <span class="k">return</span> pop[a].sz &gt; pop[b].sz ? pop[a] : pop[b];
+        };
+        <span class="k">while</span> ((<span class="k">int</span>)nxt.<span class="k">size</span>() &lt; POP) {
+            Indiv ch;
+            <span class="k">if</span> (stale &gt; <span class="n">30</span> &amp;&amp; (<span class="k">int</span>)nxt.<span class="k">size</span>() &gt; POP / <span class="n">2</span>) {
+                ch.p.<span class="f">resize</span>(n);
+                <span class="f">iota</span>(ch.p.<span class="k">begin</span>(), ch.p.<span class="k">end</span>(), <span class="n">0</span>);
+                <span class="f">shuffle</span>(ch.p.<span class="k">begin</span>(), ch.p.<span class="k">end</span>(), rng);
+            } <span class="k">else</span> {
+                ch.p = <span class="f">ox_cross</span>(<span class="f">pick</span>().p, <span class="f">pick</span>().p);
+                <span class="k">int</span> ops = <span class="n">1</span> + (<span class="k">int</span>)(<span class="f">rng</span>() % <span class="n">3</span>);
+                <span class="k">while</span> (ops--) {
+                    <span class="k">int</span> a = (<span class="k">int</span>)(<span class="f">rng</span>() % n), b = (<span class="k">int</span>)(<span class="f">rng</span>() % n);
+                    <span class="k">swap</span>(ch.p[a], ch.p[b]);
+                }
+            }
+            ch.sz = <span class="f">decode</span>(ch.p);
+            nxt.<span class="k">push_back</span>(<span class="f">move</span>(ch));
+        }
+        <span class="k">if</span> (stale &gt; <span class="n">30</span>) stale = <span class="n">0</span>;
+        pop.<span class="k">swap</span>(nxt);
+    }
+    <span class="k">cout</span> &lt;&lt; best &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b137">关键片段拆解</div><table class="lines"><thead><tr><th id="b138">片段</th><th id="b139">作用</th></tr></thead><tbody><tr><td id="b140"><code>if ((adj[u] &amp; mask) == mask)</code></td><td id="b141">用 64 位位掩码一步判断顶点 u 是否与当前团内所有成员两两相连，解码仅 O(N)。</td></tr><tr><td id="b142"><code>1ULL &lt;&lt; u</code></td><td id="b143">N 最大为 50，位移必须使用 64 位无符号常量 1ULL，防止 32 位 1 << u 溢出 UB。</td></tr></tbody></table><div class="box warn"><div class="t" id="b144">这题最容易错的地方</div><ul><li id="b145">忘记输入边数未提前给出，必须用 while (cin >> u >> v) 读至 EOF。</li><li id="b146">用 int 类型的 1 << u 移位超过 31 位触发未定义行为，必须用 1ULL << u。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b147">延伸阅读 / 参考</div><ul><li id="b148">OI Wiki · 启发式与随机化搜索</li><li id="b149">Melanie Mitchell · An Introduction to Genetic Algorithms</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握遗传算法种群进化、排列 OX 交叉、实数编码与模因局部精调，建立元启发式搜索（退火/遗传/禁忌/束搜索）的竞赛选型能力。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 遗传算法（GA）：种群并行进化的通用随机化框架</a><a class="rt-i lv1" href="#b24" data-t="b24">推导 · 排列编码的顺序交叉（OX）与抑制早熟收敛</a><a class="rt-i lv1" href="#b35" data-t="b35">落地 · 遗传算法落地：排列优化与顺序交叉（OX）</a><a class="rt-i lv1" href="#b49" data-t="b49">说明 · 实数编码遗传与元启发式家族拓展（退火 / 禁忌 / 束搜索）</a><a class="rt-i lv1" href="#b65" data-t="b65">推导 · 平面几何约束转化与阶跃目标函数的平滑化</a><a class="rt-i lv1" href="#b76" data-t="b76">落地 · 用法 · 实数编码遗传落地：带禁区的平面最大圆覆盖</a><a class="rt-i lv2" href="#b89" data-t="b89">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b94" data-t="b94">自己动手复现</a><a class="rt-i lv1" href="#b97" data-t="b97">数学补给 · 数学补给：模式定理直觉与探索—利用权衡</a><a class="rt-i lv2" href="#b100" data-t="b100">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b104" data-t="b104">挑战题 · [SCOI2008] 城堡</a><a class="rt-i lv1" href="#b126" data-t="b126">挑战 2 · 外太空旅行（无向图最大团）</a><a class="rt-i lv2" href="#b147" data-t="b147">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="27.html">← 27 舞蹈链（DLX）：精确覆盖与重复覆盖</a><a href="29.html">29 字符与字符串基础 →</a></div>
 <footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
 转载请注明出处；模板代码可直接用于比赛</footer>
 </div>

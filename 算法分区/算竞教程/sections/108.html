@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>可持久化拓展：并查集、Trie、左偏树与平衡树 · 算竞教程</title>
+<meta name="description" content="掌握可持久化并查集、可持久化 01-Trie、可持久化左偏树与可持久化 FHQ-Treap 四大进阶结构，理解严禁均摊优化的底层原因。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="108" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 108 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>108 · 可持久化拓展：并查集、Trie、左偏树与平衡树</h1><div class="sub" id="b0">掌握可持久化并查集、可持久化 01-Trie、可持久化左偏树与可持久化 FHQ-Treap 四大进阶结构，理解严禁均摊优化的底层原因。</div><div class="meta"><span class="badge diff">省选</span><span>预计 85 分钟</span><span>可持久化并查集</span><span>可持久化Trie</span><span>可持久化左偏树</span><span>可持久化Treap</span></div><p id="b1">掌握第 107 节的「路径复制」后，几乎所有单次最坏只改 <code>O(log n)</code> 个节点的树形结构都能持久化。本节按四个高频省选主题依次闭环：① <b>可持久化并查集</b>（含可持久化统一判据与禁路径压缩推导）；② <b>可持久化 01-Trie</b>（区间最大异或和）；③ <b>可持久化左偏树</b>（k 短路堆引擎）；④ <b>可持久化 FHQ-Treap</b>（对比 Splay，全历史排名与前驱后继）。</p><div class="quote" id="b2">可持久化的统一判据：单次操作的最坏修改节点数必须是严格 O(log n)（而非均摊 O(log n)），才能在多版本分叉下保持 O(log n) 的时空增量。</div><figure class="dia dia-steps"><figcaption id="b3">四种可持久化结构的底层路径复制特征</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>可持久化并查集：用可持久化数组存 fa/dep，按秩合并</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>可持久化 01-Trie：按位新建高到低 24~30 层链</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>可持久化左偏树：merge 时仅复制右链上的节点</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>可持久化 FHQ-Treap：split/merge 复制访问节点</span></div></div></figure><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">可持久化并查集：可持久化数组 + 严格按深度合并</b><span class="icover" id="b5">覆盖：可持久化并查集定位 / 四类结构持久化适配表</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">把并查集所需的 <code>fa[1..n]</code> 与 <code>dep[1..n]</code> 合并存进同一棵可持久化线段树的叶子节点中，抛弃路径压缩、仅用<b>按深度（或按大小）合并</b>控制树高 ≤ <code>⌊log₂n⌋</code>，从而在线支持历史版本的合并、回退与连通性查询。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">查询连通性 <code>find_node</code>：单次严格 <code>O(log² n)</code>，且<b>零新增节点</b>；</li><li id="b8">合并两集合：最多调用 2 次可持久化数组单点改（改 <code>fa</code> 一次、同深时 <code>dep+1</code> 一次），增量 <code>O(log n)</code>；</li><li id="b9">回退到历史版本 <code>k</code>：直接 <code>rt[i] = rt[k]</code>，<code>O(1)</code> 完成。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b10">数据结构</th><th id="b11">单版本复杂度机制</th><th id="b12">持久化后的表现与对策</th></tr></thead><tbody><tr><td id="b13">并查集（路径压缩）</td><td id="b14">均摊 O(α(n))，单次可能改 O(n) 个 fa</td><td id="b15">回退旧版反复触发 O(n) 时空爆炸；对策：改用严格按深度合并</td></tr><tr><td id="b16">Splay 伸展树</td><td id="b17">每次查询也旋转改树形态，均摊 O(log n)</td><td id="b18">查询必须新建节点且旧版长链可被反复攻击；对策：改用 FHQ-Treap</td></tr><tr><td id="b19">FHQ-Treap</td><td id="b20">随机优先级保证树高期望 O(log n)，非均摊</td><td id="b21">split / merge 仅沿一条高 O(log n) 链走，复制经过节点即可</td></tr><tr><td id="b22">左偏树</td><td id="b23">右链长度严格 ≤ log₂(n + 1)</td><td id="b24">merge 只沿右链递归，每次最坏仅新建 O(log n) 个节点</td></tr></tbody></table><div class="cap" id="b25">叶子同存 fa/dep 与无压缩查找骨架</div><pre id="b26"><code><span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> u = ++tot;
+    <span class="k">if</span> (l == r) { fa[u] = l; dep[u] = <span class="n">1</span>; <span class="k">return</span> u; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">build</span>(l, mid); rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="k">return</span> u;
+}
+<span class="k">int</span> <span class="f">find_node</span>(<span class="k">int</span> root, <span class="k">int</span> x) {
+    <span class="k">while</span> (<span class="k">true</span>) {
+        <span class="k">int</span> p = <span class="f">query_pos</span>(root, <span class="n">1</span>, n, x);
+        <span class="k">if</span> (fa[p] == x) <span class="k">return</span> p;
+        x = fa[p];
+    }
+}</code></pre></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b27"><div class="tq">可持久化并查集中，查询 <code>find</code> 时到底能不能偷偷做一次路径压缩来加速？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不能在可持久化并查集里做路径压缩。理由：底层 <code>fa[]</code> 存在可持久化数组里，修改一个 <code>fa[x]</code> 就要在主席树上新开 <code>O(log n)</code> 个节点；如果把路径上所有点都压缩一遍，每次查询不仅会产生大量冗余空间导致 MLE，在反复回退到旧版本的情况下还会被卡成 <code>O(n log n)</code> 节点爆炸。常见错路：只看到某题数据弱没卡空间就加上路径压缩，遇到卡版本回退的数据立即爆内存。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b28">为什么可持久化并查集不能路径压缩，Splay 也难以直接持久化？</b><span class="dcover" id="b29">覆盖：均摊失效原理 / FHQ-Treap vs Splay 持久化对比</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b30">问题：普通并查集的路径压缩与 Splay 双旋在单版本下都极快，一旦允许「回退到任意历史版本 <code>v</code> 继续操作」，为何均摊优化会当场退化到 <code>O(n)</code>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b31">第一步：历史版本分叉击穿势能均摊</span></div><p id="b32">均摊分析依赖「一次 <code>O(n)</code> 高代价操作会把长链改好，供后续操作享用」。在可持久化中，对手可以在每次操作前都<b>回退到尚未改好的高势能旧版本 <code>v</code></b>，反复触发同一次 <code>O(n)</code> 代价，时间与节点数瞬间双双爆炸。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：若旧版有一条长 <code>n</code> 的链，每次回退查链底，路径压缩会在可持久化数组里连改 <code>n</code> 个下标，单次查询即新开 <code>O(n log n)</code> 个节点并 MLE。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b34">第二步：用最坏 / 期望树高 O(log n) 替代均摊优化</span></div><p id="b35">并查集删去路径压缩、只留按深度合并，树高严格 ≤ <code>⌊log₂n⌋</code>，查询零写节点；平衡树同理把 Splay 换成期望树高 <code>O(log n)</code> 的 FHQ-Treap，只读查询绝不改节点，写操作只复制路径。</p><figure class="dia dia-compare"><figcaption id="b36">为何 FHQ-Treap 易持久化而 Splay 难持久化</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">Splay（难以直接持久化）</div><ul><li id="b37">查询/查找操作也必须 splay 旋转改结构</li><li id="b38">单次最坏深度 O(n)，势能均摊可被回退旧版击穿</li><li id="b39">旋转同时改父子三代指针，路径复制开销大且难维护</li></ul></div><div class="dcmp r"><div class="dcmp-h">FHQ-Treap（天然适合持久化）</div><ul><li id="b40">随机权值保证期望树高严格 O(log n)，无均摊漏洞</li><li id="b41">只读查询无需改动任何节点，空间零增量</li><li id="b42">split/merge 仅走树高路径，直接 new_node 复制即可</li></ul></div></div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b43">验证：可持久化并查集合并两集合最多改 1 个 <code>fa</code> 和 1 个 <code>dep</code>，空间增量严格 <code>O(log n)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b44">结论：可持久化两条铁律——① 禁用均摊优化，选用最坏/期望树高严格 <code>O(log n)</code> 的结构；② 只读查询零分配节点，写操作仅复制 <code>O(log n)</code> 路径。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b45">可持久化并查集：可持久化数组维护 fa 与按深度合并</b><span class="cover" id="b46">覆盖：可持久化并查集 / 洛谷 P3402</span></div><div class="walk-req"><b>需求</b><p id="b47">对应题目：<a href="https://www.luogu.com.cn/problem/P3402" target="_blank" rel="noopener">洛谷 P3402 可持久化并查集</a> <span class="badge diff">省选/NOI-</span> —— <code>n ≤ 10⁵</code> 个集合、<code>m ≤ 2×10⁵</code> 次操作，第 <code>i</code> 次基于版本 <code>i-1</code> 支持合并 <code>1 a b</code>、回退至版本 <code>2 k</code> 与查询连通性 <code>3 a b</code>。</p></div><div class="walk-step"><div class="ws-h" id="b48"><span class="ws-n">1</span> ① 叶子同存 fa 与 dep 的单点修改函数</div><p id="b49">把 <code>fa</code> 与 <code>dep</code> 存在同一棵可持久化线段树叶子中，比建两棵树省一半节点。修改其中一项时，叶子处必须拷贝保留另一项的旧值。</p><div class="cap" id="b50">改父亲同时保留 dep[pre]</div><pre id="b51"><code><span class="k">int</span> <span class="f">modify_fa</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> new_fa) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre]; rs[u] = rs[pre];
+    <span class="k">if</span> (l == r) { fa[u] = new_fa; dep[u] = dep[pre]; <span class="k">return</span> u; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">modify_fa</span>(ls[pre], l, mid, pos, new_fa);
+    <span class="k">else</span>            rs[u] = <span class="f">modify_fa</span>(rs[pre], mid + <span class="n">1</span>, r, pos, new_fa);
+    <span class="k">return</span> u;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b52"><code>add_dep</code> 叶子处同样必须保留 <code>fa[u] = fa[pre]</code>，否则未修改字段清零会导致查找死循环。</p></div></div><div class="walk-step"><div class="ws-h" id="b53"><span class="ws-n">2</span> ② 按深度合并流程与空间估算</div><p id="b54">先用 <code>find_node</code> 查两根叶子下标 <code>pa, pb</code>，若不同则把浅树挂向深树；深度相等时再对深树根调用一次 <code>add_dep</code>。</p><div class="cap" id="b55">按深度合并核心逻辑</div><pre id="b56"><code><span class="k">if</span> (fa[pa] != fa[pb]) {
+    <span class="k">if</span> (dep[pa] &gt; dep[pb]) <span class="k">swap</span>(pa, pb);
+    rt[i] = <span class="f">modify_fa</span>(rt[i], <span class="n">1</span>, n, fa[pa], fa[pb]);
+    <span class="k">if</span> (dep[pa] == dep[pb]) rt[i] = <span class="f">add_dep</span>(rt[i], <span class="n">1</span>, n, fa[pb]);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b57">可持久化并查集单次合并（操作 1 a b）执行流程</figcaption><div class="dflow"><div class="dn">继承上一版本：rt[i] = rt[i - 1]</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>pa = find_node(rt[i], a); pb = find_node(rt[i], b);</code></div><div class="dt">查出两元素所在集合根的叶子下标</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>fa[pa] == fa[pb]（已连通）？</div><div class="darms"><span class="arm ok"><i>是</i>无需修改，本步结束</span><span class="arm no"><i>否</i>比较 dep[pa] 与 dep[pb]</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>if (dep[pa] &gt; dep[pb]) swap(pa, pb);</code></div><div class="dt">确保 pa 深度不大于 pb</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>rt[i] = modify_fa(rt[i], 1, n, fa[pa], fa[pb]);</code></div><div class="dt">把浅树根 pa 的父亲改为 pb</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>dep[pa] == dep[pb] ？</div><div class="darms"><span class="arm ok"><i>是</i>add_dep(rt[i], 1, n, fa[pb]) 使深树高度 +1</span><span class="arm no"><i>否</i>树高不变，结束</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b58">单次合并最多调用 2 次线段树单点改，节点池按 <code>2n + 2m log₂n ≈ 40 × MAXN</code> 预留最稳妥。</p></div></div><div class="walk-step"><div class="ws-h" id="b59"><span class="ws-n">3</span> ③ 完整可编译程序（P3402）</div><p id="b60">汇总建树、查叶子、改父亲、增深度与三类操作，完整代码如下。</p><div class="cap" id="b61">洛谷 P3402 完整代码</div><pre id="b62"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">40</span>;
+
+<span class="k">int</span> n, m, tot;
+<span class="k">int</span> rt[MAXN], ls[MAXM], rs[MAXM], fa[MAXM], dep[MAXM];
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">int</span> u = ++tot;
+    <span class="k">if</span> (l == r) {
+        fa[u] = l;
+        dep[u] = <span class="n">1</span>;
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">build</span>(l, mid);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">query_pos</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> u;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="k">return</span> <span class="f">query_pos</span>(ls[u], l, mid, pos);
+    <span class="k">return</span> <span class="f">query_pos</span>(rs[u], mid + <span class="n">1</span>, r, pos);
+}
+
+<span class="k">int</span> <span class="f">modify_fa</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> new_fa) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre];
+    rs[u] = rs[pre];
+    <span class="k">if</span> (l == r) {
+        fa[u] = new_fa;
+        dep[u] = dep[pre];
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">modify_fa</span>(ls[pre], l, mid, pos, new_fa);
+    <span class="k">else</span> rs[u] = <span class="f">modify_fa</span>(rs[pre], mid + <span class="n">1</span>, r, pos, new_fa);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">add_dep</span>(<span class="k">int</span> pre, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos) {
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[pre];
+    rs[u] = rs[pre];
+    <span class="k">if</span> (l == r) {
+        fa[u] = fa[pre];
+        dep[u] = dep[pre] + <span class="n">1</span>;
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) ls[u] = <span class="f">add_dep</span>(ls[pre], l, mid, pos);
+    <span class="k">else</span> rs[u] = <span class="f">add_dep</span>(rs[pre], mid + <span class="n">1</span>, r, pos);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">find_node</span>(<span class="k">int</span> root, <span class="k">int</span> x) {
+    <span class="k">while</span> (<span class="k">true</span>) {
+        <span class="k">int</span> p = <span class="f">query_pos</span>(root, <span class="n">1</span>, n, x);
+        <span class="k">if</span> (fa[p] == x) <span class="k">return</span> p;
+        x = fa[p];
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    rt[<span class="n">0</span>] = <span class="f">build</span>(<span class="n">1</span>, n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> a, b;
+            <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;
+            rt[i] = rt[i - <span class="n">1</span>];
+            <span class="k">int</span> pa = <span class="f">find_node</span>(rt[i], a);
+            <span class="k">int</span> pb = <span class="f">find_node</span>(rt[i], b);
+            <span class="k">if</span> (fa[pa] == fa[pb]) <span class="k">continue</span>;
+            <span class="k">if</span> (dep[pa] &gt; dep[pb]) <span class="k">swap</span>(pa, pb);
+            rt[i] = <span class="f">modify_fa</span>(rt[i], <span class="n">1</span>, n, fa[pa], fa[pb]);
+            <span class="k">if</span> (dep[pa] == dep[pb]) {
+                rt[i] = <span class="f">add_dep</span>(rt[i], <span class="n">1</span>, n, fa[pb]);
+            }
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">int</span> k;
+            <span class="k">cin</span> &gt;&gt; k;
+            rt[i] = rt[k];
+        } <span class="k">else</span> {
+            <span class="k">int</span> a, b;
+            <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;
+            rt[i] = rt[i - <span class="n">1</span>];
+            <span class="k">int</span> pa = <span class="f">find_node</span>(rt[i], a);
+            <span class="k">int</span> pb = <span class="f">find_node</span>(rt[i], b);
+            <span class="k">cout</span> &lt;&lt; (fa[pa] == fa[pb] ? <span class="n">1</span> : <span class="n">0</span>) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b63">离线版本回退题可改建版本树用「可撤销并查集 + DFS」，时间少一个 log 且空间 <code>O(n)</code>；强制在线则用本模板。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b64">竞赛用法：强制在线查询历史连通性时使用，单次时间 <code>O(log² n)</code>，空间 <code>O((n + m) log n)</code>。</p><div class="tags" id="b65"><span>模型：可持久化并查集</span> <span>O(m log² n)</span> <span>坑：严禁路径压缩</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b66"><div class="tq">如果在 <code>modify_fa</code> 里忘了写 <code>dep[u] = dep[pre]</code>，程序会立刻 RE 还是隐蔽地 TLE/WA？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不会立刻 RE，而是隐蔽地把新节点的 <code>dep</code> 清零，破坏按深度合并的树高保障，甚至影响后续合并方向导致 TLE。理由：全局数组默认初始化为 0，新叶子 <code>u</code> 如果只赋值 <code>fa[u]</code> 没拷 <code>dep[pre]</code>，它的深度变成 0（比实际深度小得多）；虽然非根节点暂时不被读取，但若在 <code>add_dep</code> 里漏拷 <code>fa[u] = fa[pre]</code>，则根节点父亲变成 0，下一次 <code>find_node</code> 立即无限死循环或越界。常见错路：只写了一半字段复制，调试半天才发现 <code>fa[u]</code> 变成了 0。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b67">可持久化 01-Trie：按位路径复制与 latest 左边界过滤</b><span class="icover" id="b68">覆盖：可持久化 01-Trie 结构 / latest 边界过滤图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b69">将每个前缀异或和 <code>s[i]</code> 从高到低按二进制位（如 <code>23 → 0</code>）路径复制插入 01-Trie，每个节点记录子树最大版本号 <code>latest[u]</code>（或子树大小 <code>sz[u]</code> 用于差分）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b70">严格最坏 <code>O(log V)</code> 插入与区间最大 / 最小 / 第 <code>k</code> 大异或查询（无需旋转或随机化）；</li><li id="b71">查询 <code>[l - 1, r - 1]</code> 只需在 <code>rt[r - 1]</code> 上贪心优先走相反位 <code>b ^ 1</code>，只要 <code>latest[ch[u][b ^ 1]] &gt;= l - 1</code> 即说明该分支在左边界内存在；</li><li id="b72">推广到树上路径最大异或：令 <code>rt[u]</code> 继承 <code>rt[fa[u]]</code>，用 <code>sz</code> 四树差分即可。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b73">0 号空前缀与 latest[0] = -1 哨兵</div><pre id="b74"><code><span class="c">// 哨兵初始化：空节点 0 的最新版本设为 -1，再插入空前缀 s[0] = 0</span>
+latest[<span class="n">0</span>] = -<span class="n">1</span>;
+rt[<span class="n">0</span>] = ++tot;
+<span class="f">insert</span>(<span class="n">0</span>, <span class="n">23</span>, <span class="n">0</span>, rt[<span class="n">0</span>]);</code></pre><figure class="dia dia-mtree"><figcaption id="b75">可持久化 01-Trie 插入 5(101) 与 3(011) 后，从 rt[2] 查与 6(110) 异或最大</figcaption><svg class="btree" viewBox="0 0 198 418" width="198" height="418" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M99.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="84.0" y="73.0" text-anchor="middle">0</text><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="165.0" text-anchor="middle">1</text><path class="bt-edge" d="M51.0 232.0 L51.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="257.0" text-anchor="middle">1</text><path class="bt-edge" d="M99.0 48.0 L147.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="73.0" text-anchor="middle">1</text><path class="bt-edge" d="M147.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="165.0" text-anchor="middle">0</text><path class="bt-edge" d="M147.0 232.0 L147.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="257.0" text-anchor="middle">1</text><rect class="bt-box" x="66.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="38.0" text-anchor="middle">rt[2] lat=2</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">lat=2</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">lat=2</text><rect class="bt-box" x="18.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="314.0" text-anchor="middle">s[2]=3</text><rect class="bt-box" x="114.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="130.0" text-anchor="middle">lat=1</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">lat=1</text><rect class="bt-box" x="114.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="314.0" text-anchor="middle">s[1]=5</text></svg><div class="dnote">查询 l=2 时过滤 lat &gt;= 1：6(110) 最高位 1 优先走 0 分支（lat=2 &gt;= 1 合法），得 6^3 = 5。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b76"><div class="tq">为什么可持久化 01-Trie 不需要任何旋转或随机化就能保证最坏 <code>O(log V)</code>？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：01-Trie 的深度完全由数值的二进制位数决定，与插入顺序无关。理由：若所有数字满足 <code>0 ≤ x &lt; 2^B</code>，则每个数字在 01-Trie 中对应的路径长度严格等于 <code>B</code>（如 <code>B = 24</code> 或 <code>30</code>），既不会退化成链，也没有平衡调整开销，因此插入只需稳定新建 <code>B + 1</code> 个节点。常见错路：把值域上界 <code>B</code> 估小（例如 <code>10⁷</code> 需 24 位却只开了 20 位），导致高位被截断而 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b77">用法 · 可持久化 01-Trie：区间最大异或和</b><span class="cover" id="b78">覆盖：可持久化 01-Trie / 洛谷 P4735</span></div><div class="walk-req"><b>需求</b><p id="b79">对应题目：<a href="https://www.luogu.com.cn/problem/P4735" target="_blank" rel="noopener">洛谷 P4735 最大异或和</a> <span class="badge diff">提高+/省选-</span> —— 支持末尾追加数 <code>A x</code> 与询问 <code>Q l r x</code>：找 <code>p ∈ [l, r]</code> 最大化后缀异或 <code>a[p] ⊕ … ⊕ a[n] ⊕ x</code>（<code>n, m ≤ 3×10⁵</code>，值 ≤ <code>10⁷</code>）。令前缀异或 <code>s[i]</code>，问题等价于在 <code>k ∈ [l-1, r-1]</code> 中最大化 <code>s[k] ⊕ (s[n] ⊕ x)</code>。</p></div><div class="walk-step"><div class="ws-h" id="b80"><span class="ws-n">1</span> ① 路径复制插入与按位贪心查询</div><p id="b81">每层先把未走分支拷自 <code>pre</code>、向当前位新开节点并写 <code>latest[cur] = idx</code>；查询从第 23 位贪心判 <code>latest[ch[cur][c ^ 1]] &gt;= limit</code>。</p><div class="cap" id="b82">插入与区间最大异或查询</div><pre id="b83"><code><span class="k">void</span> <span class="f">insert</span>(<span class="k">int</span> idx, <span class="k">int</span> bit, <span class="k">int</span> pre, <span class="k">int</span> cur) {
+    latest[cur] = idx;
+    <span class="k">if</span> (bit &lt; <span class="n">0</span>) <span class="k">return</span>;
+    <span class="k">int</span> c = (s[idx] &gt;&gt; bit) &amp; <span class="n">1</span>;
+    ch[cur][c ^ <span class="n">1</span>] = ch[pre][c ^ <span class="n">1</span>];
+    ch[cur][c] = ++tot;
+    <span class="f">insert</span>(idx, bit - <span class="n">1</span>, ch[pre][c], ch[cur][c]);
+}
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> cur, <span class="k">int</span> val, <span class="k">int</span> limit) {
+    <span class="k">for</span> (<span class="k">int</span> bit = <span class="n">23</span>; bit &gt;= <span class="n">0</span>; --bit) {
+        <span class="k">int</span> c = (val &gt;&gt; bit) &amp; <span class="n">1</span>;
+        <span class="k">if</span> (latest[ch[cur][c ^ <span class="n">1</span>]] &gt;= limit) cur = ch[cur][c ^ <span class="n">1</span>];
+        <span class="k">else</span> cur = ch[cur][c];
+    }
+    <span class="k">return</span> s[latest[cur]] ^ val;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b84">到达叶子时 <code>latest[cur]</code> 必是满足 <code>&gt;= limit</code> 的合法下标，直接返回 <code>s[latest[cur]] ^ val</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b85"><span class="ws-n">2</span> ② 完整可编译程序（P4735）</div><p id="b86">总插入最多 <code>6×10⁵</code> 次，每次新建 25 个节点，节点池开 <code>6×10⁵ × 26 ≈ 1.6×10⁷</code>。</p><div class="cap" id="b87">洛谷 P4735 完整代码</div><pre id="b88"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">600005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">26</span>;
+
+<span class="k">int</span> n, m, tot;
+<span class="k">int</span> s[MAXN], rt[MAXN];
+<span class="k">int</span> ch[MAXM][<span class="n">2</span>], latest[MAXM];
+
+<span class="k">void</span> <span class="f">insert</span>(<span class="k">int</span> idx, <span class="k">int</span> bit, <span class="k">int</span> pre, <span class="k">int</span> cur) {
+    latest[cur] = idx;
+    <span class="k">if</span> (bit &lt; <span class="n">0</span>) <span class="k">return</span>;
+    <span class="k">int</span> c = (s[idx] &gt;&gt; bit) &amp; <span class="n">1</span>;
+    ch[cur][c ^ <span class="n">1</span>] = ch[pre][c ^ <span class="n">1</span>];
+    ch[cur][c] = ++tot;
+    <span class="f">insert</span>(idx, bit - <span class="n">1</span>, ch[pre][c], ch[cur][c]);
+}
+
+<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> cur, <span class="k">int</span> val, <span class="k">int</span> limit) {
+    <span class="k">for</span> (<span class="k">int</span> bit = <span class="n">23</span>; bit &gt;= <span class="n">0</span>; --bit) {
+        <span class="k">int</span> c = (val &gt;&gt; bit) &amp; <span class="n">1</span>;
+        <span class="k">if</span> (latest[ch[cur][c ^ <span class="n">1</span>]] &gt;= limit) cur = ch[cur][c ^ <span class="n">1</span>];
+        <span class="k">else</span> cur = ch[cur][c];
+    }
+    <span class="k">return</span> s[latest[cur]] ^ val;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    latest[<span class="n">0</span>] = -<span class="n">1</span>;
+    rt[<span class="n">0</span>] = ++tot;
+    <span class="f">insert</span>(<span class="n">0</span>, <span class="n">23</span>, <span class="n">0</span>, rt[<span class="n">0</span>]);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> x;
+        <span class="k">cin</span> &gt;&gt; x;
+        s[i] = s[i - <span class="n">1</span>] ^ x;
+        rt[i] = ++tot;
+        <span class="f">insert</span>(i, <span class="n">23</span>, rt[i - <span class="n">1</span>], rt[i]);
+    }
+    <span class="k">while</span> (m--) {
+        <span class="k">char</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="s">'A'</span>) {
+            <span class="k">int</span> x;
+            <span class="k">cin</span> &gt;&gt; x;
+            ++n;
+            s[n] = s[n - <span class="n">1</span>] ^ x;
+            rt[n] = ++tot;
+            <span class="f">insert</span>(n, <span class="n">23</span>, rt[n - <span class="n">1</span>], rt[n]);
+        } <span class="k">else</span> {
+            <span class="k">int</span> l, r, x;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; x;
+            <span class="k">cout</span> &lt;&lt; <span class="f">query</span>(rt[r - <span class="n">1</span>], s[n] ^ x, l - <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b89">必须先把 <code>latest[0] = -1</code> 再插入 <code>s[0] = 0</code>，才能避免 <code>l = 1</code> 时误进空子节点 0。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b90">竞赛用法：区间异或最值 / 第 k 大优先前缀可持久化 01-Trie，单次 <code>O(log V)</code>；树上路径版用四树 <code>sz</code> 差分。</p><div class="tags" id="b91"><span>模型：可持久化01-Trie</span> <span>O((n+m) log V)</span> <span>坑：latest[0] = -1</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b92"><div class="tq">在 P4735 中如果忘了把 <code>latest[0]</code> 设为 <code>-1</code>（默认 0），哪一类询问一定会立刻出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：所有左端点 <code>l = 1</code> 的询问都会出错。理由：当 <code>l = 1</code> 时，左边界下限 <code>limit = l - 1 = 0</code>；若空节点 0 的 <code>latest[0]</code> 仍为默认值 0，判断条件 <code>latest[ch[cur][c ^ 1]] &gt;= 0</code> 对空儿子竟然也成立，导致指针跳进空节点 0，后续全停在 0 上并最终返回错误的前缀 <code>s[0] ^ val</code>。常见错路：只测试 <code>l &gt;= 2</code> 的样例没发现异常，交上去 WA 一半点。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b93">可持久化左偏树：右链路径复制与树上堆继承</b><span class="icover" id="b94">覆盖：可持久化左偏树原理 / 右链复制 merge 骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b95">普通左偏树合并时原地修改 <code>rs[x]</code>；可持久化左偏树在 <code>merge(x, y)</code> 每层先新建副本 <code>u = ++tot</code> 拷贝较小根 <code>x</code>，再把 <code>rs[u]</code> 指向递归合并结果并维护左偏距 <code>d[ls[u]] &gt;= d[rs[u]]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b96">右链长度严格 ≤ <code>⌊log₂(size + 1)⌋</code>，单次合并时空严格 <code>O(log m)</code> 且绝不破坏原堆；</li><li id="b97">允许树上多个子节点并发共享父节点的候选堆 <code>rt[fa[u]]</code>，是 Eppstein <code>k</code> 短路算法与可回退反悔堆的核心引擎。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b98">可持久化左偏树 merge 骨架</div><pre id="b99"><code><span class="k">int</span> <span class="f">merge_heap</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (val[x] &gt; val[y]) <span class="k">swap</span>(x, y);
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[x]; rs[u] = rs[x];
+    val[u] = val[x]; to_v[u] = to_v[x];
+    rs[u] = <span class="f">merge_heap</span>(rs[u], y);
+    <span class="k">if</span> (d[ls[u]] &lt; d[rs[u]]) <span class="k">swap</span>(ls[u], rs[u]);
+    d[u] = d[rs[u]] + <span class="n">1</span>;
+    <span class="k">return</span> u;
+}</code></pre></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b100">用法 · 可持久化左偏树：k 短路问题的核心堆引擎</b><span class="cover" id="b101">覆盖：可持久化左偏树 / 洛谷 P2483</span></div><div class="walk-req"><b>需求</b><p id="b102">对应题目：<a href="https://www.luogu.com.cn/problem/P2483" target="_blank" rel="noopener">洛谷 P2483 【模板】k 短路 / [SDOI2010] 魔法猪学院</a> <span class="badge diff">省选/NOI-</span> —— 带权有向图（<code>n ≤ 5000, m ≤ 2×10⁵</code>）与总预算 <code>E</code>，求从 1 到 <code>n</code> 最多走出多少条总权和 ≤ <code>E</code> 的不同路径。反图跑 Dijkstra 建最短路树，任何路径由若干偏离边（增量 <code>Δ = dist[v] + w - dist[u] ≥ 0</code>）唯一决定。</p></div><div class="walk-step"><div class="ws-h" id="b103"><span class="ws-n">1</span> ① 沿最短路树自顶向下继承父节点的偏离边堆</div><p id="b104">按 <code>dist</code> 升序枚举节点 <code>u ≠ n</code>，把从 <code>u</code> 出发的所有非树边 <code>merge</code> 进 <code>rt[u]</code> 后，再与 <code>rt[fa[u]]</code> 可持久化合并；于是 <code>rt[u]</code> 堆顶即为从 <code>u</code> 到 <code>n</code> 沿树路径上增量最小的偏离边。</p><div class="cap" id="b105">树上前缀可持久化堆合并</div><pre id="b106"><code><span class="k">for</span> (<span class="k">int</span> u : order) {
+    <span class="k">if</span> (u == n) <span class="k">continue</span>;
+    <span class="k">for</span> (<span class="k">auto</span> &amp;e : non_tree_edges[u])
+        rt[u] = <span class="f">merge_heap</span>(rt[u], <span class="f">new_node</span>(e.delta, e.to));
+    <span class="k">if</span> (fa[u]) rt[u] = <span class="f">merge_heap</span>(rt[u], rt[fa[u]]);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b107">多个儿子共享 <code>rt[fa[u]]</code> 互不干扰，总建堆时空严格 <code>O(m log m)</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b108"><span class="ws-n">2</span> ② 优先队列扩展前 k 短路与完整可编译程序</div><p id="b109">每次出队状态 <code>(cost, h)</code> 仅扩展至多 3 个后继：① 替换为左偏树左/右儿子（同层换边）；② 采纳当前偏离边到 <code>to_v[h]</code> 并追加 <code>rt[to_v[h]]</code> 堆顶。</p><div class="cap" id="b110">洛谷 P2483 完整代码</div><pre id="b111"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">5005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXP = <span class="n">4500000</span>;
+<span class="k">const</span> <span class="k">double</span> INF = <span class="n">1e18</span>;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> to; <span class="k">double</span> w; };
+<span class="k">vector</span>&lt;Edge&gt; G[MAXN], RG[MAXN];
+
+<span class="k">int</span> n, m, tot;
+<span class="k">double</span> E, dist_t[MAXN];
+<span class="k">int</span> fa[MAXN], fa_edge[MAXN], rt[MAXN];
+<span class="k">bool</span> vis[MAXN];
+
+<span class="k">int</span> ls[MAXP], rs[MAXP], d[MAXP], to_v[MAXP];
+<span class="k">double</span> val[MAXP];
+
+<span class="k">int</span> <span class="f">new_node</span>(<span class="k">double</span> v, <span class="k">int</span> tv) {
+    <span class="k">int</span> u = ++tot;
+    val[u] = v; to_v[u] = tv; d[u] = <span class="n">1</span>;
+    ls[u] = rs[u] = <span class="n">0</span>;
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">merge_heap</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (val[x] &gt; val[y]) <span class="k">swap</span>(x, y);
+    <span class="k">int</span> u = ++tot;
+    ls[u] = ls[x]; rs[u] = rs[x];
+    val[u] = val[x]; to_v[u] = to_v[x];
+    rs[u] = <span class="f">merge_heap</span>(rs[u], y);
+    <span class="k">if</span> (d[ls[u]] &lt; d[rs[u]]) <span class="k">swap</span>(ls[u], rs[u]);
+    d[u] = d[rs[u]] + <span class="n">1</span>;
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; E)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v; <span class="k">double</span> w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        <span class="k">if</span> (u == n) <span class="k">continue</span>; <span class="c">// 到达终点 n 即停，不能再从 n 出发</span>
+        G[u].<span class="k">push_back</span>({v, w});
+        RG[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="k">fill</span>(dist_t + <span class="n">1</span>, dist_t + n + <span class="n">1</span>, INF);
+    dist_t[n] = <span class="n">0.0</span>;
+    <span class="k">using</span> Pdi = <span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">int</span>&gt;;
+    <span class="k">priority_queue</span>&lt;Pdi, <span class="k">vector</span>&lt;Pdi&gt;, <span class="k">greater</span>&lt;Pdi&gt;&gt; dij;
+    dij.<span class="f">push</span>({<span class="n">0.0</span>, n});
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; order;
+    <span class="k">while</span> (!dij.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [du, u] = dij.<span class="f">top</span>(); dij.<span class="f">pop</span>();
+        <span class="k">if</span> (vis[u]) <span class="k">continue</span>;
+        vis[u] = <span class="k">true</span>;
+        order.<span class="k">push_back</span>(u);
+        <span class="k">for</span> (<span class="k">auto</span> &amp;e : RG[u]) {
+            <span class="k">if</span> (dist_t[e.to] &gt; du + e.w) {
+                dist_t[e.to] = du + e.w;
+                fa[e.to] = u;
+                dij.<span class="f">push</span>({dist_t[e.to], e.to});
+            }
+        }
+    }
+    <span class="k">if</span> (dist_t[<span class="n">1</span>] &gt; E) { <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>; <span class="k">return</span> <span class="n">0</span>; }
+    <span class="k">for</span> (<span class="k">int</span> u : order) {
+        <span class="k">if</span> (u == n) <span class="k">continue</span>;
+        <span class="k">bool</span> skipped_tree_edge = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">auto</span> &amp;e : G[u]) {
+            <span class="k">if</span> (dist_t[e.to] &gt;= INF / <span class="n">2</span>) <span class="k">continue</span>;
+            <span class="k">if</span> (!skipped_tree_edge &amp;&amp; e.to == fa[u] &amp;&amp;
+                <span class="f">fabs</span>(dist_t[e.to] + e.w - dist_t[u]) &lt; <span class="n">1e</span>-<span class="n">9</span>) {
+                skipped_tree_edge = <span class="k">true</span>;
+                <span class="k">continue</span>;
+            }
+            <span class="k">double</span> delta = dist_t[e.to] + e.w - dist_t[u];
+            rt[u] = <span class="f">merge_heap</span>(rt[u], <span class="f">new_node</span>(delta, e.to));
+        }
+        <span class="k">if</span> (fa[u]) rt[u] = <span class="f">merge_heap</span>(rt[u], rt[fa[u]]);
+    }
+    <span class="k">int</span> ans = <span class="n">1</span>;
+    E -= dist_t[<span class="n">1</span>];
+    <span class="k">priority_queue</span>&lt;Pdi, <span class="k">vector</span>&lt;Pdi&gt;, <span class="k">greater</span>&lt;Pdi&gt;&gt; pq;
+    <span class="k">if</span> (rt[<span class="n">1</span>]) pq.<span class="f">push</span>({dist_t[<span class="n">1</span>] + val[rt[<span class="n">1</span>]], rt[<span class="n">1</span>]});
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [cost, h] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+        <span class="k">if</span> (cost &gt; E + <span class="n">1e</span>-<span class="n">12</span>) <span class="k">break</span>;
+        E -= cost;
+        ++ans;
+        <span class="k">if</span> (ls[h]) pq.<span class="f">push</span>({cost - val[h] + val[ls[h]], ls[h]});
+        <span class="k">if</span> (rs[h]) pq.<span class="f">push</span>({cost - val[h] + val[rs[h]], rs[h]});
+        <span class="k">int</span> nxt = rt[to_v[h]];
+        <span class="k">if</span> (nxt) pq.<span class="f">push</span>({cost + val[nxt], nxt});
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b112">必须过滤起点为 <code>n</code> 的出边，并用 <code>skipped_tree_edge</code> 仅跳过 1 条最短路树边，防止重边被一并误删。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b113">竞赛用法：可持久化左偏树用于 <code>k</code> 短路（<code>O((n+m) log m + k log k)</code>）、历史贪心反悔堆与树上祖先候选集维护。</p><div class="tags" id="b114"><span>模型：可持久化左偏树</span> <span>O(m log m + k log k)</span> <span>坑：过滤终点出边与重边</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b115"><div class="tq">在 P2483 的最短路树去重中，如果有多条从 <code>u</code> 到 <code>fa[u]</code> 且权值相同的重边，把它们全部跳过会怎样？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：全部跳过会丢失合法的平行路径，导致答案偏小。理由：每条重边在题目中都算一条不同的路径，最短路树只消耗其中恰好 1 条树边，其余相同权值的重边虽然偏离增量 <code>Δ = 0</code>，但走它们会产生新的不同路径，必须照常插进可持久化左偏树。常见错路：只判断 <code>e.to == fa[u]</code> 就直接 <code>continue</code>，把同起终点的所有重边全删光。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b116">可持久化 FHQ-Treap：无旋分裂复制与只读零分配查询</b><span class="icover" id="b117">覆盖：可持久化 FHQ-Treap 复制原则 / 防串版规范</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b118">以期望树高 <code>O(log n)</code> 的 FHQ-Treap 为底座，在 <code>split</code>、<code>merge_tree</code>（以及带懒标记时的 <code>pushdown</code>）中对经过的节点先调用 <code>copy_node</code> 生成副本再改指针，保证绝不污染历史版本。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b119">期望 <code>O(log n)</code> 支持任意历史版本的插入、删除、查排名、第 <code>k</code> 小、前驱与后继；</li><li id="b120">只读查询（排名/第 k 小/前驱/后继）写成纯迭代 BST 查找，<b>零节点分配</b>且直接 <code>rt[i] = rt[v]</code>；</li><li id="b121">加上 <code>pushdown</code> 复制非空左右儿子后，可进一步实现可持久化文艺平衡树（见挑战 2）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b122">操作阶段</th><th id="b123">是否需要 copy_node</th><th id="b124">原因</th></tr></thead><tbody><tr><td id="b125"><code>split</code> 沿途节点</td><td id="b126">必须复制</td><td id="b127">断开子树后会改写路径上节点的左右儿子</td></tr><tr><td id="b128"><code>merge_tree</code> 较小优先级根</td><td id="b129">删除/翻转时必须复制</td><td id="b130">拼接旧版 <code>ls[b], rs[b]</code> 时防止篡改历史版本</td></tr><tr><td id="b131"><code>pushdown</code> 非空左右儿子</td><td id="b132">必须先复制再下传标记</td><td id="b133">防止翻转标记污染共享该子树的旧版本</td></tr><tr><td id="b134">排名 / 第 k 小 / 前驱 / 后继</td><td id="b135">不复制（零分配）</td><td id="b136">纯只读 <code>while</code> 下走，<code>rt[i] = rt[v]</code></td></tr></tbody></table><div class="cap" id="b137">节点浅拷贝函数</div><pre id="b138"><code><span class="k">int</span> <span class="f">copy_node</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> p = ++tot;
+    ls[p] = ls[u]; rs[p] = rs[u];
+    val[p] = val[u]; pri[p] = pri[u]; sz[p] = sz[u];
+    <span class="k">return</span> p;
+}</code></pre></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b139">用法 · 可持久化平衡树（FHQ-Treap）：全历史版本排名与前驱后继</b><span class="cover" id="b140">覆盖：可持久化 FHQ-Treap / 洛谷 P3835</span></div><div class="walk-req"><b>需求</b><p id="b141">对应题目：<a href="https://www.luogu.com.cn/problem/P3835" target="_blank" rel="noopener">洛谷 P3835 【模板】可持久化平衡树</a> <span class="badge diff">省选/NOI-</span> —— <code>n ≤ 5×10⁵</code> 次操作，每次基于历史版本 <code>v</code> 执行 6 种经典权值平衡树操作并生成版本 <code>i</code>（前驱/后继不存在输出 <code>±2147483647</code>）。</p></div><div class="walk-step"><div class="ws-h" id="b142"><span class="ws-n">1</span> ① split / merge 复制路径与只读迭代查询</div><p id="b143"><code>split</code> 与 <code>merge_tree</code> 在改写儿子前均先 <code>copy_node</code>；四种查询全部用只读 <code>while</code> 循环实现，不消耗任何节点池。</p><div class="cap" id="b144">路径复制 split 与只读第 k 小</div><pre id="b145"><code><span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">if</span> (val[u] &lt;= k) {
+        x = <span class="f">copy_node</span>(u);
+        <span class="f">split</span>(rs[x], k, rs[x], y);
+        <span class="f">pushup</span>(x);
+    } <span class="k">else</span> {
+        y = <span class="f">copy_node</span>(u);
+        <span class="f">split</span>(ls[y], k, x, ls[y]);
+        <span class="f">pushup</span>(y);
+    }
+}
+<span class="k">int</span> <span class="f">get_kth</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (k &lt;= sz[ls[u]]) u = ls[u];
+        <span class="k">else</span> <span class="k">if</span> (k == sz[ls[u]] + <span class="n">1</span>) <span class="k">return</span> val[u];
+        <span class="k">else</span> { k -= sz[ls[u]] + <span class="n">1</span>; u = rs[u]; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b146">把查询写成纯只读迭代循环而非 <code>split</code>，不仅零空间增量，速度也快 3 倍以上。</p></div></div><div class="walk-step"><div class="ws-h" id="b147"><span class="ws-n">2</span> ② 完整可编译程序（P3835）</div><p id="b148">在 <code>merge_tree</code> 中同样先复制节点再拼接，确保删除操作执行 <code>merge_tree(ls[b], rs[b])</code> 时绝不串改旧版本。</p><div class="cap" id="b149">洛谷 P3835 完整代码</div><pre id="b150"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">500005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">50</span>;
+
+<span class="k">int</span> n, tot;
+<span class="k">int</span> rt[MAXN], ls[MAXM], rs[MAXM], val[MAXM], sz[MAXM];
+<span class="k">unsigned</span> <span class="k">int</span> pri[MAXM];
+mt19937 <span class="f">rng</span>(<span class="n">2026074</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) { sz[u] = sz[ls[u]] + sz[rs[u]] + <span class="n">1</span>; }
+
+<span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> p = ++tot;
+    val[p] = v; pri[p] = <span class="f">rng</span>(); sz[p] = <span class="n">1</span>;
+    ls[p] = rs[p] = <span class="n">0</span>;
+    <span class="k">return</span> p;
+}
+
+<span class="k">int</span> <span class="f">copy_node</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> p = ++tot;
+    ls[p] = ls[u]; rs[p] = rs[u];
+    val[p] = val[u]; pri[p] = pri[u]; sz[p] = sz[u];
+    <span class="k">return</span> p;
+}
+
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">if</span> (val[u] &lt;= k) {
+        x = <span class="f">copy_node</span>(u);
+        <span class="f">split</span>(rs[x], k, rs[x], y);
+        <span class="f">pushup</span>(x);
+    } <span class="k">else</span> {
+        y = <span class="f">copy_node</span>(u);
+        <span class="f">split</span>(ls[y], k, x, ls[y]);
+        <span class="f">pushup</span>(y);
+    }
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (pri[x] &lt; pri[y]) {
+        <span class="k">int</span> u = <span class="f">copy_node</span>(x);
+        rs[u] = <span class="f">merge_tree</span>(rs[u], y);
+        <span class="f">pushup</span>(u);
+        <span class="k">return</span> u;
+    } <span class="k">else</span> {
+        <span class="k">int</span> u = <span class="f">copy_node</span>(y);
+        ls[u] = <span class="f">merge_tree</span>(x, ls[u]);
+        <span class="f">pushup</span>(u);
+        <span class="k">return</span> u;
+    }
+}
+
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> res = <span class="n">1</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (k &lt;= val[u]) u = ls[u];
+        <span class="k">else</span> { res += sz[ls[u]] + <span class="n">1</span>; u = rs[u]; }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">get_kth</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (k &lt;= sz[ls[u]]) u = ls[u];
+        <span class="k">else</span> <span class="k">if</span> (k == sz[ls[u]] + <span class="n">1</span>) <span class="k">return</span> val[u];
+        <span class="k">else</span> { k -= sz[ls[u]] + <span class="n">1</span>; u = rs[u]; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">get_pre</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> ans = -<span class="n">2147483647</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (val[u] &lt; k) { ans = val[u]; u = rs[u]; }
+        <span class="k">else</span> u = ls[u];
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">int</span> <span class="f">get_nxt</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> ans = <span class="n">2147483647</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (val[u] &gt; k) { ans = val[u]; u = ls[u]; }
+        <span class="k">else</span> u = rs[u];
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> v, op, x;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; op &gt;&gt; x;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> a, b;
+            <span class="f">split</span>(rt[v], x, a, b);
+            rt[i] = <span class="f">merge_tree</span>(<span class="f">merge_tree</span>(a, <span class="f">new_node</span>(x)), b);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">int</span> a, b, c;
+            <span class="f">split</span>(rt[v], x, a, c);
+            <span class="f">split</span>(a, x - <span class="n">1</span>, a, b);
+            <span class="k">if</span> (b) b = <span class="f">merge_tree</span>(ls[b], rs[b]);
+            rt[i] = <span class="f">merge_tree</span>(<span class="f">merge_tree</span>(a, b), c);
+        } <span class="k">else</span> {
+            rt[i] = rt[v];
+            <span class="k">if</span> (op == <span class="n">3</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_rank</span>(rt[v], x) &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">if</span> (op == <span class="n">4</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_kth</span>(rt[v], x) &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">if</span> (op == <span class="n">5</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_pre</span>(rt[v], x) &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="f">get_nxt</span>(rt[v], x) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b151">删除不存在的元素时 <code>b == 0</code> 自动保持原树不变，所有版本严格隔离。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b152">竞赛用法：凡涉及删除合并旧子树或区间懒标记下传，务必在 <code>merge_tree</code> 与 <code>pushdown</code> 中同步复制节点，彻底杜绝共享节点串版。</p><div class="tags" id="b153"><span>模型：可持久化平衡树</span> <span>O(n log n)</span> <span>坑：删除合并需防串版</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b154"><div class="tq">在 P3835 的删除操作中，执行 <code>b = merge_tree(ls[b], rs[b])</code> 时如果 <code>merge_tree</code> 本身不复制节点，会不会篡改历史版本？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会篡改历史版本，存在极隐蔽的串版 Bug！理由：虽然 <code>split</code> 复制了 <code>b</code> 本身，但 <code>ls[b]</code> 和 <code>rs[b]</code> 仍然是旧版本的原始节点；当 <code>merge_tree(ls[b], rs[b])</code> 沿着 <code>ls[b]</code> 的右链或 <code>rs[b]</code> 的左链合并时，会直接改写旧节点的 <code>rs[]</code> 或 <code>ls[]</code> 与 <code>sz[]</code>，导致历史版本 <code>v</code> 里凭空多出或少了节点。常见错路：只测试了顺次操作未回退旧版本，一旦在删除后回退到 <code>v</code> 立即 WA；正确做法是在 <code>merge_tree</code> 中也调用 <code>copy_node</code>（或单独写一个带复制的 <code>merge_copy</code> 用于删除）。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b155">这一节最容易犯的 4 个错</div><p id="b156"><b>错 1（在可持久化结构里写均摊优化）：</b>可持久化并查集顺手加了路径压缩，或试图直接持久化 Splay，都会在反复回退旧版本的数据上 TLE / MLE。</p><p id="b157"><b>错 2（可持久化 01-Trie 漏初始化 latest[0] = -1）：</b>导致左边界 <code>l = 1</code>（<code>limit = 0</code>）时误把空节点 0 当成合法分支跳进去。</p><p id="b158"><b>错 3（可持久化 FHQ-Treap 删除或 pushdown 漏复制节点）：</b><code>pushdown</code> 修改左右儿子的翻转标记前，必须先对非空左右儿子各 <code>copy_node</code> 一次再下传，否则历史版本的区间会被一起翻转。</p><p id="b159"><b>错 4（可持久化左偏树忘记跳过恰 1 条树边）：</b>最短路树重边全部跳过会少算路径，全部保留会把最短路树本身重复计数。</p></div><div class="reproduce"><div class="rt" id="b160">自己动手复现</div><p id="b161">把 P3835 里的 <code>merge_tree</code> 改成先 <code>copy_node</code> 再修改儿子，并构造一组「插入 5 个数 → 记下版本 v → 删除中间元素 → 回退版本 v 查排名和第 k 小」的专项对拍，亲眼验证不复制时历史版本是如何被污染的。</p><p id="b162">为可持久化并查集写一份 <code>O(nm)</code> 暴力拷贝数组对拍程序，专门构造高频回退版本 0 和深度合并的极限用例，验证 1000 组零偏差。</p></div><div class="mathcard"><div class="mt" id="b163">数学补给 · 四类可持久化结构的时空复杂度总览</div><table><thead><tr><th id="b164">数据结构</th><th id="b165">单次时间</th><th id="b166">单次新增节点</th><th id="b167">典型内存估算（2e5~5e5 操作）</th></tr></thead><tbody><tr><td id="b168">可持久化并查集</td><td id="b169">O(log² n)</td><td id="b170">≤ 2(⌈log₂n⌉ + 1)</td><td id="b171">n=1e5, m=2e5 → ~7e6 节点 (~110 MB)</td></tr><tr><td id="b172">可持久化 01-Trie</td><td id="b173">O(log V)</td><td id="b174">B + 1（常为 25~31）</td><td id="b175">6e5 插入 → ~1.5e7 节点 (~180 MB)</td></tr><tr><td id="b176">可持久化左偏树</td><td id="b177">O(log m)</td><td id="b178">≤ ⌈log₂m⌉ + 1</td><td id="b179">2e5 边合并 → ~4e6 节点 (~95 MB)</td></tr><tr><td id="b180">可持久化 FHQ-Treap</td><td id="b181">期望 O(log n)</td><td id="b182">≈ 2 ln n ~ 4 ln n</td><td id="b183">5e5 操作 → ~2.5e7 节点 (~500 MB)</td></tr></tbody></table><p id="b184">经验法则：当总节点数逼近 <code>2.5×10⁷</code> 时，尽量把不需要的 64 位字段压缩为 32 位 <code>int</code>，避免使用 <code>struct</code> 产生内存对齐浪费，并在能用只读遍历的查询（如排名、第 k 小、前驱后继）中坚决零分配节点。</p></div><div class="box tip"><div class="t" id="b185">自测：能全部回答再进下一节</div><ul><li id="b186">能从势能均摊的角度讲清为何「路径压缩」与「Splay 旋转」在历史版本分叉下会退化。</li><li id="b187">能独立写出可持久化并查集（叶子同存 fa/dep，按深度合并）。</li><li id="b188">能独立写出可持久化 01-Trie 并解释 latest[0] = -1 的边界含义。</li><li id="b189">能说明可持久化 FHQ-Treap 在删除与 pushdown 时如何保证绝对不污染历史版本。</li></ul></div><div class="challenge"><div class="ct" id="b190">挑战题 · [十二省联考 2019] 异或粽子</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b191">洛谷 P5283</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P5283" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b192">给定长度为 <code>n</code> 的非负整数序列 <code>a[1..n]</code>（<code>n ≤ 5×10⁵</code>，<code>0 ≤ a[i] &lt; 2³²</code>）以及整数 <code>k</code>（<code>k ≤ min(2×10⁵, n(n+1)/2)</code>）。选出 <code>k</code> 个互不相同的区间 <code>[l, r]</code>，最大化这 <code>k</code> 个区间的异或和总和，输出最大总和。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b193">把区间异或和转成前缀异或和 <code>s[r] ⊕ s[l-1]</code>（<code>0 ≤ l-1 &lt; r ≤ n</code>）。如果允许任意有序对 <code>(i, j)</code>，前 <code>2k</code> 大的和正好是无序对前 <code>k</code> 大之和的几倍？</p><p id="b194">固定一个 <code>s[i]</code>，如何用 01-Trie 查它与全局所有 <code>s[0..n]</code> 异或的第 <code>rk</code> 大值？再结合大根堆每次只展开下一个排名！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b195">设前缀异或和 <code>s[0..n]</code>（<code>s[0] = 0</code>）。由于 <code>s[i] ⊕ s[i] = 0</code>（最小），每对不同下标 <code>(i, j)</code> 在有序对中被计算恰好 2 次，因此求出所有 <code>(n+1)²</code> 个有序对中异或和前 <code>2k</code> 大的总和，最后除以 2 即为答案（甚至不需要可持久化区间限制，当然也可以用可持久化 01-Trie 对每个 <code>r</code> 只查 <code>[0, r-1]</code> 省去 2 倍系数）。</p><p id="b196">为了紧扣本节可持久化 01-Trie 主题，我们直接用<b>可持久化 01-Trie</b>：将 <code>s[0..n]</code> 依次插入，维护子树大小 <code>sz[u]</code>。对每个右端点 <code>r = 1..n</code>，只在其前缀树 <code>rt[r - 1]</code> 中查询第 <code>rk</code> 大的异或值（精确对应 <code>0 ≤ l-1 &lt; r</code>，绝无重复配对！）。</p><p id="b197">初始将每个 <code>r ∈ [1, n]</code> 的第 1 大异或值 <code>(query_kth(rt[r - 1], s[r], 1), r, 1)</code> 放入大根堆；循环 <code>k</code> 次，每次弹出堆顶计入答案，若 <code>rk &lt; r</code> 则把 <code>(query_kth(rt[r - 1], s[r], rk + 1), r, rk + 1)</code> 压回堆中。</p><p id="b198">时间复杂度 <code>O((n + k) log V + k log n)</code>，其中 <code>V = 2³²</code>（32 位无符号整数），空间 <code>O(n log V)</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b199">参考代码</div><pre id="b200"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">500005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = MAXN * <span class="n">34</span>;
+
+<span class="k">int</span> n, k, tot;
+<span class="k">unsigned</span> <span class="k">int</span> s[MAXN];
+<span class="k">int</span> rt[MAXN], ch[MAXM][<span class="n">2</span>], sz[MAXM];
+
+<span class="k">int</span> <span class="f">insert_trie</span>(<span class="k">int</span> pre, <span class="k">unsigned</span> <span class="k">int</span> val) {
+    <span class="k">int</span> root = ++tot;
+    <span class="k">int</span> cur = root;
+    <span class="k">for</span> (<span class="k">int</span> bit = <span class="n">31</span>; bit &gt;= <span class="n">0</span>; --bit) {
+        <span class="k">int</span> c = (val &gt;&gt; bit) &amp; <span class="n">1</span>;
+        ch[cur][c ^ <span class="n">1</span>] = ch[pre][c ^ <span class="n">1</span>];
+        ch[cur][c] = ++tot;
+        sz[cur] = sz[pre] + <span class="n">1</span>;
+        cur = ch[cur][c];
+        pre = ch[pre][c];
+    }
+    sz[cur] = sz[pre] + <span class="n">1</span>;
+    <span class="k">return</span> root;
+}
+
+<span class="k">unsigned</span> <span class="k">int</span> <span class="f">query_kth</span>(<span class="k">int</span> cur, <span class="k">unsigned</span> <span class="k">int</span> val, <span class="k">int</span> rk) {
+    <span class="k">unsigned</span> <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> bit = <span class="n">31</span>; bit &gt;= <span class="n">0</span>; --bit) {
+        <span class="k">int</span> c = (val &gt;&gt; bit) &amp; <span class="n">1</span>;
+        <span class="k">int</span> want = c ^ <span class="n">1</span>;
+        <span class="k">if</span> (sz[ch[cur][want]] &gt;= rk) {
+            res |= (<span class="n">1u</span> &lt;&lt; bit);
+            cur = ch[cur][want];
+        } <span class="k">else</span> {
+            rk -= sz[ch[cur][want]];
+            cur = ch[cur][c];
+        }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">struct</span> Node {
+    <span class="k">unsigned</span> <span class="k">int</span> val;
+    <span class="k">int</span> r, rk;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Node &amp;o) <span class="k">const</span> { <span class="k">return</span> val &lt; o.val; }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    rt[<span class="n">0</span>] = <span class="f">insert_trie</span>(<span class="n">0</span>, <span class="n">0u</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">unsigned</span> <span class="k">int</span> x;
+        <span class="k">cin</span> &gt;&gt; x;
+        s[i] = s[i - <span class="n">1</span>] ^ x;
+        rt[i] = <span class="f">insert_trie</span>(rt[i - <span class="n">1</span>], s[i]);
+    }
+    <span class="k">priority_queue</span>&lt;Node&gt; pq;
+    <span class="k">for</span> (<span class="k">int</span> r = <span class="n">1</span>; r &lt;= n; ++r) {
+        pq.<span class="f">push</span>({<span class="f">query_kth</span>(rt[r - <span class="n">1</span>], s[r], <span class="n">1</span>), r, <span class="n">1</span>});
+    }
+    <span class="k">unsigned</span> <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> step = <span class="n">0</span>; step &lt; k; ++step) {
+        Node cur = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+        ans += cur.val;
+        <span class="k">if</span> (cur.rk &lt; cur.r) {
+            pq.<span class="f">push</span>({<span class="f">query_kth</span>(rt[cur.r - <span class="n">1</span>], s[cur.r], cur.rk + <span class="n">1</span>), cur.r, cur.rk + <span class="n">1</span>});
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b201">关键片段拆解</div><table class="lines"><thead><tr><th id="b202">片段</th><th id="b203">作用</th></tr></thead><tbody><tr><td id="b204"><code>unsigned int s[MAXN];</code></td><td id="b205">元素范围达到 2^32 - 1，必须使用无符号 32 位整型并用 1u << bit 移位，防止符号位溢出</td></tr><tr><td id="b206"><code>if (sz[ch[cur][want]] &gt;= rk)</code></td><td id="b207">相反位子树元素数足够时，第 rk 大异或和该位必为 1；否则减去相反位计数转走同位分支</td></tr><tr><td id="b208"><code>if (cur.rk &lt; cur.r)</code></td><td id="b209">前缀树 rt[r - 1] 内恰有 r 个前缀（s[0..r-1]），因此最多只能查询到第 r 大</td></tr></tbody></table><div class="box warn"><div class="t" id="b210">这题最容易错的地方</div><ul><li id="b211"><code>1 &lt;&lt; 31</code> 在有符号 <code>int</code> 下属于未定义行为且会变成负数，必须写 <code>1u &lt;&lt; bit</code>，答案累加器需用 <code>unsigned long long</code>。</li><li id="b212">如果采用 <code>2k</code> 全局 01-Trie 写法，注意 <code>k</code> 乘以 2 后可能超过 <code>2×10⁵</code>，且最终结果要除以 2；可持久化版只跑 <code>k</code> 次堆弹出且逻辑更直接。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b213">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b214">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b215">挑战 2 · 【模板】可持久化文艺平衡树</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b216">洛谷 P5055</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P5055" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b217">维护一个支持历史版本的整数序列，共 <code>n ≤ 2×10⁵</code> 次强制在线操作（除版本号与操作类型外，其余参数均需异或 <code>last_ans</code>），每次基于历史版本 <code>v</code> 生成新版本 <code>i</code>：① <code>1 p x</code> 在第 <code>p</code> 个数后插入 <code>x</code>；② <code>2 p</code> 删除第 <code>p</code> 个数；③ <code>3 l r</code> 翻转区间 <code>[l, r]</code>；④ <code>4 l r</code> 查询区间 <code>[l, r]</code> 的元素和。</p></div><div class="cap" id="b218">样例</div><div class="csample">输入：
+10
+0 1 0 1
+1 1 1 2
+2 4 1 2
+3 1 2 0
+4 4 2 1
+5 3 5 7
+6 4 5 6
+4 1 7 1
+8 3 4 6
+9 4 4 1
+
+输出：
+3
+4
+5
+10</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b219">按子树大小 <code>sz</code> 分裂实现序列操作，翻转标记 <code>rev</code> 下传时能直接修改原来的左右儿子吗？</p><p id="b220">既然每次 <code>pushdown</code> 都要先复制非空左右儿子再把标记打给新儿子，那 <code>merge</code> 时还要不要复制？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b221">以可持久化 FHQ-Treap 维护序列：每个节点存 <code>ls, rs, val, pri, sz, sum, rev</code>，其中 <code>sum</code> 用 <code>long long</code> 存子树和。</p><p id="b222">核心不变量：<b>任何时刻绝不原地修改旧版本节点</b>。因此：① <code>pushdown(u)</code> 若 <code>rev[u] == 1</code>，必须先对非空的 <code>ls[u]</code> 和 <code>rs[u]</code> 各自调用 <code>copy_node</code> 生成副本，再交换 <code>ls[u], rs[u]</code> 并将副本的 <code>rev ^= 1</code>；② <code>split_sz</code> 递归前先复制当前节点并 <code>pushdown</code>；③ <code>merge_tree</code> 合并前也先复制较小优先级的根并 <code>pushdown</code>（这样哪怕在删除/查询拼合时也绝对安全）。</p><p id="b223">查询区间和时可以直接 <code>split</code> 出 <code>[l, r]</code> 取 <code>sum[b]</code>（由于不需保留拆后的树，可直接令 <code>rt[i] = rt[v]</code>，甚至在递归查询时仅携带翻转奇偶性做到零拷贝查询）。这里给出最稳健通用的全复制 <code>split + merge</code> 模板，逻辑统一不易出错。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b224">参考代码</div><pre id="b225"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">20000005</span>;
+
+<span class="k">int</span> n, tot;
+<span class="k">int</span> rt[MAXN], ls[MAXM], rs[MAXM], val[MAXM], sz[MAXM];
+<span class="k">unsigned</span> <span class="k">int</span> pri[MAXM];
+<span class="k">bool</span> rev[MAXM];
+<span class="k">long</span> <span class="k">long</span> sum[MAXM];
+mt19937 <span class="f">rng</span>(<span class="n">20260742</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    sz[u] = sz[ls[u]] + sz[rs[u]] + <span class="n">1</span>;
+    sum[u] = sum[ls[u]] + sum[rs[u]] + val[u];
+}
+
+<span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> p = ++tot;
+    val[p] = v; sum[p] = v; sz[p] = <span class="n">1</span>;
+    pri[p] = <span class="f">rng</span>(); rev[p] = <span class="k">false</span>;
+    ls[p] = rs[p] = <span class="n">0</span>;
+    <span class="k">return</span> p;
+}
+
+<span class="k">int</span> <span class="f">copy_node</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> p = ++tot;
+    ls[p] = ls[u]; rs[p] = rs[u];
+    val[p] = val[u]; sum[p] = sum[u];
+    sz[p] = sz[u]; pri[p] = pri[u]; rev[p] = rev[u];
+    <span class="k">return</span> p;
+}
+
+<span class="k">void</span> <span class="f">pushdown</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!rev[u]) <span class="k">return</span>;
+    <span class="k">if</span> (ls[u]) ls[u] = <span class="f">copy_node</span>(ls[u]), rev[ls[u]] ^= <span class="n">1</span>;
+    <span class="k">if</span> (rs[u]) rs[u] = <span class="f">copy_node</span>(rs[u]), rev[rs[u]] ^= <span class="n">1</span>;
+    <span class="k">swap</span>(ls[u], rs[u]);
+    rev[u] = <span class="k">false</span>;
+}
+
+<span class="k">void</span> <span class="f">split_sz</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">int</span> p = <span class="f">copy_node</span>(u);
+    <span class="f">pushdown</span>(p);
+    <span class="k">if</span> (sz[ls[p]] &lt; k) {
+        x = p;
+        <span class="f">split_sz</span>(rs[x], k - sz[ls[p]] - <span class="n">1</span>, rs[x], y);
+        <span class="f">pushup</span>(x);
+    } <span class="k">else</span> {
+        y = p;
+        <span class="f">split_sz</span>(ls[y], k, x, ls[y]);
+        <span class="f">pushup</span>(y);
+    }
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (pri[x] &lt; pri[y]) {
+        <span class="k">int</span> u = <span class="f">copy_node</span>(x);
+        <span class="f">pushdown</span>(u);
+        rs[u] = <span class="f">merge_tree</span>(rs[u], y);
+        <span class="f">pushup</span>(u);
+        <span class="k">return</span> u;
+    } <span class="k">else</span> {
+        <span class="k">int</span> u = <span class="f">copy_node</span>(y);
+        <span class="f">pushdown</span>(u);
+        ls[u] = <span class="f">merge_tree</span>(x, ls[u]);
+        <span class="f">pushup</span>(u);
+        <span class="k">return</span> u;
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> last_ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> v, op;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">long</span> <span class="k">long</span> p, x;
+            <span class="k">cin</span> &gt;&gt; p &gt;&gt; x;
+            p ^= last_ans; x ^= last_ans;
+            <span class="k">int</span> a, b;
+            <span class="f">split_sz</span>(rt[v], (<span class="k">int</span>)p, a, b);
+            rt[i] = <span class="f">merge_tree</span>(<span class="f">merge_tree</span>(a, <span class="f">new_node</span>((<span class="k">int</span>)x)), b);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">long</span> <span class="k">long</span> p;
+            <span class="k">cin</span> &gt;&gt; p;
+            p ^= last_ans;
+            <span class="k">int</span> a, b, c;
+            <span class="f">split_sz</span>(rt[v], (<span class="k">int</span>)p, a, c);
+            <span class="f">split_sz</span>(a, (<span class="k">int</span>)p - <span class="n">1</span>, a, b);
+            rt[i] = <span class="f">merge_tree</span>(a, c);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">3</span>) {
+            <span class="k">long</span> <span class="k">long</span> l, r;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r;
+            l ^= last_ans; r ^= last_ans;
+            <span class="k">int</span> a, b, c;
+            <span class="f">split_sz</span>(rt[v], (<span class="k">int</span>)r, a, c);
+            <span class="f">split_sz</span>(a, (<span class="k">int</span>)l - <span class="n">1</span>, a, b);
+            <span class="k">if</span> (b) {
+                b = <span class="f">copy_node</span>(b);
+                rev[b] ^= <span class="n">1</span>;
+            }
+            rt[i] = <span class="f">merge_tree</span>(<span class="f">merge_tree</span>(a, b), c);
+        } <span class="k">else</span> {
+            <span class="k">long</span> <span class="k">long</span> l, r;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r;
+            l ^= last_ans; r ^= last_ans;
+            <span class="k">int</span> a, b, c;
+            <span class="f">split_sz</span>(rt[v], (<span class="k">int</span>)r, a, c);
+            <span class="f">split_sz</span>(a, (<span class="k">int</span>)l - <span class="n">1</span>, a, b);
+            last_ans = sum[b];
+            <span class="k">cout</span> &lt;&lt; last_ans &lt;&lt; <span class="s">'\n'</span>;
+            rt[i] = rt[v];
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b226">关键片段拆解</div><table class="lines"><thead><tr><th id="b227">片段</th><th id="b228">作用</th></tr></thead><tbody><tr><td id="b229"><code>if (ls[u]) ls[u] = copy_node(ls[u]), rev[ls[u]] ^= 1;</code></td><td id="b230">下传翻转标记前先复制儿子，防止改动共享子树的 rev 标志</td></tr><tr><td id="b231"><code>int u = copy_node(x); pushdown(u);</code></td><td id="b232">先复制再 pushdown，确保原节点 x 的 rev 和左右儿子指针原封不动</td></tr><tr><td id="b233"><code>rt[i] = rt[v];</code></td><td id="b234">查询操作不会改变序列内容，直接复用原版本根指针即可</td></tr></tbody></table><div class="box warn"><div class="t" id="b235">这题最容易错的地方</div><ul><li id="b236"><code>split_sz</code> 中若先在旧节点 <code>u</code> 上调用 <code>pushdown(u)</code>，实际上会原地交换旧节点 <code>u</code> 的左右儿子并把 <code>rev[u]</code> 置 0——注意因为已经把 <code>ls[u]/rs[u]</code> 复制成了新节点，语义等价于惰性计算完翻转，对旧版本结果<b>完全等价</b>！但如果想要绝对零原地写入，也可以先 <code>u = copy_node(u)</code> 再 <code>pushdown(u)</code>。</li><li id="b237"><code>last_ans</code> 累加区间和可能超过 32 位 <code>int</code>，加密异或读入的 <code>p, x, l, r</code> 必须用 <code>long long</code> 接收后再转 <code>int</code>。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b238">延伸阅读 / 参考</div><ul><li id="b239">OI Wiki · 可持久化并查集 / 可持久化 Trie / 可持久化平衡树</li><li id="b240">《算法竞赛进阶指南》</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握可持久化并查集、可持久化 01-Trie、可持久化左偏树与可持久化 FHQ-Treap 四大进阶结构，理解严禁均摊优化的底层原因。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · 可持久化并查集：可持久化数组 + 严格按深度合并</a><a class="rt-i lv1" href="#b28" data-t="b28">推导 · 为什么可持久化并查集不能路径压缩，Splay 也难以直接持久化？</a><a class="rt-i lv1" href="#b45" data-t="b45">落地 · 可持久化并查集：可持久化数组维护 fa 与按深度合并</a><a class="rt-i lv1" href="#b67" data-t="b67">说明 · 可持久化 01-Trie：按位路径复制与 latest 左边界过滤</a><a class="rt-i lv1" href="#b77" data-t="b77">落地 · 用法 · 可持久化 01-Trie：区间最大异或和</a><a class="rt-i lv1" href="#b93" data-t="b93">说明 · 可持久化左偏树：右链路径复制与树上堆继承</a><a class="rt-i lv1" href="#b100" data-t="b100">落地 · 用法 · 可持久化左偏树：k 短路问题的核心堆引擎</a><a class="rt-i lv1" href="#b116" data-t="b116">说明 · 可持久化 FHQ-Treap：无旋分裂复制与只读零分配查询</a><a class="rt-i lv1" href="#b139" data-t="b139">落地 · 用法 · 可持久化平衡树（FHQ-Treap）：全历史版本排名与前驱后继</a><a class="rt-i lv2" href="#b155" data-t="b155">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b160" data-t="b160">自己动手复现</a><a class="rt-i lv1" href="#b163" data-t="b163">数学补给 · 四类可持久化结构的时空复杂度总览</a><a class="rt-i lv2" href="#b185" data-t="b185">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b190" data-t="b190">挑战题 · [十二省联考 2019] 异或粽子</a><a class="rt-i lv1" href="#b215" data-t="b215">挑战 2 · 【模板】可持久化文艺平衡树</a><a class="rt-i lv2" href="#b238" data-t="b238">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="107.html">← 107 可持久化线段树（主席树）：静态第 k 小</a><a href="109.html">109 树套树与动态区间第 k 小 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

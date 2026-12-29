@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>有旋 Treap 与 FHQ-Treap（无旋 Treap） · 算竞教程</title>
+<meta name="description" content="用随机优先级把 BST 与堆合二为一：掌握有旋 Treap 的 zig/zag 旋转与 FHQ-Treap 的 split/merge 范式，解决权值排名与区间翻转问题。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="104" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 104 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>104 · 有旋 Treap 与 FHQ-Treap（无旋 Treap）</h1><div class="sub" id="b0">用随机优先级把 BST 与堆合二为一：掌握有旋 Treap 的 zig/zag 旋转与 FHQ-Treap 的 split/merge 范式，解决权值排名与区间翻转问题。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 80 分钟</span><span>Treap</span><span>FHQ-Treap</span><span>分裂合并</span></div><p id="b1">普通二叉搜索树（BST）在有序输入下会退化成 O(n) 单链，而 STL 的 <code>set</code> / <code>multiset</code> 不暴露子树大小 <code>sz</code>，无法在 O(log n) 内查第 k 小、查排名或翻转任意区间。</p><p id="b2">Treap（Tree + Heap）为每个节点赋予随机优先级 <code>pri</code>，让树在关键字 <code>val</code> 上满足 BST、在 <code>pri</code> 上满足堆序，将树高稳定在期望 O(log n)。本节按主题依次展开<b>权值 FHQ-Treap（无旋 Treap）</b>、<b>有旋 Treap（计数压缩应对 10<sup>6</sup> 操作）</b>以及<b>序列 FHQ-Treap（按排名分裂做区间翻转）</b>。</p><div class="quote" id="b3">Treap 用随机优先级消除最坏输入：FHQ-Treap 靠 split 与 merge 通吃权值维护、区间翻转与可持久化，有旋 Treap 靠左右旋 + cnt 压缩换取更低常数。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">Treap 与 FHQ-Treap：随机优先级的无旋平衡树</b><span class="icover" id="b5">覆盖：Treap 双不变量 / 按值分裂图 / 6 操作速查表</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">每个节点同时维护真实关键字 <code>val[u]</code>（满足 BST 序）与由 <code>mt19937</code> 生成的随机优先级 <code>pri[u]</code>（满足大根堆序）。FHQ-Treap（无旋 Treap）完全放弃旋转操作，仅靠<b>按值分裂 <code>split_val</code></b> 与<b>合并 <code>merge</code></b> 两个递归函数完成全部维护。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">期望 O(log n) 支持动态插入、删除单个重复元素、查排名、查第 k 小、查前驱与后继；</li><li id="b8">无需维护父指针与复杂旋转讨论，代码不足 60 行，且天然支持可持久化；</li><li id="b9">将分裂条件换为子树大小即可无缝切换至序列区间维护。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">FHQ-Treap 节点定义</div><pre id="b11"><code><span class="k">struct</span> Node {
+    <span class="k">int</span> ls, rs;          <span class="c">// 左右儿子下标（0 表示空节点）</span>
+    <span class="k">int</span> val, sz;         <span class="c">// 节点权值、子树节点总数</span>
+    <span class="k">unsigned</span> <span class="k">int</span> pri;    <span class="c">// 随机优先级（务必用 mt19937 生成）</span>
+};</code></pre><figure class="dia dia-btree"><figcaption id="b12">按值 k=25 分裂（split_val）前的 Treap 结构（格式：val|pri）</figcaption><svg class="btree" viewBox="0 0 408 326" width="408" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="162.0" y="73.0" text-anchor="middle">L</text><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="85.5" y="165.0" text-anchor="middle">L</text><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="165.0" text-anchor="middle">R</text><path class="bt-edge" d="M204.0 48.0 L306.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="264.0" y="73.0" text-anchor="middle">R</text><path class="bt-edge" d="M306.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="289.5" y="165.0" text-anchor="middle">L</text><path class="bt-edge" d="M306.0 140.0 L357.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="340.5" y="165.0" text-anchor="middle">R</text><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">20|91</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">10|42</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">5|18</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">15|30</text><rect class="bt-box" x="273.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="130.0" text-anchor="middle">30|65</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">22|50</text><rect class="bt-box" x="324.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="222.0" text-anchor="middle">40|27</text></svg><div class="dnote">split_val(root, 25)：20&lt;=25 归入左树 x，递归拆右子树 30|65；30&gt;25 归入右树 y，其左儿子 22&lt;=25 挂回 20 的右儿子；最终 x={5,10,15,20,22}，y={30,40}。</div></figure><table><thead><tr><th id="b13">操作</th><th id="b14">split / merge 组合写法</th><th id="b15">注意事项</th></tr></thead><tbody><tr><td id="b16">1 插入 v</td><td id="b17">split(root, v, x, y); merge(merge(x, node(v)), y)</td><td id="b18">顺序必须是 x, node, y</td></tr><tr><td id="b19">2 删一个 v</td><td id="b20">拆出 ==v 的子树 y，令 y = merge(ls[y], rs[y])</td><td id="b21">加 if(y) 防止删不存在值越界</td></tr><tr><td id="b22">3 查 v 排名</td><td id="b23">split(root, v - 1, x, y); ans = sz[x] + 1; merge(x, y)</td><td id="b24">查完务必 merge 回 root</td></tr><tr><td id="b25">4 查第 k 小</td><td id="b26">迭代沿 sz[ls] 走 kth(root, k)</td><td id="b27">无需 split，常数更小</td></tr><tr><td id="b28">5 查 v 前驱</td><td id="b29">split(root, v - 1, x, y); kth(x, sz[x]); merge(x, y)</td><td id="b30">左树最大值即第 sz[x] 小</td></tr><tr><td id="b31">6 查 v 后继</td><td id="b32">split(root, v, x, y); kth(y, 1); merge(x, y)</td><td id="b33">右树最小值即第 1 小</td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b34"><div class="tq">如果直接用 C++ 的 rand() 生成优先级 pri，在 Windows 评测机上会出什么问题？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：在 Windows（MinGW）环境下极易触发大量优先级冲突，导致树高退化甚至超时。理由：Windows 下 RAND_MAX 只有 32767（15 位），当节点数达到 10^5 时，平均每个优先级都会出现 3 次以上重复，破坏「优先级互异」的随机性假设。常见错路：只写 srand(time(0)) 搭配 rand()，正确做法应统一使用 32 位无符号随机数引擎 mt19937，或手写 xorshift32。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b35">为什么随机优先级 + split/merge 能保持期望 O(log n) 树高</b><span class="dcover" id="b36">覆盖：split-merge 不变量 / 期望树高 O(log n) 证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b37">问题：不维护严格高度差或红黑颜色，仅靠随机优先级与分裂合并，怎样保证树既不破坏 BST/堆不变量，又不会在有序输入下退化？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b38">第一步：split 与 merge 天然维持双重不变量</span></div><p id="b39"><code>split_val(u, k, x, y)</code> 中，若 <code>val[u] ≤ k</code> 则 u 与整个左子树归入 x 并递归拆 <code>rs[u]</code>，反之归入 y 并递归拆 <code>ls[u]</code>——仅把更深后代提升到空儿子位，堆序与 BST 序均严格保持。<code>merge(x, y)</code> 要求 x 全体在 y 左侧，比较 <code>pri[x]</code> 与 <code>pri[y]</code> 让大者做根并递归合并内侧子树，中序恰好为 x 拼 y。</p><div class="dcheck"><b>验证 / 关键</b><p id="b40">验证：只要节点集合和互异的随机优先级确定，整棵 Treap 形态唯一等价于「按 <code>pri</code> 降序依次插入普通 BST」，与真实输入顺序完全无关。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b41">第二步：指示变量证明期望深度严格小于 2 ln n</span></div><p id="b42">将节点按权值排成 v<sub>1</sub>, ..., v<sub>n</sub>。在等价的按 <code>pri</code> 降序插入视角下，v<sub>i</sub> 是 v<sub>j</sub> 的祖先当且仅当 v<sub>i</sub> 是下标区间 [min(i,j), max(i,j)] 内 <code>pri</code> 最大者，概率恰为 <code>1 / (|j - i| + 1)</code>。</p><table><thead><tr><th id="b43">分析对象</th><th id="b44">数学表达式与结论</th></tr></thead><tbody><tr><td id="b45">v_i 是 v_j 祖先的概率</td><td id="b46">P(i 祖先 j) = 1 / (|j - i| + 1)</td></tr><tr><td id="b47">节点 v_j 的期望深度</td><td id="b48">E[depth(j)] = Σ_{i!=j} 1 / (|j - i| + 1) &lt; 2 H_n ≈ 2 ln n</td></tr><tr><td id="b49">split / merge 单次耗时</td><td id="b50">每次递归下降一层，期望访问节点数 O(log n)</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b51">验证：n = 10<sup>5</sup> 时 2 ln n ≈ 23，绝大多数操作仅递归 20~35 层，不会退化。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b52">结论：高质量随机优先级 + <code>split</code>/<code>merge</code> 保证任意输入下 Treap 期望深度为 O(log n)，全部单次操作期望耗时 O(log n)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b53"><div class="tq">为什么 FHQ-Treap 的 merge(x, y) 必须满足「x 树全部元素在 y 树之前」这一前提？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不满足该前提直接 merge 会彻底破坏 BST 的中序有序性，导致后续查询全部错乱。理由：merge 内部完全不比较 val，只按 pri 决定谁当根，并且把 x 始终压在左侧分支、y 始终压在右侧分支，从而保证合并后的中序遍历严格等于「x 的中序」拼接「y 的中序」。常见错路：在写代码时手滑把 merge(x, y) 写成 merge(y, x)，会导致序列或值域顺序反转。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b54">FHQ-Treap 实现普通平衡树：只用 split 与 merge 完成 6 种动态查询</b><span class="cover" id="b55">覆盖：洛谷 P3369 / FHQ-Treap 权值平衡树</span></div><div class="walk-req"><b>需求</b><p id="b56">例题 · 【模板】普通平衡树 · <a href="https://www.luogu.com.cn/problem/P3369" target="_blank" rel="noopener">洛谷 P3369</a> <span class="badge diff">提高+</span> —— 维护可重整数集，n ≤ 10<sup>5</sup> 次操作（|x| ≤ 10<sup>7</sup>），支持插删、查排名、查第 k 小、查前驱与后继。</p><div class="cap" id="b57">样例</div><pre id="b58"><code>输入：
+<span class="n">10</span>
+<span class="n">1</span> <span class="n">106465</span>
+<span class="n">4</span> <span class="n">1</span>
+<span class="n">1</span> <span class="n">317721</span>
+<span class="n">1</span> <span class="n">460929</span>
+<span class="n">1</span> <span class="n">644985</span>
+<span class="n">1</span> <span class="n">84185</span>
+<span class="n">1</span> <span class="n">89851</span>
+<span class="n">6</span> <span class="n">81968</span>
+<span class="n">1</span> <span class="n">492737</span>
+<span class="n">5</span> <span class="n">493598</span>
+
+输出：
+<span class="n">106465</span>
+<span class="n">84185</span>
+<span class="n">492737</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b59"><span class="ws-n">1</span> ① 核心原子：split_val 与 merge</div><p id="b60">每个重复元素独立占一节点，省去 <code>cnt</code> 分类讨论；每次改动左右儿子后必须立刻 <code>push_up(u)</code> 维护子树大小。</p><div class="cap" id="b61">按值分裂与无旋合并</div><pre id="b62"><code><span class="k">void</span> <span class="f">split_val</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">if</span> (tr[u].val &lt;= k) { x = u; <span class="f">split_val</span>(tr[u].rs, k, tr[u].rs, y); }
+    <span class="k">else</span> { y = u; <span class="f">split_val</span>(tr[u].ls, k, x, tr[u].ls); }
+    <span class="f">push_up</span>(u);
+}
+<span class="k">int</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (tr[x].pri &gt; tr[y].pri) {
+        tr[x].rs = <span class="f">merge</span>(tr[x].rs, y); <span class="f">push_up</span>(x); <span class="k">return</span> x;
+    } <span class="k">else</span> {
+        tr[y].ls = <span class="f">merge</span>(x, tr[y].ls); <span class="f">push_up</span>(y); <span class="k">return</span> y;
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b63">FHQ-Treap merge(x, y) 执行流程图</figcaption><div class="dflow"><div class="dn">输入两棵 Treap 根 x, y（要求 x 全在 y 左侧）</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>x == 0 或 y == 0？</div><div class="darms"><span class="arm ok"><i>是</i>直接返回 x | y</span><span class="arm no"><i>否</i>进入优先级比较</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>tr[x].pri &gt; tr[y].pri？</div><div class="darms"><span class="arm ok"><i>是</i>x 做根：tr[x].rs = merge(tr[x].rs, y); push_up(x); return x</span><span class="arm no"><i>否</i>y 做根：tr[y].ls = merge(x, tr[y].ls); push_up(y); return y</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b64">分裂条件用 <code>&lt;= k</code>，查前驱按 <code>k - 1</code> 分裂取左树最大，查后继按 <code>k</code> 分裂取右树最小，接口完全统一。</p></div></div><div class="walk-step"><div class="ws-h" id="b65"><span class="ws-n">2</span> ② 删除单个重复值与查询后合回</div><p id="b66">删除单个 v 需两次分裂拆出全等于 v 的子树 y，只抛弃 y 的根（<code>y = merge(tr[y].ls, tr[y].rs)</code>）再拼回；所有通过 <code>split_val</code> 完成的查询，查完必须 <code>root = merge(x, y)</code> 还原整棵树。</p><div class="cap" id="b67">仅删除一个值为 v 的节点</div><pre id="b68"><code><span class="k">void</span> <span class="f">erase_val</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> x, y, z;
+    <span class="f">split_val</span>(root, v, x, z);
+    <span class="f">split_val</span>(x, v - <span class="n">1</span>, x, y);
+    <span class="k">if</span> (y) y = <span class="f">merge</span>(tr[y].ls, tr[y].rs);
+    root = <span class="f">merge</span>(<span class="f">merge</span>(x, y), z);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b69"><code>split_val</code> 直接改动了树中指针，任何查询漏掉 <code>root = merge(x, y)</code> 都会让树永久裂成两半。</p></div></div><div class="walk-step"><div class="ws-h" id="b70"><span class="ws-n">3</span> ③ 完整程序</div><p id="b71">可直接提交洛谷 P3369 的完整 C++17 代码：</p><div class="cap" id="b72">洛谷 P3369 · FHQ-Treap 完整代码</div><pre id="b73"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Node {
+    <span class="k">int</span> ls, rs;
+    <span class="k">int</span> val, sz;
+    <span class="k">unsigned</span> <span class="k">int</span> pri;
+} tr[MAXN];
+
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>;
+mt19937 <span class="f">rng</span>(<span class="n">20261228u</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    tr[u].sz = tr[tr[u].ls].sz + tr[tr[u].rs].sz + <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    ++tot;
+    tr[tot] = {<span class="n">0</span>, <span class="n">0</span>, v, <span class="n">1</span>, <span class="f">rng</span>()};
+    <span class="k">return</span> tot;
+}
+
+<span class="k">void</span> <span class="f">split_val</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">if</span> (tr[u].val &lt;= k) {
+        x = u;
+        <span class="f">split_val</span>(tr[u].rs, k, tr[u].rs, y);
+    } <span class="k">else</span> {
+        y = u;
+        <span class="f">split_val</span>(tr[u].ls, k, x, tr[u].ls);
+    }
+    <span class="f">push_up</span>(u);
+}
+
+<span class="k">int</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (tr[x].pri &gt; tr[y].pri) {
+        tr[x].rs = <span class="f">merge</span>(tr[x].rs, y);
+        <span class="f">push_up</span>(x);
+        <span class="k">return</span> x;
+    } <span class="k">else</span> {
+        tr[y].ls = <span class="f">merge</span>(x, tr[y].ls);
+        <span class="f">push_up</span>(y);
+        <span class="k">return</span> y;
+    }
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">while</span> (u) {
+        <span class="k">int</span> lsz = tr[tr[u].ls].sz;
+        <span class="k">if</span> (k &lt;= lsz) u = tr[u].ls;
+        <span class="k">else</span> <span class="k">if</span> (k == lsz + <span class="n">1</span>) <span class="k">return</span> tr[u].val;
+        <span class="k">else</span> { k -= lsz + <span class="n">1</span>; u = tr[u].rs; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">while</span> (n--) {
+        <span class="k">int</span> opt, v;
+        <span class="k">cin</span> &gt;&gt; opt &gt;&gt; v;
+        <span class="k">int</span> x, y, z;
+        <span class="k">if</span> (opt == <span class="n">1</span>) {
+            <span class="f">split_val</span>(root, v, x, y);
+            root = <span class="f">merge</span>(<span class="f">merge</span>(x, <span class="f">new_node</span>(v)), y);
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">2</span>) {
+            <span class="f">split_val</span>(root, v, x, z);
+            <span class="f">split_val</span>(x, v - <span class="n">1</span>, x, y);
+            <span class="k">if</span> (y) y = <span class="f">merge</span>(tr[y].ls, tr[y].rs);
+            root = <span class="f">merge</span>(<span class="f">merge</span>(x, y), z);
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">3</span>) {
+            <span class="f">split_val</span>(root, v - <span class="n">1</span>, x, y);
+            <span class="k">cout</span> &lt;&lt; tr[x].sz + <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            root = <span class="f">merge</span>(x, y);
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">4</span>) {
+            <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(root, v) &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">5</span>) {
+            <span class="f">split_val</span>(root, v - <span class="n">1</span>, x, y);
+            <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(x, tr[x].sz) &lt;&lt; <span class="s">'\n'</span>;
+            root = <span class="f">merge</span>(x, y);
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">6</span>) {
+            <span class="f">split_val</span>(root, v, x, y);
+            <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(y, <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+            root = <span class="f">merge</span>(x, y);
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b74">期望时间 O(n log n)，空间 O(n)。样例三次输出依次为 106465、84185、492737。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b75">竞赛用法：常规动态平衡树优先写 FHQ-Treap，不足 60 行且无旋转细节；若题目不保证前驱/后继必存在，调用 <code>kth</code> 前需判 <code>x</code> 或 <code>y</code> 非空。</p><div class="tags" id="b76"><span>模型：权值 FHQ-Treap</span> <span>期望 O(n log n)</span> <span>坑：查询后忘 merge</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b77"><div class="tq">在 erase_val(v) 中，为什么不能直接把整棵 y 子树扔掉，而要写成 y = merge(tr[y].ls, tr[y].rs)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：直接扔掉 y 会把集合里所有等于 v 的重复元素一次性全删光，而题目只要求删除其中一个。理由：按 v 和 v-1 两次分裂后，y 子树里所有节点权值都等于 v，数量可能大于 1；merge(ls[y], rs[y]) 只剥离了根节点 y 自己，其余等于 v 的节点全部被重新合并保留下来。常见错路：删点时直接 root = merge(x, z)，在有重复元素的测试点必定 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b78">有旋 Treap：单旋修复堆序与 cnt 计数压缩</b><span class="icover" id="b79">覆盖：有旋 Treap 旋转语义 / cnt 压缩 / 适用边界</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b80">经典有旋 Treap 将相同权值合并到同一节点的 <code>cnt</code> 字段，通过单旋 <code>rotate(u, d)</code> 局部维护堆序：插入时若子优先级更大就向上旋，删除双儿子节点时把优先级更大的儿子旋上来、当前节点下沉至单儿子/叶子再摘除。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b81">排名、第 k 小、前驱、后继全部是纯迭代只读查询，不修改树结构；</li><li id="b82">面对 m = 10<sup>6</sup> 强制在线与大量重复值时，常数与内存占用明显优于无旋 Treap；</li><li id="b83">局限：无法直接提取任意序列区间做翻转，也不支持可持久化。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b84">统一左右旋与 cnt 节点骨架</div><pre id="b85"><code><span class="k">struct</span> Node { <span class="k">int</span> ch[<span class="n">2</span>]; <span class="k">int</span> val, cnt, sz; <span class="k">unsigned</span> <span class="k">int</span> pri; };
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> d) { <span class="c">// d=0 左旋提右儿，d=1 右旋提左儿</span>
+    <span class="k">int</span> k = tr[u].ch[d ^ <span class="n">1</span>];
+    tr[u].ch[d ^ <span class="n">1</span>] = tr[k].ch[d]; tr[k].ch[d] = u;
+    <span class="f">push_up</span>(u); <span class="f">push_up</span>(k); u = k;
+}</code></pre></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b86">用法 · 有旋 Treap：zig/zag 单旋与值计数压缩应对 10^6 强制在线</b><span class="cover" id="b87">覆盖：有旋 Treap 旋转与计数压缩 / 洛谷 P6136</span></div><div class="walk-req"><b>需求</b><p id="b88">对应题目：<a href="https://www.luogu.com.cn/problem/P6136" target="_blank" rel="noopener">洛谷 P6136 【模板】普通平衡树（数据加强版）</a> <span class="badge diff">提高+</span> —— n ≤ 10<sup>5</sup> 初始数、m ≤ 10<sup>6</sup> 次强制在线操作（参数异或 <code>last</code>），输出所有查询答案异或和。</p><div class="cap" id="b89">样例（强制在线异或加密）</div><pre id="b90"><code>输入：
+<span class="n">6</span> <span class="n">7</span>
+<span class="n">1</span> <span class="n">1</span> <span class="n">4</span> <span class="n">5</span> <span class="n">1</span> <span class="n">4</span>
+<span class="n">2</span> <span class="n">1</span>
+<span class="n">1</span> <span class="n">9</span>
+<span class="n">4</span> <span class="n">1</span>
+<span class="n">5</span> <span class="n">8</span>
+<span class="n">3</span> <span class="n">13</span>
+<span class="n">6</span> <span class="n">7</span>
+<span class="n">1</span> <span class="n">4</span>
+
+输出：
+<span class="n">6</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b91"><span class="ws-n">1</span> ① 统一左右旋 rotate(int &amp;u, int d)</div><p id="b92">用 <code>ch[u][0/1]</code> 合并左旋（<code>d = 0</code> 提右儿）与右旋（<code>d = 1</code> 提左儿），旋转后先 <code>push_up(u)</code> 再 <code>push_up(k)</code>。</p><div class="cap" id="b93">统一左右旋（zig / zag）</div><pre id="b94"><code><span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> d) {
+    <span class="k">int</span> k = tr[u].ch[d ^ <span class="n">1</span>];
+    tr[u].ch[d ^ <span class="n">1</span>] = tr[k].ch[d];
+    tr[k].ch[d] = u;
+    <span class="f">push_up</span>(u);
+    <span class="f">push_up</span>(k);
+    u = k;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b95">旋转后原根 u 变为新根 k 的儿子，必须先更新儿子 u 的 <code>sz</code> 再更新父 k，反序会导致 <code>sz[k]</code> 错乱。</p></div></div><div class="walk-step"><div class="ws-h" id="b96"><span class="ws-n">2</span> ② 插入上浮与删除下沉</div><p id="b97">插入遇到相同权值直接 <code>++cnt</code>，否则递归回溯修复堆序；删除双儿子节点时把 <code>pri</code> 更大的儿子旋上来，让待删节点继续下沉直至可直接摘除。</p><div class="cap" id="b98">有旋 Treap 插入与删除</div><pre id="b99"><code><span class="k">void</span> <span class="f">insert_val</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) { u = <span class="f">new_node</span>(v); <span class="k">return</span>; }
+    <span class="k">if</span> (tr[u].val == v) { ++tr[u].cnt; <span class="f">push_up</span>(u); <span class="k">return</span>; }
+    <span class="k">int</span> d = (v &gt; tr[u].val);
+    <span class="f">insert_val</span>(tr[u].ch[d], v);
+    <span class="k">if</span> (tr[tr[u].ch[d]].pri &gt; tr[u].pri) <span class="f">rotate</span>(u, d ^ <span class="n">1</span>);
+    <span class="f">push_up</span>(u);
+}
+<span class="k">void</span> <span class="f">erase_val</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (tr[u].val == v) {
+        <span class="k">if</span> (tr[u].cnt &gt; <span class="n">1</span>) { --tr[u].cnt; <span class="f">push_up</span>(u); <span class="k">return</span>; }
+        <span class="k">if</span> (!tr[u].ch[<span class="n">0</span>] || !tr[u].ch[<span class="n">1</span>]) { u = tr[u].ch[<span class="n">0</span>] | tr[u].ch[<span class="n">1</span>]; <span class="k">return</span>; }
+        <span class="k">int</span> d = (tr[tr[u].ch[<span class="n">0</span>]].pri &gt; tr[tr[u].ch[<span class="n">1</span>]].pri) ? <span class="n">1</span> : <span class="n">0</span>;
+        <span class="f">rotate</span>(u, d); <span class="f">erase_val</span>(tr[u].ch[d], v);
+    } <span class="k">else</span> <span class="f">erase_val</span>(tr[u].ch[v &gt; tr[u].val], v);
+    <span class="f">push_up</span>(u);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b100">把 <code>pri</code> 更大的儿子旋上来可保证新根优先级高于另一侧兄弟，局部堆序立即恢复。</p></div></div><div class="walk-step"><div class="ws-h" id="b101"><span class="ws-n">3</span> ③ 只读迭代查询与完整程序</div><p id="b102">四类查询全为纯迭代只读遍历，稳定通过洛谷 P6136：</p><div class="cap" id="b103">洛谷 P6136 · 有旋 Treap 完整代码</div><pre id="b104"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1100005</span>;
+
+<span class="k">struct</span> Node {
+    <span class="k">int</span> ch[<span class="n">2</span>];
+    <span class="k">int</span> val, cnt, sz;
+    <span class="k">unsigned</span> <span class="k">int</span> pri;
+} tr[MAXN];
+
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>;
+mt19937 <span class="f">rng</span>(<span class="n">20261228u</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    tr[u].sz = tr[tr[u].ch[<span class="n">0</span>]].sz + tr[tr[u].ch[<span class="n">1</span>]].sz + tr[u].cnt;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    ++tot;
+    tr[tot] = {{<span class="n">0</span>, <span class="n">0</span>}, v, <span class="n">1</span>, <span class="n">1</span>, <span class="f">rng</span>()};
+    <span class="k">return</span> tot;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> d) {
+    <span class="k">int</span> k = tr[u].ch[d ^ <span class="n">1</span>];
+    tr[u].ch[d ^ <span class="n">1</span>] = tr[k].ch[d];
+    tr[k].ch[d] = u;
+    <span class="f">push_up</span>(u);
+    <span class="f">push_up</span>(k);
+    u = k;
+}
+
+<span class="k">void</span> <span class="f">insert_val</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) { u = <span class="f">new_node</span>(v); <span class="k">return</span>; }
+    <span class="k">if</span> (tr[u].val == v) { ++tr[u].cnt; <span class="f">push_up</span>(u); <span class="k">return</span>; }
+    <span class="k">int</span> d = (v &gt; tr[u].val);
+    <span class="f">insert_val</span>(tr[u].ch[d], v);
+    <span class="k">if</span> (tr[tr[u].ch[d]].pri &gt; tr[u].pri) <span class="f">rotate</span>(u, d ^ <span class="n">1</span>);
+    <span class="f">push_up</span>(u);
+}
+
+<span class="k">void</span> <span class="f">erase_val</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (tr[u].val == v) {
+        <span class="k">if</span> (tr[u].cnt &gt; <span class="n">1</span>) { --tr[u].cnt; <span class="f">push_up</span>(u); <span class="k">return</span>; }
+        <span class="k">if</span> (!tr[u].ch[<span class="n">0</span>] || !tr[u].ch[<span class="n">1</span>]) {
+            u = tr[u].ch[<span class="n">0</span>] | tr[u].ch[<span class="n">1</span>];
+            <span class="k">return</span>;
+        }
+        <span class="k">int</span> d = (tr[tr[u].ch[<span class="n">0</span>]].pri &gt; tr[tr[u].ch[<span class="n">1</span>]].pri) ? <span class="n">1</span> : <span class="n">0</span>;
+        <span class="f">rotate</span>(u, d);
+        <span class="f">erase_val</span>(tr[u].ch[d], v);
+    } <span class="k">else</span> {
+        <span class="f">erase_val</span>(tr[u].ch[v &gt; tr[u].val], v);
+    }
+    <span class="f">push_up</span>(u);
+}
+
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = root, res = <span class="n">1</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (v &lt;= tr[u].val) u = tr[u].ch[<span class="n">0</span>];
+        <span class="k">else</span> { res += tr[tr[u].ch[<span class="n">0</span>]].sz + tr[u].cnt; u = tr[u].ch[<span class="n">1</span>]; }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">get_kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (u) {
+        <span class="k">int</span> lsz = tr[tr[u].ch[<span class="n">0</span>]].sz;
+        <span class="k">if</span> (k &lt;= lsz) u = tr[u].ch[<span class="n">0</span>];
+        <span class="k">else</span> <span class="k">if</span> (k &lt;= lsz + tr[u].cnt) <span class="k">return</span> tr[u].val;
+        <span class="k">else</span> { k -= lsz + tr[u].cnt; u = tr[u].ch[<span class="n">1</span>]; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">get_prev</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = root, ans = INT_MIN;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (tr[u].val &lt; v) { ans = tr[u].val; u = tr[u].ch[<span class="n">1</span>]; }
+        <span class="k">else</span> u = tr[u].ch[<span class="n">0</span>];
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">int</span> <span class="f">get_next</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = root, ans = <span class="k">INT_MAX</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (tr[u].val &gt; v) { ans = tr[u].val; u = tr[u].ch[<span class="n">0</span>]; }
+        <span class="k">else</span> u = tr[u].ch[<span class="n">1</span>];
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> a;
+        <span class="k">cin</span> &gt;&gt; a;
+        <span class="f">insert_val</span>(root, a);
+    }
+    <span class="k">int</span> last = <span class="n">0</span>, xr = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> opt, x;
+        <span class="k">cin</span> &gt;&gt; opt &gt;&gt; x;
+        x ^= last;
+        <span class="k">if</span> (opt == <span class="n">1</span>) <span class="f">insert_val</span>(root, x);
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">2</span>) <span class="f">erase_val</span>(root, x);
+        <span class="k">else</span> {
+            <span class="k">if</span> (opt == <span class="n">3</span>) last = <span class="f">get_rank</span>(x);
+            <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">4</span>) last = <span class="f">get_kth</span>(x);
+            <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">5</span>) last = <span class="f">get_prev</span>(x);
+            <span class="k">else</span> last = <span class="f">get_next</span>(x);
+            xr ^= last;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; xr &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b105">即使查询的 x 不在集合中，<code>get_rank</code> 严格累加所有小于 x 的节点个数再加 1，结果完全准确；期望时间 O((n + m) log n)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b106">竞赛用法：纯权值平衡树且操作数达 10<sup>6</sup> 卡常时，有旋 Treap 的只读查询与 <code>cnt</code> 压缩优势明显。</p><div class="tags" id="b107"><span>模型：有旋 Treap</span> <span>O((n+m) log n)</span> <span>坑：强制在线异或与 cnt</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b108"><div class="tq">有旋 Treap 的 get_rank(v) 里，遇到 v == tr[u].val 时为什么不能直接 return res + sz[ch[u][0]]，而是写成 v <= tr[u].val 继续向左走？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：实际上有 cnt 合并时全树权值互异，遇到 v == tr[u].val 直接返回 res + tr[tr[u].ch[0]].sz 也是正确的；但写成 v <= tr[u].val 向左走更通用。理由：一旦以后遇到没有合并 cnt、允许相同权值分散在多节点的树，提前返回会漏掉左子树中可能存在的更小或相等节点，而统一向左走能自然退化到空节点并累加所有严格小于 v 的元素个数。常见错路：在有重复节点但未合并 cnt 的 BST 里遇到相等就直接返回，导致排名偏大。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b109">序列 FHQ-Treap：按子树大小分裂与区间翻转懒标记</b><span class="icover" id="b110">覆盖：按排名分裂 / 三段拆合 / push_down 三处必写</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b111">将树的中序遍历直接对应为动态数组下标，把 <code>split_val</code> 替换为按子树大小切分的 <code>split_sz(u, k, x, y)</code>（前 k 个归 x，其余归 y），并给节点挂翻转懒标记 <code>rev</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b112">O(log n) 提取任意闭区间 <code>[l, r]</code>，无需双哨兵节点；</li><li id="b113">支持区间翻转、区间平移/剪切粘贴、任意位置批量插删与区间统计；</li><li id="b114">与权值 FHQ-Treap 共享几乎相同的 <code>merge</code> 骨架，极易迁移。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b115">三段拆合提取 [l, r] 模板（push_down 必写于 split_sz / merge / inorder）</div><pre id="b116"><code><span class="k">int</span> x, y, z;
+<span class="f">split_sz</span>(root, r, x, z);       <span class="c">// 先切出前 r 个</span>
+<span class="f">split_sz</span>(x, l - <span class="n">1</span>, x, y);      <span class="c">// 再切出 [l, r] 到 y</span>
+<span class="f">apply_rev</span>(y);                  <span class="c">// 翻转标记打在 y 根上</span>
+root = <span class="f">merge</span>(<span class="f">merge</span>(x, y), z);  <span class="c">// 三段依次拼回</span></code></pre></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b117">用法 · FHQ-Treap 按排名分裂：维护序列与区间翻转懒标记</b><span class="cover" id="b118">覆盖：FHQ-Treap 序列维护与区间翻转 / 洛谷 P3391</span></div><div class="walk-req"><b>需求</b><p id="b119">对应题目：<a href="https://www.luogu.com.cn/problem/P3391" target="_blank" rel="noopener">洛谷 P3391 【模板】文艺平衡树</a> <span class="badge diff">提高+</span> —— 初始排列 1..n（n, m ≤ 10<sup>5</sup>），执行 m 次区间 [l, r] 翻转后输出最终序列。</p><div class="cap" id="b120">样例</div><pre id="b121"><code>输入：
+<span class="n">5</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">4</span>
+
+输出：
+<span class="n">4</span> <span class="n">3</span> <span class="n">2</span> <span class="n">1</span> <span class="n">5</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b122"><span class="ws-n">1</span> ① 翻转懒标记 push_down 与按排名分裂 split_sz</div><p id="b123">打标记 <code>apply_rev(u)</code> 时立即交换左右儿子并翻转 <code>rev[u] ^= 1</code>；凡进入左右儿子前（<code>split_sz</code>、<code>merge</code>、<code>inorder</code>）必须先调用 <code>push_down(u)</code>。</p><div class="cap" id="b124">懒标记下放与按排名分裂</div><pre id="b125"><code><span class="k">inline</span> <span class="k">void</span> <span class="f">apply_rev</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">swap</span>(tr[u].ls, tr[u].rs); tr[u].rev ^= <span class="n">1</span>;
+}
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_down</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (tr[u].rev) { <span class="f">apply_rev</span>(tr[u].ls); <span class="f">apply_rev</span>(tr[u].rs); tr[u].rev = <span class="k">false</span>; }
+}
+<span class="k">void</span> <span class="f">split_sz</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="f">push_down</span>(u);
+    <span class="k">int</span> lsz = tr[tr[u].ls].sz;
+    <span class="k">if</span> (k &lt;= lsz) { y = u; <span class="f">split_sz</span>(tr[u].ls, k, x, tr[u].ls); }
+    <span class="k">else</span> { x = u; <span class="f">split_sz</span>(tr[u].rs, k - lsz - <span class="n">1</span>, tr[u].rs, y); }
+    <span class="f">push_up</span>(u);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b126">打标记时立即交换儿子语义更清晰：<code>rev[u] = 1</code> 仅代表「两个儿子的内部尚未翻」，配合 <code>push_down</code> 极不易漏。</p></div></div><div class="walk-step"><div class="ws-h" id="b127"><span class="ws-n">2</span> ② 先拆 r 再拆 l - 1 提取闭区间 [l, r]</div><p id="b128">先按 <code>r</code> 切出前 r 个节点 <code>x</code>，再对 <code>x</code> 按 <code>l - 1</code> 切出目标区间 <code>y</code>，打翻转标记后三段合并回 <code>root</code>。</p><div class="cap" id="b129">提取区间 [l, r] 并打翻转标记</div><pre id="b130"><code><span class="k">int</span> x, y, z;
+<span class="f">split_sz</span>(root, r, x, z);
+<span class="f">split_sz</span>(x, l - <span class="n">1</span>, x, y);
+<span class="f">apply_rev</span>(y);
+root = <span class="f">merge</span>(<span class="f">merge</span>(x, y), z);</code></pre><div class="ws-why"><b>为什么</b><p id="b131">先拆 <code>r</code> 再对左树拆 <code>l - 1</code> 无需换算长度 <code>r - l + 1</code>，比先拆左端更不易错位。</p></div></div><div class="walk-step"><div class="ws-h" id="b132"><span class="ws-n">3</span> ③ 完整程序</div><p id="b133">在 <code>merge</code> 与 <code>inorder</code> 中同样执行 <code>push_down</code>，稳定通过洛谷 P3391：</p><div class="cap" id="b134">洛谷 P3391 · FHQ-Treap 文艺平衡树完整代码</div><pre id="b135"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Node {
+    <span class="k">int</span> ls, rs;
+    <span class="k">int</span> val, sz;
+    <span class="k">bool</span> rev;
+    <span class="k">unsigned</span> <span class="k">int</span> pri;
+} tr[MAXN];
+
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>;
+mt19937 <span class="f">rng</span>(<span class="n">20261228u</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    tr[u].sz = tr[tr[u].ls].sz + tr[tr[u].rs].sz + <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">apply_rev</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">swap</span>(tr[u].ls, tr[u].rs);
+    tr[u].rev ^= <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_down</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (tr[u].rev) {
+        <span class="f">apply_rev</span>(tr[u].ls);
+        <span class="f">apply_rev</span>(tr[u].rs);
+        tr[u].rev = <span class="k">false</span>;
+    }
+}
+
+<span class="k">void</span> <span class="f">split_sz</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="f">push_down</span>(u);
+    <span class="k">int</span> lsz = tr[tr[u].ls].sz;
+    <span class="k">if</span> (k &lt;= lsz) {
+        y = u;
+        <span class="f">split_sz</span>(tr[u].ls, k, x, tr[u].ls);
+    } <span class="k">else</span> {
+        x = u;
+        <span class="f">split_sz</span>(tr[u].rs, k - lsz - <span class="n">1</span>, tr[u].rs, y);
+    }
+    <span class="f">push_up</span>(u);
+}
+
+<span class="k">int</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (tr[x].pri &gt; tr[y].pri) {
+        <span class="f">push_down</span>(x);
+        tr[x].rs = <span class="f">merge</span>(tr[x].rs, y);
+        <span class="f">push_up</span>(x);
+        <span class="k">return</span> x;
+    } <span class="k">else</span> {
+        <span class="f">push_down</span>(y);
+        tr[y].ls = <span class="f">merge</span>(x, tr[y].ls);
+        <span class="f">push_up</span>(y);
+        <span class="k">return</span> y;
+    }
+}
+
+<span class="k">void</span> <span class="f">inorder</span>(<span class="k">int</span> u, <span class="k">vector</span>&lt;<span class="k">int</span>&gt; &amp;out) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">push_down</span>(u);
+    <span class="f">inorder</span>(tr[u].ls, out);
+    out.<span class="k">push_back</span>(tr[u].val);
+    <span class="f">inorder</span>(tr[u].rs, out);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        tr[++tot] = {<span class="n">0</span>, <span class="n">0</span>, i, <span class="n">1</span>, <span class="k">false</span>, <span class="f">rng</span>()};
+        root = <span class="f">merge</span>(root, tot);
+    }
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> l, r;
+        <span class="k">cin</span> &gt;&gt; l &gt;&gt; r;
+        <span class="k">int</span> x, y, z;
+        <span class="f">split_sz</span>(root, r, x, z);
+        <span class="f">split_sz</span>(x, l - <span class="n">1</span>, x, y);
+        <span class="f">apply_rev</span>(y);
+        root = <span class="f">merge</span>(<span class="f">merge</span>(x, y), z);
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ans;
+    ans.<span class="f">reserve</span>(n);
+    <span class="f">inorder</span>(root, ans);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">if</span> (i) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+        <span class="k">cout</span> &lt;&lt; ans[i];
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b136">期望时间 O((n + m) log n)。样例依次变为 [3,2,1,4,5] → [1,2,3,4,5] → [4,3,2,1,5]。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b137">竞赛用法：面对「区间翻转」「剪切粘贴」「任意位置插删」，按排名分裂的 FHQ-Treap 无需哨兵且不涉及父指针，上手最快。</p><div class="tags" id="b138"><span>模型：序列 FHQ-Treap</span> <span>O((n+m) log n)</span> <span>坑：merge 忘 push_down</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b139"><div class="tq">在文艺平衡树的 merge(x, y) 里，如果忘了写 push_down(x) 和 push_down(y)，只会在哪些情况下出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：只要被合并的树根身上还挂着未下放的翻转标记，立刻就会把新并入的外部子树一起卷进旧的翻转操作里，导致答案完全错乱。理由：假如树 x 刚被打上 rev=1（表示 x 原有区间要翻转），紧接着 merge(x, y) 把 y 挂到 x 的右儿子而未先下放 rev，下次 push_down(x) 时就会把本不该翻转的 y 也一并翻转并换到左边。常见错路：只记得在 split 里写 push_down，漏掉了 merge 和最终 dfs 里的 push_down。</div></details></li></ol></div></div><figure class="dia dia-compare"><figcaption id="b140">有旋 Treap vs FHQ-Treap（无旋 Treap）选型对照</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">有旋 Treap（zig / zag）</div><ul><li id="b141">靠左右旋局部修复堆序，重复元素可合并 cnt</li><li id="b142">查询操作只读不改树，常数小、内存更紧凑</li><li id="b143">无法直接提取任意区间，难以维护区间翻转</li><li id="b144">旋转修改多处指针，不支持直接可持久化</li></ul></div><div class="dcmp r"><div class="dcmp-h">FHQ-Treap（split / merge）</div><ul><li id="b145">仅两个递归函数通吃全部增删查改，极不易写错</li><li id="b146">切换 split_val / split_sz 即可兼顾权值与序列</li><li id="b147">天然支持区间翻转、剪切粘贴与懒标记下放</li><li id="b148">每次只改一条根到叶的路径，可直接可持久化</li></ul></div></div></figure><div class="box warn"><div class="t" id="b149">写 Treap / FHQ-Treap 最容易犯的 4 个错</div><p id="b150"><b>错 1：split 查询后忘记把拆开的两棵树 merge 回 root。</b> 例如查完前驱 <code>split_val(root, v - 1, x, y)</code> 后直接输出答案却没写 <code>root = merge(x, y)</code>，树在第一次查询后就丢失了半边数据。</p><p id="b151"><b>错 2：在 Windows 上用 <code>rand()</code> 当优先级。</b> <code>RAND_MAX = 32767</code> 会让 10^5 级数据严重冲突；务必用 <code>mt19937</code>（或 <code>mt19937_64</code>）且传固定种子方便复现调试。</p><p id="b152"><b>错 3：<code>push_down</code> 漏写位置。</b> 序列 FHQ-Treap 必须在 <code>split_sz</code>、<code>merge</code>、最终 <code>inorder</code> 三处全部先 <code>push_down</code>，漏掉任意一处都会把新合并进来的节点卷入旧标记。</p><p id="b153"><b>错 4：删除一个元素时把所有重复值全删了。</b> 不合并 <code>cnt</code> 时必须拆出全等于 v 的子树 y，只去掉 y 的根：<code>y = merge(tr[y].ls, tr[y].rs)</code>，再拼回 x 和 z。</p></div><div class="reproduce"><div class="rt" id="b154">自己动手复现</div><p id="b155">合上页面，分别用 FHQ-Treap（60 行内）和有旋 Treap 默写一遍 P3369，并写一个基于 <code>vector</code> 的暴力程序随机生成 5000 组含大量重复元素的操作对拍。</p><p id="b156">刻意把文艺平衡树 <code>merge</code> 中的 <code>push_down</code> 删掉，用 n = 6, m = 4 的随机翻转数据对拍，观察第一个触发 WA 的最小反例。</p></div><div class="mathcard"><div class="mt" id="b157">数学补给 · Treap 期望树高的精确推导与空间预算</div><p id="b158">设 n 个节点按权值升序排列为 v_1 &lt; v_2 &lt; ... &lt; v_n，各自绑定独立连续均匀随机优先级 pri_i。定义一个指示随机变量 A_{i,j} = 1 当且仅当 v_i 是 v_j 的真祖先。</p><p id="b159">因为 BST 性质要求 v_i 与 v_j 之间不存在任何节点落在二者分别所在的相反子树，所以 v_i 是 v_j 的祖先当且仅当在下标闭区间 [min(i, j), max(i, j)] 中，v_i 拥有最大的优先级。由于区间长度为 |j - i| + 1 且各点成为最大值的概率均等，故 E[A_{i,j}] = 1 / (|j - i| + 1)。</p><p id="b160">由期望的线性性，节点 v_j 的期望深度为 E[depth(j)] = Σ_{i != j} E[A_{i,j}] = (H_j - 1) + (H_{n-j+1} - 1) &lt; 2 H_n - 2 ≈ 2 ln n ≈ 1.386 log_2 n。高概率分析（Chernoff 界）进一步保证：整棵树的最大深度超过 6 ln n 的概率小于 1 / n^2。</p><p id="b161">空间估算：FHQ-Treap 单节点含 <code>ls, rs, val, sz, pri</code> 共 20 字节；若 n + m = 10^6（不合并 cnt），节点池约占 20 MB，远低于 128 MB / 256 MB 限制。</p></div><div class="box tip"><div class="t" id="b162">自测：能全部回答再进下一节</div><ul><li id="b163">能不看代码讲清为什么「BST 性质 + 随机堆性质」能唯一确定树形并消除有序输入退化。</li><li id="b164">能独立写出 FHQ-Treap 的 split_val、split_sz、merge 以及 6 种基本操作与区间翻转。</li><li id="b165">能说明有旋 Treap 与 FHQ-Treap 在常数、重复元素处理、区间操作与可持久化上的各自边界。</li></ul></div><div class="challenge"><div class="ct" id="b166">挑战题 · [NOI2004] 郁闷的出纳员</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b167">洛谷 P1486</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P1486" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b168">公司设定工资下界 min_wage，初始没有员工。接下来有 n ≤ 10^5 条命令：<code>I k</code> 新来一名初始工资为 k 的员工（若 k &lt; min_wage 则立刻离开且不计入离开人数）；<code>A k</code> 全员工资加 k；<code>S k</code> 全员工资减 k，之后所有工资严格低于 min_wage 的员工立刻离开并计入总数；<code>F k</code> 查询当前第 k <b>多</b>的工资（不足 k 人输出 -1）。最后输出因减薪离开的员工总数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b169">全员统一加减工资不需要遍历整棵树，只需维护一个全局偏移量 <code>delta</code>。</p><p id="b170">用 FHQ-Treap 维护「存储值 = 真实工资 - delta」；当全员减薪后，只需一次 <code>split_val</code> 就能把所有低于 <code>min_wage - delta</code> 的整棵子树直接切掉，统计其 <code>sz</code> 即可！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b171">维护全局增量 <code>delta</code>（真实工资 = 树中节点值 + <code>delta</code>）。</p><p id="b172"><code>I k</code>：若 <code>k &lt; min_wage</code> 直接忽略（不计入 <code>left_cnt</code>）；否则向 FHQ-Treap 插入 <code>k - delta</code>。</p><p id="b173"><code>A k</code>：<code>delta += k</code>。<code>S k</code>：<code>delta -= k</code>，然后以 <code>min_wage - delta - 1</code> 为阈值分裂整棵树，左树 <code>x</code> 全部不达标，令 <code>left_cnt += tr[x].sz</code> 并把 <code>root</code> 置为右树 <code>y</code>。</p><p id="b174"><code>F k</code>：题目查第 k <b>大</b>，即第 <code>tr[root].sz - k + 1</code> 小，查出节点值后加上 <code>delta</code> 输出。</p><p id="b175">复杂度：每次命令最多执行一次分裂合并，时间期望 O(n log n)，空间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b176">参考代码</div><pre id="b177"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">struct</span> Node {
+    <span class="k">int</span> ls, rs;
+    <span class="k">int</span> val, sz;
+    <span class="k">unsigned</span> <span class="k">int</span> pri;
+} tr[MAXN];
+
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>;
+mt19937 <span class="f">rng</span>(<span class="n">20261228u</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    tr[u].sz = tr[tr[u].ls].sz + tr[tr[u].rs].sz + <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    ++tot;
+    tr[tot] = {<span class="n">0</span>, <span class="n">0</span>, v, <span class="n">1</span>, <span class="f">rng</span>()};
+    <span class="k">return</span> tot;
+}
+
+<span class="k">void</span> <span class="f">split_val</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">if</span> (tr[u].val &lt;= k) {
+        x = u;
+        <span class="f">split_val</span>(tr[u].rs, k, tr[u].rs, y);
+    } <span class="k">else</span> {
+        y = u;
+        <span class="f">split_val</span>(tr[u].ls, k, x, tr[u].ls);
+    }
+    <span class="f">push_up</span>(u);
+}
+
+<span class="k">int</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (tr[x].pri &gt; tr[y].pri) {
+        tr[x].rs = <span class="f">merge</span>(tr[x].rs, y);
+        <span class="f">push_up</span>(x);
+        <span class="k">return</span> x;
+    } <span class="k">else</span> {
+        tr[y].ls = <span class="f">merge</span>(x, tr[y].ls);
+        <span class="f">push_up</span>(y);
+        <span class="k">return</span> y;
+    }
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">while</span> (u) {
+        <span class="k">int</span> lsz = tr[tr[u].ls].sz;
+        <span class="k">if</span> (k &lt;= lsz) u = tr[u].ls;
+        <span class="k">else</span> <span class="k">if</span> (k == lsz + <span class="n">1</span>) <span class="k">return</span> tr[u].val;
+        <span class="k">else</span> { k -= lsz + <span class="n">1</span>; u = tr[u].rs; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, min_wage;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; min_wage;
+    <span class="k">int</span> delta = <span class="n">0</span>, left_cnt = <span class="n">0</span>;
+    <span class="k">while</span> (n--) {
+        <span class="k">char</span> op;
+        <span class="k">int</span> k;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; k;
+        <span class="k">if</span> (op == <span class="s">'I'</span>) {
+            <span class="k">if</span> (k &lt; min_wage) <span class="k">continue</span>;
+            <span class="k">int</span> x, y;
+            <span class="f">split_val</span>(root, k - delta, x, y);
+            root = <span class="f">merge</span>(<span class="f">merge</span>(x, <span class="f">new_node</span>(k - delta)), y);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'A'</span>) {
+            delta += k;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'S'</span>) {
+            delta -= k;
+            <span class="k">int</span> x, y;
+            <span class="f">split_val</span>(root, min_wage - delta - <span class="n">1</span>, x, y);
+            left_cnt += tr[x].sz;
+            root = y;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'F'</span>) {
+            <span class="k">if</span> (k &gt; tr[root].sz) {
+                <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            } <span class="k">else</span> {
+                <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(root, tr[root].sz - k + <span class="n">1</span>) + delta &lt;&lt; <span class="s">'\n'</span>;
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; left_cnt &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b178">关键片段拆解</div><table class="lines"><thead><tr><th id="b179">片段</th><th id="b180">作用</th></tr></thead><tbody><tr><td id="b181"><code>if (k &lt; min_wage) continue;</code></td><td id="b182">初始工资低于下界的员工直接跳过，不入树也不计入离开总数。</td></tr><tr><td id="b183"><code>split_val(root, min_wage - delta - 1, x, y);</code></td><td id="b184">真实工资 val + delta < min_wage 等价于 val <= min_wage - delta - 1，一次分裂整批裁员。</td></tr><tr><td id="b185"><code>kth(root, tr[root].sz - k + 1) + delta</code></td><td id="b186">把第 k 大转为第 sz - k + 1 小，再加回全局偏移量还原真实工资。</td></tr></tbody></table><div class="box warn"><div class="t" id="b187">这题最容易错的地方</div><ul><li id="b188">误把初始工资低于 min_wage 的 I 操作也累加进 left_cnt，题目明确要求不计入。</li><li id="b189">S 操作分裂阈值漏减 1：工资恰好等于 min_wage 的员工不会离开，因此阈值必须是 min_wage - delta - 1。</li><li id="b190">F k 查询的是第 k 大而不是第 k 小，需用 sz - k + 1 转换。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b191">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b192">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b193">挑战 2 · [HNOI2004] 宠物收养场</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b194">洛谷 P2286</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P2286" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b195">收养所按时间顺序发生 n ≤ 80000 个事件 (a, b)：a = 0 表示来了特点值为 b 的宠物，a = 1 表示来了希望领养特点值为 b 的顾客（0 ≤ b &lt; 2^31）。任意时刻所内只会剩余宠物或只剩余顾客（不会同时非空）。若新来者与所内剩余群体同类（或所内为空），则直接入所等待；否则在所内挑选特点值与 b 差值绝对值最小的匹配并一起离开（若距离相等则选特点值更小的那个），累加不满意程度 |y - b|。输出总不满意程度对 1000000 取模的结果。</p></div><div class="cap" id="b196">样例</div><div class="csample">输入：
+5
+0 2
+0 4
+1 3
+1 2
+1 5
+
+输出：
+3</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b197">既然任意时刻所内只存一种对象，就只需要维护一棵平衡树和一个标志位 <code>cur_type</code>（0 代表树里全是宠物，1 代表树里全是顾客）。</p><p id="b198">当异类到来时，用 FHQ-Treap 查 b 的前驱（&lt;= b 的最大值，含相等）和后继（&gt; b 的最小值），按规则比较二者与 b 的距离并删除胜出者。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b199">维护一棵 FHQ-Treap 和当前树内群体类型 <code>cur_type</code>。树为空时，直接令 <code>cur_type = a</code> 并插入 b。</p><p id="b200">若 <code>a == cur_type</code>，直接把 b 插入树中。</p><p id="b201">若 <code>a != cur_type</code>，按 b 分裂出 <code>x</code>（&lt;= b）和 <code>y</code>（&gt; b）：左树最大值 <code>lv</code> 是不大于 b 的最近值，右树最小值 <code>rv</code> 是大于 b 的最近值。</p><p id="b202">比较 <code>b - lv</code> 与 <code>rv - b</code>（注意用 <code>long long</code> 防止 b 接近 2^31 时减法溢出）：若 <code>x</code> 非空且（<code>y</code> 为空或 <code>b - lv &lt;= rv - b</code>），选 <code>lv</code> 并删掉 <code>x</code> 中最右节点；否则选 <code>rv</code> 并删掉 <code>y</code> 中最左节点。</p><p id="b203">时间复杂度期望 O(n log n)，空间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b204">参考代码</div><pre id="b205"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">80005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">1000000</span>;
+
+<span class="k">struct</span> Node {
+    <span class="k">int</span> ls, rs;
+    <span class="k">long</span> <span class="k">long</span> val;
+    <span class="k">int</span> sz;
+    <span class="k">unsigned</span> <span class="k">int</span> pri;
+} tr[MAXN];
+
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>;
+mt19937 <span class="f">rng</span>(<span class="n">20261228u</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    tr[u].sz = tr[tr[u].ls].sz + tr[tr[u].rs].sz + <span class="n">1</span>;
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">long</span> <span class="k">long</span> v) {
+    ++tot;
+    tr[tot] = {<span class="n">0</span>, <span class="n">0</span>, v, <span class="n">1</span>, <span class="f">rng</span>()};
+    <span class="k">return</span> tot;
+}
+
+<span class="k">void</span> <span class="f">split_val</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">if</span> (tr[u].val &lt;= k) {
+        x = u;
+        <span class="f">split_val</span>(tr[u].rs, k, tr[u].rs, y);
+    } <span class="k">else</span> {
+        y = u;
+        <span class="f">split_val</span>(tr[u].ls, k, x, tr[u].ls);
+    }
+    <span class="f">push_up</span>(u);
+}
+
+<span class="k">int</span> <span class="f">merge</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (tr[x].pri &gt; tr[y].pri) {
+        tr[x].rs = <span class="f">merge</span>(tr[x].rs, y);
+        <span class="f">push_up</span>(x);
+        <span class="k">return</span> x;
+    } <span class="k">else</span> {
+        tr[y].ls = <span class="f">merge</span>(x, tr[y].ls);
+        <span class="f">push_up</span>(y);
+        <span class="k">return</span> y;
+    }
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">get_min</span>(<span class="k">int</span> u) {
+    <span class="k">while</span> (tr[u].ls) u = tr[u].ls;
+    <span class="k">return</span> tr[u].val;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">get_max</span>(<span class="k">int</span> u) {
+    <span class="k">while</span> (tr[u].rs) u = tr[u].rs;
+    <span class="k">return</span> tr[u].val;
+}
+
+<span class="k">void</span> <span class="f">erase_one</span>(<span class="k">int</span> &amp;rt, <span class="k">long</span> <span class="k">long</span> v) {
+    <span class="k">int</span> x, y, z;
+    <span class="f">split_val</span>(rt, v, x, z);
+    <span class="f">split_val</span>(x, v - <span class="n">1</span>, x, y);
+    <span class="k">if</span> (y) y = <span class="f">merge</span>(tr[y].ls, tr[y].rs);
+    rt = <span class="f">merge</span>(<span class="f">merge</span>(x, y), z);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">int</span> cur_type = -<span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">while</span> (n--) {
+        <span class="k">int</span> a;
+        <span class="k">long</span> <span class="k">long</span> b;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;
+        <span class="k">if</span> (root == <span class="n">0</span> || cur_type == a) {
+            cur_type = a;
+            <span class="k">int</span> x, y;
+            <span class="f">split_val</span>(root, b, x, y);
+            root = <span class="f">merge</span>(<span class="f">merge</span>(x, <span class="f">new_node</span>(b)), y);
+        } <span class="k">else</span> {
+            <span class="k">int</span> x, y;
+            <span class="f">split_val</span>(root, b, x, y);
+            <span class="k">long</span> <span class="k">long</span> pick = <span class="n">0</span>;
+            <span class="k">bool</span> take_left = <span class="k">false</span>;
+            <span class="k">if</span> (!y) {
+                take_left = <span class="k">true</span>;
+            } <span class="k">else</span> <span class="k">if</span> (!x) {
+                take_left = <span class="k">false</span>;
+            } <span class="k">else</span> {
+                <span class="k">long</span> <span class="k">long</span> lv = <span class="f">get_max</span>(x), rv = <span class="f">get_min</span>(y);
+                take_left = (b - lv &lt;= rv - b);
+            }
+            <span class="k">if</span> (take_left) {
+                pick = <span class="f">get_max</span>(x);
+                ans = (ans + (b - pick)) % MOD;
+                root = <span class="f">merge</span>(x, y);
+                <span class="f">erase_one</span>(root, pick);
+            } <span class="k">else</span> {
+                pick = <span class="f">get_min</span>(y);
+                ans = (ans + (pick - b)) % MOD;
+                root = <span class="f">merge</span>(x, y);
+                <span class="f">erase_one</span>(root, pick);
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans % MOD &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b206">关键片段拆解</div><table class="lines"><thead><tr><th id="b207">片段</th><th id="b208">作用</th></tr></thead><tbody><tr><td id="b209"><code>if (root == 0 || cur_type == a)</code></td><td id="b210">树为空时说明没有等待中的异类，重置 cur_type 并直接插入。</td></tr><tr><td id="b211"><code>take_left = (b - lv &lt;= rv - b);</code></td><td id="b212">距离相等时优先选择特点值更小的 lv，故此处必须写 <= 而不是 <。</td></tr><tr><td id="b213"><code>long long val;</code></td><td id="b214">特点值 b 最大接近 2^31，用 64 位整数避免求差溢出。</td></tr></tbody></table><div class="box warn"><div class="t" id="b215">这题最容易错的地方</div><ul><li id="b216">忽略「距离相同时选更小值」的平局规则，误写成 < 导致 WA。</li><li id="b217">用 int 存特点值并在哨兵设为 INF=1e9 时导致差值溢出或哨兵被误选，直接按 x/y 是否为空判边界最安全。</li><li id="b218">只在最终取模而未在累加时取模或未用 long long，可能导致中间结果溢出 32 位整数。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b219">延伸阅读 / 参考</div><ul><li id="b220">OI Wiki · Treap</li><li id="b221">《算法竞赛进阶指南》第 0x46 节 · 二叉查找树与平衡树</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">用随机优先级把 BST 与堆合二为一：掌握有旋 Treap 的 zig/zag 旋转与 FHQ-Treap 的 split/merge 范式，解决权值排名与区间翻转问题。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · Treap 与 FHQ-Treap：随机优先级的无旋平衡树</a><a class="rt-i lv1" href="#b35" data-t="b35">推导 · 为什么随机优先级 + split/merge 能保持期望 O(log n) 树高</a><a class="rt-i lv1" href="#b54" data-t="b54">落地 · FHQ-Treap 实现普通平衡树：只用 split 与 merge 完成 6 种动态查询</a><a class="rt-i lv1" href="#b78" data-t="b78">说明 · 有旋 Treap：单旋修复堆序与 cnt 计数压缩</a><a class="rt-i lv1" href="#b86" data-t="b86">落地 · 用法 · 有旋 Treap：zig/zag 单旋与值计数压缩应对 10^6 强制在线</a><a class="rt-i lv1" href="#b109" data-t="b109">说明 · 序列 FHQ-Treap：按子树大小分裂与区间翻转懒标记</a><a class="rt-i lv1" href="#b117" data-t="b117">落地 · 用法 · FHQ-Treap 按排名分裂：维护序列与区间翻转懒标记</a><a class="rt-i lv2" href="#b149" data-t="b149">写 Treap / FHQ-Treap 最容易犯的 4 个错</a><a class="rt-i lv2" href="#b154" data-t="b154">自己动手复现</a><a class="rt-i lv1" href="#b157" data-t="b157">数学补给 · Treap 期望树高的精确推导与空间预算</a><a class="rt-i lv2" href="#b162" data-t="b162">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b166" data-t="b166">挑战题 · [NOI2004] 郁闷的出纳员</a><a class="rt-i lv1" href="#b193" data-t="b193">挑战 2 · [HNOI2004] 宠物收养场</a><a class="rt-i lv2" href="#b219" data-t="b219">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="103.html">← 103 笛卡尔树、归并树与划分树</a><a href="105.html">105 Splay 伸展树与文艺平衡树 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

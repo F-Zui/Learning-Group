@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>树分治（一）：点分治与边分治 · 算竞教程</title>
+<meta name="description" content="掌握点分治找重心、逐子树桶合并与精准撤销清空，以及边分治的多叉树三度化与两侧二叉合并。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="78" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 78 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>78 · 树分治（一）：点分治与边分治</h1><div class="sub" id="b0">掌握点分治找重心、逐子树桶合并与精准撤销清空，以及边分治的多叉树三度化与两侧二叉合并。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 85 分钟</span><span>点分治</span><span>边分治</span><span>三度化</span></div><p id="b1">树上路径统计问题（例如询问树上是否存在长为 <code>k</code> 的路径、统计距离 <code>≤ k</code> 的点对数、求长度恰好为 <code>k</code> 的最少边数路径）若暴力枚举点对需要 <code>O(n<sup>2</sup>)</code>。<b>树分治</b>把序列上的归并分治搬到树上：本节讲解静态树分治的两大支柱——<b>点分治</b>（反复找重心删点，将路径拆成「跨重心」与「落入子树」两类，递归 <code>O(log n)</code> 层）与<b>边分治</b>（将多叉树三度化为二叉树后反复找中心边删边，把多子树合并化简为纯粹的左右两侧二叉合并）。</p><div class="quote" id="b2">核心跃迁：选重心删根保证每个剩余连通块大小严格减半，整棵树只分治 O(log n) 层；三度化后选中心边，把多叉容斥简化成稳定的两侧合并。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">点分治：以重心为枢纽的静态树上路径分治</b><span class="icover" id="b4">覆盖：点分治定义 / 能力 / 重心递归框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">对当前尚未处理的树连通块，找出其<b>重心</b> <code>rt</code>（删去 <code>rt</code> 后剩余最大连通块点数不超过当前总点数一半的节点）。树上任意路径要么<b>经过 <code>rt</code></b>，要么<b>完全落在删去 <code>rt</code> 后的某棵子树内</b>。</p><p id="b6">点分治在当前层集中统计所有经过 <code>rt</code> 的合法路径，随后将 <code>rt</code> 标记删除（<code>vis[rt] = true</code>），对每个未删除的邻接连通块递归执行相同过程。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7"><b>静态树路径计数 / 存在性 / 最值</b>：配合桶或双指针，总时间复杂度 <code>O(n log n)</code> 或 <code>O(n log<sup>2</sup> n)</code>；</li><li id="b8"><b>多查询离线批处理</b>：每层扫描子树距离时同步检查所有离线询问，无需为每个询问重跑分治；</li><li id="b9"><b>适用边界</b>：点分治默认树权静态；若题目要求动态单点修改权值并在线查询，需升级为点分树（见第 79 节）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">点分治找重心与递归核心骨架</div><pre id="b11"><code><span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>; mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) <span class="k">if</span> (v != f &amp;&amp; !vis[v]) {
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) bestMx = mxp[u], rt = u;
+}
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> u) {
+    vis[u] = <span class="k">true</span>;
+    <span class="f">calc</span>(u);                          <span class="c">// 统计所有经过 u 的合法路径</span>
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) <span class="k">if</span> (!vis[v]) {
+        bestMx = INF; rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, <span class="n">0</span>, sz[v]);         <span class="c">// 下一层先重求准确子树大小再找重心</span>
+        <span class="f">getRoot</span>(rt, <span class="n">0</span>, sz[v]);        <span class="c">// 以新重心为根校准 sz[] 供再下层使用</span>
+        <span class="f">solve</span>(rt);
+    }
+}</code></pre><table><thead><tr><th id="b12">关键数组 / 变量</th><th id="b13">含义与注意事项</th></tr></thead><tbody><tr><td id="b14"><code>vis[u]</code></td><td id="b15">标记节点是否已作为分治重心被删除，DFS 遇 <code>vis[v]</code> 立即跳过</td></tr><tr><td id="b16"><code>sz[u], mxp[u]</code></td><td id="b17">当前连通块子树大小与删去 <code>u</code> 后的最大块大小</td></tr><tr><td id="b18"><code>tot</code></td><td id="b19">当前连通块总点数；找重心前必须确保 <code>sz[v]</code> 已按当前重心校准</td></tr><tr><td id="b20"><code>used</code></td><td id="b21">记录本层在桶里改过哪些下标，用于 <code>O(子树大小)</code> 精准撤销清空</td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b22">7 点树选取重心 1 删去后，各剩余连通块规模均 ≤ 7/2 = 3</figcaption><svg class="btree" viewBox="0 0 390 326" width="390" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M195.0 48.0 L99.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="73.0" text-anchor="middle">w=4</text><path class="bt-edge" d="M99.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="84.0" y="165.0" text-anchor="middle">w=2</text><path class="bt-edge" d="M99.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="165.0" text-anchor="middle">w=1</text><path class="bt-edge" d="M195.0 48.0 L243.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="228.0" y="73.0" text-anchor="middle">w=3</text><path class="bt-edge" d="M243.0 140.0 L243.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="252.0" y="165.0" text-anchor="middle">w=5</text><path class="bt-edge" d="M195.0 48.0 L339.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="276.0" y="73.0" text-anchor="middle">w=2</text><rect class="bt-box" x="162.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="195.0" y="38.0" text-anchor="middle">重心 1 (已删 vis=1)</text><rect class="bt-box" x="66.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="130.0" text-anchor="middle">子块 A: 2 (sz=3)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">4</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">5</text><rect class="bt-box" x="210.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="130.0" text-anchor="middle">子块 B: 3 (sz=2)</text><rect class="bt-box" x="210.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="222.0" text-anchor="middle">6</text><rect class="bt-box" x="306.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="339.0" y="130.0" text-anchor="middle">子块 C: 7 (sz=1)</text></svg><div class="dnote">跨重心路径只需合并不同子块到 1 的距离（以及各点到 1 自身），随后分治 A/B/C</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b23"><div class="tq">在 solve(u) 递归子树 v 时，为什么有人直接传 sz[v] 找重心可能会算错，再调用一次 getRoot(rt, 0, curTot) 有什么作用？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：在以旧点为根做完第一次 getRoot 后，sz[] 数组记录的是以旧起点为根的子树大小，而不是以新重心 rt 为根的子树大小，直接把旧 sz[v] 传给下一层会让 tot 失真。理由：虽然按经典势能分析不校准 sz[v] 也能勉强保持 O(n log n)，但某些依赖准确子树大小（例如建点分树分配树状数组长度）的场景会直接越界或错位；在确定 rt 后多跑一遍 getRoot(rt, 0, curTot)（或专门的 getSz(rt, 0)）仅增加线性常数即可保证 sz[v] 永远精确。常见错路：只用第一次找重心残留的 sz[v] 去给数据结构开空间导致 RE。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b24">点分治的关键推导：层数上界与跨根路径的两类去重方法</b><span class="dcover" id="b25">覆盖：重心折半 / 逐子树桶合并 vs 容斥</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b26">问题：如何保证所有层的总访问点数严格为 <code>O(n log n)</code>？统计经过重心的路径时，怎样避免把「起点终点在同一子树内、绕重心走回头路」的非法路径算进去？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b27">① 层数上界：每层规模至少折半</span></div><p id="b28">由重心性质，删去 <code>rt</code> 后每个子连通块大小 <code>≤ tot / 2</code>。递归到第 <code>d</code> 层时，任何连通块大小不超过 <code>n / 2<sup>d</sup></code>，因此递归深度严格 <code>≤ ⌊log<sub>2</sub> n⌋ + 1</code>。同一层各连通块互不相交，每层总点数 <code>≤ n</code>，故全过程遍历的总点数 <code>≤ n (⌊log<sub>2</sub> n⌋ + 1)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：<code>n = 10<sup>5</sup></code> 时最多 17 层，整棵树累计遍历节点不超过 <code>1.7×10<sup>6</sup></code> 次。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b30">② 跨根路径去重的两种范式：逐子树桶合并 vs 容斥减重</span></div><p id="b31"><b>范式 A（逐子树桶合并）</b>：先令桶中存入重心自身 <code>dist = 0</code>；依次扫描每个儿子子树 <code>v</code>，先用子树 <code>v</code> 的每个距离 <code>d</code> 去查询前面已入桶的集合（保证两端必属不同子树），再把子树 <code>v</code> 全部距离写入桶中，最后用 <code>used</code> 列表逐个撤销清空。</p><p id="b32"><b>范式 B（整体容斥）</b>：把整棵连通块所有点到 <code>rt</code> 的距离放一起统计满足条件的对数 <code>f(rt, 0)</code>，再对每个儿子子树 <code>v</code> 减去以边权 <code>w</code> 为初值在同子树内多算的对数 <code>f(v, w)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：若统计「距离和为 <code>k</code> 的最少边数」，<code>min</code> 运算没有逆运算（不能减法容斥），此时必须采用范式 A 的逐子树桶合并。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b34">③ 清空陷阱：严禁按值域 memset</span></div><p id="b35">若桶数组按最大询问值 <code>V = 10<sup>7</sup></code> 开辟，在每层重心执行 <code>memset(buc, 0, sizeof buc)</code> 会使复杂度退化到 <code>O(n·V)</code> 直接超时；必须把写入过的位置记入数组 <code>used</code>，本层结束时只还原 <code>used</code> 中的位置。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">验证：每层仅还原 <code>O(tot)</code> 个桶位置，全过程桶操作总计仍严格 <code>O(n log n)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b37">结论：点分治以重心折半保证 <code>O(log n)</code> 层，用逐子树桶合并（配 <code>used</code> 列表清空）或容斥减重剔除同子树非法路径，将树上路径统计压至 <code>O(n log n)</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b38"><div class="tq">逐子树桶合并和容斥减重都能排除同子树回头路径，什么题目必须选逐子树桶合并而绝对不能用容斥？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：凡是答案维护的是不可逆运算（如取 min、取 max、判存在性或维护最远距离）时，必须采用逐子树桶合并，不能使用容斥。理由：容斥的本质是「总和减去非法部分」，只适用于满足加减可逆性的计数或求和问题（如统计距离不超过 k 的点对个数）；对于像「长为 k 的路径最少边数」这类 min 问题，同子树非法路径若取到了更小边数，你无法把它的影响从 min 里减回来。常见错路：在最值类点分治题里套用容斥模板，结果无法消除非法最小值。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b39">点分治落地：离线查询树上是否存在长为 k 的路径</b><span class="cover" id="b40">覆盖：洛谷 P3806 / 点分治 + 桶合并</span></div><div class="walk-req"><b>需求</b><p id="b41">例题 · 【模板】点分治 1 · <a href="https://www.luogu.com.cn/problem/P3806" target="_blank" rel="noopener">洛谷 P3806</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n ≤ 10<sup>4</sup></code> 点的带权树与 <code>m ≤ 100</code> 个询问，每个询问给定整数 <code>k ≤ 10<sup>7</sup></code>，判断树上是否存在距离恰好等于 <code>k</code> 的点对。</p></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">1</span> ① 逐子树桶合并与精准撤销流程</div><div class="cap" id="b43">逐子树桶合并 + used 列表还原</div><pre id="b44"><code><span class="k">void</span> <span class="f">calc</span>(<span class="k">int</span> u) {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; used;
+    hasDist[<span class="n">0</span>] = <span class="k">true</span>; used.<span class="k">push_back</span>(<span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) <span class="k">if</span> (!vis[v]) {
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; sub;
+        <span class="f">collectDist</span>(v, u, w, sub);
+        <span class="k">for</span> (<span class="k">int</span> d : sub)
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+                <span class="k">if</span> (!ok[i] &amp;&amp; qs[i] &gt;= d &amp;&amp; hasDist[qs[i] - d]) ok[i] = <span class="k">true</span>;
+        <span class="k">for</span> (<span class="k">int</span> d : sub) <span class="k">if</span> (!hasDist[d]) {
+            hasDist[d] = <span class="k">true</span>; used.<span class="k">push_back</span>(d);
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> d : used) hasDist[d] = <span class="k">false</span>;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b45">点分治处理离线定长路径询问的执行流程</figcaption><div class="dflow"><div class="dn">读入树与全部 m 个询问 qs[1..m]，首次找全树重心 rt</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>vis[rt] = true; hasDist[0] = true;</code></div><div class="dt">删除重心并置距离 0 合法</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>还有未扫描的邻接子树 v ？</div><div class="darms"><span class="arm ok"><i>是</i>收集子树距离 sub -&gt; 与桶内匹配更新 ok[i] -&gt; 把 sub 写入桶并记入 used</span><span class="arm no"><i>否</i>按 used 逐个清空 hasDist</span></div><div class="dar" aria-hidden="true"></div><div class="dn">对每个未删除邻接点 v 找子连通块重心并递归 solve(nxtRt)</div></div></figure><div class="ws-why"><b>为什么</b><p id="b46">必须先把整棵子树 <code>v</code> 的距离全部收集进 <code>sub</code> 并完成查询匹配，之后才能把 <code>sub</code> 写入 <code>hasDist</code>，否则子树内部两个点会相互匹配出非法回头路径。</p></div></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b48">完整可编译代码（C++17 · 洛谷 P3806）</div><pre id="b49"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">10005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">10000005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, m, qs[<span class="n">105</span>];
+<span class="k">bool</span> ok[<span class="n">105</span>], vis[MAXN], hasDist[MAXV];
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; g[MAXN];
+<span class="k">int</span> sz[MAXN], mxp[MAXN], rt, bestMx;
+
+<span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>;
+    mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) {
+        bestMx = mxp[u];
+        rt = u;
+    }
+}
+
+<span class="k">void</span> <span class="f">collectDist</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> d, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; sub) {
+    <span class="k">if</span> (d &gt;= MAXV) <span class="k">return</span>;
+    sub.<span class="k">push_back</span>(d);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">collectDist</span>(v, u, d + w, sub);
+    }
+}
+
+<span class="k">void</span> <span class="f">calc</span>(<span class="k">int</span> u) {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; used;
+    hasDist[<span class="n">0</span>] = <span class="k">true</span>;
+    used.<span class="k">push_back</span>(<span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; sub;
+        <span class="f">collectDist</span>(v, u, w, sub);
+        <span class="k">for</span> (<span class="k">int</span> d : sub) {
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+                <span class="k">if</span> (!ok[i] &amp;&amp; qs[i] &gt;= d &amp;&amp; hasDist[qs[i] - d]) ok[i] = <span class="k">true</span>;
+            }
+        }
+        <span class="k">for</span> (<span class="k">int</span> d : sub) {
+            <span class="k">if</span> (!hasDist[d]) {
+                hasDist[d] = <span class="k">true</span>;
+                used.<span class="k">push_back</span>(d);
+            }
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> d : used) hasDist[d] = <span class="k">false</span>;
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    vis[u] = <span class="k">true</span>;
+    <span class="f">calc</span>(u);
+    <span class="f">getRoot</span>(u, <span class="n">0</span>, tot);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">int</span> subTot = sz[v];
+        bestMx = INF;
+        rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, u, subTot);
+        <span class="f">solve</span>(rt, subTot);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w});
+        g[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">cin</span> &gt;&gt; qs[i];
+        <span class="k">if</span> (qs[i] == <span class="n">0</span>) ok[i] = <span class="k">true</span>;
+    }
+    bestMx = INF;
+    <span class="f">getRoot</span>(<span class="n">1</span>, <span class="n">0</span>, n);
+    <span class="f">solve</span>(rt, n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">cout</span> &lt;&lt; (ok[i] ? <span class="s">"AYE\n"</span> : <span class="s">"NAY\n"</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b50">单次收集子树距离若超过 <code>MAXV</code>（<code>10<sup>7</sup></code>）直接剪枝返回，防止数组越界；总时间复杂度 <code>O(mn log n)</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b51">竞赛用法：离线处理 <code>m</code> 组定长询问时直接在 <code>calc(u)</code> 里顺带遍历 <code>1..m</code>，无需重复做 <code>m</code> 次点分治；若询问 <code>k == 0</code> 需按题意确认单点是否合法。</p><div class="tags" id="b52"><span>模型：定长路径判定</span> <span>O(mn log n)</span> <span>坑：used 还原与剪枝越界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b53"><div class="tq">在 P3806 的 calc(u) 中，为什么一开始要设 hasDist[0] = true，且必须等整棵子树收集并查询完毕后才写入 hasDist？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：设 hasDist[0] = true 是为了匹配「一端恰好是重心 u 本身、另一端在某棵子树中」的路径；推迟写入则是为了防止同一棵子树里的两个点互相拼成折返路径。理由：如果不放 0，则从重心 u 出发直达某点 x 的合法路径（长度为 d）查不到 qs[i] - d == 0 会漏判；如果边收集边写入，同子树先访问的点会留在桶里被后访问的点匹配到，把不经过 u 的折返路径误判为合法路径。常见错路：只用子树互相匹配漏掉重心端点，导致链状树全部输出 NAY。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b54">边分治与三度化：把多叉合并彻底降维成两侧二叉合并</b><span class="icover" id="b55">覆盖：边分治概念 / 三度化骨架 / 点边分治对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b56"><b>边分治</b>每层不在树上删点，而是挑选一条<b>中心边</b> <code>(u, v)</code> 删去，将连通块一分为二，集中合并分别落在 <code>u</code> 侧与 <code>v</code> 侧的跨边路径，再分别递归两侧连通块。</p><p id="b57">在菊花图上直接删边每次只能拆下 1 个叶子，层数会退化到 <code>O(n)</code>。解决办法是先做<b>多叉树三度化</b>：当一个点拥有超过 2 个儿子时，引入若干<b>权值为 0 的虚边与虚点</b>，把该点的所有儿子串成二叉树结构，使全树最大度数严格 <code>≤ 3</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b58"><b>两侧二叉合并极度友好</b>：每层只需要合并左、右两个集合，可直接用双指针、FFT/NTT 或两棵虚树合并，无需处理点分治的多子树容斥；</li><li id="b59"><b>复杂度与规模可控</b>：三度化后总点数 <code>≤ 2n</code>，每层中心边保证两侧规模都在 <code>[N/3, 2N/3]</code> 内，总层数 <code>≤ log<sub>3/2</sub>(2n)</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b60">多叉树三度化核心代码</div><pre id="b61"><code><span class="c">// 多叉树三度化（串链式）：每个点的儿子用 0 权虚点依次挂成度数 &lt;= 3 的树</span>
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; ch;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : og[u]) <span class="k">if</span> (v != f) ch.<span class="k">push_back</span>({v, w});
+    <span class="k">int</span> cur = u, m = (<span class="k">int</span>)ch.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="f">addEdge</span>(cur, ch[i].<span class="k">first</span>, ch[i].<span class="k">second</span>);
+        <span class="k">if</span> (i + <span class="n">2</span> &lt; m) {                 <span class="c">// 后面还剩至少 2 个儿子，新建 0 权虚点承接</span>
+            <span class="k">int</span> nv = ++totV;
+            <span class="f">addEdge</span>(cur, nv, <span class="n">0</span>);
+            cur = nv;
+        }
+    }
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : ch) <span class="f">rebuild</span>(v, u);
+}</code></pre><figure class="dia dia-compare"><figcaption id="b62">点分治 vs 边分治（三度化）核心对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">点分治（删重心）</div><ul><li id="b63">不改原树结构，点数保持 n</li><li id="b64">递归深度 ≤ log₂ n，常数最小</li><li id="b65">每层需合并多个子树（逐子树桶或容斥）</li><li id="b66">适合桶计数、双指针容斥与建点分树</li></ul></div><div class="dcmp r"><div class="dcmp-h">边分治（三度化 + 删中心边）</div><ul><li id="b67">加 0 权虚点至最多 2n 个点，需区分实点/虚点</li><li id="b68">递归深度 ≤ log₃/₂(2n)，常数略大于点分治</li><li id="b69">每层只合并左、右两个集合，零容斥</li><li id="b70">适合涉及多棵树联合、凸包合并或复杂两集合合并</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b71">边分治的关键推导：为什么三度化点数 ≤ 2n 且中心边必有 ≤ 2/3 平衡比</b><span class="dcover" id="b72">覆盖：三度化点数上界 / 2/3 平衡定理</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b73">问题：引入虚点会不会让树规模暴涨？凭什么保证任意最大度数 <code>≤ 3</code> 的树中，一定能找到一条删去后两侧均不超过 <code>2N / 3</code> 的中心边？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b74">① 三度化点数上界</span></div><p id="b75">在串链三度化中，一个拥有 <code>m</code> 个儿子的节点仅在 <code>m ≥ 3</code> 时新建 <code>m - 2</code> 个虚点。把所有非叶节点的 <code>m - 2</code> 求和：由于全树总儿子数为 <code>n - 1</code>，新建虚点总数至多 <code>n - 2</code>，因此新树总点数 <code>totV ≤ 2n - 2 &lt; 2n</code>，且所有节点度数严格 <code>≤ 3</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b76">验证：一棵 <code>1</code> 个中心连着 <code>n - 1</code> 个叶子的菊花图，三度化后新增 <code>n - 3</code> 个虚点，总点数 <code>2n - 3</code>，最大度数恰为 3。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b77">② 中心边 1/3 ~ 2/3 平衡定理</span></div><p id="b78">设当前连通块有 <code>N ≥ 2</code> 个点，先取该连通块的一个点重心 <code>rt</code>，则 <code>rt</code> 删去后的每个连通块大小均 <code>≤ N / 2</code>。又因为 <code>rt</code> 的度数不超过 3，其余 <code>N - 1</code> 个点最多分到 3 个分支里，由抽屉原理最大分支大小至少为 <code>⌈(N - 1) / 3⌉ ≥ N / 3</code>（当 <code>N ≥ 2</code>）。选 <code>rt</code> 连向这个最大分支的边作为中心边，两侧大小必然落在 <code>[N / 3, 2N / 3]</code> 之间！</p><div class="dcheck"><b>验证 / 关键</b><p id="b79">验证：即使极端到 <code>N = 4</code> 的星型三叉树，选任意一条边分出 <code>1</code> 与 <code>3</code>，随后一步即终止；一般情形每层规模乘以 <code>2 / 3</code>，分治深度至多 <code>log<sub>3/2</sub>(2n)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b80">结论：三度化以至多翻倍的点数换取严格 <code>≤ 3</code> 的度数上界，使边分治稳定在 <code>O(log n)</code> 层，每层仅做一次纯粹的两集合合并。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b81"><div class="tq">边分治三度化加入虚点与 0 权虚边后，统计路径点对时哪两个细节不注意就会立刻 WA？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：第一，收集左右两侧距离集合时，只有编号 <= n 的原树实点才能加入集合，虚点仅用于中转遍历绝不能参与点对计数；第二，成对无向边数组空间必须按 2 * totV >= 4n 开辟，且边下标从 2 开始以配合 e ^ 1 同步标记删边。理由：虚点是为了拆度数临时造的占位节点，若把虚点算进点对就会凭空多出大量虚假 0 权路径；而若只删正向边 e 不删反向边 e ^ 1，DFS 会从另一侧倒穿回来引发死循环。常见错路：数组按 2n 开边表导致三度化后越界 RE。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b82">用法 · 边分治三度化统计树上距离 ≤ k 的点对数</b><span class="cover" id="b83">覆盖：边分治三度化 + 双指针 / 洛谷 P4178</span></div><div class="walk-req"><b>需求</b><p id="b84">对应题目：<a href="https://www.luogu.com.cn/problem/P4178" target="_blank" rel="noopener">洛谷 P4178 Tree</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n ≤ 4×10<sup>4</sup></code> 点的带权树与整数 <code>k ≤ 2×10<sup>4</sup></code>，统计树上距离 <code>≤ k</code> 的无序点对数量。</p></div><div class="walk-step"><div class="ws-h" id="b85"><span class="ws-n">1</span> ① 找中心边与左右两侧双指针合并</div><div class="cap" id="b86">边分治删中心边 + 两侧排序双指针（零容斥）</div><pre id="b87"><code><span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    <span class="k">if</span> (tot &lt;= <span class="n">1</span>) <span class="k">return</span>;
+    bestMx = INF; bestE = -<span class="n">1</span>;
+    <span class="f">getEdge</span>(u, <span class="n">0</span>, tot);
+    <span class="k">int</span> eu = bestU, ev = bestV, ew = ewgt[bestE], sv = bestSzV;
+    del[bestE] = del[bestE ^ <span class="n">1</span>] = <span class="k">true</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; dL, dR;
+    <span class="f">collect</span>(eu, <span class="n">0</span>, <span class="n">0</span>, dL);
+    <span class="f">collect</span>(ev, <span class="n">0</span>, <span class="n">0</span>, dR);
+    <span class="k">sort</span>(dL.<span class="k">begin</span>(), dL.<span class="k">end</span>());
+    <span class="k">sort</span>(dR.<span class="k">begin</span>(), dR.<span class="k">end</span>());
+    <span class="k">int</span> j = (<span class="k">int</span>)dR.<span class="k">size</span>() - <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> a : dL) {
+        <span class="k">while</span> (j &gt;= <span class="n">0</span> &amp;&amp; a + dR[j] + ew &gt; K) --j;
+        <span class="k">if</span> (j &lt; <span class="n">0</span>) <span class="k">break</span>;
+        ans += j + <span class="n">1</span>;
+    }
+    <span class="f">solve</span>(ev, sv);
+    <span class="f">solve</span>(eu, tot - sv);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b88">由于中心边 <code>(eu, ev)</code> 已把连通块彻底切成互不相交的两半，<code>dL</code> 与 <code>dR</code> 任意配对都是合法简单路径，不需要任何同子树减重容斥。</p></div></div><div class="walk-step"><div class="ws-h" id="b89"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b90">完整可编译代码（C++17 · 洛谷 P4178）</div><pre id="b91"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">80005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXE = <span class="n">160010</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, K, totV;
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; og[<span class="n">40005</span>];
+<span class="k">int</span> head[MAXV], to[MAXE], ewgt[MAXE], nxt[MAXE], ecnt = <span class="n">1</span>;
+<span class="k">bool</span> del[MAXE];
+<span class="k">int</span> sz[MAXV], bestMx, bestE, bestU, bestV, bestSzV;
+<span class="k">long</span> <span class="k">long</span> ans;
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> w) {
+    to[++ecnt] = v; ewgt[ecnt] = w; nxt[ecnt] = head[u]; head[u] = ecnt;
+    to[++ecnt] = u; ewgt[ecnt] = w; nxt[ecnt] = head[v]; head[v] = ecnt;
+}
+
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; ch;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : og[u]) <span class="k">if</span> (v != f) ch.<span class="k">push_back</span>({v, w});
+    <span class="k">int</span> cur = u, m = (<span class="k">int</span>)ch.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="f">addEdge</span>(cur, ch[i].<span class="k">first</span>, ch[i].<span class="k">second</span>);
+        <span class="k">if</span> (i + <span class="n">2</span> &lt; m) {
+            <span class="k">int</span> nv = ++totV;
+            <span class="f">addEdge</span>(cur, nv, <span class="n">0</span>);
+            cur = nv;
+        }
+    }
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : ch) <span class="f">rebuild</span>(v, u);
+}
+
+<span class="k">void</span> <span class="f">getEdge</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">if</span> (del[e]) <span class="k">continue</span>;
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">getEdge</span>(v, u, tot);
+        sz[u] += sz[v];
+        <span class="k">int</span> mx = <span class="k">max</span>(sz[v], tot - sz[v]);
+        <span class="k">if</span> (mx &lt; bestMx) {
+            bestMx = mx;
+            bestE = e;
+            bestU = u;
+            bestV = v;
+            bestSzV = sz[v];
+        }
+    }
+}
+
+<span class="k">void</span> <span class="f">collect</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> d, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; vec) {
+    <span class="k">if</span> (d &gt; K) <span class="k">return</span>;
+    <span class="k">if</span> (u &lt;= n) vec.<span class="k">push_back</span>(d);
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">if</span> (del[e]) <span class="k">continue</span>;
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">collect</span>(v, u, d + ewgt[e], vec);
+    }
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    <span class="k">if</span> (tot &lt;= <span class="n">1</span>) <span class="k">return</span>;
+    bestMx = INF;
+    bestE = -<span class="n">1</span>;
+    <span class="f">getEdge</span>(u, <span class="n">0</span>, tot);
+    <span class="k">int</span> eu = bestU, ev = bestV, ew = ewgt[bestE], sv = bestSzV;
+    del[bestE] = del[bestE ^ <span class="n">1</span>] = <span class="k">true</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; dL, dR;
+    <span class="f">collect</span>(eu, <span class="n">0</span>, <span class="n">0</span>, dL);
+    <span class="f">collect</span>(ev, <span class="n">0</span>, <span class="n">0</span>, dR);
+    <span class="k">sort</span>(dL.<span class="k">begin</span>(), dL.<span class="k">end</span>());
+    <span class="k">sort</span>(dR.<span class="k">begin</span>(), dR.<span class="k">end</span>());
+    <span class="k">int</span> j = (<span class="k">int</span>)dR.<span class="k">size</span>() - <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> a : dL) {
+        <span class="k">while</span> (j &gt;= <span class="n">0</span> &amp;&amp; a + dR[j] + ew &gt; K) --j;
+        <span class="k">if</span> (j &lt; <span class="n">0</span>) <span class="k">break</span>;
+        ans += j + <span class="n">1</span>;
+    }
+    <span class="f">solve</span>(ev, sv);
+    <span class="f">solve</span>(eu, tot - sv);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        og[u].<span class="k">push_back</span>({v, w});
+        og[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="k">cin</span> &gt;&gt; K;
+    totV = n;
+    <span class="f">rebuild</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">solve</span>(<span class="n">1</span>, totV);
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b92">总时间复杂度 <code>O(n log<sup>2</sup> n)</code>（每层排序 + 双指针）；注意 <code>ecnt = 1</code> 使正反边编号为 <code>2k, 2k+1</code>，删边 <code>del[bestE] = del[bestE ^ 1] = true</code> 一步到位。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b93">竞赛用法：常规距离区间统计用点分治容斥或边分治均可；当合并两个集合本身需要复杂结构（如卷积、凸包、另一棵树的虚树）时，边分治的「纯两侧合并」优势极其明显。</p><div class="tags" id="b94"><span>模型：边分治两侧合并</span> <span>O(n log² n)</span> <span>坑：虚点不计数与 4n 边表</span></div></div></div><div class="box warn"><div class="t" id="b95">这一节最容易犯的 4 个错</div><p id="b96"><b>错 1：每层重心用 memset 清空值域桶。</b> 当距离值域 <code>V = 10<sup>7</sup></code> 时，<code>memset</code> 直接变成 <code>O(nV)</code> TLE，必须记录 <code>used</code> 列表逐项清零。</p><p id="b97"><b>错 2：边收集子树边更新桶。</b> 会让同一子树内的两个节点互相配对，统计出不经过重心的回头路径。</p><p id="b98"><b>错 3：点分治漏算「重心本身作为路径一端」。</b> 桶合并必须先置 <code>hasDist[0] = true</code>（或 <code>minEdge[0] = 0</code>），否则漏掉所有以重心为端点的路径。</p><p id="b99"><b>错 4：边分治三度化后数组没翻倍或误计虚点。</b> 点数组需开 <code>2n</code>、无向边表需开 <code>4n</code>，且距离收集仅在 <code>u ≤ n</code> 时计入有效点。</p></div><div class="reproduce"><div class="rt" id="b100">自己动手复现</div><p id="b101">关掉页面分别独立默写「点分治找重心 + 桶合并」与「边分治三度化 + 找中心边」，在随机 100 点树与菊花图上用 O(n^2) 暴力对拍距离 ≤ k 的点对数。</p><p id="b102">尝试在边分治中去掉三度化直接跑菊花图，打印递归深度，直观感受不三度化为何会退化到 O(n^2)。</p></div><div class="mathcard"><div class="mt" id="b103">数学补给 · 数学补给：树分治复杂度主定理与常数估算</div><p id="b104"><b>1. 点分治递归式</b>：设单层扫描与合并耗时 <code>O(N)</code>（桶法）或 <code>O(N log N)</code>（排序双指针），各子块大小满足 <code>Σ N<sub>i</sub> = N - 1</code> 且 <code>N<sub>i</sub> ≤ N / 2</code>。按深度逐层展开，每层点数总和 <code>≤ n</code>，层数 <code>≤ ⌊log<sub>2</sub> n⌋ + 1</code>，总时间严格为 <code>O(n log n)</code> 或 <code>O(n log<sup>2</sup> n)</code>。</p><p id="b105"><b>2. 边分治递归式</b>：三度化后总点数 <code>N<sub>0</sub> ≤ 2n</code>，每次拆分满足 <code>max(N<sub>1</sub>, N<sub>2</sub>) ≤ (2/3) N</code>，层数上界为 <code>log<sub>3/2</sub>(2n) ≈ 1.71 log<sub>2</sub>(2n)</code>。以 <code>n = 4×10<sup>4</sup></code> 计，点数至多 <code>8×10<sup>4</sup></code>，层数约 28 层，空间仅需约 5 MB，实测耗时通常低于 150 ms。</p></div><div class="box tip"><div class="t" id="b106">自测：能全部回答再进下一节</div><ul><li id="b107">能不看页面默写出点分治找重心、校准子树大小、逐子树桶合并与 used 还原模板。</li><li id="b108">能区分什么时候可以用容斥减重、什么时候必须用逐子树桶合并。</li><li id="b109">能解释边分治为何需要三度化，并手写串链式三度化建图代码。</li></ul></div><div class="challenge"><div class="ct" id="b110">挑战题 · [国家集训队] 聪聪可可</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b111">洛谷 P2634</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2634" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b112">给定一棵 <code>n ≤ 2×10<sup>4</sup></code> 个节点的带权树，随机选定一个<b>有序</b>点对 <code>(u, v)</code>（允许 <code>u = v</code>），求路径权值和为 <code>3</code> 的倍数的概率，以最简分数 <code>a/b</code> 格式输出。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b113">只关心路径长度模 3 的余数（0、1、2），直接用大小为 3 的桶 cnt[0..2] 即可完成每层统计！</p><p id="b114">注意题目统计的是有序点对：不同两点的合法路径 (u, v) 与 (v, u) 算 2 次，且每个单点自身 (u, u) 路径长为 0 也算 1 次！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b115">点分治每层删去重心 rt 后，用大小为 3 的数组 buc[0..2] 记录已扫描子树（含重心自身 buc[0] = 1）到 rt 距离模 3 的点数。</p><p id="b116">扫描当前儿子子树 v，统计该子树内距离模 3 的频次 sub[0..2]，则跨子树无序合法路径增加 sub[0]*buc[0] + sub[1]*buc[2] + sub[2]*buc[1]。</p><p id="b117">有序合法点对总数 = 2 × 无序合法点对总数 + n（加上 n 个自环 (u, u)），总方案数为 n × n，最后除以 gcd 约分输出。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b118">参考代码</div><pre id="b119"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">20005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n;
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; g[MAXN];
+<span class="k">bool</span> vis[MAXN];
+<span class="k">int</span> sz[MAXN], mxp[MAXN], rt, bestMx;
+<span class="k">long</span> <span class="k">long</span> pairAns;
+
+<span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>; mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) bestMx = mxp[u], rt = u;
+}
+
+<span class="k">void</span> <span class="f">collectMod</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> rem, <span class="k">long</span> <span class="k">long</span> sub[<span class="n">3</span>]) {
+    sub[rem]++;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">collectMod</span>(v, u, (rem + w) % <span class="n">3</span>, sub);
+    }
+}
+
+<span class="k">void</span> <span class="f">calc</span>(<span class="k">int</span> u) {
+    <span class="k">long</span> <span class="k">long</span> buc[<span class="n">3</span>] = {<span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">long</span> <span class="k">long</span> sub[<span class="n">3</span>] = {<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>};
+        <span class="f">collectMod</span>(v, u, w % <span class="n">3</span>, sub);
+        pairAns += sub[<span class="n">0</span>] * buc[<span class="n">0</span>] + sub[<span class="n">1</span>] * buc[<span class="n">2</span>] + sub[<span class="n">2</span>] * buc[<span class="n">1</span>];
+        <span class="k">for</span> (<span class="k">int</span> r = <span class="n">0</span>; r &lt; <span class="n">3</span>; ++r) buc[r] += sub[r];
+    }
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    vis[u] = <span class="k">true</span>;
+    <span class="f">calc</span>(u);
+    <span class="f">getRoot</span>(u, <span class="n">0</span>, tot);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">int</span> subTot = sz[v];
+        bestMx = INF; rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, u, subTot);
+        <span class="f">solve</span>(rt, subTot);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w % <span class="n">3</span>});
+        g[v].<span class="k">push_back</span>({u, w % <span class="n">3</span>});
+    }
+    bestMx = INF;
+    <span class="f">getRoot</span>(<span class="n">1</span>, <span class="n">0</span>, n);
+    <span class="f">solve</span>(rt, n);
+    <span class="k">long</span> <span class="k">long</span> num = pairAns * <span class="n">2</span> + n;
+    <span class="k">long</span> <span class="k">long</span> den = <span class="n">1LL</span> * n * n;
+    <span class="k">long</span> <span class="k">long</span> g0 = std::<span class="f">gcd</span>(num, den);
+    <span class="k">cout</span> &lt;&lt; num / g0 &lt;&lt; <span class="s">'/'</span> &lt;&lt; den / g0 &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b120">关键片段拆解</div><table class="lines"><thead><tr><th id="b121">片段</th><th id="b122">作用</th></tr></thead><tbody><tr><td id="b123"><code>long long buc[3] = {1, 0, 0};</code></td><td id="b124">初值 buc[0] = 1 代表重心 u 自身到自己距离余 0</td></tr><tr><td id="b125"><code>long long num = pairAns * 2 + n;</code></td><td id="b126">把无序对乘 2 转为有序对，并补上 n 个起点等于终点的 (u, u)</td></tr></tbody></table><div class="box warn"><div class="t" id="b127">这题最容易错的地方</div><ul><li id="b128">忘记加 n 个 (u, u) 或忘记乘 2 转成有序点对。</li><li id="b129">pairAns 和 n * n 在 n = 20000 时可能超过 32 位 int 上限，必须使用 long long。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b130">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b131">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b132">挑战 2 · [IOI2011] Race（点分治桶维护最少边数）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b133">洛谷 P4149</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4149" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b134">给定一棵 <code>n ≤ 2×10<sup>5</sup></code> 个节点（编号 <code>0..n-1</code>）的带权树与目标长度 <code>k ≤ 10<sup>6</sup></code>，求树上边权和<b>恰好等于</b> <code>k</code> 的简单路径最少包含多少条边；若不存在输出 <code>-1</code>。</p></div><div class="cap" id="b135">样例</div><div class="csample">输入：
+4 3
+0 1 1
+1 2 2
+1 3 4
+
+输出：
+2</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b136">求「最少边数」是取 min 运算，不具备减法逆运算，不能做容斥，必须用逐子树桶合并！</p><p id="b137">维护桶 minE[d] 表示当前重心之前已扫描子树中，到重心距离为 d 的最小边数（初始 minE[0] = 0，其余为 INF），每层结束后只还原 used 列表中的位置。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b138">全局开数组 minE[0..K] 并初始化为 INF；在每个重心 u 处设 minE[0] = 0，逐个处理未删除邻接子树 v。</p><p id="b139">对子树 v 收集所有满足 dist <= K 的二元组 (dist, edges)：先用 edges + minE[K - dist] 更新全局答案 ans，再把本子树的 (dist, edges) 刷入 minE[] 并记入 used。</p><p id="b140">所有子树处理完毕后，按 used 列表把改过的 minE[d] 全部重置回 INF，再递归各子连通块。</p><p id="b141">总时间复杂度 O(n log n)，空间复杂度 O(n + K)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b142">参考代码</div><pre id="b143"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXK = <span class="n">1000005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, K;
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; g[MAXN];
+<span class="k">bool</span> vis[MAXN];
+<span class="k">int</span> sz[MAXN], mxp[MAXN], rt, bestMx;
+<span class="k">int</span> minE[MAXK], ans = INF;
+
+<span class="k">void</span> <span class="f">getRoot</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> tot) {
+    sz[u] = <span class="n">1</span>; mxp[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">getRoot</span>(v, u, tot);
+        sz[u] += sz[v];
+        mxp[u] = <span class="k">max</span>(mxp[u], sz[v]);
+    }
+    mxp[u] = <span class="k">max</span>(mxp[u], tot - sz[u]);
+    <span class="k">if</span> (mxp[u] &lt; bestMx) bestMx = mxp[u], rt = u;
+}
+
+<span class="k">void</span> <span class="f">collect</span>(<span class="k">int</span> u, <span class="k">int</span> f, <span class="k">int</span> d, <span class="k">int</span> step, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&amp; sub) {
+    <span class="k">if</span> (d &gt; K || step &gt;= ans) <span class="k">return</span>;
+    sub.<span class="k">push_back</span>({d, step});
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f || vis[v]) <span class="k">continue</span>;
+        <span class="f">collect</span>(v, u, d + w, step + <span class="n">1</span>, sub);
+    }
+}
+
+<span class="k">void</span> <span class="f">calc</span>(<span class="k">int</span> u) {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; used;
+    minE[<span class="n">0</span>] = <span class="n">0</span>;
+    used.<span class="k">push_back</span>(<span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; sub;
+        <span class="f">collect</span>(v, u, w, <span class="n">1</span>, sub);
+        <span class="k">for</span> (<span class="k">auto</span> [d, st] : sub) {
+            <span class="k">if</span> (minE[K - d] &lt; INF) ans = <span class="k">min</span>(ans, st + minE[K - d]);
+        }
+        <span class="k">for</span> (<span class="k">auto</span> [d, st] : sub) {
+            <span class="k">if</span> (st &lt; minE[d]) {
+                <span class="k">if</span> (minE[d] == INF) used.<span class="k">push_back</span>(d);
+                minE[d] = st;
+            }
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> d : used) minE[d] = INF;
+}
+
+<span class="k">void</span> <span class="f">solve</span>(<span class="k">int</span> u, <span class="k">int</span> tot) {
+    vis[u] = <span class="k">true</span>;
+    <span class="f">calc</span>(u);
+    <span class="f">getRoot</span>(u, <span class="n">0</span>, tot);
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        <span class="k">int</span> subTot = sz[v];
+        bestMx = INF; rt = <span class="n">0</span>;
+        <span class="f">getRoot</span>(v, u, subTot);
+        <span class="f">solve</span>(rt, subTot);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; K;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        ++u; ++v;                       <span class="c">// 题目节点编号为 0..n-1，统一转为 1..n</span>
+        g[u].<span class="k">push_back</span>({v, w});
+        g[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="k">fill</span>(minE, minE + K + <span class="n">1</span>, INF);
+    bestMx = INF;
+    <span class="f">getRoot</span>(<span class="n">1</span>, <span class="n">0</span>, n);
+    <span class="f">solve</span>(rt, n);
+    <span class="k">cout</span> &lt;&lt; (ans == INF ? -<span class="n">1</span> : ans) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b144">关键片段拆解</div><table class="lines"><thead><tr><th id="b145">片段</th><th id="b146">作用</th></tr></thead><tbody><tr><td id="b147"><code>++u; ++v;</code></td><td id="b148">P4149 原题节点编号从 0 开始，统一加 1 避免与空父节点 0 冲突</td></tr><tr><td id="b149"><code>if (d &gt; K || step &gt;= ans) return;</code></td><td id="b150">超过目标长度 K 或边数已不优于当前最优解时直接剪枝</td></tr></tbody></table><div class="box warn"><div class="t" id="b151">这题最容易错的地方</div><ul><li id="b152">忘记题目输入是 0-indexed，直接以 0 作为无父标记导致 0 号节点被误跳过。</li><li id="b153">有边权为 0 的边时，若只判 minE[d] == INF 才更新会漏掉更少边数的更优值，应判断 st < minE[d]。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b154">延伸阅读 / 参考</div><ul><li id="b155">OI Wiki：树分治（点分治 / 边分治）</li><li id="b156">《算法竞赛进阶指南》树分治专题</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握点分治找重心、逐子树桶合并与精准撤销清空，以及边分治的多叉树三度化与两侧二叉合并。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 点分治：以重心为枢纽的静态树上路径分治</a><a class="rt-i lv1" href="#b24" data-t="b24">推导 · 点分治的关键推导：层数上界与跨根路径的两类去重方法</a><a class="rt-i lv1" href="#b39" data-t="b39">落地 · 点分治落地：离线查询树上是否存在长为 k 的路径</a><a class="rt-i lv1" href="#b54" data-t="b54">说明 · 边分治与三度化：把多叉合并彻底降维成两侧二叉合并</a><a class="rt-i lv1" href="#b71" data-t="b71">推导 · 边分治的关键推导：为什么三度化点数 ≤ 2n 且中心边必有 ≤ 2/3 平衡比</a><a class="rt-i lv1" href="#b82" data-t="b82">落地 · 用法 · 边分治三度化统计树上距离 ≤ k 的点对数</a><a class="rt-i lv2" href="#b95" data-t="b95">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b100" data-t="b100">自己动手复现</a><a class="rt-i lv1" href="#b103" data-t="b103">数学补给 · 数学补给：树分治复杂度主定理与常数估算</a><a class="rt-i lv2" href="#b106" data-t="b106">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b110" data-t="b110">挑战题 · [国家集训队] 聪聪可可</a><a class="rt-i lv1" href="#b132" data-t="b132">挑战 2 · [IOI2011] Race（点分治桶维护最少边数）</a><a class="rt-i lv2" href="#b154" data-t="b154">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="77.html">← 77 虚树</a><a href="79.html">79 树分治（二）：动态点分治（点分树） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

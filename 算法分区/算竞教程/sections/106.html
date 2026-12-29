@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>替罪羊树与经典平衡树家族对比 · 算竞教程</title>
+<meta name="description" content="掌握无旋拍扁重建的替罪羊树（Scapegoat Tree）与 α-权重平衡证明，并系统对比 AVL、红黑树、SBT、Treap、Splay 的结构特性与竞赛选型。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="106" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 106 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>106 · 替罪羊树与经典平衡树家族对比</h1><div class="sub" id="b0">掌握无旋拍扁重建的替罪羊树（Scapegoat Tree）与 α-权重平衡证明，并系统对比 AVL、红黑树、SBT、Treap、Splay 的结构特性与竞赛选型。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 75 分钟</span><span>替罪羊树</span><span>AVL</span><span>红黑树</span><span>SBT</span></div><p id="b1">前两节的 Treap 与 Splay 分别依赖随机优先级与局部旋转维持平衡，但在多维空间检索（第 110 节 KD-Tree）或树套树（第 109 节）的外层结构中，节点维护的几何包围盒与内层树<b>无法通过旋转</b>维护。本节围绕两大主题展开：一是无旋转、靠「失衡就拍扁二分重建」实现均摊 O(log n) 的<b>替罪羊树</b>及其工程优化；二是系统对比 <b>AVL、红黑树、SBT、Treap、Splay 与替罪羊树</b>六大平衡树的设计权衡与选型边界。</p><div class="quote" id="b2">替罪羊树用「不旋转、失衡就整棵拍扁重建」换来确定性均摊 O(log n) 与极强的通用性；掌握它之后，就能看清整个平衡树家族的适用边界。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">替罪羊树（Scapegoat Tree）：无旋转的 α-权重平衡 BST</b><span class="icover" id="b4">覆盖：替罪羊树定义 / 三字段分工 / α-失衡判定与拍扁重建图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">替罪羊树是一种<b>不依赖旋转、也不依赖随机数</b>的确定性平衡二叉搜索树：平时按普通 BST 执行插入与惰性删除（将节点计数 <code>cnt[u]</code> 减 1 而不立即删点）；一旦某棵子树违反 α-权重平衡条件，就找到路径上<b>最高</b>的失衡祖先（即「替罪羊」），把整棵子树中序拍扁成活节点数组，再二分取中点原地重建为完全平衡二叉树。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">查询严格最坏 <code>O(log n)</code>（树高 ≤ <code>log_{1/α}(n)</code>），插入与惰性删除均摊 <code>O(log n)</code>；</li><li id="b7">支持普通平衡树的全部权值操作（插入、删除、查排名、第 k 小、前驱、后继）；</li><li id="b8"><b>核心优势：</b>全程无旋转，可直接作为 KD-Tree 与树套树（替罪羊树套权值线段树）的平衡底座；</li><li id="b9"><b>局限：</b>无法在 <code>O(log n)</code> 内提取任意连续区间打标记，因此不适合区间翻转与可持久化。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b10">节点字段 / 核心函数</th><th id="b11">含义与注意事项</th></tr></thead><tbody><tr><td id="b12"><code>nodes[u]</code></td><td id="b13">子树物理节点总数（含 <code>cnt == 0</code> 废点），用于判定偏斜失衡</td></tr><tr><td id="b14"><code>alive[u]</code></td><td id="b15">子树有效节点数（<code>cnt &gt; 0</code>），用于判定废点过多触发清理</td></tr><tr><td id="b16"><code>sz[u]</code></td><td id="b17">子树所有元素按 <code>cnt</code> 累加的总个数，仅用于查排名与第 k 小，<b>严禁用于判平衡</b></td></tr><tr><td id="b18"><code>is_bad(u)</code></td><td id="b19"><code>max(nodes[ls], nodes[rs]) &gt; α·nodes[u]</code> 或 <code>alive[u] &lt; α·nodes[u]</code>（竞赛常取 α = 0.75）</td></tr><tr><td id="b20"><code>flatten / build / rebuild</code></td><td id="b21">中序收集活节点到 <code>flat[]</code>，二分中点递归重建完全平衡树</td></tr></tbody></table><div class="cap" id="b22">α-权重失衡判定骨架</div><pre id="b23"><code><span class="k">const</span> <span class="k">double</span> ALPHA = <span class="n">0.75</span>;
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">is_bad</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (nodes[u] &lt; <span class="n">5</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">return</span> <span class="k">max</span>(nodes[ls[u]], nodes[rs[u]]) &gt; ALPHA * nodes[u]
+        || alive[u] &lt; ALPHA * nodes[u];
+}</code></pre><figure class="dia dia-btree"><figcaption id="b24">α-失衡子树拍扁并二分重建为完全平衡树（以 {2, 5, 8, 12, 19, 25} 为例）</figcaption><svg class="btree" viewBox="0 0 306 326" width="306" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M153.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="111.0" y="73.0" text-anchor="middle">L</text><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="165.0" text-anchor="middle">R</text><path class="bt-edge" d="M153.0 48.0 L204.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="187.5" y="73.0" text-anchor="middle">R</text><path class="bt-edge" d="M204.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="187.5" y="165.0" text-anchor="middle">L</text><path class="bt-edge" d="M204.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="238.5" y="165.0" text-anchor="middle">R</text><rect class="bt-box" x="120.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="38.0" text-anchor="middle">8(mid)</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">2</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">5</text><rect class="bt-box" x="171.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="130.0" text-anchor="middle">19</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">12</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">25</text></svg><div class="dnote">原本退化为右斜链 2-&gt;5-&gt;8-&gt;12-&gt;19-&gt;25（高 6），中序收集 flat=[2,5,8,12,19,25] 后二分取 mid 建树，高度立即压缩至 3 且左右子树大小差不超过 1。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b25"><div class="tq">替罪羊树能不能直接支持文艺平衡树那样的「区间翻转」操作？为什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能高效支持，区间翻转应使用 FHQ-Treap 或 Splay。理由：区间翻转要求在 O(log n) 内把任意区间 [l, r] 隔离成一棵独立子树打懒标记，这需要 split/merge 或 splay 旋转把端点提到树顶；而替罪羊树不旋转也不分裂，[l, r] 在树中横跨多个分散子树，无法在不破坏权重平衡的前提下把它们合并成单棵子树打标记。常见错路：试图用替罪羊树统一替代所有平衡树，忽略了它只适合按值检索与高维划分而不适合区间拓扑切割。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b26">替罪羊树的 α-权重平衡上界与均摊 O(log n) 证明</b><span class="dcover" id="b27">覆盖：α-树高上界 / 拍扁重构均摊分析 / α 取值权衡</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b28">问题：把一棵大小为 S 的子树拍扁重排需要 O(S) 的暴力时间。频繁重建会不会退化成 O(n^2)？平衡因子 α 应取多大才能同时控住树高与重建频次？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b29">第一步：树高严格上界与最高失衡祖先（替罪羊）</span></div><p id="b30">只要全树每个节点都满足 <code>max(nodes[ls], nodes[rs]) &lt;= α · nodes[u]</code>，从根每向下一层子树物理规模至少乘以 α，故整棵树严格最坏高度不超过 <code>log_{1/α}(n)</code>（α = 0.75 时 <code>log_{4/3}(10^5) ≈ 40</code>）。一次增删可能导致路径上多个祖先同时失衡，回溯时记录<b>最靠近根（最高）</b>的失衡点 <code>scapegoat</code> 并一次性对它整棵拍扁二分重建即可。</p><div class="dcheck"><b>验证 / 关键</b><p id="b31">验证：重建后，新子树内任意节点的左右子树大小差至多为 1（占比约 0.5），要再次触发 <code>&gt; α · S</code>（如 0.75S）的偏斜，至少要再向同一侧累积 Ω(S) 次插入或删除。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b32">第二步：O(S) 重建如何平摊到均摊 O(log n) 与 α 选型</span></div><p id="b33">每次把规模为 S 的子树拍扁花费 O(S)，但它必然消耗掉了自上次重建以来至少 (2α - 1)S 次增删所积累的不平衡差值。将 O(S) 平摊到这 Ω(S) 次操作上，每个祖先位置仅分摊 O(1) 费用；单次操作最多经过 <code>log_{1/α}(n)</code> 个祖先，因此总均摊时间严格为 <code>O(log n)</code>。</p><table><thead><tr><th id="b34">α 取值</th><th id="b35">最大树高倍数 log_{1/α}(2)</th><th id="b36">重建频率与适用场景</th></tr></thead><tbody><tr><td id="b37">α = 0.60</td><td id="b38">≈ 1.36 log_2 n（树很矮）</td><td id="b39">重建频繁，查询极多、修改极少时适用</td></tr><tr><td id="b40">α = 0.75</td><td id="b41">≈ 2.41 log_2 n（均衡）</td><td id="b42">竞赛默认甜点值，兼顾树高与重建开销</td></tr><tr><td id="b43">α = 0.85</td><td id="b44">≈ 4.26 log_2 n（树较深）</td><td id="b45">重建极少，插入密集、查询稀疏时适用</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b46">验证：α 逼近 0.5 时每次插入都可能触发重建退化回 O(n)；α 逼近 1 时树高失控；取 α ∈ [0.7, 0.8] 常数最稳。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b47">结论：替罪羊树靠「惰性删除 + 最高失衡祖先拍扁二分重建」实现最坏 O(log n) 查询与均摊 O(log n) 增删，也是唯一能直接推广到 KD-Tree 等不可旋转高维结构的平衡机制。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b48"><div class="tq">插入回溯时如果发现多个祖先同时失衡，为什么必须重建「最靠近根的最高失衡祖先」，而不是遇到第一个失衡节点就立刻重建？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：只重建最低失衡点无法消除上方祖先的失衡，若每遇到一个失衡点都重建则会在同一次插入里把同一批节点反复拍扁多次。理由：最高失衡祖先 u 的子树已经完整包含了下方所有失衡祖先，对 u 一次性拍扁二分重建后，u 内部所有节点都恢复了 0.5 严格平衡，且物理规模 S 只被线性扫描一次。常见错路：在递归回溯途中每层各自触发 rebuild，导致同一次插入发生多次嵌套重建，常数暴增。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b49">替罪羊树实现普通平衡树：惰性删除、回溯找失衡点与二分拍扁重建</b><span class="cover" id="b50">覆盖：洛谷 P3369 / 替罪羊树模板与废点安全查询</span></div><div class="walk-req"><b>需求</b><p id="b51">对应题目：<a href="https://www.luogu.com.cn/problem/P3369" target="_blank" rel="noopener">洛谷 P3369 【模板】普通平衡树</a> <span class="badge diff">提高+</span> —— 维护可重整数集，支持 n ≤ 10^5 次操作（|x| ≤ 10^7）：插入、删一个 x、查排名、查第 k 小、查前驱与后继。</p></div><div class="walk-step"><div class="ws-h" id="b52"><span class="ws-n">1</span> ① 拍扁与二分重建（push_up / flatten / build / rebuild）</div><p id="b53"><code>flatten(u)</code> 仅收集 <code>cnt[u] &gt; 0</code> 的活节点，惰性废点在重建时自动清理；<code>build</code> 取中点 <code>mid</code> 递归挂载左右子树并 <code>push_up</code>。</p><div class="cap" id="b54">拍扁与二分重建</div><pre id="b55"><code><span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    nodes[u] = nodes[ls[u]] + nodes[rs[u]] + <span class="n">1</span>;
+    alive[u] = alive[ls[u]] + alive[rs[u]] + (cnt[u] &gt; <span class="n">0</span>);
+    sz[u] = sz[ls[u]] + sz[rs[u]] + cnt[u];
+}
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    <span class="k">if</span> (cnt[u] &gt; <span class="n">0</span>) flat.<span class="k">push_back</span>(u);
+    <span class="f">flatten</span>(rs[u]);
+}
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = flat[mid];
+    ls[u] = <span class="f">build</span>(l, mid - <span class="n">1</span>);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> &amp;u) {
+    flat.<span class="f">clear</span>();
+    <span class="f">flatten</span>(u);
+    u = <span class="f">build</span>(<span class="n">0</span>, (<span class="k">int</span>)flat.<span class="k">size</span>() - <span class="n">1</span>);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b56"><code>rebuild</code> 必须传引用 <code>int &amp;u</code>，才能把父节点的 <code>ls/rs</code> 或 <code>root</code> 原地改写为新子树的根 <code>flat[mid]</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b57"><span class="ws-n">2</span> ② 指针覆盖定位最高失衡点（insert / erase）</div><p id="b58">用全局指针 <code>int *bad_ptr = nullptr;</code> 在递归回溯时不断覆盖记录失衡子树的引用地址 <code>&amp;u</code>；递归退出到顶层时，它保存的恰好就是最靠近根的最高失衡点指针。</p><div class="cap" id="b59">指针回溯定位最高失衡点</div><pre id="b60"><code><span class="k">int</span> *bad_ptr = <span class="k">nullptr</span>;
+<span class="k">void</span> <span class="f">insert_rec</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) { u = <span class="f">new_node</span>(v); <span class="k">return</span>; }
+    <span class="k">if</span> (val[u] == v) ++cnt[u];
+    <span class="k">else</span> <span class="k">if</span> (v &lt; val[u]) <span class="f">insert_rec</span>(ls[u], v);
+    <span class="k">else</span> <span class="f">insert_rec</span>(rs[u], v);
+    <span class="f">push_up</span>(u);
+    <span class="k">if</span> (<span class="f">is_bad</span>(u)) bad_ptr = &amp;u;
+}
+<span class="k">void</span> <span class="f">insert_val</span>(<span class="k">int</span> v) {
+    bad_ptr = <span class="k">nullptr</span>;
+    <span class="f">insert_rec</span>(root, v);
+    <span class="k">if</span> (bad_ptr) <span class="f">rebuild</span>(*bad_ptr);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b61">替罪羊树插入并定位最高失衡点（替罪羊）的流程</figcaption><div class="dflow"><div class="dn">入口：令 bad_ptr = nullptr，调用 insert_rec(root, v)</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>insert_rec(v &lt; val[u] ? ls[u] : rs[u], v);</code></div><div class="dt">按普通 BST 递归向下寻找或新建节点</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>push_up(u);</code></div><div class="dt">自底向上回溯，重算 nodes / alive / sz</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>回溯到节点 u 时 is_bad(u) 为真？</div><div class="darms"><span class="arm ok"><i>是</i>覆盖 bad_ptr = &amp;u（越靠近根越晚覆盖）</span><span class="arm no"><i>否</i>继续向上回溯</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>递归结束后 bad_ptr != nullptr？</div><div class="darms"><span class="arm ok"><i>是</i>执行 rebuild(*bad_ptr) 拍扁二分重建该子树</span><span class="arm no"><i>否</i>整棵树保持 α-平衡，操作结束</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b62"><code>ls[]</code>、<code>rs[]</code> 与 <code>root</code> 均为静态全局存储，<code>&amp;u</code> 地址始终有效，无需开额外路径栈即可精准拿到最高失衡指针。</p></div></div><div class="walk-step"><div class="ws-h" id="b63"><span class="ws-n">3</span> ③ 废点安全查询与完整可编译程序</div><p id="b64">用 <code>get_kth(get_rank(x) - 1)</code> 和 <code>get_kth(get_rank(x + 1))</code> 求前驱与后继，完全基于活计数 <code>sz</code>，天然免疫惰性废点干扰。</p><div class="cap" id="b65">洛谷 P3369 · 替罪羊树完整代码</div><pre id="b66"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">double</span> ALPHA = <span class="n">0.75</span>;
+
+<span class="k">int</span> ls[MAXN], rs[MAXN], val[MAXN], cnt[MAXN];
+<span class="k">int</span> nodes[MAXN], alive[MAXN], sz[MAXN];
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>;
+<span class="k">int</span> *bad_ptr = <span class="k">nullptr</span>;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; flat;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    ++tot;
+    ls[tot] = rs[tot] = <span class="n">0</span>;
+    val[tot] = v;
+    cnt[tot] = nodes[tot] = alive[tot] = sz[tot] = <span class="n">1</span>;
+    <span class="k">return</span> tot;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    nodes[u] = nodes[ls[u]] + nodes[rs[u]] + <span class="n">1</span>;
+    alive[u] = alive[ls[u]] + alive[rs[u]] + (cnt[u] &gt; <span class="n">0</span>);
+    sz[u] = sz[ls[u]] + sz[rs[u]] + cnt[u];
+}
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">is_bad</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (nodes[u] &lt; <span class="n">5</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">return</span> <span class="k">max</span>(nodes[ls[u]], nodes[rs[u]]) &gt; ALPHA * nodes[u]
+        || alive[u] &lt; ALPHA * nodes[u];
+}
+
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    <span class="k">if</span> (cnt[u] &gt; <span class="n">0</span>) flat.<span class="k">push_back</span>(u);
+    <span class="f">flatten</span>(rs[u]);
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = flat[mid];
+    ls[u] = <span class="f">build</span>(l, mid - <span class="n">1</span>);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> &amp;u) {
+    flat.<span class="f">clear</span>();
+    <span class="f">flatten</span>(u);
+    u = <span class="f">build</span>(<span class="n">0</span>, (<span class="k">int</span>)flat.<span class="k">size</span>() - <span class="n">1</span>);
+}
+
+<span class="k">void</span> <span class="f">insert_rec</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) { u = <span class="f">new_node</span>(v); <span class="k">return</span>; }
+    <span class="k">if</span> (val[u] == v) ++cnt[u];
+    <span class="k">else</span> <span class="k">if</span> (v &lt; val[u]) <span class="f">insert_rec</span>(ls[u], v);
+    <span class="k">else</span> <span class="f">insert_rec</span>(rs[u], v);
+    <span class="f">push_up</span>(u);
+    <span class="k">if</span> (<span class="f">is_bad</span>(u)) bad_ptr = &amp;u;
+}
+
+<span class="k">void</span> <span class="f">erase_rec</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (val[u] == v) {
+        <span class="k">if</span> (cnt[u] &gt; <span class="n">0</span>) --cnt[u];
+    } <span class="k">else</span> <span class="k">if</span> (v &lt; val[u]) {
+        <span class="f">erase_rec</span>(ls[u], v);
+    } <span class="k">else</span> {
+        <span class="f">erase_rec</span>(rs[u], v);
+    }
+    <span class="f">push_up</span>(u);
+    <span class="k">if</span> (<span class="f">is_bad</span>(u)) bad_ptr = &amp;u;
+}
+
+<span class="k">void</span> <span class="f">insert_val</span>(<span class="k">int</span> v) {
+    bad_ptr = <span class="k">nullptr</span>;
+    <span class="f">insert_rec</span>(root, v);
+    <span class="k">if</span> (bad_ptr) <span class="f">rebuild</span>(*bad_ptr);
+}
+
+<span class="k">void</span> <span class="f">erase_val</span>(<span class="k">int</span> v) {
+    bad_ptr = <span class="k">nullptr</span>;
+    <span class="f">erase_rec</span>(root, v);
+    <span class="k">if</span> (bad_ptr) <span class="f">rebuild</span>(*bad_ptr);
+}
+
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = root, res = <span class="n">1</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (v &lt;= val[u]) u = ls[u];
+        <span class="k">else</span> { res += sz[ls[u]] + cnt[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">get_kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (u) {
+        <span class="k">int</span> lsz = sz[ls[u]];
+        <span class="k">if</span> (k &lt;= lsz) u = ls[u];
+        <span class="k">else</span> <span class="k">if</span> (k &lt;= lsz + cnt[u]) <span class="k">return</span> val[u];
+        <span class="k">else</span> { k -= lsz + cnt[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">while</span> (n--) {
+        <span class="k">int</span> opt, x;
+        <span class="k">cin</span> &gt;&gt; opt &gt;&gt; x;
+        <span class="k">if</span> (opt == <span class="n">1</span>) <span class="f">insert_val</span>(x);
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">2</span>) <span class="f">erase_val</span>(x);
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">3</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_rank</span>(x) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">4</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_kth</span>(x) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">5</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_kth</span>(<span class="f">get_rank</span>(x) - <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">6</span>) <span class="k">cout</span> &lt;&lt; <span class="f">get_kth</span>(<span class="f">get_rank</span>(x + <span class="n">1</span>)) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b67"><code>get_rank(x + 1)</code> 统计的是 ≤ x 的活元素总数加 1，故无论 x 是否存在或重复，<code>get_kth(get_rank(x + 1))</code> 都严格返回后继；若 x 可达 <code>INT_MAX</code> 需用 <code>long long</code> 防 <code>x + 1</code> 溢出。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b68">竞赛用法：替罪羊树全程无旋转、不靠随机数，且 <code>get_rank</code> + <code>get_kth</code> 联动求前驱后继完美免疫惰性废点干扰。</p><div class="tags" id="b69"><span>模型：替罪羊树</span> <span>均摊 O(n log n)</span> <span>坑：废点干扰前驱后继</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b70"><div class="tq">如果直接沿 BST 写传统的 get_prev(x)（遇到 val[u] < x 就记录 ans = val[u] 并向右走），在替罪羊树里为什么容易 WA？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为替罪羊树采用惰性删除，树里可能残留着 cnt[u] == 0 的已删废点，直接记录 val[u] 会把已经删掉的数当成合法前驱输出。理由：即使在更新 ans 前加上 if (cnt[u] > 0)，当某个节点 val[u] < x 且 cnt[u] == 0 时，你依然需要向左子树还是右子树递归也必须小心（右子树可能全空导致正确答案其实在左子树），而用 get_kth(get_rank(x) - 1) 完全基于活元素计数 sz，天然跳过所有 cnt == 0 的废点且代码只需一行。常见错路：把普通 BST 的前驱后继函数直接抄到替罪羊树里，遇删点测试点 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b71">用法 · 替罪羊树工程优化：废点内存池复用与 10^6 强制在线</b><span class="cover" id="b72">覆盖：替罪羊树内存回收与常数优化 / 洛谷 P6136</span></div><div class="walk-req"><b>需求</b><p id="b73">对应题目：<a href="https://www.luogu.com.cn/problem/P6136" target="_blank" rel="noopener">洛谷 P6136 【模板】普通平衡树（数据加强版）</a> <span class="badge diff">提高+</span> —— 初始 n ≤ 10^5 个数，m ≤ 10^6 次强制在线异或解密操作（x ≤ 10^9），要求在百万级数据下控制内存与常数。</p></div><div class="walk-step"><div class="ws-h" id="b74"><span class="ws-n">1</span> ① 废点回收栈、静态 flat 数组与整数判失衡</div><p id="b75">在 <code>flatten</code> 遇到 <code>cnt[u] == 0</code> 时将下标压入 <code>rubbish[]</code>，<code>new_node</code> 优先复用；同时用静态数组 <code>flat[MAXN]</code> 与整数乘法 <code>* 4 &gt; * 3</code> 替代浮点判定 α = 0.75，并用 <code>long long</code> 接收 <code>get_rank</code> 参数防 <code>x + 1</code> 溢出。</p><div class="cap" id="b76">废点复用、静态数组与防溢出排名查询</div><pre id="b77"><code><span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = rtop ? rubbish[rtop--] : ++tot;
+    ls[u] = rs[u] = <span class="n">0</span>;
+    val[u] = v;
+    cnt[u] = nodes[u] = alive[u] = sz[u] = <span class="n">1</span>;
+    <span class="k">return</span> u;
+}
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    <span class="k">if</span> (cnt[u] &gt; <span class="n">0</span>) flat[fcnt++] = u;
+    <span class="k">else</span> rubbish[++rtop] = u;
+    <span class="f">flatten</span>(rs[u]);
+}
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">long</span> <span class="k">long</span> v) {
+    <span class="k">int</span> u = root, res = <span class="n">1</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (v &lt;= val[u]) u = ls[u];
+        <span class="k">else</span> { res += sz[ls[u]] + cnt[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> res;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b78">静态数组消除了 <code>vector</code> 动态扩容与缓存抖动，废点回收避免反复插删不同权值撑爆节点池。</p></div></div><div class="walk-step"><div class="ws-h" id="b79"><span class="ws-n">2</span> ② 完整可编译程序（P6136）</div><p id="b80">结合强制在线异或解密与异或校验输出，汇总得到百万级高速替罪羊树实现。</p><div class="cap" id="b81">洛谷 P6136 · 替罪羊树工程优化完整代码</div><pre id="b82"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1100005</span>;
+
+<span class="k">int</span> ls[MAXN], rs[MAXN], val[MAXN], cnt[MAXN];
+<span class="k">int</span> nodes[MAXN], alive[MAXN], sz[MAXN];
+<span class="k">int</span> flat[MAXN], rubbish[MAXN];
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>, rtop = <span class="n">0</span>, fcnt = <span class="n">0</span>;
+<span class="k">int</span> *bad_ptr = <span class="k">nullptr</span>;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = rtop ? rubbish[rtop--] : ++tot;
+    ls[u] = rs[u] = <span class="n">0</span>;
+    val[u] = v;
+    cnt[u] = nodes[u] = alive[u] = sz[u] = <span class="n">1</span>;
+    <span class="k">return</span> u;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    nodes[u] = nodes[ls[u]] + nodes[rs[u]] + <span class="n">1</span>;
+    alive[u] = alive[ls[u]] + alive[rs[u]] + (cnt[u] &gt; <span class="n">0</span>);
+    sz[u] = sz[ls[u]] + sz[rs[u]] + cnt[u];
+}
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">is_bad</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (nodes[u] &lt; <span class="n">5</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">return</span> <span class="k">max</span>(nodes[ls[u]], nodes[rs[u]]) * <span class="n">4</span> &gt; nodes[u] * <span class="n">3</span>
+        || alive[u] * <span class="n">4</span> &lt; nodes[u] * <span class="n">3</span>;
+}
+
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    <span class="k">if</span> (cnt[u] &gt; <span class="n">0</span>) flat[fcnt++] = u;
+    <span class="k">else</span> rubbish[++rtop] = u;
+    <span class="f">flatten</span>(rs[u]);
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = flat[mid];
+    ls[u] = <span class="f">build</span>(l, mid - <span class="n">1</span>);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> &amp;u) {
+    fcnt = <span class="n">0</span>;
+    <span class="f">flatten</span>(u);
+    u = <span class="f">build</span>(<span class="n">0</span>, fcnt - <span class="n">1</span>);
+}
+
+<span class="k">void</span> <span class="f">insert_rec</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) { u = <span class="f">new_node</span>(v); <span class="k">return</span>; }
+    <span class="k">if</span> (val[u] == v) ++cnt[u];
+    <span class="k">else</span> <span class="k">if</span> (v &lt; val[u]) <span class="f">insert_rec</span>(ls[u], v);
+    <span class="k">else</span> <span class="f">insert_rec</span>(rs[u], v);
+    <span class="f">push_up</span>(u);
+    <span class="k">if</span> (<span class="f">is_bad</span>(u)) bad_ptr = &amp;u;
+}
+
+<span class="k">void</span> <span class="f">erase_rec</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (val[u] == v) {
+        <span class="k">if</span> (cnt[u] &gt; <span class="n">0</span>) --cnt[u];
+    } <span class="k">else</span> <span class="k">if</span> (v &lt; val[u]) {
+        <span class="f">erase_rec</span>(ls[u], v);
+    } <span class="k">else</span> {
+        <span class="f">erase_rec</span>(rs[u], v);
+    }
+    <span class="f">push_up</span>(u);
+    <span class="k">if</span> (<span class="f">is_bad</span>(u)) bad_ptr = &amp;u;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">insert_val</span>(<span class="k">int</span> v) {
+    bad_ptr = <span class="k">nullptr</span>;
+    <span class="f">insert_rec</span>(root, v);
+    <span class="k">if</span> (bad_ptr) <span class="f">rebuild</span>(*bad_ptr);
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">erase_val</span>(<span class="k">int</span> v) {
+    bad_ptr = <span class="k">nullptr</span>;
+    <span class="f">erase_rec</span>(root, v);
+    <span class="k">if</span> (bad_ptr) <span class="f">rebuild</span>(*bad_ptr);
+}
+
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">long</span> <span class="k">long</span> v) {
+    <span class="k">int</span> u = root, res = <span class="n">1</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (v &lt;= val[u]) u = ls[u];
+        <span class="k">else</span> { res += sz[ls[u]] + cnt[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">get_kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (u) {
+        <span class="k">int</span> lsz = sz[ls[u]];
+        <span class="k">if</span> (k &lt;= lsz) u = ls[u];
+        <span class="k">else</span> <span class="k">if</span> (k &lt;= lsz + cnt[u]) <span class="k">return</span> val[u];
+        <span class="k">else</span> { k -= lsz + cnt[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> a;
+        <span class="k">cin</span> &gt;&gt; a;
+        <span class="f">insert_val</span>(a);
+    }
+    <span class="k">int</span> last = <span class="n">0</span>, xr = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> opt, x;
+        <span class="k">cin</span> &gt;&gt; opt &gt;&gt; x;
+        x ^= last;
+        <span class="k">if</span> (opt == <span class="n">1</span>) <span class="f">insert_val</span>(x);
+        <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">2</span>) <span class="f">erase_val</span>(x);
+        <span class="k">else</span> {
+            <span class="k">if</span> (opt == <span class="n">3</span>) last = <span class="f">get_rank</span>(x);
+            <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">4</span>) last = <span class="f">get_kth</span>(x);
+            <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">5</span>) last = <span class="f">get_kth</span>(<span class="f">get_rank</span>(x) - <span class="n">1</span>);
+            <span class="k">else</span> last = <span class="f">get_kth</span>(<span class="f">get_rank</span>((<span class="k">long</span> <span class="k">long</span>)x + <span class="n">1</span>));
+            xr ^= last;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; xr &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b83">百万级操作下，静态数组 + 废点复用 + 整数比较使替罪羊树时空紧凑且完全不依赖 <code>mt19937</code>；若初始数组提前排序再直接二分 <code>build</code>，初始建树还能降到严格 O(n)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b84">竞赛用法：当题目不允许旋转（如 KD-Tree、树套树外层）或需要确定性最坏树高上界且不想写 AVL/红黑树时，工程化替罪羊树性价比最高。</p><div class="tags" id="b85"><span>模型：工程化替罪羊树</span> <span>O((n+m) log n)</span> <span>坑：废点回收与 x+1 溢出</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b86"><div class="tq">如果把 is_bad(u) 里的 nodes[u] < 5 保护条件去掉，或者只在 insert 时检查失衡而在 erase 时不检查失衡，分别会引发什么后果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：去掉小规模保护只会导致少量无效微重建（仍正确但拖慢常数），而 erase 时不检查废点失衡则会导致整棵树堆满死节点，查询退化为 O(n)。理由：设想先插入 10^5 个递增数再删光 99999 个，如果删点不触发重建清理废点，树里依然挂着 10^5 个 cnt=0 的空壳节点，后续哪怕只剩 1 个活节点，树高也依然是 log(10^5) 且大量反复插删新值会把内存池撑爆。常见错路：只记得在 insert 里判偏斜失衡，漏了 erase 里的废点比例失衡判定。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b87">经典平衡树家族：AVL、红黑树、SBT 与竞赛六强选型</b><span class="icover" id="b88">覆盖：AVL / 红黑树 / SBT / 六大平衡树选型对照</span></div><div class="intro-sec intro-what"><b>是什么</b><ul><li id="b89"><b>AVL 树（高度平衡）：</b>维护子树高度 <code>h[u]</code>，严格要求 <code>|h[ls] - h[rs]| &lt;= 1</code>，通过 LL/RR 单旋与 LR/RL 双旋修复。</li><li id="b90"><b>红黑树（黑高平衡）：</b>节点染红/黑，满足「根黑、空叶黑、红点不相邻、根到叶黑高一致」，最长路径不超过最短路径 2 倍，是 C++ <code>std::set/map</code> 底层实现。</li><li id="b91"><b>SBT（Size Balanced Tree）：</b>利用节点数 <code>sz[u]</code> 维护「侄子子树大小 ≤ 叔叔子树大小」（<code>sz[ls[ls]] &lt;= sz[rs]</code> 等 4 情形），零额外平衡字段。</li></ul></div><div class="intro-sec intro-can"><b>能干什么</b><table><thead><tr><th id="b92">平衡树</th><th id="b93">核心不变量</th><th id="b94">树高保证</th><th id="b95">旋转 / 复杂度特点</th><th id="b96">竞赛适用场景</th></tr></thead><tbody><tr><td id="b97">FHQ-Treap</td><td id="b98">BST + 随机大根堆</td><td id="b99">期望 O(log n)</td><td id="b100">无旋转，split/merge 代码最短</td><td id="b101">首选万能板子：权值/序列/可持久化</td></tr><tr><td id="b102">有旋 Treap</td><td id="b103">BST + 随机大根堆</td><td id="b104">期望 O(log n)</td><td id="b105">单旋 + cnt 压缩，只读查询快</td><td id="b106">纯权值大数据卡常（10^6 级）</td></tr><tr><td id="b107">Splay</td><td id="b108">无显式标记，双旋伸展</td><td id="b109">均摊 O(log n)</td><td id="b110">维护 fa[]，支持区间提取与 LCT</td><td id="b111">序列操作、按编号查排名、LCT 底层</td></tr><tr><td id="b112">替罪羊树</td><td id="b113">max(ls, rs) ≤ α·sz</td><td id="b114">最坏 O(log n)</td><td id="b115">无旋转，失衡整棵拍扁二分重建</td><td id="b116">不能旋转的结构：KD-Tree / 树套树</td></tr><tr><td id="b117">SBT</td><td id="b118">侄子 sz ≤ 叔叔 sz</td><td id="b119">严格 O(log n)</td><td id="b120">maintain 4 情形旋转，自带 sz</td><td id="b121">纯权值极速查询（无区间翻转）</td></tr><tr><td id="b122">AVL / 红黑树</td><td id="b123">高度差≤1 / 黑高一致</td><td id="b124">严格 O(log n)</td><td id="b125">代码长、分类多，红黑树写操作≤3旋</td><td id="b126">STL 底层与工程库，考场一般不手写</td></tr></tbody></table><figure class="dia dia-compare"><figcaption id="b127">无旋重建派（替罪羊树）vs 旋转维护派（Treap / Splay / AVL / 红黑树 / SBT）</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">替罪羊树（拍扁二分重建）</div><ul><li id="b128">完全不旋转，天然适配 KD-Tree 与树套树外层</li><li id="b129">无随机性，最坏查询树高严格 ≤ log_{1/α}(n)</li><li id="b130">靠惰性删除维护，需区分 nodes / alive / sz</li><li id="b131">不支持直接区间分裂翻转，不适合可持久化</li></ul></div><div class="dcmp r"><div class="dcmp-h">旋转 / 分裂派（Treap / Splay / 红黑树 / SBT）</div><ul><li id="b132">局部改常数条指针，无偶发单次 O(S) 重建停顿</li><li id="b133">FHQ-Treap 与 Splay 可高效支持区间翻转与插删</li><li id="b134">Splay 维护 fa[] 支持 LCT 与按编号直达查排名</li><li id="b135">红黑树/AVL/SBT 严格最坏 O(log n)，常用于标准库</li></ul></div></div></figure></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b136">SBT 节点数平衡维护骨架</div><pre id="b137"><code><span class="c">// SBT maintain 核心框架（flag=false 检查左偏，flag=true 检查右偏）</span>
+<span class="k">void</span> <span class="f">maintain</span>(<span class="k">int</span> &amp;u, <span class="k">bool</span> flag) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (!flag) {
+        <span class="k">if</span> (sz[ls[ls[u]]] &gt; sz[rs[u]]) <span class="f">zig</span>(u);                     <span class="c">// LL</span>
+        <span class="k">else</span> <span class="k">if</span> (sz[rs[ls[u]]] &gt; sz[rs[u]]) { <span class="f">zag</span>(ls[u]); <span class="f">zig</span>(u); } <span class="c">// LR</span>
+        <span class="k">else</span> <span class="k">return</span>;
+    } <span class="k">else</span> {
+        <span class="k">if</span> (sz[rs[rs[u]]] &gt; sz[ls[u]]) <span class="f">zag</span>(u);                     <span class="c">// RR</span>
+        <span class="k">else</span> <span class="k">if</span> (sz[ls[rs[u]]] &gt; sz[ls[u]]) { <span class="f">zig</span>(rs[u]); <span class="f">zag</span>(u); } <span class="c">// RL</span>
+        <span class="k">else</span> <span class="k">return</span>;
+    }
+    <span class="f">maintain</span>(ls[u], <span class="k">false</span>); <span class="f">maintain</span>(rs[u], <span class="k">true</span>);
+    <span class="f">maintain</span>(u, <span class="k">false</span>);     <span class="f">maintain</span>(u, <span class="k">true</span>);
+}</code></pre></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b138"><div class="tq">既然 AVL 树的高度上界（1.44 log n）比红黑树（2 log n）更严格，为什么 C++ std::map 和 Java TreeMap 都选了红黑树而不是 AVL 树？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：红黑树在频繁插入和删除的混合负载下旋转次数远少于 AVL 树，且删除只需至多 3 次旋转即可恢复平衡。理由：AVL 的高度差 <= 1 条件过于苛刻，一次删除后可能需要从叶到根一路回溯执行 O(log n) 次旋转；而红黑树允许路径长度最多相差 2 倍，用轻微放宽的查询深度换来了插入 <= 2 旋、删除 <= 3 旋的极稳写性能（且变色操作只改 1 bit，几乎无指针写开销）。常见错路：只看最坏树高系数就断言 AVL 全面优于红黑树。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b139">为什么竞赛首选「FHQ-Treap + Splay + 替罪羊树」而少手写红黑树？</b><span class="dcover" id="b140">覆盖：平衡树竞赛选型推导 / 三剑客分工</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b141">问题：同为 O(log n) 平衡树，为什么工程标准库选红黑树，而算法竞赛却普遍用 FHQ-Treap、Splay 与替罪羊树？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b142">第一步：写操作旋转次数 vs 考场代码复杂度</span></div><p id="b143">红黑树删除需处理 4 大类对称情形，考场手写代码量大且极易漏边界；而只需要有序集合（插入/删点/前驱/后继）时直接用 <code>std::set/multiset</code> 即可免费拿到红黑树性能。一旦题目要求「查排名、第 k 小或区间操作」，FHQ-Treap 用 30 行 <code>split/merge</code> 就能兼顾权值、序列与可持久化。</p><div class="dcheck"><b>验证 / 关键</b><p id="b144">验证：SBT 虽然把 <code>sz</code> 直接复用成平衡指标且均摊 O(1) 旋，但因无法 O(log n) 提取任意区间，现代竞赛里大多已被代码更短的 FHQ-Treap 替代。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b145">第二步：三剑客的互补选型边界</span></div><p id="b146">① 常规权值/序列/可持久化题一律首选 <b>FHQ-Treap</b>；② 需要维护父指针 <code>fa[]</code>、按编号直达查排名或做 LCT 辅助树时选 <b>Splay</b>；③ 节点挂有高维包围盒或内层重型树结构而<b>禁止旋转</b>时选 <b>替罪羊树</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b147">验证：三者分别覆盖「无旋分裂」「双旋父指针」「拍扁重建」三种不可替代的机制，合起来可解决 99% 的平衡树考题。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b148">结论：无需在考场硬背红黑树或 AVL，精通「FHQ-Treap + Splay + 替罪羊树」并清楚其余平衡树的权衡即可。</p></div></div><div class="box warn"><div class="t" id="b149">写替罪羊树最容易犯的 4 个错</div><p id="b150"><b>错 1：把 <code>sz[u]</code>（含重复计数）拿来当失衡判据。</b> 若同一个数 x 被插入 10^5 次，该节点 <code>cnt[u] = 10^5</code>，用 <code>sz</code> 判失衡会导致整棵树永远无法平衡而每次插入都全树重建退化成 O(n^2)！平衡判据必须用物理节点数 <code>nodes[u]</code> 和有效节点数 <code>alive[u]</code>。</p><p id="b151"><b>错 2：直接在含废点的树里写普通 BST 前驱/后继。</b> 废点 <code>cnt[u] == 0</code> 会污染前驱/后继结果，应统一使用 <code>get_kth(get_rank(x) - 1)</code> 与 <code>get_kth(get_rank((long long)x + 1))</code>。</p><p id="b152"><b>错 3：回溯时遇到第一个失衡节点就立刻 <code>rebuild</code>。</b> 必须在递归结束后对最高失衡点一次性重建，否则单次插入可能触发多次嵌套重建。</p><p id="b153"><b>错 4：重构 <code>build</code> 时忘记重置叶子儿子的 <code>ls/rs</code>。</b> <code>build</code> 复用旧节点编号，必须明确赋值 <code>ls[u] = build(...)</code> 与 <code>rs[u] = build(...)</code>（空区间返回 0）再 <code>push_up(u)</code>，否则会残留重建前的旧指针形成环！</p></div><div class="reproduce"><div class="rt" id="b154">自己动手复现</div><p id="b155">关闭代码独立默写替罪羊树的 <code>flatten</code>、<code>build</code> 与二级指针定位最高失衡点，构造「插入 10^5 个相同值 42」与「插入 1..10^5 再全删」两组极端数据测试耗时。</p><p id="b156">刻意把 <code>is_bad</code> 里的 <code>nodes</code> 错改成 <code>sz</code>，输入 20000 次相同的 <code>1 7</code>，实测并观察耗时暴涨的原因。</p></div><div class="mathcard"><div class="mt" id="b157">数学补给 · 替罪羊树势能函数与最坏单次重建界</div><p id="b158">对每个节点 u 定义局部势能 Δ(u) = max(0, |nodes[ls[u]] - nodes[rs[u]]| - 1)，整棵树势能 Φ = c · Σ_u Δ(u)（其中常数 c = 1 / (2α - 1)）。</p><p id="b159">每次插入或删除仅修改从根到叶路径上至多 h ≤ log_{1/α}(n) 个祖先的子树规模，每个祖先的 Δ(u) 至多增加 1，因此单次操作使总势能 Φ 至多增加 c · log_{1/α}(n) = O(log n)。</p><p id="b160">当某棵规模为 S = nodes[u] 的子树因偏斜触发重建时，较大一侧至少有 αS 个节点，较小一侧至多 (1 - α)S 个节点，故重建前该节点独占的势能 Δ(u) ≥ (2α - 1)S - 1，重建后整个子树完全平衡使该子树内所有节点的 Δ 全部归零，势能至少下降 c · ((2α - 1)S - 1) ≈ S，恰好完全支付掉 O(S) 的拍扁重建开销！因此连续 m 次操作的总时间严格为 O(m log n)。</p></div><div class="box tip"><div class="t" id="b161">自测：能全部回答再进下一节</div><ul><li id="b162">能讲清替罪羊树必须区分 nodes / alive / sz 三个字段的原因，以及为何不能用 sz 判平衡。</li><li id="b163">能独立写出替罪羊树的拍扁重构与二级指针定位最高失衡点。</li><li id="b164">能准确说出 FHQ-Treap、Splay、替罪羊树、AVL、红黑树、SBT 六种平衡树的核心差异与适用题型。</li></ul></div><div class="challenge"><div class="ct" id="b165">挑战题 · [SCOI2014] 方伯伯的OJ</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b166">洛谷 P3285</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3285" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b167">初始有 n ≤ 10^8 名用户，按排名 1..n 依次编号为 1..n。进行 m ≤ 10^5 次<b>强制在线</b>操作（输入里的 x, y, k 都要先减去上一次输出的答案 a，初始 a = 0）：<code>1 x y</code> 把编号 x 改为 y（保证 y 未出现过）并输出其当前排名；<code>2 x</code> 把编号 x 移到第 1 名并输出其原排名；<code>3 x</code> 把编号 x 移到最后一名并输出其原排名；<code>4 k</code> 输出当前第 k 名的用户编号。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b168">n 高达 10^8，不可能建 10^8 个节点！但 m 只有 10^5，绝大多数相邻编号从未被分开过，可以把连续一段编号 <code>[L, R]</code> 压缩成平衡树里的<b>一个区间节点</b>。</p><p id="b169">用 <code>std::map&lt;int, int&gt; mp</code> 记录「区间右端点 R → 平衡树节点下标 u」，查找任意编号 x 所属区间只需 <code>mp.lower_bound(x)</code>；在替罪羊树节点上顺手维护父指针 <code>fa[]</code>，利用替罪羊树严格的 O(log m) 树高直接沿 <code>fa[]</code> 爬回树根即可算出当前排名！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b170">初始整棵树只有一个节点 <code>[1, n]</code>，记 <code>mp[n] = root</code>。每个节点维护区间 <code>[L, R]</code>、长度 <code>len</code>（0 表示惰性删除）、子树总人数 <code>sz</code>、物理节点数 <code>nodes</code>、活节点数 <code>alive</code> 与父指针 <code>fa</code>。</p><p id="b171"><b>拆区间技巧：</b>设 x 落在节点 u 的区间 <code>[oldL, oldR]</code> 内。先沿 <code>fa[]</code> 爬到根算出 u 左边总人数，加上 <code>x - oldL + 1</code> 即为 x 的原排名 <code>rk</code>。接着先把 u 原地缩为单点 <code>[x, x]</code>，若 <code>oldL &lt; x</code> 则把 <code>[oldL, x - 1]</code> 挂在 u 的前驱位置（左子树最右端），若 <code>x &lt; oldR</code> 则把 <code>[x + 1, oldR]</code> 挂在 u 的后继位置（右子树最左端），同步更新 <code>mp</code> 与回溯重构。</p><p id="b172">拆完后：对于操作 1，直接把 u 的区间改为 <code>[y, y]</code> 并更新 <code>mp[y] = u</code>；对于操作 2 / 3，将 u 惰性删除（<code>len[u] = 0</code>），再在树的最左端或最右端插入新单点节点 <code>[x, x]</code>。</p><p id="b173">操作 4 直接按子树总人数 <code>sz</code> 二分下走，落在节点 u 时返回 <code>L[u] + k - 1</code>。因为 <code>rebuild</code> 复用原节点编号，<code>mp</code> 里的节点下标始终有效！</p><p id="b174">总节点数不超过 3m，时间复杂度均摊 O(m log m)，空间 O(m)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b175">参考代码</div><pre id="b176"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">400005</span>;
+
+<span class="k">int</span> ls[MAXM], rs[MAXM], fa[MAXM];
+<span class="k">int</span> L[MAXM], R[MAXM], len[MAXM];
+<span class="k">int</span> sz[MAXM], nodes[MAXM], alive[MAXM];
+<span class="k">int</span> flat[MAXM];
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>, fcnt = <span class="n">0</span>;
+<span class="k">map</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt; mp;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    ++tot;
+    ls[tot] = rs[tot] = fa[tot] = <span class="n">0</span>;
+    L[tot] = l;
+    R[tot] = r;
+    len[tot] = sz[tot] = r - l + <span class="n">1</span>;
+    nodes[tot] = alive[tot] = <span class="n">1</span>;
+    <span class="k">return</span> tot;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    sz[u] = sz[ls[u]] + sz[rs[u]] + len[u];
+    nodes[u] = nodes[ls[u]] + nodes[rs[u]] + <span class="n">1</span>;
+    alive[u] = alive[ls[u]] + alive[rs[u]] + (len[u] &gt; <span class="n">0</span>);
+}
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">is_bad</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (nodes[u] &lt; <span class="n">5</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">return</span> <span class="k">max</span>(nodes[ls[u]], nodes[rs[u]]) * <span class="n">4</span> &gt; nodes[u] * <span class="n">3</span>
+        || alive[u] * <span class="n">4</span> &lt; nodes[u] * <span class="n">3</span>;
+}
+
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    <span class="k">if</span> (len[u] &gt; <span class="n">0</span>) flat[fcnt++] = u;
+    <span class="f">flatten</span>(rs[u]);
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> p) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = flat[mid];
+    fa[u] = p;
+    ls[u] = <span class="f">build</span>(l, mid - <span class="n">1</span>, u);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r, u);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">rebuild_at</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> p = fa[u];
+    <span class="k">bool</span> is_r = (p &amp;&amp; rs[p] == u);
+    fcnt = <span class="n">0</span>;
+    <span class="f">flatten</span>(u);
+    <span class="k">int</span> sub = <span class="f">build</span>(<span class="n">0</span>, fcnt - <span class="n">1</span>, p);
+    <span class="k">if</span> (!p) root = sub;
+    <span class="k">else</span> (is_r ? rs[p] : ls[p]) = sub;
+    <span class="k">for</span> (<span class="k">int</span> cur = p; cur; cur = fa[cur]) <span class="f">push_up</span>(cur);
+}
+
+<span class="k">void</span> <span class="f">fix_up</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> bad = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> cur = u; cur; cur = fa[cur]) {
+        <span class="f">push_up</span>(cur);
+        <span class="k">if</span> (<span class="f">is_bad</span>(cur)) bad = cur;
+    }
+    <span class="k">if</span> (bad) <span class="f">rebuild_at</span>(bad);
+}
+
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> res = sz[ls[u]] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> cur = u; fa[cur]; cur = fa[cur]) {
+        <span class="k">int</span> p = fa[cur];
+        <span class="k">if</span> (cur == rs[p]) res += sz[ls[p]] + len[p];
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">void</span> <span class="f">attach_left</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!ls[u]) {
+        ls[u] = v;
+        fa[v] = u;
+    } <span class="k">else</span> {
+        <span class="k">int</span> p = ls[u];
+        <span class="k">while</span> (rs[p]) p = rs[p];
+        rs[p] = v;
+        fa[v] = p;
+    }
+    <span class="f">fix_up</span>(v);
+}
+
+<span class="k">void</span> <span class="f">attach_right</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!rs[u]) {
+        rs[u] = v;
+        fa[v] = u;
+    } <span class="k">else</span> {
+        <span class="k">int</span> p = rs[u];
+        <span class="k">while</span> (ls[p]) p = ls[p];
+        ls[p] = v;
+        fa[v] = p;
+    }
+    <span class="f">fix_up</span>(v);
+}
+
+<span class="k">void</span> <span class="f">insert_front</span>(<span class="k">int</span> v) {
+    <span class="k">if</span> (!root) { root = v; fa[v] = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">int</span> p = root;
+    <span class="k">while</span> (ls[p]) p = ls[p];
+    ls[p] = v;
+    fa[v] = p;
+    <span class="f">fix_up</span>(v);
+}
+
+<span class="k">void</span> <span class="f">insert_back</span>(<span class="k">int</span> v) {
+    <span class="k">if</span> (!root) { root = v; fa[v] = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">int</span> p = root;
+    <span class="k">while</span> (rs[p]) p = rs[p];
+    rs[p] = v;
+    fa[v] = p;
+    <span class="f">fix_up</span>(v);
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (k &lt;= sz[ls[u]]) u = ls[u];
+        <span class="k">else</span> <span class="k">if</span> (k &lt;= sz[ls[u]] + len[u]) <span class="k">return</span> L[u] + (k - sz[ls[u]]) - <span class="n">1</span>;
+        <span class="k">else</span> { k -= sz[ls[u]] + len[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">split_point</span>(<span class="k">int</span> x, <span class="k">int</span> &amp;rk) {
+    <span class="k">auto</span> it = mp.<span class="k">lower_bound</span>(x);
+    <span class="k">int</span> u = it-&gt;<span class="k">second</span>;
+    <span class="k">int</span> oldL = L[u], oldR = R[u];
+    rk = <span class="f">get_rank</span>(u) + (x - oldL);
+    mp.<span class="f">erase</span>(it);
+    L[u] = R[u] = x;
+    len[u] = <span class="n">1</span>;
+    <span class="f">fix_up</span>(u);
+    <span class="k">if</span> (oldL &lt; x) {
+        <span class="k">int</span> lv = <span class="f">new_node</span>(oldL, x - <span class="n">1</span>);
+        mp[x - <span class="n">1</span>] = lv;
+        <span class="f">attach_left</span>(u, lv);
+    }
+    <span class="k">if</span> (x &lt; oldR) {
+        <span class="k">int</span> rv = <span class="f">new_node</span>(x + <span class="n">1</span>, oldR);
+        mp[oldR] = rv;
+        <span class="f">attach_right</span>(u, rv);
+    }
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    root = <span class="f">new_node</span>(<span class="n">1</span>, n);
+    mp[n] = root;
+    <span class="k">int</span> last = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> opt;
+        <span class="k">cin</span> &gt;&gt; opt;
+        <span class="k">if</span> (opt == <span class="n">1</span>) {
+            <span class="k">int</span> x, y;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
+            x -= last;
+            y -= last;
+            <span class="k">int</span> rk = <span class="n">0</span>;
+            <span class="k">int</span> u = <span class="f">split_point</span>(x, rk);
+            L[u] = R[u] = y;
+            mp[y] = u;
+            last = rk;
+            <span class="k">cout</span> &lt;&lt; last &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">2</span>) {
+            <span class="k">int</span> x;
+            <span class="k">cin</span> &gt;&gt; x;
+            x -= last;
+            <span class="k">int</span> rk = <span class="n">0</span>;
+            <span class="k">int</span> u = <span class="f">split_point</span>(x, rk);
+            len[u] = <span class="n">0</span>;
+            <span class="f">fix_up</span>(u);
+            <span class="k">int</span> nv = <span class="f">new_node</span>(x, x);
+            mp[x] = nv;
+            <span class="f">insert_front</span>(nv);
+            last = rk;
+            <span class="k">cout</span> &lt;&lt; last &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">3</span>) {
+            <span class="k">int</span> x;
+            <span class="k">cin</span> &gt;&gt; x;
+            x -= last;
+            <span class="k">int</span> rk = <span class="n">0</span>;
+            <span class="k">int</span> u = <span class="f">split_point</span>(x, rk);
+            len[u] = <span class="n">0</span>;
+            <span class="f">fix_up</span>(u);
+            <span class="k">int</span> nv = <span class="f">new_node</span>(x, x);
+            mp[x] = nv;
+            <span class="f">insert_back</span>(nv);
+            last = rk;
+            <span class="k">cout</span> &lt;&lt; last &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (opt == <span class="n">4</span>) {
+            <span class="k">int</span> k;
+            <span class="k">cin</span> &gt;&gt; k;
+            k -= last;
+            last = <span class="f">kth</span>(k);
+            <span class="k">cout</span> &lt;&lt; last &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b177">关键片段拆解</div><table class="lines"><thead><tr><th id="b178">片段</th><th id="b179">作用</th></tr></thead><tbody><tr><td id="b180"><code>int rk = get_rank(u) + (x - oldL);</code></td><td id="b181">先沿 fa[] 求出节点 u 左端点 oldL 的排名，再加上段内偏移量 x - oldL 即得用户 x 的精确排名。</td></tr><tr><td id="b182"><code>L[u] = R[u] = x; len[u] = 1; fix_up(u);</code></td><td id="b183">先保持 u 存活并挂好左右残段，避免在操作 2/3 中提前标死 u 导致重构把 u 丢弃后无法挂残段。</td></tr><tr><td id="b184"><code>x -= last;</code></td><td id="b185">本题强制在线采用的是「减去上一次答案」而不是异或解密，读题时务必核对。</td></tr></tbody></table><div class="box warn"><div class="t" id="b186">这题最容易错的地方</div><ul><li id="b187">把强制在线规则习惯性写成异或 x ^= last，而 SCOI2014 本题明确是减法 x -= last。</li><li id="b188">拆区间时先标死 u 再挂左右残段：若中间触发重建把死点 u 清掉，左右残段就会挂到游离节点上丢失。</li><li id="b189">节点数组只开了 m，而每次拆区间最多把 1 个区间拆成 3 段并新增 1 个单点，数组应至少开到 4m。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b190">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b191">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b192">挑战 2 · [ZJOI2007] 报表统计</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b193">洛谷 P1110</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P1110" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b194">初始有 n ≤ 5×10^5 个各含 1 个元素的序列，按顺序拼接成一个总序列。接下来 m ≤ 5×10^5 次操作：<code>INSERT i k</code> 在第 i 个序列的末尾追加整数 k（|k| ≤ 5×10^8）；<code>MIN_GAP</code> 查询当前总序列中所有相邻元素差值绝对值的最小值；<code>MIN_SORT_GAP</code> 查询当前总序列中任意两个最接近元素的差值绝对值的最小值。</p></div><div class="cap" id="b195">样例</div><div class="csample">输入：
+3 5
+5 3 1
+INSERT 2 9
+MIN_SORT_GAP
+INSERT 2 6
+MIN_GAP
+MIN_SORT_GAP
+
+输出：
+2
+2
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b196">把两个查询彻底解耦：<code>MIN_GAP</code> 只关心相邻元素差，每段序列只需记住首元素 <code>head[i]</code> 和当前尾元素 <code>tail[i]</code>，追加 k 到第 i 段末尾时只会删掉旧相邻差 <code>|tail[i] - head[i+1]|</code> 并新增两个相邻差！</p><p id="b197"><code>MIN_SORT_GAP</code> 只会随着元素增加而单调不增（甚至出现重复值后永远为 0）！用替罪羊树维护所有出现过的数，每次插入 k 前查一次 k 的前驱和后继更新全局最小差即可。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b198">维护每段的首尾元素 <code>head[i]</code>、<code>tail[i]</code>（初始均等于 <code>a[i]</code>），并用两个小根堆（<code>pq_add</code> 存所有加入过的相邻差，<code>pq_del</code> 存已被破坏的旧相邻差，堆顶相等时同步弹出）实现 O(log m) 可删堆查询 <code>MIN_GAP</code>。</p><p id="b199">当执行 <code>INSERT i k</code> 时：若 <code>i &lt; n</code>，将旧相邻差 <code>|tail[i] - head[i + 1]|</code> 压入 <code>pq_del</code>，并将新相邻差 <code>|k - head[i + 1]|</code> 压入 <code>pq_add</code>；无论 i 是否等于 n，均将 <code>|tail[i] - k|</code> 压入 <code>pq_add</code>，最后更新 <code>tail[i] = k</code>。</p><p id="b200">用替罪羊树维护全体数值集合（支持重复计数）并维护答案 <code>min_sort_gap</code>：插入 k 时，若 <code>min_sort_gap == 0</code> 直接跳过；否则用替罪羊树查 k 的排名 <code>rk</code>，若 k 已存在（<code>get_rank(k + 1) &gt; rk</code>）直接把 <code>min_sort_gap</code> 置 0；否则用第 <code>rk - 1</code> 小（前驱）与第 <code>rk</code> 小（后继）更新 <code>min_sort_gap</code>，再把 k 插入替罪羊树。</p><p id="b201">时间复杂度均摊 O((n + m) log(n + m))，空间 O(n + m)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b202">参考代码</div><pre id="b203"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
+
+<span class="k">int</span> ls[MAXN], rs[MAXN], val[MAXN], cnt[MAXN];
+<span class="k">int</span> nodes[MAXN], alive[MAXN], sz[MAXN], flat[MAXN];
+<span class="k">int</span> root = <span class="n">0</span>, tot = <span class="n">0</span>, fcnt = <span class="n">0</span>;
+<span class="k">int</span> *bad_ptr = <span class="k">nullptr</span>;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    ++tot;
+    ls[tot] = rs[tot] = <span class="n">0</span>;
+    val[tot] = v;
+    cnt[tot] = nodes[tot] = alive[tot] = sz[tot] = <span class="n">1</span>;
+    <span class="k">return</span> tot;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">push_up</span>(<span class="k">int</span> u) {
+    nodes[u] = nodes[ls[u]] + nodes[rs[u]] + <span class="n">1</span>;
+    alive[u] = alive[ls[u]] + alive[rs[u]] + (cnt[u] &gt; <span class="n">0</span>);
+    sz[u] = sz[ls[u]] + sz[rs[u]] + cnt[u];
+}
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">is_bad</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (nodes[u] &lt; <span class="n">5</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">return</span> <span class="k">max</span>(nodes[ls[u]], nodes[rs[u]]) * <span class="n">4</span> &gt; nodes[u] * <span class="n">3</span>;
+}
+
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    <span class="k">if</span> (cnt[u] &gt; <span class="n">0</span>) flat[fcnt++] = u;
+    <span class="f">flatten</span>(rs[u]);
+}
+
+<span class="k">int</span> <span class="f">build</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = flat[mid];
+    ls[u] = <span class="f">build</span>(l, mid - <span class="n">1</span>);
+    rs[u] = <span class="f">build</span>(mid + <span class="n">1</span>, r);
+    <span class="f">push_up</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">rebuild</span>(<span class="k">int</span> &amp;u) {
+    fcnt = <span class="n">0</span>;
+    <span class="f">flatten</span>(u);
+    u = <span class="f">build</span>(<span class="n">0</span>, fcnt - <span class="n">1</span>);
+}
+
+<span class="k">void</span> <span class="f">insert_rec</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) { u = <span class="f">new_node</span>(v); <span class="k">return</span>; }
+    <span class="k">if</span> (val[u] == v) ++cnt[u];
+    <span class="k">else</span> <span class="k">if</span> (v &lt; val[u]) <span class="f">insert_rec</span>(ls[u], v);
+    <span class="k">else</span> <span class="f">insert_rec</span>(rs[u], v);
+    <span class="f">push_up</span>(u);
+    <span class="k">if</span> (<span class="f">is_bad</span>(u)) bad_ptr = &amp;u;
+}
+
+<span class="k">int</span> <span class="f">get_rank</span>(<span class="k">long</span> <span class="k">long</span> v) {
+    <span class="k">int</span> u = root, res = <span class="n">1</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (v &lt;= val[u]) u = ls[u];
+        <span class="k">else</span> { res += sz[ls[u]] + cnt[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">get_kth</span>(<span class="k">int</span> k) {
+    <span class="k">int</span> u = root;
+    <span class="k">while</span> (u) {
+        <span class="k">int</span> lsz = sz[ls[u]];
+        <span class="k">if</span> (k &lt;= lsz) u = ls[u];
+        <span class="k">else</span> <span class="k">if</span> (k &lt;= lsz + cnt[u]) <span class="k">return</span> val[u];
+        <span class="k">else</span> { k -= lsz + cnt[u]; u = rs[u]; }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}
+
+<span class="k">int</span> min_sort_gap = INF;
+
+<span class="k">void</span> <span class="f">add_to_tree</span>(<span class="k">int</span> v) {
+    <span class="k">if</span> (min_sort_gap == <span class="n">0</span>) <span class="k">return</span>;
+    <span class="k">int</span> rk = <span class="f">get_rank</span>(v);
+    <span class="k">int</span> rk_next = <span class="f">get_rank</span>((<span class="k">long</span> <span class="k">long</span>)v + <span class="n">1</span>);
+    <span class="k">if</span> (rk_next &gt; rk) {
+        min_sort_gap = <span class="n">0</span>;
+        <span class="k">return</span>;
+    }
+    <span class="k">if</span> (rk &gt; <span class="n">1</span>) min_sort_gap = <span class="k">min</span>(min_sort_gap, v - <span class="f">get_kth</span>(rk - <span class="n">1</span>));
+    <span class="k">if</span> (rk &lt;= sz[root]) min_sort_gap = <span class="k">min</span>(min_sort_gap, <span class="f">get_kth</span>(rk) - v);
+    bad_ptr = <span class="k">nullptr</span>;
+    <span class="f">insert_rec</span>(root, v);
+    <span class="k">if</span> (bad_ptr) <span class="f">rebuild</span>(*bad_ptr);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">head</span>(n + <span class="n">1</span>), <span class="f">tail</span>(n + <span class="n">1</span>);
+    <span class="k">priority_queue</span>&lt;<span class="k">int</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;, <span class="k">greater</span>&lt;<span class="k">int</span>&gt;&gt; pq_add, pq_del;
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; head[i];
+        tail[i] = head[i];
+        <span class="f">add_to_tree</span>(head[i]);
+        <span class="k">if</span> (i &gt; <span class="n">1</span>) pq_add.<span class="f">push</span>(<span class="k">abs</span>(head[i] - head[i - <span class="n">1</span>]));
+    }
+
+    <span class="k">string</span> op;
+    <span class="k">while</span> (m--) {
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="s">"INSERT"</span>) {
+            <span class="k">int</span> i, k;
+            <span class="k">cin</span> &gt;&gt; i &gt;&gt; k;
+            <span class="k">if</span> (i &lt; n) {
+                pq_del.<span class="f">push</span>(<span class="k">abs</span>(tail[i] - head[i + <span class="n">1</span>]));
+                pq_add.<span class="f">push</span>(<span class="k">abs</span>(k - head[i + <span class="n">1</span>]));
+            }
+            pq_add.<span class="f">push</span>(<span class="k">abs</span>(tail[i] - k));
+            tail[i] = k;
+            <span class="f">add_to_tree</span>(k);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"MIN_GAP"</span>) {
+            <span class="k">while</span> (!pq_del.<span class="k">empty</span>() &amp;&amp; pq_add.<span class="f">top</span>() == pq_del.<span class="f">top</span>()) {
+                pq_add.<span class="f">pop</span>();
+                pq_del.<span class="f">pop</span>();
+            }
+            <span class="k">cout</span> &lt;&lt; pq_add.<span class="f">top</span>() &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">"MIN_SORT_GAP"</span>) {
+            <span class="k">cout</span> &lt;&lt; min_sort_gap &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b204">关键片段拆解</div><table class="lines"><thead><tr><th id="b205">片段</th><th id="b206">作用</th></tr></thead><tbody><tr><td id="b207"><code>if (min_sort_gap == 0) return;</code></td><td id="b208">一旦出现任意两个相等元素，全局最接近两数之差永久锁死为 0，之后完全不需要再插树，极大提速。</td></tr><tr><td id="b209"><code>if (i &lt; n) { pq_del.push(...); pq_add.push(...); }</code></td><td id="b210">追加到第 i 段末尾时，只有 i < n 才会拆散旧相邻对 (tail[i], head[i+1])；最后一段 i == n 只需新增 (tail[n], k)。</td></tr><tr><td id="b211"><code>while (!pq_del.empty() &amp;&amp; pq_add.top() == pq_del.top())</code></td><td id="b212">懒删除双堆技巧：常数极小，避免额外维护第二棵平衡树。</td></tr></tbody></table><div class="box warn"><div class="t" id="b213">这题最容易错的地方</div><ul><li id="b214">忘记对第 n 段末尾做边界判断（误访问 head[n + 1] 越界）。</li><li id="b215">查询 rk 之前忘了判断 rk > 1 和 rk <= sz[root]，在树为空或 v 是极值时调用 get_kth(0) 返回错误值 0。</li><li id="b216">数值绝对值可达 5×10^8，两数之差可达 10^9，初始 min_sort_gap 若设成 1e9 可能会截断真实差值（应设为 0x3f3f3f3f 或 2e9）。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b217">延伸阅读 / 参考</div><ul><li id="b218">OI Wiki · 替罪羊树</li><li id="b219">Igal Galperin & Ronald Rivest, Scapegoat Trees (SODA 1993)</li><li id="b220">陈启峰《Size Balanced Tree》</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握无旋拍扁重建的替罪羊树（Scapegoat Tree）与 α-权重平衡证明，并系统对比 AVL、红黑树、SBT、Treap、Splay 的结构特性与竞赛选型。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 替罪羊树（Scapegoat Tree）：无旋转的 α-权重平衡 BST</a><a class="rt-i lv1" href="#b26" data-t="b26">推导 · 替罪羊树的 α-权重平衡上界与均摊 O(log n) 证明</a><a class="rt-i lv1" href="#b49" data-t="b49">落地 · 替罪羊树实现普通平衡树：惰性删除、回溯找失衡点与二分拍扁重建</a><a class="rt-i lv1" href="#b71" data-t="b71">落地 · 用法 · 替罪羊树工程优化：废点内存池复用与 10^6 强制在线</a><a class="rt-i lv1" href="#b87" data-t="b87">说明 · 经典平衡树家族：AVL、红黑树、SBT 与竞赛六强选型</a><a class="rt-i lv1" href="#b139" data-t="b139">推导 · 为什么竞赛首选「FHQ-Treap + Splay + 替罪羊树」而少手写红黑树？</a><a class="rt-i lv2" href="#b149" data-t="b149">写替罪羊树最容易犯的 4 个错</a><a class="rt-i lv2" href="#b154" data-t="b154">自己动手复现</a><a class="rt-i lv1" href="#b157" data-t="b157">数学补给 · 替罪羊树势能函数与最坏单次重建界</a><a class="rt-i lv2" href="#b161" data-t="b161">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b165" data-t="b165">挑战题 · [SCOI2014] 方伯伯的OJ</a><a class="rt-i lv1" href="#b192" data-t="b192">挑战 2 · [ZJOI2007] 报表统计</a><a class="rt-i lv2" href="#b217" data-t="b217">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="105.html">← 105 Splay 伸展树与文艺平衡树</a><a href="107.html">107 可持久化线段树（主席树）：静态第 k 小 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

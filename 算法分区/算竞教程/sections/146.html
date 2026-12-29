@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>旋转卡壳 · 算竞教程</title>
+<meta name="description" content="掌握严格凸包上的旋转卡壳单调性证明，以及单指针求凸包直径、三指针求最小矩形覆盖与双指针求最大四边形面积的完整实现。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="146" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 146 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>146 · 旋转卡壳</h1><div class="sub" id="b0">掌握严格凸包上的旋转卡壳单调性证明，以及单指针求凸包直径、三指针求最小矩形覆盖与双指针求最大四边形面积的完整实现。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 75 分钟</span><span>旋转卡壳</span><span>凸包直径</span><span>最小矩形覆盖</span></div><p id="b1">求出点集的凸包后，许多关于平面极值的问题（最远点对、凸包宽度、最小面积外接矩形、最大内接四边形）都会把最优解锁定在凸包顶点上。如果朴素两两枚举凸包顶点，复杂度仍是 O(m²)。旋转卡壳利用凸包沿逆时针方向极角单调的性质，让极值指针随枚举底边同步逆时针推进且永不回退，把 O(m²) 降到均摊 O(m)。本节按「单指针卡壳求凸包直径 → 多指针卡壳求最小矩形覆盖」两个主题展开。</p><div class="quote" id="b2">先求严格凸包去掉共线中间点，再沿逆时针枚举每条底边；无论是对踵点、最右点还是最左点，极值指针都单调不回退地绕凸包旋转一圈，总推进次数线性 O(m)。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">旋转卡壳（Rotating Calipers）：用单调指针线性扫遍凸包对踵点</b><span class="icover" id="b4">覆盖：对踵点定义 / 单指针骨架 / 题型对照</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">设逆时针凸包共有 m 个顶点 H₀, H₁, …, H<sub>m-1</sub>。若存在两条平行的支撑直线恰好分别穿过顶点 p 和 q 且把整个凸包夹在中间，则称 (p, q) 为一对<b>对踵点</b>（Antipodal Pair）。旋转卡壳将其中一条平行线贴合在凸包边 e<sub>i</sub> = H<sub>i</sub>H<sub>i+1</sub> 上依次逆时针旋转一周，此时另一侧距离边 e<sub>i</sub> 最远的对踵点指针 j 也会沿凸包逆时针<b>单调推进</b>，从而在线性时间内遍历全部有效对踵点。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>单指针 O(m) 求解</b>：求平面最远点对（凸包直径）、凸包最小宽度（相邻平行切线最小距离），加上 Andrew 凸包排序总复杂度 O(n log n)；</li><li id="b7"><b>前提与退化边界</b>：必须先通过严格凸包（<code>&lt;= 0</code> 弹栈）剔除边上多余的共线点；且若所有输入点共线导致凸包顶点数 m ≤ 2，必须提前特判返回首尾点距离。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">凸包直径旋转卡壳核心骨架</div><pre id="b9"><code><span class="c">// 逆时针严格凸包 H[0..m-1]（m &gt;= 3）上的单指针旋转卡壳骨架</span>
+<span class="k">auto</span> nxt = [&amp;](<span class="k">int</span> k) { <span class="k">return</span> k + <span class="n">1</span> == m ? <span class="n">0</span> : k + <span class="n">1</span>; };
+<span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>, j = <span class="n">1</span>; i &lt; m; ++i) {
+    <span class="k">while</span> (<span class="f">cross</span>(H[i], H[<span class="f">nxt</span>(i)], H[<span class="f">nxt</span>(j)]) &gt; <span class="f">cross</span>(H[i], H[<span class="f">nxt</span>(i)], H[j]))
+        j = <span class="f">nxt</span>(j);
+    ans = <span class="k">max</span>({ans, <span class="f">dist2</span>(H[i], H[j]), <span class="f">dist2</span>(H[<span class="f">nxt</span>(i)], H[j]),
+                    <span class="f">dist2</span>(H[i], H[<span class="f">nxt</span>(j)]), <span class="f">dist2</span>(H[<span class="f">nxt</span>(i)], H[<span class="f">nxt</span>(j)])});
+}</code></pre><table><thead><tr><th id="b10">经典问题</th><th id="b11">维护指针数与总复杂度</th></tr></thead><tbody><tr><td id="b12">凸包直径（平面最远点对）</td><td id="b13">1 个对踵指针 j（最大化叉积），O(n log n) + O(m)</td></tr><tr><td id="b14">凸包最小宽度</td><td id="b15">1 个对踵指针 j，取 min(cross / |e_i|)，O(n log n) + O(m)</td></tr><tr><td id="b16">最小面积 / 周长外接矩形</td><td id="b17">3 个指针 up / r / l（叉积最大、点积最大/最小），O(n log n) + O(m)</td></tr><tr><td id="b18">凸包最大内接四边形</td><td id="b19">固定对角线 i, j + 两侧 2 个单调指针 a, b，O(m²)</td></tr></tbody></table><figure class="dia dia-array"><figcaption id="b20">逆时针凸包顶点序列与底边 (i, i+1)、对踵点指针 j 单调推进示意</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>H0(0,0)</b><u>底边起点 i</u></div><div class="dcell hl"><i>1</i><b>H1(5,0)</b><u>底边终点 i+1</u></div><div class="dcell"><i>2</i><b>H2(6,3)</b></div><div class="dcell hl"><i>3</i><b>H3(3,6)</b><u>对踵点 j（叉积最大）</u></div><div class="dcell"><i>4</i><b>H4(-1,4)</b></div></div><div class="dnote">当底边从 (H0, H1) 推进到 (H1, H2) 时，j 从 H3 单调向 H4 推进，永不倒退</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b21"><div class="tq">在旋转卡壳推进对踵点指针 j 时，为什么直接比较叉积 cross(H[i], H[i+1], H[j]) 的大小，而不用点到直线的真实距离公式？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为同一条底边 H[i]H[i+1] 的长度 |e_i| 是固定正数，点到直线距离与叉积严格成正比，直接比叉积既省去了开方除法又零精度误差。理由：三角形 ΔH[i]H[i+1]H[j] 的面积等于底边长乘以高的一半，即 2S = |e_i| · h(j) = cross(H[i], H[i+1], H[j])；比较同一底边下的 h(j+1) 与 h(j) 等价于直接比较叉积，在整点题中全程保持 long long 精确运算。常见错路：在 while 循环内每次除以 hypot 求距离，徒增常数并引入浮点误差。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">旋转卡壳单调性推导：为什么点到边的距离在凸包上是单峰且指针不回退</b><span class="dcover" id="b23">覆盖：单峰性证明 / 指针不回退 / O(m) 复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：固定凸包的一条底边 e<sub>i</sub> 时，凭什么只要 <code>cross(j+1) &gt; cross(j)</code> 不成立就可以立刻停下？切到下一条底边 e<sub>i+1</sub> 时，凭什么 j 一定不需要往回退？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 固定底边上的单峰性</span></div><p id="b26">把凸包视为由逆时针排列的有向边向量 v₀, v₁, …, v<sub>m-1</sub> 首位相连构成，它们的极角严格递增。取底边 e<sub>i</sub> 向内的单位法向量 n<sub>i</sub>，从 H<sub>k</sub> 走到 H<sub>k+1</sub> 时高度增量为 Δh = v<sub>k</sub> · n<sub>i</sub>。随着边向量极角逆时针转过一周，v<sub>k</sub> 与 n<sub>i</sub> 的夹角先小于 90°（Δh &gt; 0，高度严格递增），跨过垂直线后大于 90°（Δh &lt; 0，高度严格递减），因此高度函数在凸包上呈严格单峰（仅在存在与 e<sub>i</sub> 平行的对边时在峰顶出现连续 2 个等高顶点）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：取凸五边形 (0,0)→(5,0)→(6,3)→(3,6)→(-1,4)，对底边 H₀H₁=(5,0) 各顶点叉积依次为 0, 0, 15, 30, 20，先严格增后严格减，峰值唯一落在 H₃。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 切换底边时的不回退性与 O(m) 均摊证明</span></div><p id="b29">当底边从 e<sub>i</sub> 逆时针转到 e<sub>i+1</sub> 时，内法向量 n<sub>i</sub> 也逆时针旋转了正角度 α。原本使 v<sub>k</sub> · n<sub>i</sub> 由正转负的分界方向同步逆时针旋转了 α，因此新的峰顶下标 j' 在逆时针序中必然不早于旧的 j。既然指针 j 只会单调向前推进且绕凸包最多 2 圈，整个外层循环结束时 j 的累计推进步数严格不超过 2m，均摊 O(1)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：上述五边形底边切到 H₁H₂=(1,3) 时，各点叉积为 H₂:0, H₃:12, H₄:22, H₀:15, H₁:0，峰顶从 H₃ 顺延推进到 H₄，没有回退。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b31">结论：严格凸包的极角单调性保证了「单边单峰 + 换边不回退」，旋转卡壳只需 O(m) 即可遍历全部对踵点对。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b32"><div class="tq">如果所有输入点恰好共线（例如都在 x 轴上），建完严格凸包后只剩 m = 2 个顶点，直接套用常规旋转卡壳循环会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：m = 2 时两条边互为反向平行边，循环虽可能不死循环但逻辑已退化（对 m = 1 更会因 nxt(0) = 0 或越界直接出错），必须在旋转卡壳前统一特判 m ≤ 2。理由：当所有点重合时去重后 m = 1，最远点对距离为 0；当所有点共线且不止一点时严格凸包保留首尾两端点 m = 2，最远点对距离就是 dist2(H[0], H[1])。提前特判 m == 1 返回 0、m == 2 返回 dist2(H[0], H[1])，可确保进入卡壳的凸包必有 m ≥ 3 且面积严格为正。常见错路：只判 n ≤ 2 却忘了 n = 10000 个点全共线时 m 也会退化为 2。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b33">旋转卡壳落地：平面最远点对（凸包直径）</b><span class="cover" id="b34">覆盖：洛谷 P1452 / Andrew 凸包 + 旋转卡壳</span></div><div class="walk-req"><b>需求</b><p id="b35">例题 · [USACO03FALL] Beauty Contest G / 【模板】旋转卡壳 · <a href="https://www.luogu.com.cn/problem/P1452" target="_blank" rel="noopener">洛谷 P1452</a> <span class="badge diff">提高+</span> —— 给定平面上 N ≤ 5×10⁴ 个整点（|x|, |y| ≤ 10⁴），求平面上最远两点之间欧氏距离的平方。</p></div><div class="walk-step"><div class="ws-h" id="b36"><span class="ws-n">1</span> ① Andrew 严格凸包与退化特判</div><div class="cap" id="b37">Andrew 算法构建严格逆时针凸包</div><pre id="b38"><code><span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>());
+p.<span class="f">erase</span>(<span class="k">unique</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>()), p.<span class="k">end</span>());
+<span class="k">int</span> n = (<span class="k">int</span>)p.<span class="k">size</span>();
+<span class="k">if</span> (n &lt;= <span class="n">1</span>) { <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>; <span class="k">return</span> <span class="n">0</span>; }
+<span class="k">vector</span>&lt;Pt&gt; H;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    <span class="k">while</span> (H.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), p[i]) &lt;= <span class="n">0</span>) H.<span class="k">pop_back</span>();
+    H.<span class="k">push_back</span>(p[i]);
+}
+<span class="k">int</span> lower_sz = (<span class="k">int</span>)H.<span class="k">size</span>();
+<span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {
+    <span class="k">while</span> ((<span class="k">int</span>)H.<span class="k">size</span>() &gt; lower_sz &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), p[i]) &lt;= <span class="n">0</span>) H.<span class="k">pop_back</span>();
+    H.<span class="k">push_back</span>(p[i]);
+}
+H.<span class="k">pop_back</span>(); <span class="c">// 弹出重复压入的起点 p[0]</span></code></pre><figure class="dia dia-flow"><figcaption id="b39">P1452 凸包 + 旋转卡壳求平面最远点对流程</figcaption><div class="dflow"><div class="dn">按 (x, y) 升序排序并 unique 去重</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>cross(H[sz-2], H.back(), p[i]) &lt;= 0</code></div><div class="dt">Andrew 上下凸壳剔除共线点</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>凸包顶点数 m &lt;= 2？</div><div class="darms"><span class="arm ok"><i>是</i>特判输出 0 或 dist2(H[0], H[1])</span><span class="arm no"><i>否</i>枚举每条底边 (i, i+1) 推进对踵指针 j</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>while (cross(i, i+1, j+1) &gt; cross(i, i+1, j)) j = nxt(j);</code></div><div class="dt">严格 &gt; 推进并同步更新 j 与 j+1</div></div><div class="dar" aria-hidden="true"></div><div class="dn">输出最大平方距离 ans</div></div></figure><div class="ws-why"><b>为什么</b><p id="b40">用 <code>&lt;= 0</code> 弹栈保证凸包上没有多余的共线点，且末尾 <code>H.pop_back()</code> 去掉重复闭合的起点，使得 <code>H[0..m-1]</code> 恰好是不重复的逆时针顶点序列。</p></div></div><div class="walk-step"><div class="ws-h" id="b41"><span class="ws-n">2</span> ② 严格不等号推进并覆盖平行对边</div><div class="cap" id="b42">杜绝死循环与平行对边漏解</div><pre id="b43"><code><span class="k">int</span> m = (<span class="k">int</span>)H.<span class="k">size</span>();
+<span class="k">if</span> (m == <span class="n">2</span>) { <span class="k">cout</span> &lt;&lt; <span class="f">dist2</span>(H[<span class="n">0</span>], H[<span class="n">1</span>]) &lt;&lt; <span class="s">'\n'</span>; <span class="k">return</span> <span class="n">0</span>; }
+<span class="k">auto</span> nxt = [&amp;](<span class="k">int</span> k) { <span class="k">return</span> k + <span class="n">1</span> == m ? <span class="n">0</span> : k + <span class="n">1</span>; };
+<span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>, j = <span class="n">1</span>; i &lt; m; ++i) {
+    <span class="k">int</span> ni = <span class="f">nxt</span>(i);
+    <span class="k">while</span> (<span class="f">cross</span>(H[i], H[ni], H[<span class="f">nxt</span>(j)]) &gt; <span class="f">cross</span>(H[i], H[ni], H[j]))
+        j = <span class="f">nxt</span>(j);
+    <span class="k">int</span> nj = <span class="f">nxt</span>(j);
+    ans = <span class="k">max</span>({ans, <span class="f">dist2</span>(H[i], H[j]), <span class="f">dist2</span>(H[ni], H[j]),
+                    <span class="f">dist2</span>(H[i], H[nj]), <span class="f">dist2</span>(H[ni], H[nj])});
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b44">若存在与底边平行的对边，至多连续两个顶点 j 与 nxt(j) 同取最大叉积；使用严格 <code>&gt;</code> 防止在平行边上陷入死循环，同时检查 j 与 nxt(j) 即可把平行对边的两端点全部覆盖。</p></div></div><div class="walk-step"><div class="ws-h" id="b45"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b46">完整可编译代码（C++17）</div><pre id="b47"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Pt {
+    <span class="k">long</span> <span class="k">long</span> x, y;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> { <span class="k">return</span> x != o.x ? x &lt; o.x : y &lt; o.y; }
+    <span class="k">bool</span> <span class="k">operator</span>==(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> { <span class="k">return</span> x == o.x &amp;&amp; y == o.y; }
+};
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;o, <span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+    <span class="k">return</span> (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">dist2</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+    <span class="k">long</span> <span class="k">long</span> dx = a.x - b.x, dy = a.y - b.y;
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;Pt&gt; <span class="f">p</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; p[i].x &gt;&gt; p[i].y;
+    <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>());
+    p.<span class="f">erase</span>(<span class="k">unique</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>()), p.<span class="k">end</span>());
+    n = (<span class="k">int</span>)p.<span class="k">size</span>();
+    <span class="k">if</span> (n &lt;= <span class="n">1</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="k">vector</span>&lt;Pt&gt; H;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">while</span> (H.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), p[i]) &lt;= <span class="n">0</span>) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(p[i]);
+    }
+    <span class="k">int</span> lower_sz = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">while</span> ((<span class="k">int</span>)H.<span class="k">size</span>() &gt; lower_sz &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), p[i]) &lt;= <span class="n">0</span>) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(p[i]);
+    }
+    H.<span class="k">pop_back</span>();
+
+    <span class="k">int</span> m = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">if</span> (m == <span class="n">2</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="f">dist2</span>(H[<span class="n">0</span>], H[<span class="n">1</span>]) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">auto</span> nxt = [&amp;](<span class="k">int</span> k) { <span class="k">return</span> k + <span class="n">1</span> == m ? <span class="n">0</span> : k + <span class="n">1</span>; };
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>, j = <span class="n">1</span>; i &lt; m; ++i) {
+        <span class="k">int</span> ni = <span class="f">nxt</span>(i);
+        <span class="k">while</span> (<span class="f">cross</span>(H[i], H[ni], H[<span class="f">nxt</span>(j)]) &gt; <span class="f">cross</span>(H[i], H[ni], H[j]))
+            j = <span class="f">nxt</span>(j);
+        <span class="k">int</span> nj = <span class="f">nxt</span>(j);
+        ans = <span class="k">max</span>({ans, <span class="f">dist2</span>(H[i], H[j]), <span class="f">dist2</span>(H[ni], H[j]),
+                        <span class="f">dist2</span>(H[i], H[nj]), <span class="f">dist2</span>(H[ni], H[nj])});
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b48">排序求凸包 O(N log N)，旋转卡壳 O(m)，全程 64 位整数计算，彻底告别浮点精度坑。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b49">竞赛用法：平面最远点对与凸包宽度直接套本模板；牢记「严格凸包 + m ≤ 2 特判 + 严格 > 推进 + 检查 j 与 nxt(j)」四重保险。</p><div class="tags" id="b50"><span>模型：凸包直径</span> <span>O(N log N)</span> <span>坑：共线退化与平行对边</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b51"><div class="tq">在旋转卡壳推进对踵指针 j 时，为什么推荐使用严格 > 并在循环后同时检查 j 和 nxt(j)，而不是直接把 while 条件写成 >=？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：写成 >= 容易在平行对边或存在冗余共线点时多推进过头甚至触发死循环，而严格 > 配合检查 j 与 nxt(j) 既绝不死循环又零漏解。理由：对严格凸包而言，与当前底边平行且同取最大叉积的对边最多包含连续 2 个顶点 j 和 nxt(j)；若用 >= 且不幸凸包上有退化边（如未去干净共线点或矩形所有边全等叉积），j 可能停不住；改用严格 > 保证每次循环叉积严格增大必然有限步终止，再同时用 j 和 nxt(j) 与底边两端计算距离即可覆盖平行对边的全部四个角点。常见错路：图省事直接把 while 写成 >= 却没加步数上限。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b52">多指针旋转卡壳：同时维护上、右、左三个方向极值点</b><span class="icover" id="b53">覆盖：三指针旋转卡壳 / 向量还原顶点 / 复杂度对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b54">求覆盖平面点集的最小面积（或最小周长）外接矩形时，有一条核心几何定理：<b>最小外接矩形必有一条边与凸包的某条边完全重合</b>。因此只需枚举凸包每条底边 e<sub>i</sub> = H<sub>i</sub>H<sub>i+1</sub> 作为矩形底边，同时用三个单调指针同步维护凸包在底边方向上的三个极值点：<b>上指针 up</b>（叉积最大，决定矩形高度）、<b>右指针 r</b>（点积最大，决定右侧边界）、<b>左指针 l</b>（点积最小，决定左侧边界）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b55"><b>三指针同步 O(m) 扫描</b>：随着底边 e<sub>i</sub> 逆时针旋转，up、r、l 三个指针全部沿逆时针单调推进，总时间复杂度 O(n log n)（建凸包）+ O(m)（卡壳）；</li><li id="b56"><b>向量法无损还原四顶点</b>：令底边单位向量 u = e<sub>i</sub> / |e<sub>i</sub>|，左旋 90° 单位法向量 v = (-u<sub>y</sub>, u<sub>x</sub>)，四顶点直接由 H<sub>i</sub> 与投影长度 dr、dl、h 做线性组合得到，无需联立直线求交点。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b57">三指针防卡死推进骨架</div><pre id="b58"><code><span class="c">// 对第 i 条底边 e = H[ni] - H[i]，维护三指针 r、up、l</span>
+<span class="k">if</span> (r == i) r = ni;
+<span class="k">if</span> (up == i) up = ni;
+<span class="k">while</span> (<span class="f">dot</span>(e, H[<span class="f">nxt</span>(r)] - H[i]) &gt; <span class="f">dot</span>(e, H[r] - H[i]) + EPS) r = <span class="f">nxt</span>(r);
+<span class="k">while</span> (<span class="f">cross</span>(H[i], H[ni], H[<span class="f">nxt</span>(up)]) &gt; <span class="f">cross</span>(H[i], H[ni], H[up]) + EPS) up = <span class="f">nxt</span>(up);
+<span class="c">// 关键：保证 l 永远位于逆时针区间 [up, i] 内，防止钝角处卡死在底边右侧！</span>
+<span class="k">if</span> (i == <span class="n">0</span> || (l != i &amp;&amp; (l - i + m) % m &lt; (up - i + m) % m)) l = up;
+<span class="k">while</span> (<span class="f">dot</span>(e, H[<span class="f">nxt</span>(l)] - H[i]) &lt; <span class="f">dot</span>(e, H[l] - H[i]) - EPS) l = <span class="f">nxt</span>(l);</code></pre><figure class="dia dia-compare"><figcaption id="b59">O(n²) 暴力枚举 vs O(n) 旋转卡壳对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">O(n²) 暴力做法</div><ul><li id="b60">枚举每条底边后重新 O(m) 扫全凸包找最值</li><li id="b61">n = 5×10⁴ 且凸包接近圆时 m 可达数万，直接 TLE</li><li id="b62">求最大四边形枚举 4 点更是 O(m⁴)</li></ul></div><div class="dcmp r"><div class="dcmp-h">O(n) / O(m²) 旋转卡壳</div><ul><li id="b63">利用单峰与换边不回退，up / r / l 均摊 O(1)</li><li id="b64">建凸包 O(n log n) + 卡壳 O(m)，5×10⁴ 点秒过</li><li id="b65">最大四边形枚举对角线配双指针压到 O(m²)</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b66">最小矩形覆盖推导：贴边定理与左指针起步陷阱</b><span class="dcover" id="b67">覆盖：贴边定理 / 左指针递减段起步证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b68">问题：为什么最小面积外接矩形不会四条边都只斜着顶在四个孤立顶点上？又为什么左指针 l 不能和 r、up 一样从下标 1 起步？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b69">① 贴边定理（微旋扰动论证）</span></div><p id="b70">假设存在一个最小面积外接矩形，其四条边仅分别接触凸包的四个顶点（均不包含任何凸包边）。将这四条相互垂直的切线绕各自接触点同时旋转微小角度 θ，此时矩形的高与宽可写成关于 θ 的三角函数乘积 S(θ) = (A cos θ + B sin θ)(C cos θ + D sin θ)，化简为 k₁ + k₂ sin(2θ + φ) 形式。因为正弦函数在非极小值处的二阶导数不允许在平滑内部取严格局部极小（若在内部取极小，需满足特定驻点条件而其极小值必在区间端点达到，端点恰对应某条切线转到与凸包一条边重合）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b71">验证：对正三角形，任意斜放的外接矩形面积均大于某条边贴合三角形一底边的外接矩形面积。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b72">② 左指针 l 必须从 up 之后起步</span></div><p id="b73">沿逆时针绕凸包一圈，点积 dot(e<sub>i</sub>, H<sub>k</sub> - H<sub>i</sub>) 的变化规律是「从 H<sub>i</sub> 到 r 先单调递增，再从 r 经 up 到 l 单调递减，最后从 l 回 H<sub>i</sub> 再次递增」。若在 i = 0 时把 l 错从下标 0 或 1 起步，由于此时正处于递增段，循环条件 <code>dot(next) &lt; dot(cur)</code> 一开始就不成立，l 会当场卡死在右侧！必须把 l 置于递减段起点 up（并在后续换边时若 up 反超 l 也把 l 同步到 up）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b74">验证：取凸四边形 (0,0)→(4,0)→(5,2)→(-1,2)，底边 e₀=(4,0) 时点积依次为 0, 16, 20, -4；若 l 从 0 起步，dot(H₁)=16 &gt; dot(H₀)=0，循环不执行错得 l=0；从 up=2 起步则 dot(H₃)=-4 &lt; dot(H₂)=20，准确停在 l=3。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b75">结论：枚举凸包各底边并用三指针 up、r、l（保证 l 始终在 [up, i] 递减段内）即可在 O(m) 内找到精确的最小面积外接矩形。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b76"><div class="tq">在最小矩形覆盖中，如果只在 i == 0 时写了 l = up，而在后续 i > 0 换边时不做 l 落后于 up 的修正，有没有可能出 bug？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：在包含钝角顶点的特殊凸包上确实可能出 bug，因此在每次更新完 up 后都应检查 l 是否落后于 up。理由：假设在上一条底边时左极值点恰好紧挨着下一条底边的终点，切到新底边 e_i 后若该处夹角使得下一点在 e_i 方向上点积反而变大，而新的 up 已经向前跨过了旧的 l，那么旧 l 就落回了递增段；此时 while (dot(next) < dot(cur)) 会立刻终止导致 l 卡死。只需加一句判断：若 l != i 且 (l - i + m) % m < (up - i + m) % m 则令 l = up，既保持均摊 O(m) 又彻底根除此坑。常见错路：只记住 i == 0 时 l = up 而忽略换边后 up 反超 l 的极端构型。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b77">用法 · 三指针旋转卡壳落地：最小面积覆盖矩形与顶点还原</b><span class="cover" id="b78">覆盖：洛谷 P3187 / 三指针旋转卡壳</span></div><div class="walk-req"><b>需求</b><p id="b79">对应题目：<a href="https://www.luogu.com.cn/problem/P3187" target="_blank" rel="noopener">洛谷 P3187 [HNOI2007] 最小矩形覆盖</a> <span class="badge diff">省选-</span> —— 给定平面上 n ≤ 5×10⁴ 个实数点，求面积最小的覆盖矩形面积，并按「纵坐标最小（同 y 则横坐标最小）为起点、逆时针顺序」输出矩形 4 个顶点坐标（保留 5 位小数，禁止输出 -0.00000）。</p></div><div class="walk-step"><div class="ws-h" id="b80"><span class="ws-n">1</span> ① 投影算面积与单位向量还原四顶点</div><div class="cap" id="b81">单位向量线性组合还原逆时针四顶点</div><pre id="b82"><code><span class="k">double</span> len = <span class="f">hypot</span>(e.x, e.y);
+Pt u = {e.x / len, e.y / len};        <span class="c">// 底边单位方向向量</span>
+Pt v = {-u.y, u.x};                   <span class="c">// 左旋 90° 单位法向量</span>
+<span class="k">double</span> dr = <span class="f">dot</span>(u, H[r] - H[i]);
+<span class="k">double</span> dl = <span class="f">dot</span>(u, H[l] - H[i]);
+<span class="k">double</span> h  = <span class="f">cross</span>(u, H[up] - H[i]);   <span class="c">// 等价于 dot(v, H[up] - H[i])</span>
+<span class="k">double</span> area = (dr - dl) * h;
+<span class="k">if</span> (area &lt; bestArea) {
+    bestArea = area;
+    bestRect[<span class="n">0</span>] = H[i] + u * dr;
+    bestRect[<span class="n">1</span>] = bestRect[<span class="n">0</span>] + v * h;
+    bestRect[<span class="n">2</span>] = H[i] + u * dl + v * h;
+    bestRect[<span class="n">3</span>] = H[i] + u * dl;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b83">由 H[i] 沿 u 走 dr 到右下角、沿 v 走 h 到右上角、沿 u 走 dl 再沿 v 走 h 到左上角、沿 u 走 dl 到左下角，天然构成严格逆时针的 4 个矩形顶点。</p></div></div><div class="walk-step"><div class="ws-h" id="b84"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b85">完整可编译代码（C++17）</div><pre id="b86"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+
+<span class="k">struct</span> Pt {
+    <span class="k">double</span> x, y;
+    Pt <span class="k">operator</span>+(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> { <span class="k">return</span> {x + o.x, y + o.y}; }
+    Pt <span class="k">operator</span>-(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> { <span class="k">return</span> {x - o.x, y - o.y}; }
+    Pt <span class="k">operator</span>*(<span class="k">double</span> k) <span class="k">const</span> { <span class="k">return</span> {x * k, y * k}; }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (<span class="f">fabs</span>(x - o.x) &gt; EPS) <span class="k">return</span> x &lt; o.x;
+        <span class="k">return</span> y &lt; o.y;
+    }
+};
+
+<span class="k">double</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">double</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;o, <span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> <span class="f">cross</span>(a - o, b - o); }
+<span class="k">double</span> <span class="f">dot</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+<span class="k">double</span> <span class="f">clean</span>(<span class="k">double</span> v) { <span class="k">return</span> <span class="f">fabs</span>(v) &lt; <span class="n">1e</span>-<span class="n">8</span> ? <span class="n">0.0</span> : v; }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;Pt&gt; <span class="f">p</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; p[i].x &gt;&gt; p[i].y;
+    <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>());
+    <span class="k">vector</span>&lt;Pt&gt; pts;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;q : p) {
+        <span class="k">if</span> (pts.<span class="k">empty</span>() || <span class="f">fabs</span>(q.x - pts.<span class="f">back</span>().x) &gt; EPS || <span class="f">fabs</span>(q.y - pts.<span class="f">back</span>().y) &gt; EPS)
+            pts.<span class="k">push_back</span>(q);
+    }
+    n = (<span class="k">int</span>)pts.<span class="k">size</span>();
+    <span class="k">vector</span>&lt;Pt&gt; H;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">while</span> (H.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), pts[i]) &lt;= EPS) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(pts[i]);
+    }
+    <span class="k">int</span> lower_sz = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">while</span> ((<span class="k">int</span>)H.<span class="k">size</span>() &gt; lower_sz &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), pts[i]) &lt;= EPS) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(pts[i]);
+    }
+    H.<span class="k">pop_back</span>();
+
+    <span class="k">int</span> m = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">auto</span> nxt = [&amp;](<span class="k">int</span> k) { <span class="k">return</span> k + <span class="n">1</span> == m ? <span class="n">0</span> : k + <span class="n">1</span>; };
+    <span class="k">double</span> bestArea = <span class="n">1e30</span>;
+    array&lt;Pt, <span class="n">4</span>&gt; bestRect;
+
+    <span class="k">int</span> r = <span class="n">1</span>, up = <span class="n">1</span>, l = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> ni = <span class="f">nxt</span>(i);
+        Pt e = H[ni] - H[i];
+        <span class="k">if</span> (r == i) r = ni;
+        <span class="k">if</span> (up == i) up = ni;
+        <span class="k">while</span> (<span class="f">dot</span>(e, H[<span class="f">nxt</span>(r)] - H[i]) &gt; <span class="f">dot</span>(e, H[r] - H[i]) + EPS) r = <span class="f">nxt</span>(r);
+        <span class="k">while</span> (<span class="f">cross</span>(H[i], H[ni], H[<span class="f">nxt</span>(up)]) &gt; <span class="f">cross</span>(H[i], H[ni], H[up]) + EPS) up = <span class="f">nxt</span>(up);
+        <span class="k">if</span> (i == <span class="n">0</span> || (l != i &amp;&amp; (l - i + m) % m &lt; (up - i + m) % m)) l = up;
+        <span class="k">while</span> (<span class="f">dot</span>(e, H[<span class="f">nxt</span>(l)] - H[i]) &lt; <span class="f">dot</span>(e, H[l] - H[i]) - EPS) l = <span class="f">nxt</span>(l);
+
+        <span class="k">double</span> len = <span class="f">hypot</span>(e.x, e.y);
+        Pt u = {e.x / len, e.y / len};
+        Pt v = {-u.y, u.x};
+        <span class="k">double</span> dr = <span class="f">dot</span>(u, H[r] - H[i]);
+        <span class="k">double</span> dl = <span class="f">dot</span>(u, H[l] - H[i]);
+        <span class="k">double</span> h = <span class="f">cross</span>(u, H[up] - H[i]);
+        <span class="k">double</span> area = (dr - dl) * h;
+        <span class="k">if</span> (area &lt; bestArea) {
+            bestArea = area;
+            bestRect[<span class="n">0</span>] = H[i] + u * dr;
+            bestRect[<span class="n">1</span>] = bestRect[<span class="n">0</span>] + v * h;
+            bestRect[<span class="n">2</span>] = H[i] + u * dl + v * h;
+            bestRect[<span class="n">3</span>] = H[i] + u * dl;
+        }
+    }
+
+    <span class="k">int</span> st = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; <span class="n">4</span>; ++k) {
+        <span class="k">if</span> (bestRect[k].y &lt; bestRect[st].y - <span class="n">1e</span>-<span class="n">8</span> ||
+            (<span class="f">fabs</span>(bestRect[k].y - bestRect[st].y) &lt;= <span class="n">1e</span>-<span class="n">8</span> &amp;&amp; bestRect[k].x &lt; bestRect[st].x)) {
+            st = k;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">5</span>) &lt;&lt; <span class="f">clean</span>(bestArea) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+        Pt c = bestRect[(st + k) % <span class="n">4</span>];
+        <span class="k">cout</span> &lt;&lt; <span class="f">clean</span>(c.x) &lt;&lt; <span class="s">' '</span> &lt;&lt; <span class="f">clean</span>(c.y) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b87">总复杂度 O(n log n)，空间 O(n)；输出前用 clean() 清洗 [-1e-8, 1e-8] 内的极小负数，彻底避免输出 -0.00000 导致评测判错。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b88">竞赛用法：最小面积/周长外接矩形只需将 area 改为 2 * (dr - dl + h) 即可共用同一套三指针模板；高危坑是左指针起步位置与输出 -0.00000。</p><div class="tags" id="b89"><span>模型：最小矩形覆盖</span> <span>O(n log n)</span> <span>坑：左指针起步与-0.00000</span></div></div></div><div class="box warn"><div class="t" id="b90">这一节最容易犯的 4 个错</div><p id="b91"><b>错 1（凸包未踢干净共线点）：</b>建凸包时把弹栈条件写成严格 <code>&lt; 0</code> 保留了边上共线点，导致后续旋转卡壳把相邻共线点当成拐角边，容易漏算最值或死循环。</p><p id="b92"><b>错 2（忘判 m ≤ 2 的共线退化）：</b>当全部输入点共线或重合时凸包只剩 1~2 个顶点，不特判直接进卡壳循环会导致下标越界或漏算距离。</p><p id="b93"><b>错 3（最小矩形覆盖左指针 l 卡死）：</b>把 l 初始化在 0 或 1 而不是从 up 起步，或在换边后未处理 up 超过 l 的情况，导致 l 停留在点积递增段上求出错误宽度。</p><p id="b94"><b>错 4（实数输出未洗掉 -0.00000）：</b>浮点算出的极小负数如 <code>-1e-13</code> 保留 5 位小数会打印成 <code>-0.00000</code>，在严格字符比对的评测机上会直接判 WA。</p></div><div class="reproduce"><div class="rt" id="b95">自己动手复现</div><p id="b96">关闭页面独立默写 P1452（整点凸包直径）与 P3187（三指针最小矩形覆盖），用随机点集、全共线点集与正多边形点集和 O(n²) 暴力程序对拍 500 组。</p><p id="b97">把 P3187 的目标从最小面积改成最小周长外接矩形，观察代码里只需要改动哪一行表达式。</p></div><div class="mathcard"><div class="mt" id="b98">数学补给 · 数学补给：多指针卡壳均摊 O(m) 势能与数值稳定性分析</div><p id="b99">设凸包有 m 个顶点，在旋转卡壳主循环中，记某个极值指针（如 up、r 或 l）自起点以来走过的累计步数（不取模的逻辑下标）为 Φ。每次内层 <code>while</code> 循环执行一次，Φ 严格加 1；由于底边旋转满一圈 360° 时，支撑切线的法向量同样恰好旋转 360°，极值指针绕凸包一圈即可回到起始方向，因此 Φ 的终值不超过 2m。三个指针合计推进次数不超过 6m，主循环严格为 O(m)。</p><p id="b100">数值稳定性方面：求矩形四顶点时，相比先算出四条支撑直线再两两联立求交点（容易在垂直/水平边处出现斜率无穷大或除零），采用单位方向向量 u 与单位法向量 v 做线性组合 <code>H[i] + u * dr + v * h</code> 只需对底边长度做一次除法 <code>len = hypot(e.x, e.y)</code>，彻底消除垂直边特判，且相对误差被控制在 10⁻¹⁴ 量级。</p></div><div class="box tip"><div class="t" id="b101">自测：能全部回答再进下一节</div><ul><li id="b102">能从凸包极角单调性出发，讲清对踵点高度单峰性与换边不回退原理。</li><li id="b103">能不看模板默写整点版 Andrew 凸包 + 旋转卡壳（含 m ≤ 2 特判与平行对边处理）。</li><li id="b104">能独立写出三指针最小矩形覆盖，并说明为何左指针 l 必须维持在 [up, i] 区间内。</li></ul></div><div class="challenge"><div class="ct" id="b105">挑战题 · [HNOI2007] 最小矩形覆盖</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b106">洛谷 P3187</span><span class="badge diff">省选-</span><a href="https://www.luogu.com.cn/problem/P3187" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b107">给定平面上 n ≤ 5×10⁴ 个点的实数坐标，求能够覆盖所有点的面积最小的矩形，输出最小面积（保留 5 位小数），并从纵坐标最小（相同时横坐标最小）的顶点开始按逆时针顺序输出矩形 4 个顶点坐标。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b108">任意覆盖点集的矩形必然也覆盖点集的凸包；结合贴边定理，如何只需 O(m) 枚举凸包每条底边并维护高、右边界、左边界？</p><p id="b109">把矩形 4 个顶点按逆时针顺序存好后，如何选出起点索引并避免浮点输出 -0.00000？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b110">先去重并求严格逆时针凸包 H[0..m-1]（实数比较统一带 EPS = 1e-9）。</p><p id="b111">枚举底边 e = H[i+1] - H[i]，用三指针同步单调推进右极值点 r（点积最大）、上极值点 up（叉积最大）与左极值点 l（点积最小，始终保证落在 [up, i] 区间内）。</p><p id="b112">用底边单位向量 u 与法向量 v 直接线性组合算出最小面积矩形的 4 个逆时针顶点，找到最小 y（同 y 取最小 x）的起点循环输出并清洗 -0.00000。总复杂度 O(n log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b113">参考代码</div><pre id="b114"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+
+<span class="k">struct</span> Pt {
+    <span class="k">double</span> x, y;
+    Pt <span class="k">operator</span>+(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> { <span class="k">return</span> {x + o.x, y + o.y}; }
+    Pt <span class="k">operator</span>-(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> { <span class="k">return</span> {x - o.x, y - o.y}; }
+    Pt <span class="k">operator</span>*(<span class="k">double</span> k) <span class="k">const</span> { <span class="k">return</span> {x * k, y * k}; }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (<span class="f">fabs</span>(x - o.x) &gt; EPS) <span class="k">return</span> x &lt; o.x;
+        <span class="k">return</span> y &lt; o.y;
+    }
+};
+
+<span class="k">double</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">double</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;o, <span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> <span class="f">cross</span>(a - o, b - o); }
+<span class="k">double</span> <span class="f">dot</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+<span class="k">double</span> <span class="f">fix0</span>(<span class="k">double</span> v) { <span class="k">return</span> <span class="f">fabs</span>(v) &lt; <span class="n">1e</span>-<span class="n">8</span> ? <span class="n">0.0</span> : v; }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;Pt&gt; <span class="f">raw</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; raw[i].x &gt;&gt; raw[i].y;
+    <span class="k">sort</span>(raw.<span class="k">begin</span>(), raw.<span class="k">end</span>());
+    <span class="k">vector</span>&lt;Pt&gt; pts;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;q : raw) {
+        <span class="k">if</span> (pts.<span class="k">empty</span>() || <span class="f">fabs</span>(q.x - pts.<span class="f">back</span>().x) &gt; EPS || <span class="f">fabs</span>(q.y - pts.<span class="f">back</span>().y) &gt; EPS)
+            pts.<span class="k">push_back</span>(q);
+    }
+    n = (<span class="k">int</span>)pts.<span class="k">size</span>();
+    <span class="k">vector</span>&lt;Pt&gt; H;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">while</span> (H.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), pts[i]) &lt;= EPS) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(pts[i]);
+    }
+    <span class="k">int</span> lower_sz = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">while</span> ((<span class="k">int</span>)H.<span class="k">size</span>() &gt; lower_sz &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), pts[i]) &lt;= EPS) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(pts[i]);
+    }
+    H.<span class="k">pop_back</span>();
+
+    <span class="k">int</span> m = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">auto</span> nxt = [&amp;](<span class="k">int</span> k) { <span class="k">return</span> k + <span class="n">1</span> == m ? <span class="n">0</span> : k + <span class="n">1</span>; };
+    <span class="k">double</span> ansArea = <span class="n">1e30</span>;
+    array&lt;Pt, <span class="n">4</span>&gt; rect;
+    <span class="k">int</span> r = <span class="n">1</span>, up = <span class="n">1</span>, l = <span class="n">1</span>;
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> ni = <span class="f">nxt</span>(i);
+        Pt e = H[ni] - H[i];
+        <span class="k">if</span> (r == i) r = ni;
+        <span class="k">if</span> (up == i) up = ni;
+        <span class="k">while</span> (<span class="f">dot</span>(e, H[<span class="f">nxt</span>(r)] - H[i]) &gt; <span class="f">dot</span>(e, H[r] - H[i]) + EPS) r = <span class="f">nxt</span>(r);
+        <span class="k">while</span> (<span class="f">cross</span>(H[i], H[ni], H[<span class="f">nxt</span>(up)]) &gt; <span class="f">cross</span>(H[i], H[ni], H[up]) + EPS) up = <span class="f">nxt</span>(up);
+        <span class="k">if</span> (i == <span class="n">0</span> || (l != i &amp;&amp; (l - i + m) % m &lt; (up - i + m) % m)) l = up;
+        <span class="k">while</span> (<span class="f">dot</span>(e, H[<span class="f">nxt</span>(l)] - H[i]) &lt; <span class="f">dot</span>(e, H[l] - H[i]) - EPS) l = <span class="f">nxt</span>(l);
+
+        <span class="k">double</span> len = <span class="f">hypot</span>(e.x, e.y);
+        Pt u = {e.x / len, e.y / len};
+        Pt v = {-u.y, u.x};
+        <span class="k">double</span> dr = <span class="f">dot</span>(u, H[r] - H[i]);
+        <span class="k">double</span> dl = <span class="f">dot</span>(u, H[l] - H[i]);
+        <span class="k">double</span> h = <span class="f">cross</span>(u, H[up] - H[i]);
+        <span class="k">double</span> area = (dr - dl) * h;
+        <span class="k">if</span> (area &lt; ansArea) {
+            ansArea = area;
+            rect[<span class="n">0</span>] = H[i] + u * dr;
+            rect[<span class="n">1</span>] = rect[<span class="n">0</span>] + v * h;
+            rect[<span class="n">2</span>] = H[i] + u * dl + v * h;
+            rect[<span class="n">3</span>] = H[i] + u * dl;
+        }
+    }
+
+    <span class="k">int</span> st = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; <span class="n">4</span>; ++k) {
+        <span class="k">if</span> (rect[k].y &lt; rect[st].y - <span class="n">1e</span>-<span class="n">8</span> ||
+            (<span class="f">fabs</span>(rect[k].y - rect[st].y) &lt;= <span class="n">1e</span>-<span class="n">8</span> &amp;&amp; rect[k].x &lt; rect[st].x)) {
+            st = k;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">5</span>) &lt;&lt; <span class="f">fix0</span>(ansArea) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">4</span>; ++k) {
+        Pt c = rect[(st + k) % <span class="n">4</span>];
+        <span class="k">cout</span> &lt;&lt; <span class="f">fix0</span>(c.x) &lt;&lt; <span class="s">' '</span> &lt;&lt; <span class="f">fix0</span>(c.y) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b115">关键片段拆解</div><table class="lines"><thead><tr><th id="b116">片段</th><th id="b117">作用</th></tr></thead><tbody><tr><td id="b118"><code>if (i == 0 || (l != i &amp;&amp; (l - i + m) % m &lt; (up - i + m) % m)) l = up;</code></td><td id="b119">确保左指针 l 始终从递减段 [up, i] 开始推进，杜绝在钝角顶点处卡死。</td></tr><tr><td id="b120"><code>fix0(v)</code></td><td id="b121">当坐标在零附近带微小负误差时强制归 0.0，避免输出 -0.00000。</td></tr></tbody></table><div class="box warn"><div class="t" id="b122">这题最容易错的地方</div><ul><li id="b123">比较矩形起点纵坐标时必须带 1e-8 容差，避免本应相同的 y 值因浮点误差把更靠右的点选成起点。</li><li id="b124">实数建凸包时输入可能含重复点，sort 后务必按 EPS 去重。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b125">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b126">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b127">挑战 2 · [SCOI2007] 最大土地面积</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b128">洛谷 P4166</span><span class="badge diff">提高+</span><a href="https://www.luogu.com.cn/problem/P4166" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b129">平面上给出 n ≤ 2000 个点的实数坐标，从中选出 4 个点作为顶点组成面积最大的四边形，输出最大面积（保留 3 位小数）。</p></div><div class="cap" id="b130">样例</div><div class="csample">输入：
+5
+0.000 0.000
+1.000 2.000
+1.000 0.000
+0.000 1.000
+1.000 1.000
+
+输出：
+1.500</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b131">当凸包顶点数 m ≥ 4 时，最大四边形的四个顶点一定都在凸包上；若枚举一条对角线 (H[i], H[j])，两侧面积最大的三角形顶点如何随 j 单调推进？</p><p id="b132">如果所有点建完凸包后恰好只有 m = 3 个顶点（其余点都在三角形内部），怎样 O(n) 算出最大凹四边形的面积？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b133">首先求出严格逆时针凸包 H[0..m-1]。若 m < 3 则最大面积为 0；若 m == 3，最大四边形为凹四边形，用大三角形面积减去内部某点与三角形三边构成的最小三角形面积即可 O(n) 特判。</p><p id="b134">当 m ≥ 4 时，最优四边形的 4 个顶点必全在凸包上。枚举对角线起点 i（0 ≤ i < m），再令对角线终点 j 沿逆时针从 i + 2 推进到 i + m - 2；同时在对角线右侧区间 (i, j) 维护指针 a、在左侧区间 (j, i) 维护指针 b。</p><p id="b135">固定 i 随着 j 逆时针移动时，使 ΔH[i]H[j]H[a] 与 ΔH[i]H[j]H[b] 面积最大的指针 a、b 均单调不回退，每个 i 耗时 O(m)，总复杂度 O(n log n + m²)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b136">参考代码</div><pre id="b137"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+
+<span class="k">struct</span> Pt {
+    <span class="k">double</span> x, y;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Pt &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (<span class="f">fabs</span>(x - o.x) &gt; EPS) <span class="k">return</span> x &lt; o.x;
+        <span class="k">return</span> y &lt; o.y;
+    }
+};
+
+<span class="k">double</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;o, <span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+    <span class="k">return</span> (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;Pt&gt; <span class="f">raw</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; raw[i].x &gt;&gt; raw[i].y;
+    <span class="k">sort</span>(raw.<span class="k">begin</span>(), raw.<span class="k">end</span>());
+    <span class="k">vector</span>&lt;Pt&gt; pts;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;q : raw) {
+        <span class="k">if</span> (pts.<span class="k">empty</span>() || <span class="f">fabs</span>(q.x - pts.<span class="f">back</span>().x) &gt; EPS || <span class="f">fabs</span>(q.y - pts.<span class="f">back</span>().y) &gt; EPS)
+            pts.<span class="k">push_back</span>(q);
+    }
+    <span class="k">int</span> k = (<span class="k">int</span>)pts.<span class="k">size</span>();
+    <span class="k">vector</span>&lt;Pt&gt; H;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) {
+        <span class="k">while</span> (H.<span class="k">size</span>() &gt;= <span class="n">2</span> &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), pts[i]) &lt;= EPS) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(pts[i]);
+    }
+    <span class="k">int</span> lower_sz = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = k - <span class="n">2</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">while</span> ((<span class="k">int</span>)H.<span class="k">size</span>() &gt; lower_sz &amp;&amp; <span class="f">cross</span>(H[H.<span class="k">size</span>() - <span class="n">2</span>], H.<span class="f">back</span>(), pts[i]) &lt;= EPS) H.<span class="k">pop_back</span>();
+        H.<span class="k">push_back</span>(pts[i]);
+    }
+    <span class="k">if</span> (!H.<span class="k">empty</span>()) H.<span class="k">pop_back</span>();
+
+    <span class="k">int</span> m = (<span class="k">int</span>)H.<span class="k">size</span>();
+    <span class="k">double</span> ans2 = <span class="n">0.0</span>;
+    <span class="k">if</span> (m == <span class="n">3</span>) {
+        <span class="k">double</span> tri2 = <span class="f">fabs</span>(<span class="f">cross</span>(H[<span class="n">0</span>], H[<span class="n">1</span>], H[<span class="n">2</span>]));
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;q : pts) {
+            <span class="k">bool</span> isVertex = <span class="k">false</span>;
+            <span class="k">for</span> (<span class="k">int</span> t = <span class="n">0</span>; t &lt; <span class="n">3</span>; ++t)
+                <span class="k">if</span> (<span class="f">fabs</span>(q.x - H[t].x) &lt;= EPS &amp;&amp; <span class="f">fabs</span>(q.y - H[t].y) &lt;= EPS) isVertex = <span class="k">true</span>;
+            <span class="k">if</span> (isVertex) <span class="k">continue</span>;
+            <span class="k">double</span> mn = <span class="k">min</span>({<span class="f">fabs</span>(<span class="f">cross</span>(q, H[<span class="n">0</span>], H[<span class="n">1</span>])),
+                             <span class="f">fabs</span>(<span class="f">cross</span>(q, H[<span class="n">1</span>], H[<span class="n">2</span>])),
+                             <span class="f">fabs</span>(<span class="f">cross</span>(q, H[<span class="n">2</span>], H[<span class="n">0</span>]))});
+            ans2 = <span class="k">max</span>(ans2, tri2 - mn);
+        }
+    } <span class="k">else</span> <span class="k">if</span> (m &gt;= <span class="n">4</span>) {
+        <span class="k">auto</span> nxt = [&amp;](<span class="k">int</span> idx) { <span class="k">return</span> idx + <span class="n">1</span> == m ? <span class="n">0</span> : idx + <span class="n">1</span>; };
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">int</span> a = <span class="f">nxt</span>(i);
+            <span class="k">int</span> b = (i + <span class="n">3</span>) % m;
+            <span class="k">for</span> (<span class="k">int</span> step = <span class="n">2</span>; step &lt;= m - <span class="n">2</span>; ++step) {
+                <span class="k">int</span> j = (i + step) % m;
+                <span class="k">if</span> (b == j) b = <span class="f">nxt</span>(j);
+                <span class="k">while</span> (<span class="f">nxt</span>(a) != j &amp;&amp; <span class="f">fabs</span>(<span class="f">cross</span>(H[i], H[j], H[<span class="f">nxt</span>(a)])) &gt;= <span class="f">fabs</span>(<span class="f">cross</span>(H[i], H[j], H[a])))
+                    a = <span class="f">nxt</span>(a);
+                <span class="k">while</span> (<span class="f">nxt</span>(b) != i &amp;&amp; <span class="f">fabs</span>(<span class="f">cross</span>(H[i], H[j], H[<span class="f">nxt</span>(b)])) &gt;= <span class="f">fabs</span>(<span class="f">cross</span>(H[i], H[j], H[b])))
+                    b = <span class="f">nxt</span>(b);
+                ans2 = <span class="k">max</span>(ans2, <span class="f">fabs</span>(<span class="f">cross</span>(H[i], H[j], H[a])) + <span class="f">fabs</span>(<span class="f">cross</span>(H[i], H[j], H[b])));
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">3</span>) &lt;&lt; ans2 / <span class="n">2.0</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b138">关键片段拆解</div><table class="lines"><thead><tr><th id="b139">片段</th><th id="b140">作用</th></tr></thead><tbody><tr><td id="b141"><code>while (nxt(a) != j &amp;&amp; fabs(cross(...)) &gt;= fabs(cross(...)))</code></td><td id="b142">固定对角线起点 i 后，随着终点 j 逆时针移动，两侧最大面积顶点 a、b 单调推进且受 nxt(a) != j 与 nxt(b) != i 保护不会越界。</td></tr><tr><td id="b143"><code>if (m == 3) ... tri2 - mn</code></td><td id="b144">若所有点被包含在 3 个凸包顶点构成的三角形内，任选一个内部点挖去最小边三角形即得最大凹四边形面积。</td></tr></tbody></table><div class="box warn"><div class="t" id="b145">这题最容易错的地方</div><ul><li id="b146">不要漏掉 m == 3 的退化凹四边形特判；当 n ≥ 4 且凸包恰好是三角形时，答案并非 0。</li><li id="b147">外层枚举对角线 j 的推进过程中，如果 b 恰好停在 j 处，必须先将 b 推进到 nxt(j) 保证四顶点互不重合。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b148">延伸阅读 / 参考</div><ul><li id="b149">OI Wiki：旋转卡壳</li><li id="b150">《算法竞赛进阶指南》计算几何章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握严格凸包上的旋转卡壳单调性证明，以及单指针求凸包直径、三指针求最小矩形覆盖与双指针求最大四边形面积的完整实现。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 旋转卡壳（Rotating Calipers）：用单调指针线性扫遍凸包对踵点</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 旋转卡壳单调性推导：为什么点到边的距离在凸包上是单峰且指针不回退</a><a class="rt-i lv1" href="#b33" data-t="b33">落地 · 旋转卡壳落地：平面最远点对（凸包直径）</a><a class="rt-i lv1" href="#b52" data-t="b52">说明 · 多指针旋转卡壳：同时维护上、右、左三个方向极值点</a><a class="rt-i lv1" href="#b66" data-t="b66">推导 · 最小矩形覆盖推导：贴边定理与左指针起步陷阱</a><a class="rt-i lv1" href="#b77" data-t="b77">落地 · 用法 · 三指针旋转卡壳落地：最小面积覆盖矩形与顶点还原</a><a class="rt-i lv2" href="#b90" data-t="b90">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b95" data-t="b95">自己动手复现</a><a class="rt-i lv1" href="#b98" data-t="b98">数学补给 · 数学补给：多指针卡壳均摊 O(m) 势能与数值稳定性分析</a><a class="rt-i lv2" href="#b101" data-t="b101">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b105" data-t="b105">挑战题 · [HNOI2007] 最小矩形覆盖</a><a class="rt-i lv1" href="#b127" data-t="b127">挑战 2 · [SCOI2007] 最大土地面积</a><a class="rt-i lv2" href="#b148" data-t="b148">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="145.html">← 145 平面几何基础深化：直线、线段相交、多边形与 Pick 定理</a><a href="147.html">147 半平面交 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

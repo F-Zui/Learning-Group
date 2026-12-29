@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>特殊生成树与生成树计数（最优比率生成树与 Matrix-Tree） · 算竞教程</title>
+<meta name="description" content="掌握 0/1 分数规划求解最优比率生成树，以及基尔霍夫矩阵与辗转相除高斯消元实现无向/有向图生成树计数。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="73" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 73 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>73 · 特殊生成树与生成树计数（最优比率生成树与 Matrix-Tree）</h1><div class="sub" id="b0">掌握 0/1 分数规划求解最优比率生成树，以及基尔霍夫矩阵与辗转相除高斯消元实现无向/有向图生成树计数。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 85 分钟</span><span>最优比率生成树</span><span>Matrix-Tree</span><span>基尔霍夫矩阵</span></div><p id="b1">常规最小生成树只优化单一的边权和，但竞赛中常出现两类更高阶的生成树问题：一类是每条边带双属性，要求最大化或最小化<b>两个和的比值</b>（最优比率生成树）；另一类不再问最值，而是问一张图一共有<b>多少棵不同的生成树</b>，甚至所有生成树边权乘积之和（Matrix-Tree 定理）。本节分两块打通「0/1 分数规划 + MST」与「基尔霍夫矩阵 + 模下高斯消元」。</p><div class="quote" id="b2">最优比率生成树靠 0/1 分数规划把分式目标压成单边权 MST 判定；生成树计数靠 Matrix-Tree 定理把图论组合计数压成一次 O(n<sup>3</sup>) 行列式计算。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">最优比率生成树：0/1 分数规划与 MST 的结合</b><span class="icover" id="b4">覆盖：0/1 分数规划 / 最优比率生成树框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">给定连通无向图，每条边 e 带有两个权值 (a<sub>e</sub>, b<sub>e</sub>)（通常 b<sub>e</sub> &gt; 0），要求选一棵生成树 T，使比值 <code>∑a<sub>e</sub> / ∑b<sub>e</sub></code> 最小（或使利润率 <code>(F − ∑c<sub>e</sub>) / ∑t<sub>e</sub></code> 最大）。这类在可行结构集合上求线性比值极值的问题称为<b>0/1 分数规划</b>，当可行集合是「所有生成树」时即为最优比率生成树。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>二分答案 + MST</b>：枚举目标比值 <code>mid</code>，去分母线性化后给每条边赋新权 <code>w(e) = a<sub>e</sub> − mid · b<sub>e</sub></code>（或 <code>c<sub>e</sub> + mid · t<sub>e</sub></code>），跑一次 Kruskal 或 Prim 判断最小生成树权和是否满足阈值；</li><li id="b7"><b>Dinkelbach 迭代</b>：从初值 <code>mid</code> 出发，每次求出当前边权下的 MST，把该树的真实比值直接赋给下一轮 <code>mid</code>，直到收敛，通常 5~8 轮即可达到高精度；</li><li id="b8"><b>时间复杂度</b>：稀疏图 <b>O(m log m · log(V / eps))</b>，稠密完全图配朴素 Prim 为 <b>O(n<sup>2</sup> · log(V / eps))</b>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">0/1 分数规划二分判定骨架</div><pre id="b10"><code><span class="c">// 判定是否存在生成树满足 (F - sum c_i) / sum t_i &gt;= mid</span>
+<span class="c">// 等价于 min_T sum (c_i + mid * t_i) &lt;= F</span>
+<span class="k">bool</span> <span class="f">check</span>(<span class="k">double</span> mid) {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+        e[i].val = e[i].c + mid * e[i].t;
+    <span class="c">// 对 e[1..m] 按 val 升序跑 Kruskal，得到最小生成树权和 sum</span>
+    <span class="k">return</span> sum &lt;= F + <span class="n">1e</span>-<span class="n">12</span>;
+}</code></pre><table><thead><tr><th id="b11">模型目标</th><th id="b12">线性化新边权 w(e)</th><th id="b13">check(mid) 判定条件</th></tr></thead><tbody><tr><td id="b14">min (∑a_e / ∑b_e)</td><td id="b15">a_e − mid · b_e</td><td id="b16">MST 权和 ≤ 0（可行则调小 r = mid）</td></tr><tr><td id="b17">max (∑a_e / ∑b_e)</td><td id="b18">a_e − mid · b_e</td><td id="b19">最大生成树权和 ≥ 0（可行则调大 l = mid）</td></tr><tr><td id="b20">max (F − ∑c_e) / ∑t_e</td><td id="b21">c_e + mid · t_e</td><td id="b22">MST 权和 ≤ F（可行则调大 l = mid）</td></tr></tbody></table><figure class="dia dia-steps"><figcaption id="b23">最优比率生成树二分判定三阶段</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>去分母线性化得新边权 w(e)</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>按 w(e) 跑一次 MST（稀疏 Kruskal / 稠密 Prim）</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>比较 MST 权和与阈值，折半收缩 [l, r]</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b24"><div class="tq">求 min(∑a_e / ∑b_e) 时，给每条边赋新权 a_e - mid * b_e 后只看最小生成树权和是否 <= 0，为什么不需要枚举树中选了多少条边？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：生成树的边数天然固定为 n - 1，且判定条件只关心「是否存在一棵树使线性权和 <= 0」，等价于最小值 <= 0。理由：存在树 T 满足 ∑a_e / ∑b_e <= mid，因为 ∑b_e > 0，移项等价于存在树 T 满足 ∑(a_e - mid * b_e) <= 0，而「存在某棵树权和 <= 0」与「权和最小的生成树 <= 0」完全充要。常见错路：试图直接按单边比值 a_e / b_e 贪心排序，这是错的，因为分子分母之和的比值不满足局部贪心最优子结构。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b25">分式目标的单调性与 Dinkelbach 迭代收敛原理</b><span class="dcover" id="b26">覆盖：单边比值反例 / 单调性与精度控制</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b27">问题：为什么不能直接按单条边的比值 a<sub>e</sub> / b<sub>e</sub> 排序跑 Kruskal，而必须引入参数 mid 做二分或迭代？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b28">① 反例破除单边比值贪心 &amp; 线性化单调性</span></div><p id="b29">构造 3 点 3 边三角形：e<sub>1</sub>=(1,100) 比值 0.01，e<sub>2</sub>=(2,2) 比值 1.0，e<sub>3</sub>=(10,20) 比值 0.5。按单边比值会选 e<sub>1</sub>+e<sub>3</sub> 得 (1+10)/(100+20)=11/120≈0.0917；但改选 e<sub>1</sub>+e<sub>2</sub> 得 (1+2)/(100+2)=3/102≈0.0294 更小！因为不同边的分母权重相差悬殊。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：令 g(mid) = min<sub>T</sub> ∑(a<sub>e</sub> − mid · b<sub>e</sub>)。由于每条边的 b<sub>e</sub> &gt; 0，对任意固定生成树 T，线性函数 ∑a<sub>e</sub> − mid · ∑b<sub>e</sub> 严格递减，故有限个严格递减函数的下包络 g(mid) 也严格单调递减，零点唯一，满足实数二分充要条件。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b31">② 实数二分的边界与 Dinkelbach 迭代</span></div><p id="b32">对于形如 max (F − ∑c<sub>e</sub>) / ∑t<sub>e</sub> 的利润率问题，先用 <code>mid = 0</code> 检验：若即使 <code>mid = 0</code> 也无法满足 <code>min ∑c<sub>e</sub> ≤ F</code>，说明连预算 F 都盖不住最低造价，答案直接为 0。实数二分应固定循环 60~80 次而非用 <code>while (r - l &gt; eps)</code>，彻底杜绝浮点精度导致的死循环。若时间紧，也可用 Dinkelbach 迭代：令 <code>mid' = (F − ∑c<sub>e</sub>) / ∑t<sub>e</sub></code> 直接跳到当前 MST 的真实比值，收敛通常只需个位数轮次。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：初始区间宽度 10<sup>9</sup>，二分 70 次后区间缩至 10<sup>9</sup> / 2<sup>70</sup> &lt; 10<sup>−12</sup>，足以保证小数点后 4~6 位完全精确。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b34">结论：分式目标在 b<sub>e</sub> &gt; 0 下与线性化 MST 判定完全等价且严格单调，固定轮数实数二分 + MST 即可稳定求解最优比率生成树。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b35">最优比率生成树落地：预算约束下最大化单位时间收益</b><span class="cover" id="b36">覆盖：洛谷 P4951 / 最优比率生成树模板</span></div><div class="walk-req"><b>需求</b><p id="b37">例题 · [USACO01OPEN] Earthquake · <a href="https://www.luogu.com.cn/problem/P4951" target="_blank" rel="noopener">洛谷 P4951</a> <span class="badge diff">提高+/省选-</span> —— n ≤ 400 个农场、m ≤ 10<sup>4</sup> 条可选道路，每条路造价 c<sub>i</sub>、耗时 t<sub>i</sub>，总预算 F ≤ 2×10<sup>9</sup>。求修建一棵生成树使 <code>(F − ∑c<sub>i</sub>) / ∑t<sub>i</sub></code> 最大，保留 4 位小数（若无法盈利则输出 <code>0.0000</code>）。</p></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">1</span> ① 线性化权值与 Kruskal 判定函数</div><div class="cap" id="b39">二分判定 check(mid)</div><pre id="b40"><code><span class="k">bool</span> <span class="f">check</span>(<span class="k">double</span> mid) {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i)
+        e[i].w = e[i].c + mid * e[i].t;
+    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+        <span class="k">return</span> a.w &lt; b.w;
+    });
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) fa[i] = i;
+    <span class="k">double</span> cost = <span class="n">0.0</span>;
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> ru = <span class="f">find_set</span>(e[i].u), rv = <span class="f">find_set</span>(e[i].v);
+        <span class="k">if</span> (ru != rv) {
+            fa[ru] = rv;
+            cost += e[i].w;
+            <span class="k">if</span> (++cnt == n - <span class="n">1</span>) <span class="k">break</span>;
+        }
+    }
+    <span class="k">return</span> cnt == n - <span class="n">1</span> &amp;&amp; cost &lt;= F + <span class="n">1e</span>-<span class="n">12</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b41">注意同时检验 <code>cnt == n - 1</code>（确保图连通）与 <code>cost &lt;= F + 1e-12</code>，并且 <code>c<sub>i</sub> + mid * t<sub>i</sub></code> 的最小生成树越小越容易满足上界 F。</p></div></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b43">完整可编译代码（C++17）</div><pre id="b44"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v; <span class="k">double</span> c, t, w; };
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">405</span>;
+<span class="k">const</span> <span class="k">int</span> M = <span class="n">10005</span>;
+<span class="k">int</span> n, m, fa[N];
+<span class="k">double</span> F;
+Edge e[M];
+
+<span class="k">int</span> <span class="f">find_set</span>(<span class="k">int</span> x) { <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find_set</span>(fa[x]); }
+
+<span class="k">bool</span> <span class="f">check</span>(<span class="k">double</span> mid) {
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) e[i].w = e[i].c + mid * e[i].t;
+    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+        <span class="k">return</span> a.w &lt; b.w;
+    });
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) fa[i] = i;
+    <span class="k">double</span> cost = <span class="n">0.0</span>;
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> ru = <span class="f">find_set</span>(e[i].u), rv = <span class="f">find_set</span>(e[i].v);
+        <span class="k">if</span> (ru != rv) {
+            fa[ru] = rv;
+            cost += e[i].w;
+            <span class="k">if</span> (++cnt == n - <span class="n">1</span>) <span class="k">break</span>;
+        }
+    }
+    <span class="k">return</span> cnt == n - <span class="n">1</span> &amp;&amp; cost &lt;= F + <span class="n">1e</span>-<span class="n">12</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; F;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cin</span> &gt;&gt; e[i].u &gt;&gt; e[i].v &gt;&gt; e[i].c &gt;&gt; e[i].t;
+    <span class="k">if</span> (!<span class="f">check</span>(<span class="n">0.0</span>)) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"0.0000\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">double</span> l = <span class="n">0.0</span>, r = F;
+    <span class="k">for</span> (<span class="k">int</span> it = <span class="n">0</span>; it &lt; <span class="n">70</span>; ++it) {
+        <span class="k">double</span> mid = <span class="n">0.5</span> * (l + r);
+        <span class="k">if</span> (<span class="f">check</span>(mid)) l = mid;
+        <span class="k">else</span> r = mid;
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">4</span>) &lt;&lt; l &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b45">单次排序约 10<sup>4</sup> log 10<sup>4</sup> ≈ 1.3×10<sup>5</sup> 次比较，70 轮二分总操作量不到 10<sup>7</sup>，在 100 ms 内稳定通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b46">竞赛用法：凡是生成树上出现「两和相除」或「预算减去花费再除以时间」，第一步立刻去分母线性化，第二步套实数二分 + MST（稠密图把 Kruskal 换成 O(n<sup>2</sup>) Prim 即可）。</p><div class="tags" id="b47"><span>模型：0/1分数规划+MST</span> <span>O(m log m log V)</span> <span>坑：先判 check(0)</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b48"><div class="tq">在 P4951 中为什么要先单独调用一次 check(0.0)？如果省去这行直接令 l = 0, r = F 二分会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：若预算 F 连最小造价生成树都付不起（真实最大比率为负），直接从 l = 0 二分虽然最终也会收敛到 0，但当图本身不连通或题目要求严格区分「无解」与「0 收益」时会混淆语义；更关键的是，若题目允许输出负数而初值设 l = 0 就会截断正确答案。理由：先判 check(0.0) 明确验证了可行域非空且上界合法，再配合固定 70 轮迭代既避免死循环又清晰处理边界。常见错路：把上界 r 盲目设成 1e5，当 F = 2e9、∑t = 1 时真实答案高达 2e9，直接被上界卡死 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b49">Matrix-Tree 定理：用行列式计算生成树个数与权积之和</b><span class="icover" id="b50">覆盖：Matrix-Tree 定义 / 基尔霍夫矩阵 / 无向与有向对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b51"><b>Matrix-Tree 定理（基尔霍夫定理）</b>把图的生成树计数转化为矩阵行列式计算。对 n 点无向图（允许多重边，忽略自环），定义度数矩阵 D（对角元 D<sub>ii</sub> 为点 i 所有关联边权之和）与邻接矩阵 A（A<sub>ij</sub> 为 i 与 j 之间所有边的权值和），构造<b>基尔霍夫矩阵</b> <code>L = D − A</code>。删去 L 的任意同一行与同一列，剩下 <code>(n − 1) × (n − 1)</code> 矩阵的行列式绝对值，恰好等于所有生成树边权乘积之和（当所有边权为 1 时，就是生成树个数）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b52"><b>无向图生成树计数 / 边权积之和</b>：构造对称矩阵 <code>L = D − A</code>，任删一行一列求行列式，时间 <b>O(n<sup>3</sup>)</b>；</li><li id="b53"><b>有向图根向树计数</b>：以 r 为根的<b>外向树</b>（边由父指向子，每个非根点入度为 1）用 <code>L<sub>out</sub> = D<sub>in</sub> − A</code> 并删去第 r 行第 r 列；<b>内向树</b>（边由子指向父，每个非根点出度为 1）用 <code>L<sub>in</sub> = D<sub>out</sub> − A</code> 并删去第 r 行第 r 列；</li><li id="b54"><b>支持任意模数与实数概率</b>：质数模可用费马小定理逆元消元，合数模（如 10<sup>9</sup>）用<b>辗转相除高斯消元</b>，概率生成树用 <code>long double</code> 列主元消元。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b55">基尔霍夫矩阵建表骨架</div><pre id="b56"><code><span class="c">// 建基尔霍夫矩阵（边权 w，重边直接累加，忽略自环 u == v）</span>
+<span class="k">if</span> (u == v) <span class="k">continue</span>;
+<span class="k">if</span> (type == <span class="n">0</span>) { <span class="c">// 无向图</span>
+    a[u][u] = (a[u][u] + w) % MOD;
+    a[v][v] = (a[v][v] + w) % MOD;
+    a[u][v] = (a[u][v] - w + MOD) % MOD;
+    a[v][u] = (a[v][u] - w + MOD) % MOD;
+} <span class="k">else</span> { <span class="c">// 有向图外向树（u -&gt; v，对角加终点入度）</span>
+    a[v][v] = (a[v][v] + w) % MOD;
+    a[u][v] = (a[u][v] - w + MOD) % MOD;
+}</code></pre><figure class="dia dia-matrix"><figcaption id="b57">4 点无向图（三角形 1-2-3 加悬边 3-4，单位权）的基尔霍夫矩阵 L（高亮为删第 1 行第 1 列后的 3×3 主子式，det = 3）</figcaption><div class="dmatrix" style="--cols:5"><div class="dmh"></div><div class="dmh">1</div><div class="dmh">2</div><div class="dmh">3</div><div class="dmh">4</div><div class="dmh dmhc">1</div><div class="dmc">2</div><div class="dmc">-1</div><div class="dmc">-1</div><div class="dmc">0</div><div class="dmh dmhc">2</div><div class="dmc">-1</div><div class="dmc hl">2</div><div class="dmc hl">-1</div><div class="dmc hl">0</div><div class="dmh dmhc">3</div><div class="dmc">-1</div><div class="dmc hl">-1</div><div class="dmc hl">3</div><div class="dmc hl">-1</div><div class="dmh dmhc">4</div><div class="dmc">0</div><div class="dmc hl">0</div><div class="dmc hl">-1</div><div class="dmc hl">1</div></div><div class="dnote">删第 1 行第 1 列得 [[2,-1,0],[-1,3,-1],[0,-1,1]]，行列式 2×(3−1) − (−1)×(−1) = 4 − 1 = 3，恰好对应三角形删任意一条边加悬边的 3 棵生成树。</div></figure><figure class="dia dia-compare"><figcaption id="b58">无向图对称矩阵 vs 有向图外向/内向树矩阵对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">无向图生成树</div><ul><li id="b59">每条边 (u, v, w) 对称加在 (u, u)、(v, v) 并减在 (u, v)、(v, u)</li><li id="b60">每行每列之和均为 0</li><li id="b61">任意删去同一个下标 r 的行列，结果相同</li><li id="b62">删根无差别，常直接删第 1 行第 1 列</li></ul></div><div class="dcmp r"><div class="dcmp-h">有向图根向生成树（根为 r）</div><ul><li id="b63">外向树（根发散）：对角累加终点入度 a[v][v] += w，减 a[u][v]</li><li id="b64">内向树（汇向根）：对角累加起点出度 a[u][u] += w，减 a[u][v]</li><li id="b65">必须精准删去根节点 r 对应的第 r 行与第 r 列</li><li id="b66">若求任意根总和，枚举 r 分别求行列式累加</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b67"><div class="tq">构造基尔霍夫矩阵时，如果输入含自环 (u, u, w)，不跳过直接执行 a[u][u] += w 和 a[u][u] -= w 会错吗？为什么仍推荐显式跳过自环？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：在有向图外向/内向树矩阵里加减同一格恰好抵消，但在无向图写法里会出错！理由：无向图一条边会把两端度数各加一次（a[u][u] += w 执行两次），同时 a[u][v] 和 a[v][u] 各减一次也执行两次，虽然数值仍碰巧抵消，但代码里常写成先取模再累加或带权变换，极易埋下逻辑混淆；更重要的是自环绝不可能出现在任何生成树中，进循环第一句写 if (u == v) continue 是最清晰无隐患的防御。常见错路：无向图只减了一次 a[u][v] 却加了两次 a[u][u]，自环直接破坏行列式。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b68">Matrix-Tree 的代数组合本质与任意模数辗转相除消元</b><span class="dcover" id="b69">覆盖：Cauchy-Binet 原理 / 辗转相除消元复杂度</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b70">问题：为什么删去一行一列的行列式就能恰好数出全部生成树？并且当模数不是质数（如 10<sup>9</sup>）时，乘法逆元不存在，怎么求模下行列式？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b71">① Cauchy-Binet 视角与边权乘积和扩展</span></div><p id="b72">给无向图每条边 e = (u, v) 任意定向并构造 n × m 关联矩阵 B（第 e 列在 u 处为 +√w<sub>e</sub>、v 处为 −√w<sub>e</sub>），容易验证 <code>B · B<sup>T</sup> = L</code>。删去 B 的第 r 行得 (n−1) × m 矩阵 B'，由 <b>Cauchy-Binet 公式</b>：<code>det(B' · B'<sup>T</sup>) = ∑<sub>|S|=n−1</sub> det(B'<sub>S</sub>)<sup>2</sup></code>。若边集 S 含环，其列向量线性相关故行列式为 0；若 S 是生成树，则可逐片剥叶消成对角阵，<code>det(B'<sub>S</sub>)<sup>2</sup> = ∏<sub>e∈S</sub> w<sub>e</sub></code>！</p><div class="dcheck"><b>验证 / 关键</b><p id="b73">验证：于是 <code>det(L') = ∑<sub>T</sub> ∏<sub>e∈T</sub> w<sub>e</sub></code>。当每条边权都置为 1 时退化为纯计数；有向图只需把外向树看作「每个非根点独立挑一条入边再容斥掉所有有向环」，行列式展开的符号恰好抵消所有含环方案。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b74">② 无逆元辗转相除高斯消元（通用合数模与质数模）</span></div><p id="b75">消元到第 i 列时，对于下方每一行 j &gt; i，若 <code>a[j][i] != 0</code>，不必求逆元：反复令 <code>t = a[i][i] / a[j][i]</code>，用第 i 行减去 t 倍第 j 行（整除向零取整），再交换第 i 行与第 j 行（同时 <code>det = -det</code>），直到其中一行的第 i 列归零。这相当于在 (a[i][i], a[j][i]) 上做欧几里得辗转相除，最终 <code>a[j][i]</code> 必归零且行变换只用倍加和换行，绝对不改变行列式的值！</p><div class="dcheck"><b>验证 / 关键</b><p id="b76">验证：第 i 列中每次交换都会使 <code>min(a[i][i], a[j][i])</code> 至少减半，因此整列所有行 j &gt; i 合计只会发生 O(n + log P) 次行减操作（而不是 O(n log P) 次），每次行减 O(n)，故总复杂度为 <b>O(n<sup>3</sup> + n<sup>2</sup> log P)</b>，比逆元版仅多一个可忽略的低阶项。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b77">结论：Matrix-Tree 定理把生成树权积和统一转化为 (n−1) 阶行列式，配合辗转相除高斯消元，一套代码即可无痛通吃质数模与合数模。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b78"><div class="tq">辗转相除高斯消元在每一对 (i, j) 里都套了 while (a[j][i]) 循环，为什么它的总时间复杂度不是 O(n³ log P)，而是 O(n³ + n² log P)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为同一列 i 里，主元 a[i][i] 在处理完 j 后会继续缩小并继承给 j + 1，整个第 i 列累计减半次数不超过 log₂P，而非每行 j 都独立耗费 log₂P 次。理由：每次进入 while 并交换两行，新的 a[i][i] 严格变为余数（至少减半或立即清零），因此固定列 i 时，j 从 i+1 扫到 n 的全部 while 迭代总数至多为 (n - i) + log₂P 次；每次行减需 O(n) 时间，对 n 列求和即得 O(n³ + n² log P)。常见错路：误以为辗转相除会比逆元版慢 log P 倍，在质数模题里不敢写，反而遇到合数模时无从下手。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b79">Matrix-Tree 模板落地：无向图与有向图生成树权积之和</b><span class="cover" id="b80">覆盖：洛谷 P6178 / Matrix-Tree 完整模板</span></div><div class="walk-req"><b>需求</b><p id="b81">例题 · 【模板】Matrix-Tree 定理 · <a href="https://www.luogu.com.cn/problem/P6178" target="_blank" rel="noopener">洛谷 P6178</a> <span class="badge diff">省选/NOI-</span> —— 给定 n ≤ 300 点、m ≤ 10<sup>5</sup> 条带权边及类型 t ∈ {0, 1}：t = 0 求无向图所有生成树边权积之和；t = 1 求有向图以 1 为根的外向树边权积之和，答案对 10<sup>9</sup> + 7 取模。</p></div><div class="walk-step"><div class="ws-h" id="b82"><span class="ws-n">1</span> ① 辗转相除消元求 (n−1) 阶行列式核心</div><div class="cap" id="b83">删去第 1 行第 1 列后的辗转相除消元</div><pre id="b84"><code><span class="k">long</span> <span class="k">long</span> det = <span class="n">1</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+    <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= n; ++j) {
+        <span class="k">while</span> (a[j][i]) {
+            <span class="k">long</span> <span class="k">long</span> t = a[i][i] / a[j][i];
+            <span class="k">if</span> (t) {
+                <span class="k">for</span> (<span class="k">int</span> k = i; k &lt;= n; ++k)
+                    a[i][k] = (a[i][k] - t * a[j][k] % MOD + MOD) % MOD;
+            }
+            <span class="k">swap</span>(a[i], a[j]);
+            det = (MOD - det) % MOD;
+        }
+    }
+    <span class="k">if</span> (a[i][i] == <span class="n">0</span>) <span class="k">return</span> <span class="n">0</span>;
+    det = det * a[i][i] % MOD;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b85">最优比率二分判定 &amp; 辗转相除高斯消元求模下行列式流程</figcaption><div class="dflow"><div class="dn">按图类型建基尔霍夫矩阵 L（忽略自环 u == v，重边直接累加）</div><div class="dar" aria-hidden="true"></div><div class="dn">直接对子矩阵 [2..n]×[2..n] 消元（等价于删去根 1 的第 1 行第 1 列）</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>t = a[i][i] / a[j][i]; 行减并 swap(a[i], a[j]);</code></div><div class="dt">反复辗转相除直到 a[j][i] == 0，每次换行翻转 det 符号</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>消完本列后对角元 a[i][i] == 0？</div><div class="darms"><span class="arm ok"><i>是</i>图不连通或无合法根向树，行列式直接为 0</span><span class="arm no"><i>否</i>det = det * a[i][i] % MOD，继续下一列</span></div><div class="dar" aria-hidden="true"></div><div class="dn">输出非负结果 (det % MOD + MOD) % MOD</div></div></figure><div class="ws-why"><b>为什么</b><p id="b86">注意交换行用 <code>swap(a[i], a[j])</code> 时若 <code>a</code> 是二维静态数组，在 C++ 中 <code>std::swap</code> 整行耗时 O(n)，同样在 O(n<sup>3</sup>) 预算内；且矩阵下标直接从 2 到 n 遍历就天然删去了根 1 的行列。</p></div></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b88">完整可编译代码（C++17）</div><pre id="b89"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">305</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">1000000007LL</span>;
+<span class="k">long</span> <span class="k">long</span> a[N][N];
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">gauss_det</span>(<span class="k">int</span> n) {
+    <span class="k">long</span> <span class="k">long</span> det = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= n; ++j) {
+            <span class="k">while</span> (a[j][i]) {
+                <span class="k">long</span> <span class="k">long</span> t = a[i][i] / a[j][i];
+                <span class="k">if</span> (t) {
+                    <span class="k">for</span> (<span class="k">int</span> k = i; k &lt;= n; ++k)
+                        a[i][k] = (a[i][k] - t * a[j][k] % MOD + MOD) % MOD;
+                }
+                <span class="k">for</span> (<span class="k">int</span> k = i; k &lt;= n; ++k) <span class="k">swap</span>(a[i][k], a[j][k]);
+                det = (MOD - det) % MOD;
+            }
+        }
+        <span class="k">if</span> (a[i][i] == <span class="n">0</span>) <span class="k">return</span> <span class="n">0</span>;
+        det = det * a[i][i] % MOD;
+    }
+    <span class="k">return</span> (det + MOD) % MOD;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, type;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; type;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        <span class="k">if</span> (u == v) <span class="k">continue</span>;
+        w %= MOD;
+        <span class="k">if</span> (type == <span class="n">0</span>) {
+            a[u][u] = (a[u][u] + w) % MOD;
+            a[v][v] = (a[v][v] + w) % MOD;
+            a[u][v] = (a[u][v] - w + MOD) % MOD;
+            a[v][u] = (a[v][u] - w + MOD) % MOD;
+        } <span class="k">else</span> {
+            a[v][v] = (a[v][v] + w) % MOD;
+            a[u][v] = (a[u][v] - w + MOD) % MOD;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="f">gauss_det</span>(n) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b90">时间 O(n<sup>3</sup> + n<sup>2</sup> log MOD + m)，n = 300 时约 2.7×10<sup>7</sup> 次运算，50 ms 内通过。若图不连通，消元途中必出现 <code>a[i][i] == 0</code>，正确返回 0。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b91">竞赛用法：Matrix-Tree 定理是生成树计数的唯一标配。只要记住「无向对称、外向加终点入度、内向加起点出度、删根行列、辗转相除消元」，就能覆盖绝大多数计数变体。</p><div class="tags" id="b92"><span>模型：Matrix-Tree 定理</span> <span>O(n³ + n² log P)</span> <span>坑：换行翻号与删根行列</span></div></div></div><div class="box warn"><div class="t" id="b93">这一节最容易犯的 4 个错</div><p id="b94"><b>错 1（有向图内外向度数写反）：</b>外向树（从根出发）是每个非根点选 1 条<b>入边</b>，对角线必须加 <code>a[v][v] += w</code>；内向树（指向根）是每个非根点选 1 条<b>出边</b>，对角线加 <code>a[u][u] += w</code>。写反会算出完全不同的答案。</p><p id="b95"><b>错 2（辗转相除忘记换行翻号或负数取模）：</b>每交换两行必须执行 <code>det = (MOD - det) % MOD</code>；矩阵减法 <code>a[i][k] - t * a[j][k] % MOD</code> 必须加 <code>MOD</code> 再取模，保证矩阵内所有元素非负才能正确整除 <code>a[i][i] / a[j][i]</code>。</p><p id="b96"><b>错 3（实数二分用 while 死循环或上界偏小）：</b>浮点二分受 <code>double</code> 53 位尾数限制，当 <code>r</code> 很大而 <code>eps = 1e-10</code> 时 <code>mid == l</code> 会死循环；务必改为固定迭代 60~80 次。</p><p id="b97"><b>错 4（概率生成树漏处理 p = 1 除零）：</b>遇到 <code>p<sub>e</sub> / (1 − p<sub>e</sub>)</code> 转化时，直接除以 <code>1 - 1.0</code> 会产生 <code>NaN/Inf</code>，必须对接近 1 的概率做极小微调（如夹到 <code>1 - 1e-8</code>）并全程使用 <code>long double</code>。</p></div><div class="reproduce"><div class="rt" id="b98">自己动手复现</div><p id="b99">独立默写「辗转相除版 Matrix-Tree」模板，用完全图 K<sub>n</sub> 验证凯莱公式（生成树数应严格等于 n<sup>n−2</sup>，如 n = 5 得 125、n = 6 得 1296）。</p><p id="b100">用 5 个点的随机有向图写一份枚举所有 n−1 条边子集的暴力，与外向树/内向树 Matrix-Tree 输出对拍 200 组，刻意调换 a[u][u] 与 a[v][v] 观察差异。</p></div><div class="mathcard"><div class="mt" id="b101">数学补给 · 数学补给：Cayley 公式推论与辗转消元势能证明</div><p id="b102">将 Matrix-Tree 定理应用到 n 阶完全图 K<sub>n</sub>：基尔霍夫矩阵删去一行一列后是 (n−1) 阶方阵，对角元全为 n−1，非对角元全为 −1。把所有行加到第一行得第一行全为 1，再把第一行加到其余各行化为上三角阵，对角线依次为 1, n, n, …, n，乘积恰好为 n<sup>n−2</sup>，即著名的 <b>Cayley（凯莱）公式</b>。</p><p id="b103">势能分析：在辗转相除消元处理第 i 列时，定义势能 Φ = log<sub>2</sub>(max(1, a[i][i]))。每当第 j 行使内层 while 循环多执行一步（即非最后一次把 <code>a[j][i]</code> 变成 0），就有 <code>a[i][i]</code> 替换为 <code>a[i][i] mod a[j][i] &lt; a[i][i] / 2</code>，势能 Φ 至少减 1。整列 Φ 初始至多 log<sub>2</sub> P，故所有行共享的额外迭代不超过 log<sub>2</sub> P 次，总操作数为 O(n<sup>3</sup> + n<sup>2</sup> log P)。</p></div><div class="box tip"><div class="t" id="b104">自测：能全部回答再进下一节</div><ul><li id="b105">看到生成树上的分式极值目标，能立刻去分母线性化并确定 check(mid) 的单调方向与阈值。</li><li id="b106">能分清无向图、有向图外向树、有向图内向树三种基尔霍夫矩阵的对角元与删行删列规则。</li><li id="b107">能不查模板写出合数模可用的辗转相除高斯消元求行列式，并保证矩阵元素全程非负。</li></ul></div><div class="challenge"><div class="ct" id="b108">挑战题 · [HEOI2015] 小 Z 的房间</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b109">洛谷 P4111</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4111" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b110">给定一个 n × m（n, m ≤ 9）的网格，<code>.</code> 表示房间、<code>*</code> 表示柱子。相邻房间之间有墙，打通一些墙使所有房间连通且任意两个房间之间恰好只有一条简单路径（即构成生成树）。求合法打通方案数对 <b>10<sup>9</sup></b> 取模的结果。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b111">把每个房间 <code>.</code> 编号为图的顶点，四联通相邻的两个房间连一条无向边，问题就是求该无向图的生成树个数。</p><p id="b112">注意模数是 <b>10<sup>9</sup>（非质数！）</b>，不能用费马小定理求逆元，必须用辗转相除高斯消元。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b113">给每个房间格子 <code>.</code> 分配连续编号 1..cnt（最多 81 个点）。若两个房间上下或左右相邻，就在它们之间连一条权为 1 的无向边（遍历时只向右和向下连边避免重复）。</p><p id="b114">若房间总数 <code>cnt &lt;= 1</code>，生成树数为 1（若无房间按题意不可能，可特判 0）。否则构造 cnt × cnt 基尔霍夫矩阵，删去第 1 行第 1 列。</p><p id="b115">模数 <code>MOD = 1000000000</code> 不是质数，直接套用本节的辗转相除高斯消元求行列式即可。点数 V ≤ 81，O(V<sup>3</sup>) 仅约 5×10<sup>5</sup> 次运算。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b116">参考代码</div><pre id="b117"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> V = <span class="n">85</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">1000000000LL</span>;
+<span class="k">int</span> id[<span class="n">12</span>][<span class="n">12</span>];
+<span class="k">long</span> <span class="k">long</span> a[V][V];
+
+<span class="k">void</span> <span class="f">add_edge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    a[u][u] = (a[u][u] + <span class="n">1</span>) % MOD;
+    a[v][v] = (a[v][v] + <span class="n">1</span>) % MOD;
+    a[u][v] = (a[u][v] - <span class="n">1</span> + MOD) % MOD;
+    a[v][u] = (a[v][u] - <span class="n">1</span> + MOD) % MOD;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">string</span>&gt; <span class="f">grid</span>(n);
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">cin</span> &gt;&gt; grid[i];
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j)
+            <span class="k">if</span> (grid[i][j] == <span class="s">'.'</span>) id[i][j] = ++cnt;
+    }
+    <span class="k">if</span> (cnt &lt;= <span class="n">1</span>) {
+        <span class="k">cout</span> &lt;&lt; (cnt == <span class="n">1</span> ? <span class="n">1</span> : <span class="n">0</span>) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+            <span class="k">if</span> (!id[i][j]) <span class="k">continue</span>;
+            <span class="k">if</span> (i + <span class="n">1</span> &lt; n &amp;&amp; id[i + <span class="n">1</span>][j]) <span class="f">add_edge</span>(id[i][j], id[i + <span class="n">1</span>][j]);
+            <span class="k">if</span> (j + <span class="n">1</span> &lt; m &amp;&amp; id[i][j + <span class="n">1</span>]) <span class="f">add_edge</span>(id[i][j], id[i][j + <span class="n">1</span>]);
+        }
+    }
+    <span class="k">long</span> <span class="k">long</span> det = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= cnt; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= cnt; ++j) {
+            <span class="k">while</span> (a[j][i]) {
+                <span class="k">long</span> <span class="k">long</span> t = a[i][i] / a[j][i];
+                <span class="k">if</span> (t) {
+                    <span class="k">for</span> (<span class="k">int</span> k = i; k &lt;= cnt; ++k)
+                        a[i][k] = (a[i][k] - t * a[j][k] % MOD + MOD) % MOD;
+                }
+                <span class="k">for</span> (<span class="k">int</span> k = i; k &lt;= cnt; ++k) <span class="k">swap</span>(a[i][k], a[j][k]);
+                det = (MOD - det) % MOD;
+            }
+        }
+        <span class="k">if</span> (a[i][i] == <span class="n">0</span>) {
+            <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+        det = det * a[i][i] % MOD;
+    }
+    <span class="k">cout</span> &lt;&lt; (det + MOD) % MOD &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b118">关键片段拆解</div><table class="lines"><thead><tr><th id="b119">片段</th><th id="b120">作用</th></tr></thead><tbody><tr><td id="b121"><code>只向右 (i, j+1) 与向下 (i+1, j) 连边</code></td><td id="b122">避免每条无向墙被重复添加两次导致边权变成 2</td></tr><tr><td id="b123"><code>MOD = 1000000000LL</code></td><td id="b124">合数模必须用辗转相除消元，绝对不能用快速幂求逆元</td></tr></tbody></table><div class="box warn"><div class="t" id="b125">这题最容易错的地方</div><ul><li id="b126">习惯性把模数写成 10^9 + 7 会直接 WA，本题模数是 10^9。</li><li id="b127">若所有房间被柱子隔成多个连通块，消元时出现 a[i][i] == 0 必须输出 0。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b128">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b129">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b130">挑战 2 · [SDOI2014] 重建</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b131">洛谷 P3317</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3317" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b132">给定 n ≤ 50 座城市，任意两座城市 (i, j) 之间的道路以给定实数概率 p<sub>ij</sub> 独立保留（矩阵对称且对角元为 0）。求所有保留下来的道路恰好构成一棵生成树的概率（允许绝对/相对误差 10<sup>−4</sup>）。</p></div><div class="cap" id="b133">样例</div><div class="csample">输入：
+3
+0 0.5 0.5
+0.5 0 0.5
+0.5 0.5 0
+
+输出：
+0.37500000</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b134">一棵固定生成树 T 恰好出现的概率是 <code>∏<sub>e∈T</sub> p<sub>e</sub> · ∏<sub>e∉T</sub> (1 − p<sub>e</sub>)</code>。</p><p id="b135">把所有边的公共因子 <code>∏<sub>i&lt;j</sub> (1 − p<sub>ij</sub>)</code> 提到求和外面，里面恰好变成带权 Matrix-Tree 的 <code>∑<sub>T</sub> ∏<sub>e∈T</sub> (p<sub>e</sub> / (1 − p<sub>e</sub>))</code>！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b136">目标概率为 <code>∑<sub>T</sub> (∏<sub>e∈T</sub> p<sub>e</sub> · ∏<sub>e∉T</sub> (1 − p<sub>e</sub>))</code>。提取全局乘积 <code>P = ∏<sub>1≤i&lt;j≤n</sub> (1 − p<sub>ij</sub>)</code> 后，式子化为 <code>P · ∑<sub>T</sub> ∏<sub>e∈T</sub> w<sub>e</sub></code>，其中每条无向边赋权 <code>w<sub>e</sub> = p<sub>e</sub> / (1 − p<sub>e</sub>)</code>。</p><p id="b137">对权矩阵 <code>w<sub>e</sub></code> 构造基尔霍夫矩阵，用 <code>long double</code> 列主元高斯消元求出 (n−1) 阶主子式行列式绝对值，再乘以 P 即得答案。</p><p id="b138">边界处理：当某条边满足 <code>p<sub>ij</sub> = 1</code> 时，分母 <code>1 − p<sub>ij</sub></code> 为 0。将所有 <code>p<sub>ij</sub> &gt; 1 − 10<sup>−8</sup></code> 夹紧为 <code>1 − 10<sup>−8</sup></code>，配合 <code>long double</code> 即可安全消元且满足精度要求。时间 O(n<sup>3</sup>)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b139">参考代码</div><pre id="b140"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">55</span>;
+<span class="k">long</span> <span class="k">double</span> a[N][N];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">long</span> <span class="k">double</span> prod = <span class="n">1.0L</span>;
+    <span class="k">const</span> <span class="k">long</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">8L</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) {
+            <span class="k">long</span> <span class="k">double</span> p;
+            <span class="k">cin</span> &gt;&gt; p;
+            <span class="k">if</span> (i &lt; j) {
+                <span class="k">if</span> (p &gt; <span class="n">1.0L</span> - EPS) p = <span class="n">1.0L</span> - EPS;
+                prod *= (<span class="n">1.0L</span> - p);
+                <span class="k">long</span> <span class="k">double</span> w = p / (<span class="n">1.0L</span> - p);
+                a[i][i] += w;
+                a[j][j] += w;
+                a[i][j] -= w;
+                a[j][i] -= w;
+            }
+        }
+    }
+    <span class="k">long</span> <span class="k">double</span> det = <span class="n">1.0L</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> piv = i;
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= n; ++j)
+            <span class="k">if</span> (<span class="f">fabsl</span>(a[j][i]) &gt; <span class="f">fabsl</span>(a[piv][i])) piv = j;
+        <span class="k">if</span> (<span class="f">fabsl</span>(a[piv][i]) &lt; <span class="n">1e</span>-<span class="n">18L</span>) {
+            <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">8</span>) &lt;&lt; <span class="n">0.0</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+        <span class="k">if</span> (piv != i) {
+            <span class="k">for</span> (<span class="k">int</span> k = i; k &lt;= n; ++k) <span class="k">swap</span>(a[i][k], a[piv][k]);
+            det = -det;
+        }
+        det *= a[i][i];
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= n; ++j) {
+            <span class="k">long</span> <span class="k">double</span> factor = a[j][i] / a[i][i];
+            <span class="k">for</span> (<span class="k">int</span> k = i; k &lt;= n; ++k) a[j][k] -= factor * a[i][k];
+        }
+    }
+    <span class="k">long</span> <span class="k">double</span> ans = <span class="f">fabsl</span>(det) * prod;
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">8</span>) &lt;&lt; (<span class="k">double</span>)ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b141">关键片段拆解</div><table class="lines"><thead><tr><th id="b142">片段</th><th id="b143">作用</th></tr></thead><tbody><tr><td id="b144"><code>if (i &lt; j)</code></td><td id="b145">对称矩阵只处理上三角，每条无向边只计一次 (1 - p) 与 w</td></tr><tr><td id="b146"><code>piv 列主元选择 + long double</code></td><td id="b147">防止出现极小主元放大浮点误差，同时容忍 p = 1 夹紧后 w ≈ 10^8 的量级</td></tr></tbody></table><div class="box warn"><div class="t" id="b148">这题最容易错的地方</div><ul><li id="b149">忘记只枚举 i < j 会把每条边算两遍，导致 prod 平方、矩阵权值翻倍。</li><li id="b150">遇到 p = 1 不做 1 - eps 夹紧会直接除零得到 NaN；不做列主元选择容易在浮点消元中精度崩坏。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b151">延伸阅读 / 参考</div><ul><li id="b152">OI Wiki · 0/1 分数规划 / Matrix-Tree 定理</li><li id="b153">《算法竞赛进阶指南》数学与图论拓展</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握 0/1 分数规划求解最优比率生成树，以及基尔霍夫矩阵与辗转相除高斯消元实现无向/有向图生成树计数。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 最优比率生成树：0/1 分数规划与 MST 的结合</a><a class="rt-i lv1" href="#b25" data-t="b25">推导 · 分式目标的单调性与 Dinkelbach 迭代收敛原理</a><a class="rt-i lv1" href="#b35" data-t="b35">落地 · 最优比率生成树落地：预算约束下最大化单位时间收益</a><a class="rt-i lv1" href="#b49" data-t="b49">说明 · Matrix-Tree 定理：用行列式计算生成树个数与权积之和</a><a class="rt-i lv1" href="#b68" data-t="b68">推导 · Matrix-Tree 的代数组合本质与任意模数辗转相除消元</a><a class="rt-i lv1" href="#b79" data-t="b79">落地 · Matrix-Tree 模板落地：无向图与有向图生成树权积之和</a><a class="rt-i lv2" href="#b93" data-t="b93">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b98" data-t="b98">自己动手复现</a><a class="rt-i lv1" href="#b101" data-t="b101">数学补给 · 数学补给：Cayley 公式推论与辗转消元势能证明</a><a class="rt-i lv2" href="#b104" data-t="b104">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b108" data-t="b108">挑战题 · [HEOI2015] 小 Z 的房间</a><a class="rt-i lv1" href="#b130" data-t="b130">挑战 2 · [SDOI2014] 重建</a><a class="rt-i lv2" href="#b151" data-t="b151">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="72.html">← 72 生成树进阶：Prim、最大生成树与（严格）次小生成树</a><a href="74.html">74 树论基础：树的遍历、DFS 序、直径、重心与树上差分 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

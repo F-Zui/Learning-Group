@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>背包进阶：多重背包单调队列优化、分组与有依赖背包 · 算竞教程</title>
+<meta name="description" content="掌握多重背包 O(nW) 单调队列优化、分组背包互斥循环铁律与有依赖背包的打包化归，贯通混合背包综合建模。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="121" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 121 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>121 · 背包进阶：多重背包单调队列优化、分组与有依赖背包</h1><div class="sub" id="b0">掌握多重背包 O(nW) 单调队列优化、分组背包互斥循环铁律与有依赖背包的打包化归，贯通混合背包综合建模。</div><div class="meta"><span class="badge diff">提高</span><span>预计 75 分钟</span><span>多重背包</span><span>单调队列优化</span><span>分组背包</span><span>有依赖背包</span></div><p id="b1">学完 0/1 背包与完全背包后，真实竞赛题往往在物品数量与选择规则上进一步加码：每种物品限选 <code>c<sub>i</sub></code> 件（<b>多重背包</b>）、若干物品互斥至多选一件（<b>分组背包</b>）、选附件前必选主件（<b>有依赖的背包</b>）。本节先用<b>按余数分组 + 单调队列</b>把多重背包彻底压到线性 <code>O(nW)</code>，再讲清分组背包的循环顺序铁律与附件打包化归。</p><div class="quote" id="b2">多重背包单调队列靠「同余拆链 + 减去线性偏移」消除数量因子；分组背包靠「组外、容量中、组内最里」强制互斥；小附件依赖背包直接打包成分组背包。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">多重背包单调队列优化：把 O(nW log c) 再降一维到 O(nW)</b><span class="icover" id="b4">覆盖：多重背包定义 / 单调队列骨架 / 方案对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>多重背包</b>指第 <code>i</code> 种物品重 <code>w<sub>i</sub></code>、价值 <code>v<sub>i</sub></code>、至多选 <code>c<sub>i</sub></code> 件，求总重不超过 <code>W</code> 时的最大总价值。转移方程为 <code>dp[j] = max<sub>0 ≤ t ≤ c<sub>i</sub></sub> (dp<sub>old</sub>[j - t·w<sub>i</sub>] + t·v<sub>i</sub>)</code>。由于 <code>j</code> 只从模 <code>w<sub>i</sub></code> 同余的前驱转移，按余数 <code>r ∈ [0, w<sub>i</sub> - 1]</code> 拆链后，每条链上的转移正好是一个定长 <code>c<sub>i</sub></code> 的<b>滑动窗口最大值</b>问题，可用单调队列均摊 <code>O(1)</code> 完成每个状态的更新。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>极限时间复杂度 O(nW)</b>：完全摆脱物品件数 <code>c<sub>i</sub></code>（哪怕 <code>c<sub>i</sub> = 10⁹</code> 仍为严格 <code>O(nW)</code>），彻底解决二进制拆分被卡 <code>log c</code> 常数的问题；</li><li id="b7"><b>空间复杂度 O(W)</b>：只需保留上一轮数组 <code>pre[]</code> 与一个长度 <code>W</code> 的手写数组单调队列；</li><li id="b8"><b>选型边界</b>：若 <code>n · W · log c ≤ 2 × 10⁷</code>，二进制拆分代码更短；一旦 <code>nW</code> 已逼近 <code>10⁷</code> 量级或 <code>c</code> 极大，必须上单调队列优化。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">单调队列多重背包基本框架</div><pre id="b10"><code><span class="c">// 多重背包单调队列优化最小骨架（处理一件重量 w、价值 v、数量 c 的物品）</span>
+<span class="k">memcpy</span>(pre, dp, <span class="k">sizeof</span>(<span class="k">int</span>) * (W + <span class="n">1</span>)); <span class="c">// 保存上一轮状态，避免同层污染</span>
+<span class="k">for</span> (<span class="k">int</span> r = <span class="n">0</span>; r &lt; w; ++r) {           <span class="c">// 枚举余数 r = j % w</span>
+    <span class="k">int</span> hh = <span class="n">0</span>, tt = -<span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; r + k * w &lt;= W; ++k) {
+        <span class="k">int</span> val = pre[r + k * w] - k * v;          <span class="c">// 剥离偏移后的比较基准</span>
+        <span class="k">while</span> (hh &lt;= tt &amp;&amp; q[hh] &lt; k - c) ++hh;    <span class="c">// 弹出滑出窗口的队头</span>
+        <span class="k">while</span> (hh &lt;= tt &amp;&amp; qval[tt] &lt;= val) --tt;  <span class="c">// 维护队内单调递减</span>
+        q[++tt] = k; qval[tt] = val;
+        dp[r + k * w] = qval[hh] + k * v;          <span class="c">// 队头即为窗口最优前驱</span>
+    }
+}</code></pre><figure class="dia dia-compare"><figcaption id="b11">多重背包：二进制拆分 vs 单调队列优化对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">二进制拆分（转化为 0/1 背包）</div><ul><li id="b12">把 c 拆成 1, 2, 4, ..., 余数 共 O(log c) 份</li><li id="b13">时间复杂度 O(n · W · log c)</li><li id="b14">代码仅 10 行，极难写错</li><li id="b15">nW 达 10^7 时多一个 log c ≈ 15 倍可能 TLE</li></ul></div><div class="dcmp r"><div class="dcmp-h">单调队列优化（按模拆链滑窗）</div><ul><li id="b16">按 j % w 拆成 w 条独立链，每链滑窗取最值</li><li id="b17">严格线性时间复杂度 O(n · W)</li><li id="b18">需备份上一轮 dp 数组并剥离 k·v 偏移</li><li id="b19">大数据多重背包与混合背包的最优通解</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b20"><div class="tq">在单调队列优化多重背包的循环中，如果不把上一轮 dp 拷贝到 pre，直接原地读写 dp 数组会怎样？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会导致逻辑错误（变成无限次选取的完全背包或重复叠加价值）。理由：内层 k 是从小到大递增遍历的，若直接修改 dp[r + k*w]，随后遍历到更大 k 时读到的将是本轮已经选过该物品的新值，破坏了「只能从上一轮状态转移」的前提；而把 k 倒序写又与窗口起点向前推移相冲突。常见错路：习惯性沿用一维滚动数组省掉 pre，结果连样例都过不了。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b21">同余拆链与偏移量剥离：为什么单调队列能比较不同位置的候选</b><span class="dcover" id="b22">覆盖：同余拆链 / 偏移剥离 / 均摊分析</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b23">问题：转移式 <code>dp[j] = max<sub>t ∈ [0, c]</sub> (pre[j - t·w] + t·v)</code> 里，随着 <code>j</code> 增大，同一个历史状态 <code>pre[p·w + r]</code> 附带的加成 <code>(k - p)·v</code> 一直在变，怎么放进单调队列里直接比大小？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b24">① 按余数 r = j mod w 改写下标</span></div><p id="b25">令 <code>j = k·w + r</code>（<code>0 ≤ r &lt; w</code>），历史前驱可写为 <code>p·w + r</code>，其中 <code>k - c ≤ p ≤ k</code>，选取件数 <code>t = k - p</code>。代入原转移方程得：<code>dp[k·w + r] = max<sub>k-c ≤ p ≤ k</sub> (pre[p·w + r] + (k - p)·v)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b26">验证：设 <code>w = 3, v = 5, c = 2</code>，对余数 <code>r = 1</code> 这条链，状态依次是容量 <code>1(k=0), 4(k=1), 7(k=2), 10(k=3)</code>。计算容量 <code>10(k=3)</code> 时，合法前驱恰为 <code>p ∈ [1, 3]</code>（对应容量 <code>4, 7, 10</code>，分别选 <code>2, 1, 0</code> 件）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b27">② 剥离常数项 k·v，队列只存与 k 无关的基准值</span></div><p id="b28">把只依赖当前 <code>k</code> 的 <code>+ k·v</code> 提到 <code>max</code> 外面：<code>dp[k·w + r] = k·v + max<sub>k-c ≤ p ≤ k</sub> (pre[p·w + r] - p·v)</code>。令 <code>g(p) = pre[p·w + r] - p·v</code>，它完全不随 <code>k</code> 变化！因此任何两个候选下标 <code>p<sub>1</sub> &lt; p<sub>2</sub></code> 之间的优劣关系是永久固定的，直接维护 <code>g(p)</code> 单调递减队列即可。</p><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：承接上例设 <code>pre[1]=0, pre[4]=7, pre[7]=11, pre[10]=12</code>。算得基准值 <code>g(0)=0, g(1)=2, g(2)=1, g(3)=-3</code>。当 <code>k = 3</code> 时，窗口 <code>[1, 3]</code> 队头为 <code>p = 1（g=2）</code>，故 <code>dp[10] = 2 + 3×5 = 17</code>（即容量 4 的 7 加上 2 件的 10），与枚举核对完全一致。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b30">③ 队列快照与均摊 O(1) 复杂度</span></div><figure class="dia dia-queue"><figcaption id="b31">余数链 r = 1（w=3, v=5, c=2）推进到 k = 3 时的单调队列状态</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>p=1 | g=2</b><u class="q-head">队头</u></div><div class="dcell"><i>1</i><b>p=2 | g=1</b></div><div class="dcell"><i>2</i><b>p=3 | g=-3</b><u class="q-tail">队尾</u></div></div><div class="dnote">p=0 因 0 &lt; k-c=1 已从队头弹出；队内 g 值严格递减，取队头 g(1)=2 加上 3×5 得 dp[10]=17。</div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b32">每条链的每个下标 <code>k</code> 至多入队 1 次、出队 1 次；所有余数链的节点总数之和恰好为 <code>W + 1</code>，故单件物品总耗时严格 <code>O(W)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b33">结论：通过 <code>j = k·w + r</code> 同余拆链并提取 <code>k·v</code>，多重背包每一层转移都等价于总长度 <code>W + 1</code> 的滑动窗口最值，总复杂度严格 <code>O(nW)</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b34"><div class="tq">如果某件多重背包物品满足 w == 0 或 c * w >= W，单调队列循环会遇到什么问题，应该如何预处理？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：w == 0 时 r < w 循环不执行且若 v > 0 应特判直接累加 c*v（否则按 0 跳过）；而 c * w >= W 时可直接按完全背包正序一维转移，既快又省 pre 拷贝。理由：当数量上限乘重量已覆盖整个背包，数量限制形同虚设，完全背包单层正序循环只需 2 行且免去队列维护与内存拷贝；同时将 c = min(c, W / w) 也能防止 k - c 整数溢出。常见错路：没对 c 取 min(c, W / w)，当 c = 10^9 时虽然逻辑还对但浪费判断或遇到 w=0 死循环。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b35">多重背包单调队列落地：宝物筛选</b><span class="cover" id="b36">覆盖：洛谷 P1776 / 单调队列多重背包</span></div><div class="walk-req"><b>需求</b><p id="b37">例题 · 宝物筛选 · <a href="https://www.luogu.com.cn/problem/P1776" target="_blank" rel="noopener">洛谷 P1776</a> <span class="badge diff">普及+/提高</span> —— 给定 <code>n</code>（<code>n ≤ 100</code>）种宝物和载重上限 <code>W</code>（<code>W ≤ 4 × 10⁴</code>），第 <code>i</code> 种宝物价值 <code>v<sub>i</sub></code>、重量 <code>w<sub>i</sub></code>、件数 <code>m<sub>i</sub> ≤ 10⁵</code>，求最大装载价值。</p></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">1</span> ① 按模分类滑动窗口转移代码与流程图</div><div class="cap" id="b39">核心单调队列转移</div><pre id="b40"><code><span class="k">int</span> c = <span class="k">min</span>(m, W / w);
+<span class="k">memcpy</span>(pre, dp, <span class="k">sizeof</span>(<span class="k">int</span>) * (W + <span class="n">1</span>));
+<span class="k">for</span> (<span class="k">int</span> r = <span class="n">0</span>; r &lt; w; ++r) {
+    <span class="k">int</span> hh = <span class="n">0</span>, tt = -<span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; r + k * w &lt;= W; ++k) {
+        <span class="k">int</span> val = pre[r + k * w] - k * v;
+        <span class="k">while</span> (hh &lt;= tt &amp;&amp; q[hh] &lt; k - c) ++hh;
+        <span class="k">while</span> (hh &lt;= tt &amp;&amp; qv[tt] &lt;= val) --tt;
+        q[++tt] = k;
+        qv[tt] = val;
+        dp[r + k * w] = qv[hh] + k * v;
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b41">洛谷 P1776 按模分类滑动窗口单调队列执行流程</figcaption><div class="dflow"><div class="dn">读入物品 (v, w, m)，特判 w == 0 并令 c = min(m, W / w)</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>memcpy(pre, dp, ...);</code></div><div class="dt">备份上一轮状态到 pre</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for (r = 0; r &lt; w; ++r) hh = 0, tt = -1;</code></div><div class="dt">按余数 r 拆链，清空队列</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>对当前 k，队头 q[hh] &lt; k - c？</div><div class="darms"><span class="arm ok"><i>是</i>弹出过时队头 ++hh</span><span class="arm no"><i>否</i>队头在窗口内</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>弹出队尾 qv[tt] &lt;= pre[r+kw]-kv，入队后 dp[r+kw] = qv[hh] + kv;</code></div><div class="dt">维护单调递减并更新答案</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b42">先截断 <code>c = min(m, W / w)</code>；内层先弹过期队头、再把队尾所有不如当前基准值 <code>val</code> 的元素弹掉、最后入队并用队头更新 <code>dp[r + k * w]</code>（包含选 0 件的自身状态，所以 <code>k</code> 先入队再取队头）。</p></div></div><div class="walk-step"><div class="ws-h" id="b43"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b44">完整可编译代码（C++17）</div><pre id="b45"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXW = <span class="n">40005</span>;
+<span class="k">int</span> dp[MAXW], pre[MAXW], q[MAXW], qv[MAXW];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, W;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; W;
+    <span class="k">long</span> <span class="k">long</span> zeroBonus = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> v, w, m;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; w &gt;&gt; m;
+        <span class="k">if</span> (w == <span class="n">0</span>) {
+            <span class="k">if</span> (v &gt; <span class="n">0</span>) zeroBonus += <span class="n">1LL</span> * v * m;
+            <span class="k">continue</span>;
+        }
+        <span class="k">int</span> c = <span class="k">min</span>(m, W / w);
+        <span class="k">memcpy</span>(pre, dp, <span class="k">sizeof</span>(<span class="k">int</span>) * (W + <span class="n">1</span>));
+        <span class="k">for</span> (<span class="k">int</span> r = <span class="n">0</span>; r &lt; w; ++r) {
+            <span class="k">int</span> hh = <span class="n">0</span>, tt = -<span class="n">1</span>;
+            <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; r + k * w &lt;= W; ++k) {
+                <span class="k">int</span> val = pre[r + k * w] - k * v;
+                <span class="k">while</span> (hh &lt;= tt &amp;&amp; q[hh] &lt; k - c) ++hh;
+                <span class="k">while</span> (hh &lt;= tt &amp;&amp; qv[tt] &lt;= val) --tt;
+                q[++tt] = k;
+                qv[tt] = val;
+                dp[r + k * w] = qv[hh] + k * v;
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; dp[W] + zeroBonus &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b46">时间复杂度严格 <code>O(nW)</code>（最多 <code>4 × 10⁶</code> 次操作，耗时约 15ms），空间 <code>O(W)</code>；特判了重量为 0 的边界情况。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b47">竞赛用法：看到 <code>nW ≤ 10⁷</code> 但每种物品数量高达 <code>10⁵</code> 以上的多重背包直接上单调队列；两个高频坑：一是把 <code>dp[r + k*w]</code> 放在入队前更新漏掉「选 0 件」，二是队列数组只开了 <code>n</code> 没开 <code>W</code> 导致 RE。</p><div class="tags" id="b48"><span>模型：多重背包单调队列</span> <span>O(nW)</span> <span>坑：忘记备份 pre 与 w=0</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b49">分组背包（Grouped Knapsack）：互斥集合的「外组、中容、内物」铁律</b><span class="icover" id="b50">覆盖：分组背包定义 / 循环顺序铁律</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b51"><b>分组背包</b>将全部物品划分为 <code>G</code> 组，每组内部的所有物品<b>互相冲突，至多只能选一件</b>，求总重不超过 <code>W</code> 时的最大总价值。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b52"><b>通用互斥建模</b>：一切「每个阶段/每个槽位有若干互斥决策，消耗一定代价并获得收益」的问题都可化归为分组背包；</li><li id="b53"><b>时间与空间复杂度</b>：时间 <code>O(W · ∑|group<sub>g</sub>|)</code>（即 <code>O(nW)</code>），滚动一维空间 <code>O(W)</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b54">分组背包标准骨架</div><pre id="b55"><code><span class="c">// 分组背包三层循环铁律：外层组 → 中层容量倒序 → 内层组内物品</span>
+<span class="k">for</span> (<span class="k">int</span> g = <span class="n">1</span>; g &lt;= G; ++g) {             <span class="c">// 1. 逐组决策</span>
+    <span class="k">for</span> (<span class="k">int</span> j = W; j &gt;= <span class="n">0</span>; --j) {         <span class="c">// 2. 容量必须在组内物品外层且倒序！</span>
+        <span class="k">for</span> (<span class="k">auto</span> [w, v] : group[g]) {     <span class="c">// 3. 组内互斥：统一从上一组 dp[j - w] 转移</span>
+            <span class="k">if</span> (j &gt;= w) dp[j] = <span class="k">max</span>(dp[j], dp[j - w] + v);
+        }
+    }
+}</code></pre></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b56"><div class="tq">如果把分组背包的第二层（容量 j 倒序）和第三层（枚举组内物品）交换顺序，程序会算错什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会允许在同一组内选出多件物品，彻底破坏「每组至多选一件」的互斥约束。理由：若先枚举组内物品再倒序枚举容量 j，处理组内第 2 件物品时，dp[j - w2] 里已经混入了刚才选过同组第 1 件物品的状态，等价于把整组拆成了普通 0/1 背包。常见错路：机械背诵 0/1 背包「物品在外、容量在内」的习惯，照搬到分组背包导致样例就 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b57">用法 · 分组背包落地：通天之分组背包</b><span class="cover" id="b58">覆盖：洛谷 P1757 / 分组背包落地</span></div><div class="walk-req"><b>需求</b><p id="b59">对应题目：<a href="https://www.luogu.com.cn/problem/P1757" target="_blank" rel="noopener">洛谷 P1757 通天之分组背包</a> <span class="badge diff">普及-</span> —— 给定背包容量 <code>m ≤ 1000</code> 和 <code>n ≤ 1000</code> 件物品，每件给出重量 <code>a</code>、价值 <code>b</code> 与所属组号 <code>c</code>（组号可能不连续，上限 100），每组至多选一件，求最大总价值。</p></div><div class="walk-step"><div class="ws-h" id="b60"><span class="ws-n">1</span> ① 按组桶装与标准三层循环</div><div class="cap" id="b61">按组归类与互斥转移</div><pre id="b62"><code><span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; grp[<span class="n">105</span>];
+<span class="k">int</span> maxG = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    <span class="k">int</span> a, b, c;
+    <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; c;
+    grp[c].<span class="k">push_back</span>({a, b});
+    maxG = <span class="k">max</span>(maxG, c);
+}
+<span class="k">for</span> (<span class="k">int</span> g = <span class="n">1</span>; g &lt;= maxG; ++g)
+    <span class="k">for</span> (<span class="k">int</span> j = m; j &gt;= <span class="n">0</span>; --j)
+        <span class="k">for</span> (<span class="k">auto</span> [w, v] : grp[g])
+            <span class="k">if</span> (j &gt;= w) dp[j] = <span class="k">max</span>(dp[j], dp[j - w] + v);</code></pre><div class="ws-why"><b>为什么</b><p id="b63">用 <code>vector</code> 数组按组号 <code>c</code> 归类并记录最大组号 <code>maxG</code>（兼容跳号空组）；内层固定容量 <code>j</code> 后再扫同组物品，保证每次读到的 <code>dp[j - w]</code> 均来自前 <code>g - 1</code> 组。</p></div></div><div class="walk-step"><div class="ws-h" id="b64"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b65">完整可编译代码（C++17）</div><pre id="b66"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> m, n;
+    <span class="k">cin</span> &gt;&gt; m &gt;&gt; n;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">grp</span>(<span class="n">1005</span>);
+    <span class="k">int</span> maxG = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> a, b, c;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; c;
+        <span class="k">if</span> (c &gt;= (<span class="k">int</span>)grp.<span class="k">size</span>()) grp.<span class="f">resize</span>(c + <span class="n">1</span>);
+        grp[c].<span class="k">push_back</span>({a, b});
+        maxG = <span class="k">max</span>(maxG, c);
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">dp</span>(m + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> g = <span class="n">1</span>; g &lt;= maxG; ++g) {
+        <span class="k">if</span> (grp[g].<span class="k">empty</span>()) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = m; j &gt;= <span class="n">0</span>; --j) {
+            <span class="k">for</span> (<span class="k">auto</span> [w, v] : grp[g]) {
+                <span class="k">if</span> (j &gt;= w) dp[j] = <span class="k">max</span>(dp[j], dp[j - w] + v);
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; dp[m] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b67">时间复杂度 <code>O(nm)</code>（至多 <code>10⁶</code> 次运算），空间 <code>O(n + m)</code>；动态兼容组号大小，空组直接跳过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b68">竞赛用法：只要题面出现「每行/每类/每座城堡至多选一种方案」，立刻抽象成分组背包；唯一铁律就是容量倒序必须包在组内枚举外面。</p><div class="tags" id="b69"><span>模型：分组背包</span> <span>O(nm)</span> <span>坑：二三层循环写反</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b70">有依赖的背包（主件-附件模型）：子集打包化归分组背包</b><span class="icover" id="b71">覆盖：依赖背包定义 / 子集打包化归</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b72"><b>有依赖的背包</b>指物品间存在前置依赖：若选附件 <code>y</code>，则必须先选其所属主件 <code>x</code>。当每个主件的附件数量很少（例如 NOIP 经典的至多 2 个附件）时，无需建树做树上背包，直接枚举该主件及其附件的合法组合打包成一个「互斥组」，瞬间转化为<b>分组背包</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b73"><b>小附件依赖秒杀</b>：若主件最多带 <code>k</code> 个附件（<code>k ≤ 2</code> 或 <code>k ≤ 10</code>），直接枚举附件子集生成 <code>2<sup>k</sup></code> 个互斥组合，复杂度 <code>O(n · W · 2<sup>k</sup>)</code>；</li><li id="b74"><b>延伸衔接</b>：当依赖关系形成一般多叉树（附件还能再带附件）时，则需要升级为第 123 节的<b>树上背包</b>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b75">主附件打包基本框架</div><pre id="b76"><code><span class="c">// 主件带至多 2 个附件 → 打包成 1~4 种互斥方案的分组背包</span>
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; opt;
+opt.<span class="k">push_back</span>({mw, mv});                                     <span class="c">// 方案 1：只选主件</span>
+<span class="k">if</span> (cnt &gt;= <span class="n">1</span>) opt.<span class="k">push_back</span>({mw + aw[<span class="n">0</span>], mv + av[<span class="n">0</span>]});       <span class="c">// 方案 2：主 + 附 1</span>
+<span class="k">if</span> (cnt &gt;= <span class="n">2</span>) {
+    opt.<span class="k">push_back</span>({mw + aw[<span class="n">1</span>], mv + av[<span class="n">1</span>]});                 <span class="c">// 方案 3：主 + 附 2</span>
+    opt.<span class="k">push_back</span>({mw + aw[<span class="n">0</span>] + aw[<span class="n">1</span>], mv + av[<span class="n">0</span>] + av[<span class="n">1</span>]}); <span class="c">// 方案 4：主 + 附 1 + 附 2</span>
+}
+<span class="c">// 随后直接套用分组背包：j 倒序在外，opt 枚举在内</span></code></pre></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b77">附件组合打包为何完全等价于无依赖的分组背包</b><span class="dcover" id="b78">覆盖：主附件打包等价性 / 复杂度估算</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b79">问题：选附件必选主件，如果先按 0/1 背包处理主件再处理附件，无法知道 <code>dp[j]</code> 中到底选没选主件；如何彻底消除依赖耦合？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b80">① 枚举单主件簇的全部合法决策</span></div><p id="b81">观察一个主件 <code>u</code> 和它的附件集合 <code>A(u)</code>：对外界其余主件而言，我们对簇 <code>{u} ∪ A(u)</code> 的整体选择无非是「什么都不选」，或是「选主件 <code>u</code> 再搭配 <code>A(u)</code> 的任意一个子集 <code>S ⊆ A(u)</code>」。这些方案两两互斥，恰好只能发生其中之一。</p><div class="dcheck"><b>验证 / 关键</b><p id="b82">验证：当 <code>|A(u)| = 2</code> 时，非空合法方案恰好是 <code>{主}、{主,附1}、{主,附2}、{主,附1,附2}</code> 共 4 种，既不会出现漏选主件的非法态，也完整覆盖全部合法组合。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b83">② 簇间独立性与分组背包复杂度</span></div><p id="b84">由于不同主件的附件互不相交，各主件簇之间完全独立，直接对每个主件簇运行一次分组背包转移，总状态转移次数不超过 <code>4 · m · n</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b85">验证：在金明的预算方案中 <code>m ≤ 60, n ≤ 32000</code>（且价格均为 10 的倍数，可整体除 10 令 <code>n' ≤ 3200</code>），总计算量仅 <code>4 × 60 × 3200 ≈ 7.7 × 10⁵</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b86">结论：有限附件的主从依赖背包只需把「主件 + 附件子集」打包成互斥组，即可零耦合化归为分组背包。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b87">有依赖背包落地：金明的预算方案</b><span class="cover" id="b88">覆盖：洛谷 P1064 / 有依赖背包落地</span></div><div class="walk-req"><b>需求</b><p id="b89">例题 · [NOIP 2006 提高组] 金明的预算方案 · <a href="https://www.luogu.com.cn/problem/P1064" target="_blank" rel="noopener">洛谷 P1064</a> <span class="badge diff">普及+/提高</span> —— 总预算 <code>n ≤ 32000</code>（所有价格均为 10 的倍数），<code>m ≤ 60</code> 件物品，每件给出价格 <code>v</code>、重要度 <code>p</code> 与所属主件编号 <code>q</code>（<code>q = 0</code> 为主件，每个主件至多 2 个附件），求总花费不超过 <code>n</code> 时 <code>∑ v<sub>i</sub> · p<sub>i</sub></code> 的最大值。</p></div><div class="walk-step"><div class="ws-h" id="b90"><span class="ws-n">1</span> ① 主件归组与 4 种互斥方案打包</div><div class="cap" id="b91">打包并做分组背包</div><pre id="b92"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+    <span class="k">if</span> (!isMain[i]) <span class="k">continue</span>;
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; opt;
+    opt.<span class="k">push_back</span>({w[i], val[i]});
+    <span class="k">int</span> k = att[i].<span class="k">size</span>();
+    <span class="k">if</span> (k &gt;= <span class="n">1</span>) opt.<span class="k">push_back</span>({w[i] + w[att[i][<span class="n">0</span>]], val[i] + val[att[i][<span class="n">0</span>]]});
+    <span class="k">if</span> (k &gt;= <span class="n">2</span>) {
+        opt.<span class="k">push_back</span>({w[i] + w[att[i][<span class="n">1</span>]], val[i] + val[att[i][<span class="n">1</span>]]});
+        opt.<span class="k">push_back</span>({w[i] + w[att[i][<span class="n">0</span>]] + w[att[i][<span class="n">1</span>]],
+                       val[i] + val[att[i][<span class="n">0</span>]] + val[att[i][<span class="n">1</span>]]});
+    }
+    <span class="k">for</span> (<span class="k">int</span> j = n; j &gt;= <span class="n">0</span>; --j)
+        <span class="k">for</span> (<span class="k">auto</span> [cw, cv] : opt)
+            <span class="k">if</span> (j &gt;= cw) dp[j] = <span class="k">max</span>(dp[j], dp[j - cw] + cv);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b93">先读完全部物品再把附件挂到对应主件 <code>att[q]</code> 下（因为输入顺序中附件可能出现在主件之前）；把预算与单价同除 10 缩小 10 倍，输出时乘回 10 即可。</p></div></div><div class="walk-step"><div class="ws-h" id="b94"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b95">完整可编译代码（C++17）</div><pre id="b96"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    n /= <span class="n">10</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">w</span>(m + <span class="n">1</span>), <span class="f">val</span>(m + <span class="n">1</span>), <span class="f">isMain</span>(m + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">att</span>(m + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> v, p, q;
+        <span class="k">cin</span> &gt;&gt; v &gt;&gt; p &gt;&gt; q;
+        w[i] = v / <span class="n">10</span>;
+        val[i] = w[i] * p;
+        <span class="k">if</span> (q == <span class="n">0</span>) isMain[i] = <span class="n">1</span>;
+        <span class="k">else</span> att[q].<span class="k">push_back</span>(i);
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">dp</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">if</span> (!isMain[i]) <span class="k">continue</span>;
+        <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; opt;
+        opt.<span class="k">push_back</span>({w[i], val[i]});
+        <span class="k">int</span> k = (<span class="k">int</span>)att[i].<span class="k">size</span>();
+        <span class="k">if</span> (k &gt;= <span class="n">1</span>) {
+            <span class="k">int</span> a = att[i][<span class="n">0</span>];
+            opt.<span class="k">push_back</span>({w[i] + w[a], val[i] + val[a]});
+        }
+        <span class="k">if</span> (k &gt;= <span class="n">2</span>) {
+            <span class="k">int</span> a = att[i][<span class="n">0</span>], b = att[i][<span class="n">1</span>];
+            opt.<span class="k">push_back</span>({w[i] + w[b], val[i] + val[b]});
+            opt.<span class="k">push_back</span>({w[i] + w[a] + w[b], val[i] + val[a] + val[b]});
+        }
+        <span class="k">for</span> (<span class="k">int</span> j = n; j &gt;= <span class="n">0</span>; --j)
+            <span class="k">for</span> (<span class="k">auto</span> [cw, cv] : opt)
+                <span class="k">if</span> (j &gt;= cw) dp[j] = <span class="k">max</span>(dp[j], dp[j - cw] + cv);
+    }
+    <span class="k">cout</span> &lt;&lt; dp[n] * <span class="n">10</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b97">时间复杂度 <code>O(m · (n / 10))</code>，空间 <code>O(n / 10)</code>；输入均除以 10 后加速 10 倍，最终 <code>dp[n] * 10</code> 还原精确答案。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b98">竞赛用法：遇到「主件带极少量附件」先打包转分组背包；特别小心两件事：一是附件可能比主件先输入，必须全部读入后再打包；二是本题价值是「价格 × 重要度」而非重要度本身。</p><div class="tags" id="b99"><span>模型：有依赖打包转分组</span> <span>O(mn)</span> <span>坑：附件先于主件输入</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b100"><div class="tq">如果题目把每个主件的附件上限从 2 个放宽到 15 个，继续把 2^15 种组合全部打包成分组背包会怎样，应该怎么改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：2^15 = 32768 会导致分组背包内层暴增至 TLE，必须改成「组内先跑一次 0/1 背包」再合并到全局 dp。理由：只把当前主件的附件当成普通 0/1 背包在临时数组 f[0..W-w_main] 上跑完（复杂度仅 O(kW)），再强制加上主件用 dp[j] = max(dp[j], f[j - w_main] + v_main) 合并，即可把指数 2^k 压成线性 k，这正是泛化物品与树上背包的思想。常见错路：机械套用子集枚举导致时间爆炸。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b101">这一节最容易犯的 4 个错</div><p id="b102"><b>错 1（多重背包单调队列未备份 pre）：</b>直接原地读写 <code>dp</code> 会把同一层新算出的结果当作前驱，导致物品被无限次重复选取。</p><p id="b103"><b>错 2（分组背包循环顺序颠倒）：</b>把「枚举组内物品」写在「容量倒序」外面会让同组物品被同时选多件，违背互斥约束。</p><p id="b104"><b>错 3（有依赖背包假设主件一定先输入）：</b>一边读入一边打包会漏掉先出现的附件；应先把所有主附件关系存进数组，读完再统一打包。</p><p id="b105"><b>错 4（单调队列先更新 dp 再入队）：</b>若在当前 <code>k</code> 入队前就取队头更新 <code>dp[r + k*w]</code>，队列为空或未包含 <code>p = k</code>（选 0 件）会导致答案漏掉不选该物品的情况。</p></div><div class="reproduce"><div class="rt" id="b106">自己动手复现</div><p id="b107">关掉页面独立默写多重背包单调队列优化（P1776），并用二进制拆分写法生成 500 组随机数据（含 w = 0、c = 1、c * w > W）对拍验证完全一致。</p><p id="b108">刻意把分组背包 P1757 的二、三层循环调换位置，构造一个 2 件同组物品的最小反例观察错解如何多选。</p></div><div class="mathcard"><div class="mt" id="b109">数学补给 · 数学补给：三种背包模型复杂度与队列均摊证明</div><p id="b110"><b>1. 单调队列均摊 O(nW) 严格计数：</b>处理第 <code>i</code> 种物品（重 <code>w</code>）时，余数 <code>r ∈ [0, w - 1]</code> 对应的链长度分别为 <code>⌊(W - r) / w⌋ + 1</code>，所有链长度之和恰好等于 <code>W + 1</code>。每个节点入队至多 1 次、从队头或队尾出队至多 1 次，单层总队列操作严格不超过 <code>3(W + 1)</code> 次，故总复杂度为严格 <code>O(nW)</code>。</p><p id="b111"><b>2. 混合背包与二进制拆分边界：</b>当 <code>n = 10⁴, W = 1000</code>（如挑战 2 樱花）时，单调队列 <code>nW = 10⁷</code> 约需 30ms；若物品为 0/1（<code>p = 1</code>）直接倒序 <code>O(W)</code>，完全背包（<code>p = 0</code>）直接正序 <code>O(W)</code>，多重背包按单调队列或二进制拆分，可按物品类型动态分流以压低常数。</p></div><div class="box tip"><div class="t" id="b112">自测：能全部回答再进下一节</div><ul><li id="b113">能推导多重背包的同余拆链与偏移量剥离，不看页面写出无 bug 的单调队列优化代码。</li><li id="b114">能解释分组背包「外组、中容倒序、内组内物品」为何缺一不可，并识别题面中的隐式互斥分组。</li><li id="b115">能把小附件依赖打包成分组背包，并说清附件较多时如何用临时 0/1 背包替代子集枚举。</li></ul></div><div class="challenge"><div class="ct" id="b116">挑战题 · [BJOI2019] 排兵布阵</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b117">洛谷 P5322</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P5322" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b118">共有 <code>s ≤ 100</code> 名对手、<code>n ≤ 100</code> 座城堡，你共有 <code>m ≤ 20000</code> 名士兵。已知第 <code>k</code> 名对手在第 <code>i</code> 座城堡的派兵数 <code>a<sub>k, i</sub></code>；若你在城堡 <code>i</code> 派兵严格大于对手的 2 倍（即 <code>≥ 2a<sub>k, i</sub> + 1</code>），即可击败该对手并获得 <code>i</code> 分。求最大总得分。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b119">对于同一座城堡 i，如果你决定了要击败 k 名对手，最优派兵数一定恰好等于哪一个值？</p><p id="b120">把第 i 座城堡所有对手的派兵数从小到大排序后，只要派兵 2*a[i][k] + 1，就必然同时击败前 k 名对手，净赚 k * i 分。</p><p id="b121">每座城堡最终只能选一个出兵档位（0 档或第 1..s 档），这正是标准的分组背包！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b122">对每座城堡 <code>i ∈ [1, n]</code>，将 <code>s</code> 名对手的派兵数升序排序得 <code>a[i][1..s]</code>。</p><p id="b123">在城堡 <code>i</code> 中，选择击败前 <code>k</code> 名对手的最小代价为 <code>cost = 2 · a[i][k] + 1</code>，收益为 <code>k · i</code>；这 <code>s</code> 个档位互相排斥，构成第 <code>i</code> 组。</p><p id="b124">直接套用分组背包（外层城堡 <code>1..n</code>，中层兵力 <code>m..0</code> 倒序，内层档位 <code>1..s</code>），总复杂度 <code>O(n · m · s)</code>，实测约 <code>2 × 10⁸</code> 极简运算，加 <code>cost &gt; j</code> 剪枝（因为已排序直接 <code>break</code>）极速通过。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b125">参考代码</div><pre id="b126"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> s, n, m;
+    <span class="k">cin</span> &gt;&gt; s &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">a</span>(n + <span class="n">1</span>, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(s));
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; s; ++k)
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+            <span class="k">cin</span> &gt;&gt; a[i][k];
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">dp</span>(m + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">sort</span>(a[i].<span class="k">begin</span>(), a[i].<span class="k">end</span>());
+        <span class="k">for</span> (<span class="k">int</span> j = m; j &gt;= <span class="n">0</span>; --j) {
+            <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; s; ++k) {
+                <span class="k">int</span> cost = a[i][k] * <span class="n">2</span> + <span class="n">1</span>;
+                <span class="k">if</span> (cost &gt; j) <span class="k">break</span>;
+                dp[j] = <span class="k">max</span>(dp[j], dp[j - cost] + (k + <span class="n">1</span>) * i);
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; dp[m] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b127">关键片段拆解</div><table class="lines"><thead><tr><th id="b128">片段</th><th id="b129">作用</th></tr></thead><tbody><tr><td id="b130"><code>sort(a[i].begin(), a[i].end())</code></td><td id="b131">按对手派兵升序排好后，档位代价单调不减，既确定了前 k 人的门槛又能提前 break。</td></tr><tr><td id="b132"><code>int cost = a[i][k] * 2 + 1</code></td><td id="b133">题面要求严格大于两倍，故最小所需兵力为 2*a + 1。</td></tr><tr><td id="b134"><code>if (cost &gt; j) break</code></td><td id="b135">因为已排序，后续 k 更大 cost 只会更大，直接 break 大幅降低常数。</td></tr></tbody></table><div class="box warn"><div class="t" id="b136">这题最容易错的地方</div><ul><li id="b137">读入矩阵时行列搞反：输入共 s 行、每行 n 个数，表示第 k 个玩家在各城堡的兵力。</li><li id="b138">忘记严格大于两倍的 +1，写成 a[i][k] * 2 导致全错。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b139">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b140">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b141">挑战 2 · 樱花</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b142">洛谷 P1833</span><span class="badge diff">普及+/提高</span><a href="https://www.luogu.com.cn/problem/P1833" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b143">给出起始时刻 <code>T<sub>s</sub></code> 与结束时刻 <code>T<sub>e</sub></code>（格式 <code>HH:MM</code>，总时长 <code>T ≤ 1000</code> 分钟）及 <code>n ≤ 10⁴</code> 棵樱花树。第 <code>i</code> 棵树耗时 <code>t<sub>i</sub></code>、美学值 <code>c<sub>i</sub></code>、最多观赏 <code>p<sub>i</sub></code> 次（<code>p<sub>i</sub> = 0</code> 表示无限次），求总耗时不超过 <code>T</code> 时的最大美学值总和。</p></div><div class="cap" id="b144">样例</div><div class="csample">输入：
+6:50 7:00 3
+2 1 0
+3 3 1
+4 5 4
+
+输出：
+11</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b145">先把 HH:MM 格式的两个时间换算成分钟差 T = (h2 * 60 + m2) - (h1 * 60 + m1)。</p><p id="b146">三种物品共处同一背包：p == 0 是完全背包（正序），p == 1 是 0/1 背包（倒序），p > 1 是多重背包（单调队列或二进制拆分）。</p><p id="b147">注意 t_i == 0 且 p_i > 0 的边界无需陷入除零（虽然本题一般 t_i >= 1，但加上防御更稳健）。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b148">解析时间字符串得到背包总容量 <code>T</code>。</p><p id="b149">逐棵树分三类转移：<code>p == 0</code> 或 <code>p · t ≥ T</code> 直接走完全背包正序 <code>O(T)</code>；<code>p == 1</code> 走 0/1 背包倒序 <code>O(T)</code>；其余多重背包走单调队列优化 <code>O(T)</code>。</p><p id="b150">整体严格线性复杂度 <code>O(nT)</code>（至多 <code>10⁷</code> 运算），轻松跑进 50ms 内。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b151">参考代码</div><pre id="b152"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> dp[<span class="n">1005</span>], pre[<span class="n">1005</span>], q[<span class="n">1005</span>], qv[<span class="n">1005</span>];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> h1, m1, h2, m2, n;
+    <span class="k">char</span> ch;
+    <span class="k">cin</span> &gt;&gt; h1 &gt;&gt; ch &gt;&gt; m1 &gt;&gt; h2 &gt;&gt; ch &gt;&gt; m2 &gt;&gt; n;
+    <span class="k">int</span> T = (h2 * <span class="n">60</span> + m2) - (h1 * <span class="n">60</span> + m1);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> t, c, p;
+        <span class="k">cin</span> &gt;&gt; t &gt;&gt; c &gt;&gt; p;
+        <span class="k">if</span> (t == <span class="n">0</span>) <span class="k">continue</span>;
+        <span class="k">if</span> (p == <span class="n">0</span> || <span class="n">1LL</span> * p * t &gt;= T) {
+            <span class="k">for</span> (<span class="k">int</span> j = t; j &lt;= T; ++j)
+                dp[j] = <span class="k">max</span>(dp[j], dp[j - t] + c);
+        } <span class="k">else</span> <span class="k">if</span> (p == <span class="n">1</span>) {
+            <span class="k">for</span> (<span class="k">int</span> j = T; j &gt;= t; --j)
+                dp[j] = <span class="k">max</span>(dp[j], dp[j - t] + c);
+        } <span class="k">else</span> {
+            <span class="k">memcpy</span>(pre, dp, <span class="k">sizeof</span>(<span class="k">int</span>) * (T + <span class="n">1</span>));
+            <span class="k">for</span> (<span class="k">int</span> r = <span class="n">0</span>; r &lt; t; ++r) {
+                <span class="k">int</span> hh = <span class="n">0</span>, tt = -<span class="n">1</span>;
+                <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; r + k * t &lt;= T; ++k) {
+                    <span class="k">int</span> val = pre[r + k * t] - k * c;
+                    <span class="k">while</span> (hh &lt;= tt &amp;&amp; q[hh] &lt; k - p) ++hh;
+                    <span class="k">while</span> (hh &lt;= tt &amp;&amp; qv[tt] &lt;= val) --tt;
+                    q[++tt] = k;
+                    qv[tt] = val;
+                    dp[r + k * t] = qv[hh] + k * c;
+                }
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; dp[T] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b153">关键片段拆解</div><table class="lines"><thead><tr><th id="b154">片段</th><th id="b155">作用</th></tr></thead><tbody><tr><td id="b156"><code>cin &gt;&gt; h1 &gt;&gt; ch &gt;&gt; m1</code></td><td id="b157">用字符变量 ch 吃掉冒号 ':'，兼容 1 位或 2 位小时格式（如 6:50 与 12:05）。</td></tr><tr><td id="b158"><code>if (p == 0 || 1LL * p * t &gt;= T)</code></td><td id="b159">把无限次和「次数够装满整个背包」统一归入完全背包正序转移，减少常数。</td></tr><tr><td id="b160"><code>else 单调队列</code></td><td id="b161">真正受限的多重物品走 O(T) 单调队列，整题严格 O(nT)。</td></tr></tbody></table><div class="box warn"><div class="t" id="b162">这题最容易错的地方</div><ul><li id="b163">解析时间时写死两字符切片（如 substr(0,2)）导致 6:50 读入崩溃；用 >> h >> ch >> m 最安全。</li><li id="b164">判断 p * t >= T 时未转 long long 导致大 p 溢出成负数。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b165">延伸阅读 / 参考</div><ul><li id="b166">OI Wiki · 背包 DP</li><li id="b167">《背包九讲》多重背包 / 分组背包 / 有依赖的背包</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握多重背包 O(nW) 单调队列优化、分组背包互斥循环铁律与有依赖背包的打包化归，贯通混合背包综合建模。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 多重背包单调队列优化：把 O(nW log c) 再降一维到 O(nW)</a><a class="rt-i lv1" href="#b21" data-t="b21">推导 · 同余拆链与偏移量剥离：为什么单调队列能比较不同位置的候选</a><a class="rt-i lv1" href="#b35" data-t="b35">落地 · 多重背包单调队列落地：宝物筛选</a><a class="rt-i lv1" href="#b49" data-t="b49">说明 · 分组背包（Grouped Knapsack）：互斥集合的「外组、中容、内物」铁律</a><a class="rt-i lv1" href="#b57" data-t="b57">落地 · 用法 · 分组背包落地：通天之分组背包</a><a class="rt-i lv1" href="#b70" data-t="b70">说明 · 有依赖的背包（主件-附件模型）：子集打包化归分组背包</a><a class="rt-i lv1" href="#b77" data-t="b77">推导 · 附件组合打包为何完全等价于无依赖的分组背包</a><a class="rt-i lv1" href="#b87" data-t="b87">落地 · 有依赖背包落地：金明的预算方案</a><a class="rt-i lv2" href="#b101" data-t="b101">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b106" data-t="b106">自己动手复现</a><a class="rt-i lv1" href="#b109" data-t="b109">数学补给 · 数学补给：三种背包模型复杂度与队列均摊证明</a><a class="rt-i lv2" href="#b112" data-t="b112">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b116" data-t="b116">挑战题 · [BJOI2019] 排兵布阵</a><a class="rt-i lv1" href="#b141" data-t="b141">挑战 2 · 樱花</a><a class="rt-i lv2" href="#b165" data-t="b165">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="120.html">← 120 背包问题：0/1 与完全背包</a><a href="122.html">122 区间 DP 与树形 DP →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

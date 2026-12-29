@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>树状数组 · 算竞教程</title>
-<meta name="description" content="用 lowbit 把前缀和切成 log n 段，让“改一个点”和“查一段和”都变成 O(log n)。一份 12 行的代码，换三种下标含义，就能做单点改区间和、区间改单点查、逆序对，再顺手学会在树状数组上二分。">
+<title>原根、二次剩余（Cipolla）与 N 次剩余 · 算竞教程</title>
+<meta name="description" content="掌握模乘法群的原根判定与生成、二次扩域 O(log p) 开方的 Cipolla 算法，以及用原根 + BSGS 统一求解 N 次剩余。">
 <link rel="stylesheet" href="../assets/style.css">
 <script>(function () { try { var t = localStorage.getItem('ac.theme');
 if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
@@ -13,389 +13,444 @@ document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
   <a href="../index.html">← 目录</a>
   <span class="spacer"></span>
   <span id="pageMark" class="page-mark"></span>
-  <span>第 46 / 60 节</span>
+  <span>第 46 / 162 节</span>
   <span class="spacer"></span>
-  <a href="../index.html">全部 60 节</a>
+  <a href="../index.html">全部 162 节</a>
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>46 · 树状数组</h1><div class="sub">用 lowbit 把前缀和切成 log n 段，让“改一个点”和“查一段和”都变成 O(log n)。一份 12 行的代码，换三种下标含义，就能做单点改区间和、区间改单点查、逆序对，再顺手学会在树状数组上二分。</div><div class="meta"><span class="badge diff">提高-</span><span>预计 65 分钟</span><span>树状数组</span><span>逆序对</span><span>区间修改</span></div><p id="b0">第 18 节的前缀和有个硬伤：<b>改一个数，后面所有 s[i] 全部作废</b>，重建一次 O(n)。而比赛中“单点修改 + 区间询问”的组合出现得极频繁——数据在变，问题却还是那一个。这一节解决的就是这个矛盾：让<b>改一个点</b>和<b>查一段和</b>都只要 O(log n)，代价是 12 行代码。</p><div class="quote" id="b1">树状数组的全部秘密在一句话里：<b>t[i] 管辖的区间长度恰好是 lowbit(i)</b>。看不懂这句话，就只是在背模板。</div><table><thead><tr><th id="b2">操作</th><th id="b3">朴素数组</th><th id="b4">前缀和</th><th id="b5">树状数组</th></tr></thead><tbody><tr><td id="b6">单点修改 a[i] += v</td><td id="b7">O(1)</td><td id="b8">O(n) 重建</td><td id="b9">O(log n)</td></tr><tr><td id="b10">前缀和 a[1..i]</td><td id="b11">O(n)</td><td id="b12">O(1)</td><td id="b13">O(log n)</td></tr><tr><td id="b14">区间和 a[l..r]</td><td id="b15">O(n)</td><td id="b16">O(1)</td><td id="b17">O(log n)</td></tr><tr><td id="b18">区间加 + 单点查</td><td id="b19">O(n)</td><td id="b20">O(n)</td><td id="b21">O(log n)（差分）</td></tr><tr><td id="b22">区间最大值</td><td id="b23">O(n)</td><td id="b24">不支持</td><td id="b25">不支持</td></tr><tr><td id="b26">代码量</td><td id="b27">3 行</td><td id="b28">5 行</td><td id="b29">12 行</td></tr></tbody></table><p id="b30">前缀和的思路是“把 a[1..i] 压成一个数”，一旦中间某个值变了，这个压缩就废了。树状数组换了一种压法：<b>按 i 的二进制位来压</b>，每个二进制位对应一段。于是改一个点只会动到 O(log n) 段，求一个前缀和也只需要拼 O(log n) 段。以 n = 8 为例：<code>t[1]=a[1]</code>，<code>t[2]=a[1..2]</code>，<code>t[3]=a[3]</code>，<code>t[4]=a[1..4]</code>，<code>t[6]=a[5..6]</code>，<code>t[8]=a[1..8]</code>。那么 <code>sum(6) = t[6] + t[4] = a[5..6] + a[1..4]</code>，两段拼完，一步没多。</p><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b31">lowbit（取最低位的 1）</b><span class="dcover">覆盖：lowbit / x &amp; -x / 补码</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b32">前缀和的硬伤在第 18 节就露过面：改一个数，后面所有 s[i] 全部作废，重建一次 O(n)。而“单点修改 + 区间询问”是比赛里最常见的组合 —— 数据在变，问题却还是那一个。</p><p id="b33">要救它，就不能把一整段压成“一个数”，得压成 <b>log n 个数</b>：每个二进制位对应一段。于是第一个问题冒出来：<b>一个下标怎么知道它该管多长的一段？</b></p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">尝试①：让管辖区间的长度由下标自己决定</span></div><p id="b34">下标 i 的二进制里最右边那个 1，恰好能表示“i 能被 2 的几次幂整除”。让 <code>t[i]</code> 管辖的长度就等于这个值 —— 既不用额外数组，也能靠位运算 O(1) 算出来。</p><div class="cap" id="b35">签名：一行</div><pre id="b36"><code><span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b37">这个值记作 <code>lowbit(i)</code>。以 n = 8 为例：<code>t[1]=a[1]</code>、<code>t[2]=a[1..2]</code>、<code>t[3]=a[3]</code>、<code>t[4]=a[1..4]</code>、<code>t[6]=a[5..6]</code>、<code>t[8]=a[1..8]</code>。每一段的长度正好是 lowbit(i)。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">尝试②：为什么 x &amp; -x 能取出最低位的 1</span></div><table><thead><tr><th id="b38">组成部分</th><th id="b39">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b40">x & -x</td><td id="b41">把 x 与它的相反数按位与。结果是 x 的二进制里<b>最低位那个 1</b>所代表的值。</td></tr><tr><td id="b42">-x 从哪来</td><td id="b43">补码：-x = ~x + 1，先把 x 每一位取反，再 +1，于是最低位的 1 被完整保留下来。</td></tr><tr><td id="b44">三个例子</td><td id="b45">lowbit(6) = lowbit(110₂) = 10₂ = 2；lowbit(8) = 8；lowbit(7) = 1。</td></tr><tr><td id="b46">x 必须 ≥ 1</td><td id="b47">x = 0 时 x & -x = 0，<code>i += lowbit(i)</code> 就变成原地踏步 → 死循环 TLE。</td></tr><tr><td id="b48">在树状数组里的两个用途</td><td id="b49">① t[i] 的管辖长度 = lowbit(i)；② i += lowbit(i) 跳到“下一个管着我的节点”，i -= lowbit(i) 跳到“左边还没累加的那一段的右端”。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b50">补码那一步给了它一个漂亮的解释：取反让最低位的 1 变成 0、它右边的 0 全变成 1；再 +1 进位回来，最低位的 1 又变回 1，而它左边全部取反。两数相与，只剩那一位。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">尝试③：打一张表看规律</span></div><div class="cap" id="b51">示例：1..10 的 lowbit</div><pre id="b52"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>46 · 原根、二次剩余（Cipolla）与 N 次剩余</h1><div class="sub" id="b0">掌握模乘法群的原根判定与生成、二次扩域 O(log p) 开方的 Cipolla 算法，以及用原根 + BSGS 统一求解 N 次剩余。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 80 分钟</span><span>原根</span><span>二次剩余</span><span>Cipolla</span><span>N次剩余</span></div><p id="b1">上一节我们解决了「已知底数求指数」的离散对数问题；本节反过来研究模运算里的「开方与乘法群结构」问题：第一部分讲<b>阶与原根</b>，把模 n 乘法群变成整齐的循环群；第二部分讲奇质数模下的<b>二次剩余与 Cipolla 算法</b>，用二次扩域在 O(log p) 时间内求模意义平方根；第三部分结合原根与 BSGS 统一解决一般 <b>N 次剩余</b>（解 x<sup>a</sup> ≡ b (mod p)）。</p><div class="quote" id="b2">原根把乘法群同构到加法群（指数运算）；扩域让原本在 F<sub>p</sub> 里开不出的平方根拥有合法载体——这两把钥匙分别打开了 N 次剩余与二次剩余的大门。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">阶与原根：模 n 乘法群的生成元</b><span class="icover" id="b4">覆盖：阶与原根定义 / 存在定理 / 判定与生成流程</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">对满足 gcd(a, n) = 1 的整数 a，使 <b>a<sup>k</sup> ≡ 1 (mod n)</b> 成立的最小正整数 k 称为 a 模 n 的<b>阶</b>，记作 δ<sub>n</sub>(a)（或 ord<sub>n</sub>(a)）。</p><p id="b6">若 δ<sub>n</sub>(g) = φ(n)，则称 g 为模 n 的一个<b>原根</b>。此时 g<sup>0</sup>, g<sup>1</sup>, …, g<sup>φ(n)−1</sup> 恰好不重不漏地遍历模 n 的整个既约剩余系。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7"><b>原根存在定理</b>：模 n 存在原根，当且仅当 <b>n ∈ {2, 4, p<sup>k</sup>, 2p<sup>k</sup>}</b>（p 为奇素数，k ≥ 1）；</li><li id="b8">若 n 有原根，则原根总数恰好为 <b>φ(φ(n))</b>；最小原根满足 g = O(n<sup>1/4+ε</sup>)，实际枚举极快；</li><li id="b9">借助原根可以把乘法同余方程（如 N 次剩余、卷积下标变换）转化为指数上的加法同余方程。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">原根判定核心骨架</div><pre id="b11"><code><span class="c">// 已知 phi[n] 的所有不同质因子存入 pf[]，判定 g 是否为模 n 原根</span>
+<span class="k">bool</span> <span class="f">is_primitive_root</span>(<span class="k">int</span> g, <span class="k">int</span> n, <span class="k">int</span> phi_n, <span class="k">const</span> <span class="k">vector</span>&lt;<span class="k">int</span>&gt;&amp; pf) {
+    <span class="k">if</span> (std::<span class="f">gcd</span>(g, n) != <span class="n">1</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">for</span> (<span class="k">int</span> q : pf)
+        <span class="k">if</span> (<span class="f">qpow</span>(g, phi_n / q, n) == <span class="n">1</span>) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">return</span> <span class="k">true</span>;
+}</code></pre><table><thead><tr><th id="b12">核心定理 / 性质</th><th id="b13">结论与用途</th></tr></thead><tbody><tr><td id="b14">阶整除性质</td><td id="b15">a<sup>m</sup> ≡ 1 (mod n) ⇔ δ<sub>n</sub>(a) | m；特别地 δ<sub>n</sub>(a) | φ(n)</td></tr><tr><td id="b16">原根判定定理</td><td id="b17">gcd(g, n) = 1 且对 φ(n) 的每个质因子 q 都有 g<sup>φ(n)/q</sup> ≢ 1 (mod n)</td></tr><tr><td id="b18">全部原根生成</td><td id="b19">若 g 是模 n 的一个原根，则全部原根恰为 g<sup>k</sup> mod n，其中 gcd(k, φ(n)) = 1</td></tr><tr><td id="b20">原根个数</td><td id="b21">若存在原根，个数为 φ(φ(n))；否则为 0</td></tr></tbody></table><figure class="dia dia-flow"><figcaption id="b22">求模 n 全部原根的标准流程</figcaption><div class="dflow"><div class="dn">线性筛预处理 φ(1..N) 并标记 2, 4, p^k, 2p^k 有原根</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>has_rt[n] 为真？</div><div class="darms"><span class="arm ok"><i>是</i>分解 φ(n) 得所有不同质因子 q_1..q_s</span><span class="arm no"><i>否</i>直接输出 0（无原根）</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for (g = 1; ; ++g) if (check(g)) break;</code></div><div class="dt">从小到大找到最小原根 g</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>cur = cur * g % n; if (gcd(k, phi[n]) == 1) ans.push_back(cur);</code></div><div class="dt">枚举 k = 1..φ(n) 收集所有原根并排序输出</div></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b23"><div class="tq">判定原根时，为什么只需要检验 φ(n) 的所有「极大真约数」φ(n) / q（q 为质因子），而不用检验 φ(n) 的全部约数？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：若存在任意真约数 d | φ(n) 且 d &lt; φ(n) 使 g<sup>d</sup> ≡ 1，则必存在某个质因子 q 使 g<sup>φ(n)/q</sup> ≡ 1。理由：既然 d 真整除 φ(n)，商 φ(n)/d &gt; 1 至少有一个质因子 q，于是 d | (φ(n)/q)，两边同时取 (φ(n)/(q·d)) 次方即得 g<sup>φ(n)/q</sup> ≡ 1。常见错路：只检验了质因子 q 而忘了先检查 gcd(g, n) == 1，合数模下可能把不互质的数误放行。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b24">原根判定与全集生成推导：为何 g^k 的阶等于 φ(n) / gcd(k, φ(n))</b><span class="dcover" id="b25">覆盖：幂次的阶公式 / 全部原根生成与 φ(φ(n)) 计数</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b26">问题：找到一个最小原根 g 之后，如果逐一测试 1..n 判定原根需要 O(n log n · ω(φ(n)))，如何一次扫过 φ(n) 个幂次就精准拿到全部原根？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b27">① 幂次的阶公式</span></div><p id="b28">设 g 是模 n 的原根，即 δ<sub>n</sub>(g) = φ(n)。对任意整数 k ≥ 1，(g<sup>k</sup>)<sup>t</sup> ≡ 1 (mod n) 等价于 φ(n) | k·t。</p><p id="b29">记 d = gcd(k, φ(n))，两端同除以 d 得 (φ(n) / d) | (k / d) · t。因为 gcd(φ(n)/d, k/d) = 1，最小正整数 t 就是 <b>φ(n) / gcd(k, φ(n))</b>，即 δ<sub>n</sub>(g<sup>k</sup>) = φ(n) / gcd(k, φ(n))。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：n = 7，φ(7) = 6，最小原根 g = 3。k = 1, 5 与 6 互质，得原根 3<sup>1</sup> = 3 与 3<sup>5</sup> ≡ 5；k = 2 时 3<sup>2</sup> ≡ 2，其阶恰为 6 / gcd(2, 6) = 3（2<sup>3</sup> = 8 ≡ 1）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b31">② 全集双射与计数</span></div><p id="b32">因为 g<sup>1</sup>, g<sup>2</sup>, …, g<sup>φ(n)</sup> 恰好覆盖模 n 全部与 n 互质的数，且 g<sup>k</sup> 是原根当且仅当 δ<sub>n</sub>(g<sup>k</sup>) = φ(n)，也就是 <b>gcd(k, φ(n)) = 1</b>。因此模 n 的全部原根恰好与 {k ∈ [1, φ(n)] : gcd(k, φ(n)) = 1} 一一对应，总数正是 φ(φ(n))。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：n = 14 = 2×7，φ(14) = 6，最小原根 g = 3（3<sup>1</sup>=3, 3<sup>2</sup>=9, 3<sup>3</sup>≡13, 3<sup>6</sup>≡1），k = 1, 5 给出全部 2 个原根 {3, 5}，与 φ(φ(14)) = φ(6) = 2 吻合。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b34">结论：求模 n 全部原根只需「判存在 → 分解 φ(n) 找最小原根 g → 枚举 k ∈ [1, φ(n)] 取 gcd(k, φ(n)) = 1 时的 g<sup>k</sup> mod n」三步，总复杂度 O(n<sup>1/4</sup> log n + φ(n) log φ(n))。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b35">原根落地：筛出存在性并输出模 n 全部原根</b><span class="cover" id="b36">覆盖：洛谷 P6091 / 筛存在性与求全部原根</span></div><div class="walk-req"><b>需求</b><p id="b37">例题 · 【模板】原根 · <a href="https://www.luogu.com.cn/problem/P6091" target="_blank" rel="noopener">洛谷 P6091</a> <span class="badge diff">提高+/省选-</span> —— T ≤ 10 组询问，每组给 n（2 ≤ n ≤ 10<sup>6</sup>）与步长 d（1 ≤ d ≤ 200）。第一行输出 n 的原根个数 c，第二行按升序输出第 d, 2d, 3d, … 个原根（即使为空也要输出空行）。</p></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">1</span> ① 线性筛预处理 φ 与原根存在标记</div><div class="cap" id="b39">步骤 1：预处理 φ 与有原根集合</div><pre id="b40"><code><span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000000</span>;
+<span class="k">int</span> phi[MAXN + <span class="n">5</span>];
+<span class="k">bool</span> is_comp[MAXN + <span class="n">5</span>], has_rt[MAXN + <span class="n">5</span>];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; primes;
+
+<span class="k">void</span> <span class="f">sieve</span>() {
+    phi[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= MAXN; ++i) {
+        <span class="k">if</span> (!is_comp[i]) { primes.<span class="k">push_back</span>(i); phi[i] = i - <span class="n">1</span>; }
+        <span class="k">for</span> (<span class="k">int</span> p : primes) {
+            <span class="k">if</span> (<span class="n">1LL</span> * i * p &gt; MAXN) <span class="k">break</span>;
+            is_comp[i * p] = <span class="k">true</span>;
+            <span class="k">if</span> (i % p == <span class="n">0</span>) { phi[i * p] = phi[i] * p; <span class="k">break</span>; }
+            phi[i * p] = phi[i] * (p - <span class="n">1</span>);
+        }
+    }
+    has_rt[<span class="n">2</span>] = has_rt[<span class="n">4</span>] = <span class="k">true</span>;
+    <span class="k">for</span> (<span class="k">int</span> p : primes) {
+        <span class="k">if</span> (p == <span class="n">2</span>) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> pk = p; pk &lt;= MAXN; pk *= p) {
+            has_rt[pk] = <span class="k">true</span>;
+            <span class="k">if</span> (pk * <span class="n">2</span> &lt;= MAXN) has_rt[pk * <span class="n">2</span>] = <span class="k">true</span>;
+        }
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b41">奇素数幂 <code>pk</code> 用 <code>long long</code> 累乘，防止 <code>pk * p</code> 溢出 32 位 <code>int</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">2</span> ② 找最小原根并生成全部原根</div><div class="cap" id="b43">步骤 2：求最小原根并遍历幂次</div><pre id="b44"><code><span class="k">int</span> m = phi[n], tmp = m;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; pf;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; <span class="n">1LL</span> * i * i &lt;= tmp; ++i) {
+    <span class="k">if</span> (tmp % i == <span class="n">0</span>) {
+        pf.<span class="k">push_back</span>(i);
+        <span class="k">while</span> (tmp % i == <span class="n">0</span>) tmp /= i;
+    }
+}
+<span class="k">if</span> (tmp &gt; <span class="n">1</span>) pf.<span class="k">push_back</span>(tmp);
+
+<span class="k">int</span> g = <span class="n">1</span>;
+<span class="k">for</span> (; ; ++g) {
+    <span class="k">if</span> (std::<span class="f">gcd</span>(g, n) != <span class="n">1</span>) <span class="k">continue</span>;
+    <span class="k">bool</span> ok = <span class="k">true</span>;
+    <span class="k">for</span> (<span class="k">int</span> q : pf) {
+        <span class="k">if</span> (<span class="f">qpow</span>(g, m / q, n) == <span class="n">1</span>) { ok = <span class="k">false</span>; <span class="k">break</span>; }
+    }
+    <span class="k">if</span> (ok) <span class="k">break</span>;
+}
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; ans;
+<span class="k">long</span> <span class="k">long</span> cur = <span class="n">1</span>;
+<span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= m; ++k) {
+    cur = cur * g % n;
+    <span class="k">if</span> (std::<span class="f">gcd</span>(k, m) == <span class="n">1</span>) ans.<span class="k">push_back</span>(<span class="k">static_cast</span>&lt;<span class="k">int</span>&gt;(cur));
+}
+<span class="k">sort</span>(ans.<span class="k">begin</span>(), ans.<span class="k">end</span>());</code></pre><div class="ws-why"><b>为什么</b><p id="b45">注意 n = 2 时 φ(2) = 1，<code>pf</code> 为空，<code>g = 1</code> 直接通过判定且 <code>ans = {1}</code>，无需额外特判。</p></div></div><div class="walk-step"><div class="ws-h" id="b46"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b47">完整可编译代码（C++17 · 洛谷 P6091）</div><pre id="b48"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">for</span> (<span class="k">int</span> x = <span class="n">1</span>; x &lt;= <span class="n">10</span>; ++x)
-        <span class="k">cout</span> &lt;&lt; x &lt;&lt; <span class="s">" -&gt; "</span> &lt;&lt; (x &amp; -x) &lt;&lt; <span class="s">"\n"</span>;
-    <span class="c">// 1-&gt;1  2-&gt;2  3-&gt;1  4-&gt;4  5-&gt;1  6-&gt;2  7-&gt;1  8-&gt;8  9-&gt;1  10-&gt;2</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b53">规律一眼可见：2 的幂返回自己，奇数返回 1，其余返回“最低位 1 的权值”。这三条正好覆盖所有情况，做题时用它口算很快。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt">尝试④：两条记下来</span></div><ul><li id="b54">规律：2 的幂返回自己，奇数返回 1，其余返回“最低位 1 的权值”。</li><li id="b55">别自己造写法（比如 x - (x & (x - 1)) 虽然也对），标准写法就这一个，读别人代码也认这个。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b56"><b>lowbit</b>：<code>x &amp; -x</code> 返回二进制最低位 1 的权值，它同时是“t[i] 管多长”和“下标怎么跳”的唯一依据。</p><p id="b57">一句话记住：<b>返回二进制最低位 1 的权值，树状数组的节拍器</b>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b58"><div class="tq">树状数组上二分的 <code>step</code> 为什么必须从“≥ n 的 2 的幂”开始？如果从 n 开始，第一个被尝试的位置是 n，会漏掉或重复哪一段？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">因为 kth 靠“二进制拼位”：每一步都要求 p 是 2·step 的倍数，这样 <code>t[p+step]</code> 管的才恰好是 (p, p+step]。起点取 ≥ n 的 2 的幂，这个不变量从 p = 0 起就成立，step 一路右移，正好把 p 的每一位从高到低定下来。换成 n 就破了前提：n = 6 时第一步试的是 t[6]，而 t[6] 只管 a[5..6]，代码却当成 a[1..6] 整段吃掉，只要 <code>t[6] &lt; k</code> 成立，p 就直接跳到 6、函数返回 7，越界；就算不成立，后面的拼位顺序也已经乱了。n = 8 时换成 8 碰巧还对（8 本身就是 2 的幂），所以这个错只在部分 n 上暴露，更难查。另一个错路是从 step = 1 往上乘 2：此时 p 不再是 2·step 的倍数，<code>t[p+step]</code> 取的段和 p 对不上，同样是错。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b59">树状数组（add / sum 两个函数）</b><span class="dcover">覆盖：树状数组 add / sum / 区间和 / 下标从 1</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b60">管辖长度有了（lowbit），但还没解决“怎么跳”。改一个点，要改哪些 <code>t</code>？查一个前缀，要拼哪几段？</p><p id="b61">两条链都得靠 lowbit 走出来，而且<b>方向相反</b>：一个要往上爬（i 变大），一个要往左上跳（i 变小）。写反了必然错，所以必须先把这两条链想清楚，再动手。</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">尝试①：让 i 沿 lowbit 走</span></div><p id="b62">先看两个循环的形状：<code>add</code> 从 i 出发，每次 <code>i += lowbit(i)</code>；<code>sum</code> 从 i 出发，每次 <code>i -= lowbit(i)</code>。同一个 lowbit，一个加一个减。</p><div class="cap" id="b63">签名：两个函数</div><pre id="b64"><code><span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">int</span> v);      <span class="c">// a[i] += v</span>
-<span class="k">int</span> <span class="f">sum</span>(<span class="k">int</span> i);              <span class="c">// a[1] + ... + a[i]</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b65"><code>add(5, v)</code> 走 5 → 6 → 8 → 16：这些下标对应的区间都包含 5，所以都要加 v。<code>sum(6)</code> 走 6 → 4 → 0：t[6] = a[5..6]、t[4] = a[1..4]，两段拼起来正好是 a[1..6]，一步没多。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">尝试②：逐项确认</span></div><table><thead><tr><th id="b66">组成部分</th><th id="b67">含义 / 格式要求</th></tr></thead><tbody><tr><td id="b68">int t[N]</td><td id="b69">树状数组本体，放全局（自动清零、不占栈）。<b>t[i] 存 a[i−lowbit(i)+1 .. i] 的和</b>。</td></tr><tr><td id="b70">add(i, v)</td><td id="b71">执行 a[i] += v。从 i 出发，每次 i += lowbit(i)，把 v 加到每一个“管着 i”的节点上。</td></tr><tr><td id="b72">sum(i)</td><td id="b73">返回 a[1]+...+a[i]。从 i 出发，每次 i -= lowbit(i)，把沿途的 t[i] 全部累加。</td></tr><tr><td id="b74">区间和</td><td id="b75">sum(r) − sum(l−1)，和前缀和一模一样：两个前缀相减。</td></tr><tr><td id="b76">下标从 1 开始</td><td id="b77">lowbit(0) = 0 会让循环停不下来。题目是 1-based 就直接用；0-based 要整体 +1。</td></tr><tr><td id="b78">复杂度</td><td id="b79">两个函数都是 O(log n)：下标每走一步，二进制里至少少一个 1 或多进一位。</td></tr></tbody></table><div class="dcheck"><b>验证 / 关键</b><p id="b80">为什么 sum 这样拼一定对：i 减去 lowbit(i) 相当于删掉二进制的最后一位 1，反复做就得到 i 的二进制各位，而每一位恰好对应一段连续区间。这些区间首尾相接、正好拼成 [1, i]，既不漏也不重。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">尝试③：手跑一段，对一下数值</span></div><div class="cap" id="b81">示例：8 个数，三次查询</div><pre id="b82"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000000</span>;
+<span class="k">int</span> phi[MAXN + <span class="n">5</span>];
+<span class="k">bool</span> is_comp[MAXN + <span class="n">5</span>], has_rt[MAXN + <span class="n">5</span>];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; primes;
 
-<span class="k">int</span> n = <span class="n">8</span>, t[<span class="n">10</span>];                                 <span class="c">// t[i] 管 lowbit(i) 个位置</span>
-<span class="k">int</span> a[<span class="n">9</span>] = {<span class="n">0</span>, <span class="n">3</span>, <span class="n">1</span>, <span class="n">4</span>, <span class="n">1</span>, <span class="n">5</span>, <span class="n">9</span>, <span class="n">2</span>, <span class="n">6</span>};
-
-<span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">int</span> v) {
-    <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) t[i] += v;      <span class="c">// 所有管着 i 的节点都要改</span>
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> e, <span class="k">long</span> <span class="k">long</span> mod) {
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">1</span> % mod;
+    a %= mod;
+    <span class="k">while</span> (e &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (e &amp; <span class="n">1</span>) res = res * a % mod;
+        a = a * a % mod;
+        e &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> res;
 }
 
-<span class="k">int</span> <span class="f">sum</span>(<span class="k">int</span> i) {
-    <span class="k">int</span> s = <span class="n">0</span>;
-    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i)) s += t[i];       <span class="c">// 一路往左上跳，把大段拼起来</span>
-    <span class="k">return</span> s;
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="f">add</span>(i, a[i]);     <span class="c">// 建树：n 次单点加</span>
-    <span class="k">cout</span> &lt;&lt; <span class="f">sum</span>(<span class="n">5</span>) &lt;&lt; <span class="s">"\n"</span>;                        <span class="c">// 3+1+4+1+5 = 14</span>
-    <span class="k">cout</span> &lt;&lt; <span class="f">sum</span>(<span class="n">7</span>) - <span class="f">sum</span>(<span class="n">2</span>) &lt;&lt; <span class="s">"\n"</span>;               <span class="c">// a[3..7] = 4+1+5+9+2 = 21</span>
-    <span class="f">add</span>(<span class="n">3</span>, <span class="n">10</span>);                                    <span class="c">// a[3] 从 4 变成 14</span>
-    <span class="k">cout</span> &lt;&lt; <span class="f">sum</span>(<span class="n">5</span>) &lt;&lt; <span class="s">"\n"</span>;                        <span class="c">// 24</span>
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b83">输出 <code>14</code>、<code>21</code>、<code>24</code>：每一次查询都只碰两三个 <code>t</code>，这就是“改一个点只动 O(log n) 段”在数据上的样子。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt">尝试④：三条容易写错的</span></div><ul><li id="b84">t 的意义是“和”，所以 add 里是 +=；如果维护的是“出现次数”，add(i, 1) 就够。</li><li id="b85">建树也可以 O(n)：先 t[i] = a[i]，再让 i 从 1 到 n 执行 t[i + lowbit(i)] += t[i]。n 大时省一个 log，但 n 次 add 在 5×10⁵ 下也只要 10⁷ 次加法。</li><li id="b86">add 和 sum 的循环条件完全不同：add 往上（i 变大），sum 往左上（i 变小）。写反了必然错。</li></ul></div><div class="derive-end"><b>于是我们得到：</b><p id="b87"><b>树状数组的两个函数</b>：<code>add</code> 往右上跳，把 v 加到每个“管着 i”的节点；<code>sum</code> 往左上跳，把几个大段拼成前缀。两个都是 O(log n)。</p><p id="b88">一句话记住：<b>12 行的核心：add 往右上跳，sum 往左上跳</b>。区间和就是 <code>sum(r) - sum(l-1)</code>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b89"><div class="tq">把维护的信息从“和”换成“异或”，<code>add</code> 和 <code>sum</code> 各改哪几处？为什么异或可以而 max 不行？（提示：异或的“逆运算”是谁？）</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">只改两个运算符：<code>t[i] += v</code> 换成 <code>t[i] ^= v</code>，<code>s += t[i]</code> 换成 <code>s ^= t[i]</code>，lowbit、跳跃方向、边界一个都不用动。能换是因为异或是<b>自己的逆运算</b>（<code>x ^ x = 0</code>），所以 <code>a[l..r] = sum(r) ^ sum(l-1)</code> 照样成立，和减法只差一个符号。<code>max</code> 没有逆运算，从 max(1..r) 和 max(1..l−1) 反推不出 max(l..r)，所以换不了。<br>最容易走的错路是“异或没有减法，所以只能求前缀不能求区间”——其实 <code>sum(r) ^ sum(l-1)</code> 正是区间异或；另一个错路是 add 里保留 <code>+=</code>、只把 sum 改成 <code>^=</code>，两边不配套，答案必错。</div></details></li><li id="b90"><div class="tq">二维版：n × m 的网格，支持单点加和子矩阵求和。t 该开成几维？add 和 sum 各有几层循环？复杂度是多少？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">t 开成二维 <code>t[N][M]</code>；add 和 sum 各是<b>两层</b>循环，<code>for (i=x; i&lt;=n; i+=lowbit(i)) for (j=y; j&lt;=m; j+=lowbit(j))</code>，单次操作 O(log n · log m)。子矩阵查询用四次二维前缀和容斥：sum(x2,y2)−sum(x1−1,y2)−sum(x2,y1−1)+sum(x1−1,y1−1)。真正的门槛是内存：5000×5000 的 long long 就是 5000×5000×8 = 2×10⁸ 字节 = 200 MB，直接 MLE，所以二维题的值域通常只到 2000 上下（2000×2000×8 ≈ 32 MB）。常见错路是把 (i,j) 压成 <code>i*m+j</code> 当一维下标——lowbit 跳跃的语义当场就丢了；或者以为复杂度是 O(log(nm))，其实两个 log 是相乘的。</div></details></li></ol></div></div><figure class="dia dia-rangebars"><figcaption>t[i] 到底管哪一段：下标 i 往左数 lowbit(i) 个，就是它覆盖的区间</figcaption><div class="rangebars" style="--n:8"><div class="rb-head"><span class="rb-name">覆盖区间</span><span class="rb-idx">1</span><span class="rb-idx">2</span><span class="rb-idx">3</span><span class="rb-idx">4</span><span class="rb-idx">5</span><span class="rb-idx">6</span><span class="rb-idx">7</span><span class="rb-idx">8</span></div><div class="rb-row"><span class="rb-name">t[1]</span><span class="rb-bar" style="grid-column:2/3">a1</span></div><div class="rb-row"><span class="rb-name">t[2]</span><span class="rb-bar" style="grid-column:2/4">a1..a2</span></div><div class="rb-row"><span class="rb-name">t[3]</span><span class="rb-bar" style="grid-column:4/5">a3</span></div><div class="rb-row"><span class="rb-name">t[4]</span><span class="rb-bar" style="grid-column:2/6">a1..a4</span></div><div class="rb-row"><span class="rb-name">t[5]</span><span class="rb-bar" style="grid-column:6/7">a5</span></div><div class="rb-row"><span class="rb-name">t[6]</span><span class="rb-bar" style="grid-column:6/8">a5..a6</span></div><div class="rb-row"><span class="rb-name">t[7]</span><span class="rb-bar" style="grid-column:8/9">a7</span></div><div class="rb-row"><span class="rb-name">t[8]</span><span class="rb-bar" style="grid-column:2/10">a1..a8</span></div></div><div class="dnote">区间长度恰好是 lowbit(i)：t[6] 管 a5..a6（长度 2），t[8] 管 a1..a8（长度 8）。所以 sum(i) 只要沿 i -= lowbit(i) 跳，最多跳 log n 次就把前缀拼完。</div></figure><figure class="dia dia-array"><figcaption>a = 3 1 4 1 5 9 2 6 时 t[1..8] 的真实取值</figcaption><div class="darr"><div class="dcell"><b>3</b></div><div class="dcell"><b>4</b></div><div class="dcell"><b>4</b></div><div class="dcell hl"><b>9</b><u>t[4] ②</u></div><div class="dcell"><b>5</b></div><div class="dcell hl"><b>14</b><u>t[6] ①</u></div><div class="dcell"><b>2</b></div><div class="dcell"><b>31</b></div></div><div class="dnote">从左到右是 t[1]…t[8]。sum(6) 只拼两段：① t[6] = a[5..6] = 14，② t[4] = a[1..4] = 9，14 + 9 = 23 正好是 a[1..6] 的和，其余 6 个 t 一个都没碰。</div></figure><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b91">例题 · 【模板】树状数组 1 · 单点修改 + 区间求和</b><span class="cover">覆盖：洛谷 P3374 / 树状数组单点修改 + 区间求和</span></div><div class="walk-req"><b>需求</b><p id="b92">例题 · 【模板】树状数组 1 · <a href="https://www.luogu.com.cn/problem/P3374" target="_blank" rel="noopener">洛谷 P3374</a> <span class="badge diff">普及/提高-</span></p><p id="b93">给定一个长度为 n 的数列，需要进行 m 次操作，操作有两种：</p><p id="b94"><b>1 x k</b>：把第 x 个数加上 k；<b>2 x y</b>：输出区间 [x, y] 内每个数的和。</p><p id="b95">数据范围：1 ≤ n, m ≤ 5×10⁵，数列中的数与 k 的绝对值不超过 10⁵。</p><p id="b96">输入格式：第一行两个整数 n、m；第二行 n 个整数；接下来 m 行，每行三个整数，表示一次操作。<br>输出格式：对每个操作 2，输出一行一个整数。</p><div class="cap" id="b97">样例</div><pre id="b98"><code>输入：
-<span class="n">5</span> <span class="n">5</span>
-<span class="n">1</span> <span class="n">5</span> <span class="n">4</span> <span class="n">2</span> <span class="n">3</span>
-<span class="n">1</span> <span class="n">1</span> <span class="n">3</span>
-<span class="n">2</span> <span class="n">2</span> <span class="n">5</span>
-<span class="n">1</span> <span class="n">3</span> -<span class="n">1</span>
-<span class="n">1</span> <span class="n">4</span> <span class="n">2</span>
-<span class="n">2</span> <span class="n">1</span> <span class="n">4</span>
-
-输出：
-<span class="n">14</span>
-<span class="n">16</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① 先算清楚暴力为什么会死，再看骨架</div><p id="b99">最朴素的写法：数组存原值。修改 O(1)，查询把 [x,y] 扫一遍 O(n)。最坏情况 m 次全是查询，n = m = 5×10⁵ 时是 <b>2.5×10¹¹</b> 次加法，几十秒起步，直接 TLE。</p><p id="b100">换成前缀和：查询 O(1)，但每次修改都要把 s[x..n] 重算一遍，还是 O(n)，一样死。两种做法的毛病是同一个——<b>它们把“一段”压成了“一个数”，改一点就得整体重来</b>。树状数组不再压成一个数，而是压成 <b>log n 个数</b>。</p><div class="cap" id="b101">全部骨架：12 行</div><pre id="b102"><code><span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> v) {
-    <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i))    <span class="c">// 往上跳：把所有"管着 i"的节点都改掉</span>
-        t[i] += v;
-}
-
-<span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> i) {
-    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
-    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i))     <span class="c">// 往左上跳：把几个大段拼成前缀</span>
-        s += t[i];
-    <span class="k">return</span> s;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b103"><code>sum(5)</code> 只拼 <code>t[5] + t[4]</code>（因为 5 = 101₂，去掉最低位 1 得 4，再去掉得 0）；<code>add(5, v)</code> 只改 <code>t[5]、t[6]、t[8]、t[16]…</code>（5 → 6 → 8 → 16，每次进位）。两头都只碰 log n 个位置，总复杂度 <b>O(m log n) ≈ 5×10⁵ × 19 ≈ 10⁷</b>，稳过。</p><p id="b104">为什么这样切一定能覆盖完整？因为二进制分解是唯一的：i 减去 lowbit(i) 相当于删掉最低位的 1，反复做就得到 i 的二进制各位，而每一位恰好对应一段连续区间，这些区间首尾相接、正好拼成 [1, i]，既不漏也不重。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 建树：读一个数就当成一次单点加</div><div class="cap" id="b105">读入 + 建树</div><pre id="b106"><code>    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {    <span class="c">// 建树：读一个数就当成一次单点加</span>
-        <span class="k">int</span> x;
-        <span class="k">cin</span> &gt;&gt; x;
-        <span class="f">add</span>(i, x);
-    }</code></pre><div class="ws-why"><b>为什么</b><p id="b107">不需要单独的 build 函数：读入 a[i] 时直接在 i 位置做一次单点加，树就建好了。代价是 O(n log n) —— n = 5×10⁵ 时约 10⁷ 次加法，可以接受。</p><p id="b108">要更快就线性建树：先 <code>t[i] = a[i]</code>，再让 i 从 1 到 n 执行 <code>t[i + lowbit(i)] += t[i]</code>，O(n)。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 两个操作：一次 add，两次 sum</div><div class="cap" id="b109">处理 m 次操作</div><pre id="b110"><code>    <span class="k">while</span> (m--) {
-        <span class="k">int</span> op, x, y;
-        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
-        <span class="k">if</span> (op == <span class="n">1</span>) <span class="f">add</span>(x, y);                    <span class="c">// 第 x 个数加 y</span>
-        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="f">sum</span>(y) - <span class="f">sum</span>(x - <span class="n">1</span>) &lt;&lt; <span class="s">"\n"</span>;  <span class="c">// 区间和 = 两个前缀之差</span>
-    }</code></pre><div class="ws-why"><b>为什么</b><p id="b111">操作 1 就是 <code>add(x, y)</code>。操作 2 是区间和：<code>sum(y) - sum(x - 1)</code>。为什么减的是 <code>x - 1</code> 不是 x：<code>sum(x)</code> 包含 a[x]，而 a[x] 在答案里，不能扣掉。</p><p id="b112"><code>while (m--)</code> 循环 m 次，m 归零后自动结束。注意 m 被用掉了，后面不能再当数据范围的界。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 两条方向相反的链：走一遍就明白</div><div class="cap" id="b113">两个循环的对照</div><pre id="b114"><code><span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> v) { <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) t[i] += v; }
-<span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> i) { <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>; <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i)) s += t[i]; <span class="k">return</span> s; }
-<span class="c">// add(5, v)：5 → 6 → 8 → 16（i 变大）</span>
-<span class="c">// sum(6)   ：6 → 4 → 0     （i 变小）</span></code></pre><p id="b115">样例手推：初始 a = 1 5 4 2 3。<code>1 1 3</code> 后 a[1] = 4；<code>2 2 5</code> 问 a[2..5] = 5+4+2+3 = 14；<code>1 3 -1</code> 后 a[3] = 3；<code>1 4 2</code> 后 a[4] = 4；<code>2 1 4</code> 问 a[1..4] = 4+5+3+4 = 16。两次输出 14、16，与样例一致。</p><div class="ws-why"><b>为什么</b><p id="b116">两条链的形状要记牢：<b>add 往上（i 变大），sum 往左上（i 变小）</b>，循环条件一个 <code>i &lt;= n</code>、一个 <code>i &gt; 0</code>。写反了不是变慢，是错。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>⑤ 完整程序</div><div class="cap" id="b117">完整可编译代码（C++17）</div><pre id="b118"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;
-<span class="k">int</span> n, m;
-<span class="k">long</span> <span class="k">long</span> t[N];                       <span class="c">// t[i] 管 a[i-lowbit(i)+1 .. i] 这一段</span>
-
-<span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> v) {
-    <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i))    <span class="c">// 往上跳：把所有"管着 i"的节点都改掉</span>
-        t[i] += v;
-}
-
-<span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> i) {
-    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
-    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i))     <span class="c">// 往左上跳：把几个大段拼成前缀</span>
-        s += t[i];
-    <span class="k">return</span> s;
+<span class="k">void</span> <span class="f">sieve</span>() {
+    phi[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= MAXN; ++i) {
+        <span class="k">if</span> (!is_comp[i]) {
+            primes.<span class="k">push_back</span>(i);
+            phi[i] = i - <span class="n">1</span>;
+        }
+        <span class="k">for</span> (<span class="k">int</span> p : primes) {
+            <span class="k">if</span> (<span class="n">1LL</span> * i * p &gt; MAXN) <span class="k">break</span>;
+            is_comp[i * p] = <span class="k">true</span>;
+            <span class="k">if</span> (i % p == <span class="n">0</span>) {
+                phi[i * p] = phi[i] * p;
+                <span class="k">break</span>;
+            }
+            phi[i * p] = phi[i] * (p - <span class="n">1</span>);
+        }
+    }
+    has_rt[<span class="n">2</span>] = has_rt[<span class="n">4</span>] = <span class="k">true</span>;
+    <span class="k">for</span> (<span class="k">int</span> p : primes) {
+        <span class="k">if</span> (p == <span class="n">2</span>) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> pk = p; pk &lt;= MAXN; pk *= p) {
+            has_rt[pk] = <span class="k">true</span>;
+            <span class="k">if</span> (pk * <span class="n">2</span> &lt;= MAXN) has_rt[pk * <span class="n">2</span>] = <span class="k">true</span>;
+        }
+    }
 }
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="f">sieve</span>();
+    <span class="k">int</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n, d;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; d;
+        <span class="k">if</span> (!has_rt[n]) {
+            <span class="k">cout</span> &lt;&lt; <span class="s">"0\n\n"</span>;
+            <span class="k">continue</span>;
+        }
+        <span class="k">int</span> m = phi[n], tmp = m;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; pf;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; <span class="n">1LL</span> * i * i &lt;= tmp; ++i) {
+            <span class="k">if</span> (tmp % i == <span class="n">0</span>) {
+                pf.<span class="k">push_back</span>(i);
+                <span class="k">while</span> (tmp % i == <span class="n">0</span>) tmp /= i;
+            }
+        }
+        <span class="k">if</span> (tmp &gt; <span class="n">1</span>) pf.<span class="k">push_back</span>(tmp);
 
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {    <span class="c">// 建树：读一个数就当成一次单点加</span>
-        <span class="k">int</span> x;
-        <span class="k">cin</span> &gt;&gt; x;
-        <span class="f">add</span>(i, x);
-    }
+        <span class="k">int</span> g = <span class="n">1</span>;
+        <span class="k">for</span> (; ; ++g) {
+            <span class="k">if</span> (std::<span class="f">gcd</span>(g, n) != <span class="n">1</span>) <span class="k">continue</span>;
+            <span class="k">bool</span> ok = <span class="k">true</span>;
+            <span class="k">for</span> (<span class="k">int</span> q : pf) {
+                <span class="k">if</span> (<span class="f">qpow</span>(g, m / q, n) == <span class="n">1</span>) { ok = <span class="k">false</span>; <span class="k">break</span>; }
+            }
+            <span class="k">if</span> (ok) <span class="k">break</span>;
+        }
 
-    <span class="k">while</span> (m--) {
-        <span class="k">int</span> op, x, y;
-        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
-        <span class="k">if</span> (op == <span class="n">1</span>) <span class="f">add</span>(x, y);                    <span class="c">// 第 x 个数加 y</span>
-        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="f">sum</span>(y) - <span class="f">sum</span>(x - <span class="n">1</span>) &lt;&lt; <span class="s">"\n"</span>;  <span class="c">// 区间和 = 两个前缀之差</span>
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ans;
+        ans.<span class="f">reserve</span>(phi[m]);
+        <span class="k">long</span> <span class="k">long</span> cur = <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= m; ++k) {
+            cur = cur * g % n;
+            <span class="k">if</span> (std::<span class="f">gcd</span>(k, m) == <span class="n">1</span>) ans.<span class="k">push_back</span>(<span class="k">static_cast</span>&lt;<span class="k">int</span>&gt;(cur));
+        }
+        <span class="k">sort</span>(ans.<span class="k">begin</span>(), ans.<span class="k">end</span>());
+        <span class="k">cout</span> &lt;&lt; ans.<span class="k">size</span>() &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">for</span> (<span class="k">size_t</span> i = <span class="k">static_cast</span>&lt;<span class="k">size_t</span>&gt;(d) - <span class="n">1</span>; i &lt; ans.<span class="k">size</span>(); i += d) {
+            <span class="k">if</span> (i != <span class="k">static_cast</span>&lt;<span class="k">size_t</span>&gt;(d) - <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+            <span class="k">cout</span> &lt;&lt; ans[i];
+        }
+        <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
     }
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b119">数组放全局：自动清零、也不占栈。<code>t</code> 开 5×10⁵ 个 long long 是 4 MB，任何题都不会超内存。</p><p id="b120">数值上，本题答案在 int 内，但把 t 和 sum 写成 long long 也只占 4 MB（比 int 多 2 MB），以后遇到大数值不用再回来改一遍。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b121"><b>看到什么想到它</b>：单点修改 + 区间求和（前缀和型）、或者“改一个值、反复问一段”—— n、m 到 5×10⁵ 而操作只有这两种，就是树状数组。</p><p id="b122"><b>复杂度</b>：add 与 sum 都是 O(log n)，建树 O(n log n)（可优化到 O(n)），总 O(m log n) ≈ 10⁷，稳过。</p><p id="b123"><b>常见的坑</b>：① 下标从 0 开始，<code>lowbit(0) = 0</code> 死循环；② 区间和写成 <code>sum(y) - sum(x)</code>，把 a[x] 扣掉了；③ add 与 sum 的跳向写反（一个 + 一个 −）；④ <code>t</code> 用 int 存大数值，累加溢出；⑤ 建树时忘了 add，查询全是 0。</p><div class="tags"><span>模型：树状数组（前缀和型）</span><span>O(log n) 单次</span><span>坑：下标从 1 开始</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b124"><div class="tq">逆序对那一题，如果要输出“每个位置 i 左边比它大的个数”而不是总和，代码要改哪一行？空间要不要多加一个数组？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">只改一行：把 <code>ans += (i-1) - sum(a[i]);</code> 改成 <code>cnt[i] = (i-1) - sum(a[i]);</code>，或者直接把这一项 <code>cout</code> 出来。扫描本来就是 i 从小到大，所以<b>不必多加数组</b>，边算边输出就是 O(1) 额外空间；只有题目要求先攒着、或后面还要用这些数时，才需要 <code>int cnt[N]</code>（5×10⁵ 个 int = 2 MB）。顺带一句：单看某一项最多 n−1 ≈ 5×10⁵，int 就够，真正需要 long long 的是把它们累加起来的那个总和。常见错路是顺手改成从右往左扫——那统计的是“右边比它小”，不是题目要的东西。</div></details></li><li id="b125"><div class="tq">如果一道题有 5×10⁵ 次单点修改，但只有 10 次区间查询，你还会用树状数组吗？用什么更划算？反过来呢？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">不会。10 次查询用 O(n) 暴力扫，5×10⁵ × 10 = 5×10⁶ 次加法，比树状数组光建树（n 次 add ≈ 10⁷）还便宜，代码只有几行。反过来，5×10⁵ 次查询只有 10 次修改时，就用前缀和：每次修改后整体重建一次，10 次重建 = 5×10⁶ 次运算，查询 O(1)。判据不是“要修改就用树状数组”，而是<b>贵的操作出现了多少次</b>：总代价 = 修改次数×修改代价 + 查询次数×查询代价，三种做法各算一遍取小的。常见错路是看到“单点修改 + 区间查询”就条件反射写树状数组，多写 20 行还白搭一个 log；另一种是把前缀和当成“不能修改”而排除掉，忘了修改次数少时重建是允许的。</div></details></li></ol></div></div><figure class="dia dia-flow"><figcaption>add 与 sum 是两条方向相反的链：一条往上爬，一条往左上跳</figcaption><div class="dflow"><div class="dn dhas-code"><div class="dc"><code>void add(int i, long long v) { for (; i &lt;= n; i += lowbit(i)) t[i] += v; }</code></div><div class="dt">从待改位置出发，把所有「管着它」的节点都改一遍：5 → 6 → 8 → 16（超过 n 停）</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>i ≤ n ？</div><div class="darms"><span class="arm ok"><i>是</i>改 t[i]，再 i += lowbit(i)</span><span class="arm no"><i>否</i>停：管着原位置的节点已全部改完</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>long long sum(int i) { for (; i &gt; 0; i -= lowbit(i)) s += t[i]; return s; }</code></div><div class="dt">从 i 出发往左上跳，每次吃掉一整段：6 → 4 → 0</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>i &gt; 0 ？</div><div class="darms"><span class="arm ok"><i>是</i>s += t[i]，再 i -= lowbit(i)</span><span class="arm no"><i>否</i>返回 s = a[1..i]</span></div><div class="dar" aria-hidden="true"></div><div class="dn">两个循环方向相反、条件相反；两边的步数都 ≤ log₂n，n = 5×10⁵ 时最多 19 步</div></div></figure><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b126">例题 · 【模板】树状数组 2 · 区间加 + 单点查（差分）</b><span class="cover">覆盖：洛谷 P3368 / 树状数组（差分）区间加 + 单点查</span></div><div class="walk-req"><b>需求</b><p id="b127">例题 · 【模板】树状数组 2 · <a href="https://www.luogu.com.cn/problem/P3368" target="_blank" rel="noopener">洛谷 P3368</a> <span class="badge diff">普及/提高-</span></p><p id="b128">给定一个长度为 n 的数列，需要进行 m 次操作，操作有两种：</p><p id="b129"><b>1 x y k</b>：把区间 [x, y] 内每个数加上 k；<b>2 x</b>：输出第 x 个数的值。</p><p id="b130">数据范围：1 ≤ n, m ≤ 5×10⁵，所有输入与答案都在 64 位整数范围内。</p><p id="b131">输入格式：第一行两个整数 n、m；第二行 n 个整数，表示初始数列；接下来 m 行，每行为上述两种操作之一。<br>输出格式：对每个操作 2，输出一行一个整数。</p><div class="cap" id="b132">样例</div><pre id="b133"><code>输入：
-<span class="n">5</span> <span class="n">5</span>
-<span class="n">1</span> <span class="n">5</span> <span class="n">4</span> <span class="n">2</span> <span class="n">3</span>
-<span class="n">1</span> <span class="n">2</span> <span class="n">4</span> <span class="n">2</span>
-<span class="n">2</span> <span class="n">3</span>
-<span class="n">1</span> <span class="n">1</span> <span class="n">5</span> -<span class="n">1</span>
-<span class="n">1</span> <span class="n">3</span> <span class="n">5</span> <span class="n">7</span>
-<span class="n">2</span> <span class="n">4</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b49">单次枚举至多 O(n log n)，T ≤ 10 组总运行时间约 120 ms。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b50">竞赛用法：求最小原根常见于 NTT 模数分析与 N 次剩余预处理；求全部原根必须先判 <code>has_rt[n]</code>，否则合数进入循环会死循环 TLE。</p><div class="tags" id="b51"><span>模型：原根判定与生成</span> <span>O(n log n)</span> <span>坑：无原根输出两行</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b52"><div class="tq">如果去掉 has_rt[n] 的存在性判断，输入 n = 8（无原根）程序会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：找最小原根的死循环会无限递增 g 直到整数溢出或 TLE。理由：n = 8 时 φ(8) = 4，与 8 互质的数是 {1, 3, 5, 7}，它们的平方全模 8 余 1，没有任何元素的阶能达到 4，因此循环永远找不到满足 g<sup>2</sup> ≢ 1 (mod 8) 的 g。常见错路：只判了 n = 1 无原根，以为其他数都存在原根或枚举到 n 就够。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b53">二次剩余与 Cipolla 算法：奇质数模下的 O(log p) 开平方</b><span class="icover" id="b54">覆盖：二次剩余定义 / 欧拉判别 / Cipolla 扩域框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b55">设 p 为奇素数，若存在整数 x 使得 <b>x<sup>2</sup> ≡ n (mod p)</b>（n ≢ 0），则称 n 是模 p 的<b>二次剩余</b>，否则称 n 为<b>二次非剩余</b>。</p><p id="b56">Cipolla 算法构造二次扩域 <b>F<sub>p</sub>(√w)</b>（其中 w = a<sup>2</sup> − n 是随机找到的二次非剩余），在扩域中用一次快速幂直接算出 (a + √w)<sup>(p+1)/2</sup>，其实部即为平方根。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b57"><b>欧拉判别法</b>：n<sup>(p−1)/2</sup> ≡ 1 (mod p) ⇔ n 是二次剩余；≡ p − 1 ⇔ n 是二次非剩余；</li><li id="b58">奇素数模下恰好有 (p − 1)/2 个二次剩余和 (p − 1)/2 个二次非剩余，因此随机选 a 使 a<sup>2</sup> − n 为非剩余的期望尝试次数仅约 <b>2 次</b>；</li><li id="b59">单次求模平方根时间复杂度 <b>O(log p)</b>，支持 p ≤ 10<sup>9</sup>+9 下 T = 10<sup>4</sup> 组询问轻松通过。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b60">二次扩域乘法骨架</div><pre id="b61"><code><span class="k">struct</span> Quad { <span class="k">long</span> <span class="k">long</span> x, y; };  <span class="c">// 表示 x + y * sqrt(w) (mod p)</span>
+Quad <span class="f">mul</span>(Quad u, Quad v, <span class="k">long</span> <span class="k">long</span> w, <span class="k">long</span> <span class="k">long</span> p) {
+    <span class="k">return</span> {
+        (u.x * v.x % p + u.y * v.y % p * w % p) % p,
+        (u.x * v.y % p + u.y * v.x % p) % p
+    };
+}</code></pre><figure class="dia dia-steps"><figcaption id="b62">Cipolla 算法解 x^2 ≡ n (mod p) 四步主线</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>特判 n = 0，再用欧拉判别 n^((p-1)/2) ≡ 1</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>随机取 a 使 w = a^2 − n 为二次非剩余</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>在 F_p(√w) 中算 (a + √w)^((p+1)/2)</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>输出升序两根 x1 与 p − x1</span></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b63">Cipolla 正确性推导：为何 (a + √w)^((p+1)/2) 的平方正好是 n 且虚部必为 0</b><span class="dcover" id="b64">覆盖：Frobenius 恒等式 / 平方为 n 与虚部必为 0 证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b65">问题：√w 在模 p 整数域里根本不存在，为什么把 √w 强行引入扩域 F<sub>p</sub>(√w) 后，算出来的 (a + √w)<sup>(p+1)/2</sup> 不仅平方等于 n，还一定落回普通整数域 F<sub>p</sub>（虚部为 0）？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b66">① 欧拉判别法与扩域弗罗贝尼乌斯自同态</span></div><p id="b67">对奇素数 p，二项式系数 C(p, k) 在 1 ≤ k ≤ p − 1 时全被 p 整除，因此扩域中恒有 <b>(x + y)<sup>p</sup> = x<sup>p</sup> + y<sup>p</sup></b>。</p><p id="b68">因为 w = a<sup>2</sup> − n 是二次非剩余，由欧拉判别法 w<sup>(p−1)/2</sup> ≡ −1 (mod p)，所以：<b>(√w)<sup>p</sup> = (√w)<sup>p−1</sup> · √w = w<sup>(p−1)/2</sup> · √w = −√w</b>。结合费马小定理 a<sup>p</sup> ≡ a，立得关键等式：<b>(a + √w)<sup>p</sup> = a − √w</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b69">验证：取 p = 13, n = 10。10<sup>6</sup> ≡ 1 (mod 13) 有解。取 a = 2，w = 4 − 10 ≡ 7 (mod 13)，7<sup>6</sup> ≡ −1 非剩余。在 F<sub>13</sub>(√7) 中 (2 + √7)<sup>13</sup> = 2 − √7。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b70">② 平方恰等于 n 且虚部为零</span></div><p id="b71">令 z = (a + √w)<sup>(p+1)/2</sup>，直接对其平方：<b>z<sup>2</sup> = (a + √w)<sup>p+1</sup> = (a + √w)<sup>p</sup>(a + √w) = (a − √w)(a + √w) = a<sup>2</sup> − w = n</b>！</p><p id="b72">为什么 z 的虚部一定为 0？因为 F<sub>p</sub>(√w) 是域，方程 z<sup>2</sup> − n = 0 在任何域中至多只有 2 个根。既然已知 n 在 F<sub>p</sub> 中已有 2 个不同根 ±x<sub>0</sub>，扩域中不可能再多出第 3 个根，所以 z 必定等于 ±x<sub>0</sub> ∈ F<sub>p</sub>，虚部恒为 0！</p><div class="dcheck"><b>验证 / 关键</b><p id="b73">验证：续上例算 (2 + √7)<sup>7</sup> mod 13：(2+√7)<sup>2</sup> = 11 + 4√7，(2+√7)<sup>4</sup> = 121 + 112 + 88√7 ≡ 12 + 10√7，(2+√7)<sup>3</sup> = (11+4√7)(2+√7) = 50 + 19√7 ≡ 11 + 6√7，相乘 (12+10√7)(11+6√7) = 132 + 420 + (72+110)√7 ≡ 6 + 0√7！验算 6<sup>2</sup> = 36 ≡ 10 (mod 13)，两根为 6 与 7。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b74">结论：Cipolla 用一次扩域快速幂即可确定性地给出 x<sup>2</sup> ≡ n (mod p) 的两个互为相反数的根 x 与 p − x，总期望时间 O(log p)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b75"><div class="tq">在 Cipolla 中，如果随机到 a = 0 且 −n 恰好是二次非剩余，还能继续算吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全可以，算法仍然 100% 正确。理由：当 a = 0 时 w = −n ≡ p − n (mod p)，若 w<sup>(p−1)/2</sup> ≡ −1，说明 (−n)<sup>(p−1)/2</sup> ≡ −1 且 n<sup>(p−1)/2</sup> ≡ 1，即 (−1)<sup>(p−1)/2</sup> ≡ −1（恰好对应 p ≡ 3 (mod 4) 的情形）；此时 (0 + √w)<sup>(p+1)/2</sup> = (−1)<sup>(p+1)/4</sup> · n<sup>(p+1)/4</sup>，实际上自动退化成了 p ≡ 3 (mod 4) 时的直接公式 n<sup>(p+1)/4</sup>。常见错路：人为禁止 a = 0 虽不影响正确性，但误以为 a = 0 会导致虚部非零。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b76">二次剩余落地：Cipolla 模板求解模奇素数平方根</b><span class="cover" id="b77">覆盖：洛谷 P5491 / Cipolla 完整实现</span></div><div class="walk-req"><b>需求</b><p id="b78">例题 · 【模板】二次剩余 · <a href="https://www.luogu.com.cn/problem/P5491" target="_blank" rel="noopener">洛谷 P5491</a> <span class="badge diff">省选/NOI-</span> —— T ≤ 10<sup>4</sup> 组数据，给整数 n（0 ≤ n &lt; p）与奇素数 p（p ≤ 10<sup>9</sup> + 9），解 x<sup>2</sup> ≡ n (mod p)。若 n = 0 输出 <code>0</code>；无解输出 <code>Hola!</code>；否则按升序输出两解 <code>x1 x2</code>。</p></div><div class="walk-step"><div class="ws-h" id="b79"><span class="ws-n">1</span> ① 欧拉判别与随机找非剩余 w = a^2 - n</div><div class="cap" id="b80">步骤 1：寻找二次非剩余 w</div><pre id="b81"><code>n %= p;
+<span class="k">if</span> (n == <span class="n">0</span>) <span class="k">return</span> {<span class="n">0</span>};
+<span class="k">if</span> (<span class="f">qpow</span>(n, (p - <span class="n">1</span>) / <span class="n">2</span>, p) != <span class="n">1</span>) <span class="k">return</span> {};  <span class="c">// 无解</span>
+<span class="k">static</span> mt19937_64 <span class="f">rng</span>(<span class="n">20261229</span>);
+<span class="k">long</span> <span class="k">long</span> a = <span class="n">0</span>, w = <span class="n">0</span>;
+<span class="k">while</span> (<span class="k">true</span>) {
+    a = <span class="k">static_cast</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(<span class="f">rng</span>() % p);
+    w = (a * a % p - n + p) % p;
+    <span class="k">if</span> (<span class="f">qpow</span>(w, (p - <span class="n">1</span>) / <span class="n">2</span>, p) == p - <span class="n">1</span>) <span class="k">break</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b82">注意必须判 <code>qpow(w, (p - 1) / 2, p) == p - 1</code> 而不能只判 <code>!= 1</code>，因为当 w = 0 时 0<sup>(p−1)/2</sup> = 0 也不等于 1，却不是二次非剩余。</p></div></div><div class="walk-step"><div class="ws-h" id="b83"><span class="ws-n">2</span> ② 二次扩域快速幂</div><div class="cap" id="b84">步骤 2：计算 (a + √w)^((p+1)/2)</div><pre id="b85"><code><span class="k">struct</span> Quad { <span class="k">long</span> <span class="k">long</span> x, y; };
+<span class="k">auto</span> mul = [&amp;](Quad u, Quad v) -&gt; Quad {
+    <span class="k">return</span> {
+        (u.x * v.x % p + u.y * v.y % p * w % p) % p,
+        (u.x * v.y % p + u.y * v.x % p) % p
+    };
+};
+Quad res{<span class="n">1</span>, <span class="n">0</span>}, base{a, <span class="n">1</span>};
+<span class="k">long</span> <span class="k">long</span> e = (p + <span class="n">1</span>) / <span class="n">2</span>;
+<span class="k">while</span> (e &gt; <span class="n">0</span>) {
+    <span class="k">if</span> (e &amp; <span class="n">1</span>) res = <span class="f">mul</span>(res, base);
+    base = <span class="f">mul</span>(base, base);
+    e &gt;&gt;= <span class="n">1</span>;
+}
+<span class="k">long</span> <span class="k">long</span> x1 = res.x, x2 = p - x1;
+<span class="k">if</span> (x1 &gt; x2) <span class="k">swap</span>(x1, x2);</code></pre><div class="ws-why"><b>为什么</b><p id="b86"><code>u.y * v.y % p * w % p</code> 一定要先对前两项取模再乘 <code>w</code>，防止三数连乘爆 <code>long long</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b88">完整可编译代码（C++17 · 洛谷 P5491）</div><pre id="b89"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
 
-输出：
-<span class="n">6</span>
-<span class="n">10</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① 差分：让“区间加”变成“两次单点加”</div><p id="b134">差分数组的定义：<code>d[1] = a[1]</code>，<code>d[i] = a[i] − a[i−1]</code>。它的好处是 <b>a[x] = d[1] + d[2] + … + d[x]</b>——原数组的值就是差分数组的前缀和。</p><p id="b135">于是区间加 [l, r] 全部加 k，在差分里只动两个位置：<code>d[l] += k</code>（从此往后都多了 k），<code>d[r+1] −= k</code>（从 r+1 起把多出来的还回去）。中间那些 d 值全不变。</p><div class="cap" id="b136">区间加 = 两次 add</div><pre id="b137"><code>            <span class="f">add</span>(l, k);                <span class="c">// 从 l 起，后面都多 k</span>
-            <span class="f">add</span>(r + <span class="n">1</span>, -k);           <span class="c">// 从 r+1 起还回去（r=n 时这行自动空转）</span></code></pre><div class="ws-why"><b>为什么</b><p id="b138">这样一来，两个操作正好对上树状数组的两个函数：<b>区间加 = 两次 add</b>，<b>单点查 = 一次 sum</b>。都是 O(log n)。这就是“只改一件事：让树状数组去管差分数组”的全部内容。</p><p id="b139">边界：<code>r = n</code> 时 <code>d[n+1]</code> 根本不会被任何前缀和用到，而 <code>add(n+1, −k)</code> 的循环条件 <code>i &lt;= n</code> 立刻不成立，什么也不做。所以那句越界判断<b>可以不写</b>——但你要知道它为什么安全。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 建树：读入时就地差分</div><div class="cap" id="b140">读入 + 就地差分</div><pre id="b141"><code>    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">cin</span> &gt;&gt; a[i];
-        <span class="f">add</span>(i, a[i] - a[i - <span class="n">1</span>]);      <span class="c">// 差分 d[i] 直接进树状数组</span>
-    }</code></pre><div class="ws-why"><b>为什么</b><p id="b142"><code>a[0]</code> 默认为 0，所以 <code>a[1] − a[0] = a[1]</code>，正好是 <code>d[1]</code> 的定义。把 <code>d[i] = a[i] − a[i−1]</code> 逐个 add 进去，初值就完成了。</p><p id="b143">差分值带负号，k 也可能很大，<code>t</code>、<code>add</code> 的参数、<code>sum</code> 的返回值统一用 long long。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 两种操作：两次 add 与一次 sum</div><div class="cap" id="b144">处理 m 次操作</div><pre id="b145"><code>    <span class="k">while</span> (m--) {
-        <span class="k">int</span> op;
-        <span class="k">cin</span> &gt;&gt; op;
-        <span class="k">if</span> (op == <span class="n">1</span>) {
-            <span class="k">int</span> l, r;
-            <span class="k">long</span> <span class="k">long</span> k;
-            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
-            <span class="f">add</span>(l, k);                <span class="c">// 从 l 起，后面都多 k</span>
-            <span class="f">add</span>(r + <span class="n">1</span>, -k);           <span class="c">// 从 r+1 起还回去（r=n 时这行自动空转）</span>
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> e, <span class="k">long</span> <span class="k">long</span> mod) {
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">1</span> % mod;
+    a %= mod;
+    <span class="k">while</span> (e &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (e &amp; <span class="n">1</span>) res = res * a % mod;
+        a = a * a % mod;
+        e &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">cipolla</span>(<span class="k">long</span> <span class="k">long</span> n, <span class="k">long</span> <span class="k">long</span> p) {
+    n %= p;
+    <span class="k">if</span> (n == <span class="n">0</span>) <span class="k">return</span> {<span class="n">0</span>};
+    <span class="k">if</span> (<span class="f">qpow</span>(n, (p - <span class="n">1</span>) / <span class="n">2</span>, p) != <span class="n">1</span>) <span class="k">return</span> {};
+    <span class="k">static</span> mt19937_64 <span class="f">rng</span>(<span class="n">20261229</span>);
+    <span class="k">long</span> <span class="k">long</span> a = <span class="n">0</span>, w = <span class="n">0</span>;
+    <span class="k">while</span> (<span class="k">true</span>) {
+        a = <span class="k">static_cast</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(<span class="f">rng</span>() % p);
+        w = (a * a % p - n + p) % p;
+        <span class="k">if</span> (<span class="f">qpow</span>(w, (p - <span class="n">1</span>) / <span class="n">2</span>, p) == p - <span class="n">1</span>) <span class="k">break</span>;
+    }
+    <span class="k">struct</span> Quad { <span class="k">long</span> <span class="k">long</span> x, y; };
+    <span class="k">auto</span> mul = [&amp;](Quad u, Quad v) -&gt; Quad {
+        <span class="k">return</span> {
+            (u.x * v.x % p + u.y * v.y % p * w % p) % p,
+            (u.x * v.y % p + u.y * v.x % p) % p
+        };
+    };
+    Quad res{<span class="n">1</span>, <span class="n">0</span>}, base{a, <span class="n">1</span>};
+    <span class="k">long</span> <span class="k">long</span> e = (p + <span class="n">1</span>) / <span class="n">2</span>;
+    <span class="k">while</span> (e &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (e &amp; <span class="n">1</span>) res = <span class="f">mul</span>(res, base);
+        base = <span class="f">mul</span>(base, base);
+        e &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">long</span> <span class="k">long</span> x1 = res.x, x2 = p - x1;
+    <span class="k">if</span> (x1 &gt; x2) <span class="k">swap</span>(x1, x2);
+    <span class="k">if</span> (x1 == x2) <span class="k">return</span> {x1};
+    <span class="k">return</span> {x1, x2};
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (T--) {
+        <span class="k">long</span> <span class="k">long</span> n, p;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; p;
+        <span class="k">auto</span> ans = <span class="f">cipolla</span>(n, p);
+        <span class="k">if</span> (ans.<span class="k">empty</span>()) {
+            <span class="k">cout</span> &lt;&lt; <span class="s">"Hola!\n"</span>;
+        } <span class="k">else</span> <span class="k">if</span> (ans.<span class="k">size</span>() == <span class="n">1</span>) {
+            <span class="k">cout</span> &lt;&lt; ans[<span class="n">0</span>] &lt;&lt; <span class="s">'\n'</span>;
         } <span class="k">else</span> {
-            <span class="k">int</span> x;
-            <span class="k">cin</span> &gt;&gt; x;
-            <span class="k">cout</span> &lt;&lt; <span class="f">sum</span>(x) &lt;&lt; <span class="s">"\n"</span>;   <span class="c">// 原数组第 x 个值 = 差分的前缀和</span>
+            <span class="k">cout</span> &lt;&lt; ans[<span class="n">0</span>] &lt;&lt; <span class="s">' '</span> &lt;&lt; ans[<span class="n">1</span>] &lt;&lt; <span class="s">'\n'</span>;
         }
-    }</code></pre><div class="ws-why"><b>为什么</b><p id="b146"><code>add(l, k)</code> 的含义是“a[l..n] 都加 k”；<code>add(r+1, -k)</code> 把上面多加的那部分收回去，于是实际生效的只有 [l, r]。<code>sum(x)</code> 是 <code>d[1..x]</code> 的和，也就是 a[x] —— “单点查询”一次前缀和搞定。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 差分只动两格：看图确认</div><div class="cap" id="b147">差分只动两格（可编译验证）</div><pre id="b148"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">long</span> <span class="k">long</span> a[<span class="n">6</span>] = {<span class="n">0</span>, <span class="n">1</span>, <span class="n">5</span>, <span class="n">4</span>, <span class="n">2</span>, <span class="n">3</span>}, d[<span class="n">6</span>];
-    d[<span class="n">1</span>] = a[<span class="n">1</span>];
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= <span class="n">5</span>; ++i) d[i] = a[i] - a[i - <span class="n">1</span>];   <span class="c">// 差分：1 4 -1 -2 1</span>
-    d[<span class="n">2</span>] += <span class="n">2</span>; d[<span class="n">5</span>] -= <span class="n">2</span>;                                  <span class="c">// 区间 [2,4] 全部加 2</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">5</span>; ++i) <span class="k">cout</span> &lt;&lt; d[i] &lt;&lt; <span class="s">" "</span>;      <span class="c">// 1 6 -1 -2 -1</span>
+    }
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><p id="b149">样例手推：初始 1 5 4 2 3。<code>1 2 4 2</code> 后变成 1 7 6 4 3，<code>2 3</code> 输出 6；<code>1 1 5 -1</code> 后全减 1，得 0 6 5 3 2；<code>1 3 5 7</code> 后 3..5 加 7，得 0 6 12 10 9，<code>2 4</code> 输出 10。与样例一致。</p><div class="ws-why"><b>为什么</b><p id="b150">这张图解释了差分的全部威力：<b>区间加只动两个位置</b>，中间那些 <code>d</code> 一个都不碰。于是“改一段”退化成“改两点”，“查一点”退化成“求前缀和”—— 两种都是树状数组的强项。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>⑤ 完整程序</div><div class="cap" id="b151">完整可编译代码（C++17）</div><pre id="b152"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b90">T = 10<sup>4</sup> 组数据总运行时间约 40 ms，空间 O(1)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b91">竞赛用法：奇质数模开平方首选 Cipolla（代码极短、期望 O(log p)）；多项式开方与二次同余方程 ax<sup>2</sup> + bx + c ≡ 0 (mod p) 的求根公式都以它为核心子程序。</p><div class="tags" id="b92"><span>模型：二次剩余</span> <span>O(log p)</span> <span>坑：w==0 误判非剩余</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b93"><div class="tq">如果忘记把 w 的判定写成 == p - 1，而是写成了 != 1，什么情况下会出错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：恰好随机到 a 本身就是答案（a<sup>2</sup> ≡ n (mod p)，即 w = 0）时会出错。理由：若 w = 0，则 0<sup>(p−1)/2</sup> = 0 != 1 也会跳出循环，紧接着扩域中 (a + 0)<sup>(p+1)/2</sup> 的实部是 a<sup>(p+1)/2</sup>，这并不一定等于 ±a（当 a 是非剩余时它会算出 −a 尚且侥幸对，但若 p = 5, n = 4, a = 2，2<sup>3</sup> ≡ 3 恰好是 −2；若不小心在后续用到 w 非零的性质或特判逻辑就会直接翻车，而直接写 == p - 1 只需 1 个字符就能彻底杜绝 w = 0）。常见错路：用 != 1 判断非剩余，忽略了勒让德符号有 +1, −1, 0 三种取值。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b94">N 次剩余（离散根）：用原根 + BSGS + exgcd 解 x^a ≡ b (mod p)</b><span class="icover" id="b95">覆盖：N 次剩余化归 / 骨架 / 与 Cipolla 对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b96">给定奇质数 p、正整数 a 与目标 b，求所有满足 <b>x<sup>a</sup> ≡ b (mod p)</b> 的 x ∈ [0, p − 1]。它是二次剩余向任意次数 a 的推广。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b97">设 g 是模 p 的原根，令 x = g<sup>c</sup>、b ≡ g<sup>t</sup> (mod p)，方程立即转化为线性同余方程 <b>a · c ≡ t (mod p − 1)</b>；</li><li id="b98">用 BSGS 求 t（O(√p)），再用 exgcd 解 c，单次求解时间复杂度 <b>O(√p)</b>；</li><li id="b99">设 d = gcd(a, p − 1)，当 b ≢ 0 时，方程有解当且仅当 d | t，此时恰好有 d 个解：c<sub>k</sub> = c<sub>0</sub> + k · (p − 1) / d（k = 0..d−1）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b100">质数模 N 次剩余最小骨架</div><pre id="b101"><code><span class="c">// 已知模奇素数 p 的原根 g，解 x^a ≡ b (mod p) 的一个特解（无解返回 -1）</span>
+<span class="k">long</span> <span class="k">long</span> <span class="f">nth_root_one</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> p, <span class="k">long</span> <span class="k">long</span> g) {
+    b %= p;
+    <span class="k">if</span> (b == <span class="n">0</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> t = <span class="f">bsgs</span>(g, b, p);         <span class="c">// g^t ≡ b (mod p)</span>
+    <span class="k">long</span> <span class="k">long</span> u, v;
+    <span class="k">long</span> <span class="k">long</span> d = <span class="f">exgcd</span>(a, p - <span class="n">1</span>, u, v); <span class="c">// 解 a * c ≡ t (mod p - 1)</span>
+    <span class="k">if</span> (t % d != <span class="n">0</span>) <span class="k">return</span> -<span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> step = (p - <span class="n">1</span>) / d;
+    <span class="k">long</span> <span class="k">long</span> c0 = ((__int128)u * (t / d) % step + step) % step;
+    <span class="k">return</span> <span class="f">qpow</span>(g, c0, p);               <span class="c">// 全部 d 个解为 g^(c0 + k*step) mod p</span>
+}</code></pre><figure class="dia dia-compare"><figcaption id="b102">二次剩余（Cipolla）vs 一般 N 次剩余（原根 + BSGS）</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">Cipolla（a = 2）</div><ul><li id="b103">仅适用于开平方（a = 2）</li><li id="b104">无需原根与哈希表，纯扩域快速幂</li><li id="b105">时间复杂度 O(log p)，常数极小</li></ul></div><div class="dcmp r"><div class="dcmp-h">原根 + BSGS（任意 a）</div><ul><li id="b106">适用于任意正整数次幂 a ≥ 1</li><li id="b107">通过原根将幂方程化为模 p−1 的线性同余</li><li id="b108">时间复杂度 O(√p)，需要 BSGS + exgcd</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b109"><div class="tq">在 N 次剩余中把 x^a ≡ b (mod p) 化成 a·c ≡ t (mod p − 1) 时，为什么线性同余的模数是 p − 1 而不是 p？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为指数运算遵循费马小定理 g<sup>p−1</sup> ≡ 1 (mod p)，原根的周期是 φ(p) = p − 1 而不是 p。理由：g<sup>u</sup> ≡ g<sup>v</sup> (mod p) 当且仅当 u ≡ v (mod φ(p))，因此把原方程写进指数后，模数必须切换成 φ(p) = p − 1。常见错路：在 exgcd 甚至快速幂里错把模数写成 p，导致求出的 c 回代 g<sup>c</sup> mod p 完全不成立。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b110">N 次剩余解的结构推导：存在充要条件与全部 d 个根</b><span class="dcover" id="b111">覆盖：N 次剩余充要条件 / 解数 gcd(a, p-1) 推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b112">问题：已知 x = g<sup>c</sup> 且 b ≡ g<sup>t</sup> (mod p)（b ≢ 0），为什么方程 x<sup>a</sup> ≡ b (mod p) 的解数要么是 0，要么恰好是 gcd(a, p − 1)？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b113">① 原根双射降维到线性同余</span></div><p id="b114">当 b ≢ 0 (mod p) 时，x 必不为 0，因而 x 可唯一表示为 g<sup>c</sup> mod p（c ∈ [0, p − 2]）。原方程 g<sup>a·c</sup> ≡ g<sup>t</sup> (mod p) 由原根阶为 p − 1 等价于：<b>a · c ≡ t (mod p − 1)</b>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b115">验证：p = 7, g = 3，解 x<sup>3</sup> ≡ 6 (mod 7)。先算 3<sup>3</sup> ≡ 6 得 t = 3，方程化为 3c ≡ 3 (mod 6)。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b116">② 线性同余的解集与回代</span></div><p id="b117">记 d = gcd(a, p − 1)。由裴蜀定理，a·c ≡ t (mod p − 1) 有解当且仅当 <b>d | t</b>（这也等价于欧拉判别推广式 b<sup>(p−1)/d</sup> ≡ 1 (mod p)）。有解时，在 [0, p − 2] 内恰有 d 个两两不等的解 c<sub>k</sub> = c<sub>0</sub> + k · (p − 1)/d（k = 0, …, d − 1），由于 c ↦ g<sup>c</sup> mod p 是双射，回代即得原方程全部 d 个解。</p><div class="dcheck"><b>验证 / 关键</b><p id="b118">验证：续上例 3c ≡ 3 (mod 6)，d = gcd(3, 6) = 3 | 3，最小解 c<sub>0</sub> = 1，步长 6/3 = 2，得 c ∈ {1, 3, 5}，回代 g<sup>c</sup> mod 7 得 x ∈ {3, 6, 5}（验算 3<sup>3</sup>=27≡6, 6<sup>3</sup>≡(−1)<sup>3</sup>≡6, 5<sup>3</sup>=125≡6）。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b119">结论：质数模 N 次剩余可完整拆成「找原根 g → BSGS 求 t → exgcd 解模 p−1 线性同余 → 回代 g<sup>c</sup>」四步，时间复杂度 O(√p)。</p></div></div><div class="box warn"><div class="t" id="b120">这一节最容易犯的 4 个错</div><p id="b121"><b>错 1（把指数模数写成 p 而非 p − 1）：</b>在原根离散对数与 N 次剩余（如 CF1106F 矩阵快速幂）中，指数满足模 φ(p) = p − 1 同余，一旦写成模 p 必 WA。</p><p id="b122"><b>错 2（Cipolla 未特判 n = 0 或误判 w = 0）：</b>n ≡ 0 (mod p) 只有一个根 0；找 w = a<sup>2</sup> − n 时必须判 <code>qpow(w, (p-1)/2, p) == p - 1</code>，不可写成 <code>!= 1</code>。</p><p id="b123"><b>错 3（无原根合数直接暴搜最小原根）：</b>必须先依据 2, 4, p<sup>k</sup>, 2p<sup>k</sup> 判断存在性，否则对 n = 8, 12, 15 等无原根数会死循环。</p><p id="b124"><b>错 4（二次扩域乘法中间溢出）：</b><code>u.y * v.y * w % p</code> 在 p = 10<sup>9</sup>+9 时三数连乘达 10<sup>27</sup>，必须每两项取模或使用 <code>__int128</code>。</p></div><div class="reproduce"><div class="rt" id="b125">自己动手复现</div><p id="b126">独立默写 Cipolla 算法，对前 50 个奇素数 p 的全部 n ∈ [0, p − 1] 验证求出的根满足 x² ≡ n (mod p) 且与暴力枚举结果完全一致。</p><p id="b127">手写 N 次剩余函数，对 p = 998244353（原根 g = 3）随机生成 100 组 (a, b)，检验回代 x<sup>a</sup> mod p == b。</p></div><div class="mathcard"><div class="mt" id="b128">数学补给 · 数学补给：原根的密度与 Cipolla 随机期望次数</div><p id="b129">关于最小原根的大小，Wang (1959) 证明了模 n 最小原根满足 g(n) = O(n<sup>1/4 + ε</sup>)（在广义黎曼猜想下更强到 O((log n)<sup>6</sup>)）。在 n ≤ 10<sup>6</sup> 范围内，最小原根最大值仅为 73，因此从小到大暴力试探找最小原根几乎是 O(1) 次判定。</p><p id="b130">在 Cipolla 算法中，对给定二次剩余 n ≠ 0，随着 a 遍取模 p 的所有 p 个剩余类，a<sup>2</sup> − n 取到二次非剩余的个数恰好为 (p − 1)/2（只有 2 个 a 使 a<sup>2</sup> − n = 0，其余 (p − 3)/2 个使之为非零二次剩余）。故每次随机取 a 成功的概率为 (p − 1)/(2p) ≈ 1/2，期望尝试次数为 2p/(p − 1) ≈ 2 次，失败 60 次的概率小于 2<sup>−60</sup>。</p></div><div class="box tip"><div class="t" id="b131">自测：能全部回答再进下一节</div><ul><li id="b132">能准确背出原根存在定理（2, 4, p^k, 2p^k）以及最小原根判定和全部原根生成方法。</li><li id="b133">能手推 Cipolla 中 (a + √w)^p = a − √w 的由来，并独立写出无溢出二次扩域快速幂。</li><li id="b134">看到高次同余方程 x^a ≡ b (mod p) 能立刻想到「原根 → BSGS → 模 p−1 线性同余」三件套。</li></ul></div><div class="challenge"><div class="ct" id="b135">挑战题 · Lunar New Year and a Recursive Sequence</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b136">洛谷 CF1106F</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/CF1106F" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b137">（Codeforces 1106F 简明中文题意）已知长度为 k（1 ≤ k ≤ 100）的正整数序列 b<sub>1</sub>…b<sub>k</sub> 与递推序列 f：前 k − 1 项 f<sub>1</sub> = … = f<sub>k−1</sub> = 1，对任意 i &gt; k 有 f<sub>i</sub> = ∏<sub>j=1..k</sub> f<sub>i−j</sub><sup>b<sub>j</sub></sup> mod 998244353。给定 n（k &lt; n ≤ 10<sup>9</sup>）与 m（1 ≤ m &lt; 998244353），求一个合法的 f<sub>k</sub> ∈ [1, 998244352] 使得 f<sub>n</sub> = m，无解输出 -1。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b138">998244353 是质数且原根 g = 3。把每个 f<sub>i</sub> 写成 3<sup>e<sub>i</sub></sup>，乘法递推就变成指数 e<sub>i</sub> 的什么递推？</p><p id="b139">用矩阵快速幂算出 e<sub>n</sub> 关于 e<sub>k</sub> 的线性系数 c（注意矩阵乘法要对谁取模？），再用 BSGS + exgcd 解 N 次剩余。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b140">令 p = 998244353，原根 g = 3，φ(p) = 998244352。设 f<sub>i</sub> ≡ 3<sup>e<sub>i</sub></sup> (mod p)，则 e<sub>1</sub> = … = e<sub>k−1</sub> = 0，设 e<sub>k</sub> = x。</p><p id="b141">递推式转化为线性递推 e<sub>i</sub> = ∑<sub>j=1..k</sub> b<sub>j</sub> · e<sub>i−j</sub> (mod p − 1)。构造 k×k 转移矩阵在模 p − 1 下做矩阵快速幂，求得系数 c = (A<sup>n−k</sup>)[0][0]，即 e<sub>n</sub> ≡ c · x (mod p − 1)。</p><p id="b142">用 BSGS 求 t 使得 3<sup>t</sup> ≡ m (mod p)，再用 exgcd 解线性同余方程 c · x ≡ t (mod p − 1)。若 gcd(c, p − 1) ∤ t 输出 -1，否则输出 3<sup>x</sup> mod p。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b143">参考代码</div><pre id="b144"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;
-<span class="k">int</span> n, m;
-<span class="k">long</span> <span class="k">long</span> a[N], t[N];                 <span class="c">// t 维护的是差分数组 d</span>
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">998244353</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> PHI = MOD - <span class="n">1</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> G = <span class="n">3</span>;
 
-<span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">long</span> <span class="k">long</span> v) {
-    <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) t[i] += v;
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> e, <span class="k">long</span> <span class="k">long</span> mod) {
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">1</span> % mod;
+    a %= mod;
+    <span class="k">while</span> (e &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (e &amp; <span class="n">1</span>) res = res * a % mod;
+        a = a * a % mod;
+        e &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> res;
 }
 
-<span class="k">long</span> <span class="k">long</span> <span class="f">sum</span>(<span class="k">int</span> i) {
-    <span class="k">long</span> <span class="k">long</span> s = <span class="n">0</span>;
-    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i)) s += t[i];
-    <span class="k">return</span> s;
+<span class="k">long</span> <span class="k">long</span> <span class="f">exgcd</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> &amp;x, <span class="k">long</span> <span class="k">long</span> &amp;y) {
+    <span class="k">if</span> (b == <span class="n">0</span>) { x = <span class="n">1</span>; y = <span class="n">0</span>; <span class="k">return</span> a; }
+    <span class="k">long</span> <span class="k">long</span> d = <span class="f">exgcd</span>(b, a % b, y, x);
+    y -= (a / b) * x;
+    <span class="k">return</span> d;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">bsgs</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> p) {
+    a %= p; b %= p;
+    <span class="k">if</span> (b == <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> m = <span class="k">static_cast</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(<span class="f">ceil</span>(<span class="k">sqrt</span>(<span class="k">static_cast</span>&lt;<span class="k">double</span>&gt;(p))));
+    unordered_map&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">long</span> <span class="k">long</span>&gt; mp;
+    mp.<span class="f">reserve</span>(<span class="k">static_cast</span>&lt;<span class="k">size_t</span>&gt;(m) * <span class="n">2</span> + <span class="n">16</span>);
+    <span class="k">long</span> <span class="k">long</span> cur = b;
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+        mp[cur] = j;
+        cur = cur * a % p;
+    }
+    <span class="k">long</span> <span class="k">long</span> am = <span class="f">qpow</span>(a, m, p);
+    cur = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        cur = cur * am % p;
+        <span class="k">auto</span> it = mp.<span class="f">find</span>(cur);
+        <span class="k">if</span> (it != mp.<span class="k">end</span>()) <span class="k">return</span> i * m - it-&gt;<span class="k">second</span>;
+    }
+    <span class="k">return</span> -<span class="n">1</span>;
+}
+
+<span class="k">struct</span> Mat {
+    <span class="k">int</span> n;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; a;
+    <span class="f">Mat</span>(<span class="k">int</span> n = <span class="n">0</span>, <span class="k">bool</span> id = <span class="k">false</span>) : <span class="f">n</span>(n), <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n, <span class="n">0</span>)) {
+        <span class="k">if</span> (id) <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) a[i][i] = <span class="n">1</span>;
+    }
+};
+
+Mat <span class="f">mul</span>(<span class="k">const</span> Mat &amp;A, <span class="k">const</span> Mat &amp;B) {
+    <span class="k">int</span> n = A.n;
+    Mat <span class="f">C</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; n; ++k) <span class="k">if</span> (A.a[i][k])
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; ++j)
+                C.a[i][j] = (C.a[i][j] + A.a[i][k] * B.a[k][j]) % PHI;
+    <span class="k">return</span> C;
+}
+
+Mat <span class="f">mpow</span>(Mat A, <span class="k">long</span> <span class="k">long</span> e) {
+    Mat <span class="f">R</span>(A.n, <span class="k">true</span>);
+    <span class="k">while</span> (e &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (e &amp; <span class="n">1</span>) R = <span class="f">mul</span>(R, A);
+        A = <span class="f">mul</span>(A, A);
+        e &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> R;
 }
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+    Mat <span class="f">T</span>(k);
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; k; ++j) {
+        <span class="k">long</span> <span class="k">long</span> bj;
+        <span class="k">cin</span> &gt;&gt; bj;
+        T.a[<span class="n">0</span>][j] = bj % PHI;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; k; ++i) T.a[i][i - <span class="n">1</span>] = <span class="n">1</span>;
 
+    <span class="k">long</span> <span class="k">long</span> n, m;
     <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">cin</span> &gt;&gt; a[i];
-        <span class="f">add</span>(i, a[i] - a[i - <span class="n">1</span>]);      <span class="c">// 差分 d[i] 直接进树状数组</span>
+    Mat P = <span class="f">mpow</span>(T, n - k);
+    <span class="k">long</span> <span class="k">long</span> c = P.a[<span class="n">0</span>][<span class="n">0</span>];             <span class="c">// e_n ≡ c * x (mod PHI)</span>
+    <span class="k">long</span> <span class="k">long</span> t = <span class="f">bsgs</span>(G, m, MOD);       <span class="c">// 3^t ≡ m (mod MOD)</span>
+    <span class="k">long</span> <span class="k">long</span> u, v;
+    <span class="k">long</span> <span class="k">long</span> d = <span class="f">exgcd</span>(c, PHI, u, v);
+    <span class="k">if</span> (t % d != <span class="n">0</span>) {
+        <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
     }
-
-    <span class="k">while</span> (m--) {
-        <span class="k">int</span> op;
-        <span class="k">cin</span> &gt;&gt; op;
-        <span class="k">if</span> (op == <span class="n">1</span>) {
-            <span class="k">int</span> l, r;
-            <span class="k">long</span> <span class="k">long</span> k;
-            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
-            <span class="f">add</span>(l, k);                <span class="c">// 从 l 起，后面都多 k</span>
-            <span class="f">add</span>(r + <span class="n">1</span>, -k);           <span class="c">// 从 r+1 起还回去（r=n 时这行自动空转）</span>
-        } <span class="k">else</span> {
-            <span class="k">int</span> x;
-            <span class="k">cin</span> &gt;&gt; x;
-            <span class="k">cout</span> &lt;&lt; <span class="f">sum</span>(x) &lt;&lt; <span class="s">"\n"</span>;   <span class="c">// 原数组第 x 个值 = 差分的前缀和</span>
-        }
-    }
+    <span class="k">long</span> <span class="k">long</span> step = PHI / d;
+    <span class="k">long</span> <span class="k">long</span> x = ((__int128)u * (t / d) % step + step) % step;
+    <span class="k">cout</span> &lt;&lt; <span class="f">qpow</span>(G, x, MOD) &lt;&lt; <span class="s">'\n'</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b153"><code>a[i]</code> 在修改后可能很大，虽然本题只用来算初值，统一用 long long 免掉类型转换的坑。</p><p id="b154">和上一题对照着看：<b>代码骨架一模一样</b>，区别只在“t 维护的是原数组还是差分数组”，以及“操作 1 是一次 add 还是两次 add”。这也是树状数组四种用法能共用一份代码的原因。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b155"><b>看到什么想到它</b>：区间加 + 单点查（差分型）、区间加 + 区间和（要用两个树状数组）—— 凡是“成段修改、逐点询问”或反过来，先想差分，再想树状数组。</p><p id="b156"><b>复杂度</b>：每次操作 O(log n)（区间加是两次 add，常数翻倍），总 O(m log n)。</p><p id="b157"><b>常见的坑</b>：① <code>r + 1</code> 越界判断写错，其实 r = n 时靠 add 的循环条件自动安全；② 建树忘了差分，直接把 a[i] add 进去，单点查询变成前缀和；③ 差分值带负号却用 int 或 unsigned 存；④ <code>add(r+1, -k)</code> 的负号漏掉，区间加变成“从 l 加到末尾”。</p><div class="tags"><span>模型：树状数组 + 差分</span><span>O(log n) 单次</span><span>坑：r+1 与负号</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b158"><div class="tq">区间加 <b>并且</b> 区间求和，能不能只用树状数组做？需要几个？（提示：把 sum(l..r) 用差分的前缀和展开成两个可维护的量）</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能，要<b>两个</b>树状数组。设差分 d，则 <code>Σ(i=1..x) a[i] = (x+1)·Σd[j] − Σ j·d[j]</code>，所以 t1 存 d[j]、t2 存 j·d[j]；区间加 [l,r] += k 就是 t1 上 add(l,k)、add(r+1,−k)，t2 上 add(l, l·k)、add(r+1, −(r+1)·k)，前缀和用上面那个式子拼，区间和再相减，仍是 O(log n)。代价在数值：t2 里存 j·d[j]，j 到 5×10⁵、k 到 10⁵，单次就能到 5×10¹⁰，累加后更大，必须 long long。常见错路是只开一个树状数组维护 d，然后拿 sum(x) 当区间和——那只是第 x 个数的值；或者忘了 t2 里要乘 l，直接把 k 塞进 t2，公式对不上。</div></details></li></ol></div></div><figure class="dia dia-matrix"><figcaption>区间加 [2,4] += 2 在差分数组上只动两格</figcaption><div class="dmatrix" style="--cols:6"><div class="dmh"></div><div class="dmh">d[1]</div><div class="dmh">d[2]</div><div class="dmh">d[3]</div><div class="dmh">d[4]</div><div class="dmh">d[5]</div><div class="dmc">原来的 d</div><div class="dmc">1</div><div class="dmc">4</div><div class="dmc">-1</div><div class="dmc">-2</div><div class="dmc">1</div><div class="dmc">[2,4] += 2 后</div><div class="dmc">1</div><div class="dmc hl">6</div><div class="dmc">-1</div><div class="dmc">-2</div><div class="dmc hl">-1</div></div><div class="dnote">a = 1 5 4 2 3 的差分是 1 4 −1 −2 1。d[2] += 2 让 2 号位置往后都多 2；d[5] −= 2 从 5 号位置起把多加的还回去，于是真正生效的只有 [2,4]，d[3]、d[4] 一格都没动。</div></figure><p id="b159">第三种用法最反直觉：<b>让树状数组的下标不是位置，而是数值本身</b>。这时 t 存的是“某个值出现了几次”，前缀和 sum(v) 就是“值 ≤ v 的元素有多少个”。一旦有了这个能力，逆序对就变成了一行加法。</p><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b160">用法 · 逆序对：从左往右扫，问“前面有多少个比我大”</b><span class="cover">覆盖：逆序对 / 计数型树状数组 / 离散化</span></div><div class="walk-req"><b>需求</b><p id="b161">给定 <code>a = [3 1 4 1 5]</code>，要数出有多少对 (i &lt; j) 满足 a[i] &gt; a[j]——本例答案是 3 对。把树状数组当“值域计数器”，每读一个数就 O(log n) 回答一次“前面有多少个比我大”。</p><p id="b162">逆序对是满足 <code>i &lt; j</code> 且 <code>a[i] &gt; a[j]</code> 的有序对。换个说法：把每个数当成主角，数一数<b>它前面有多少个数比它大</b>，全部加起来，就是答案。</p><div class="cap" id="b163">样例（能手算）</div><pre id="b164"><code>输入：
-<span class="n">5</span>
-<span class="n">3</span> <span class="n">1</span> <span class="n">4</span> <span class="n">1</span> <span class="n">5</span>
+}</code></pre><div class="cap" id="b145">关键片段拆解</div><table class="lines"><thead><tr><th id="b146">片段</th><th id="b147">作用</th></tr></thead><tbody><tr><td id="b148"><code>C.a[i][j] = (...) % PHI</code></td><td id="b149">矩阵快速幂计算的是原根指数上的线性递推，必须对 φ(998244353) = 998244352 取模</td></tr><tr><td id="b150"><code>c = P.a[0][0]</code></td><td id="b151">初始指数列向量为 [x, 0, ..., 0]^T，左乘 T^(n-k) 后顶行元素恰为 P[0][0] * x</td></tr><tr><td id="b152"><code>exgcd(c, PHI, u, v)</code></td><td id="b153">把离散根问题 (3^x)^c ≡ 3^t (mod MOD) 化归为线性同余 c*x ≡ t (mod PHI)</td></tr></tbody></table><div class="box warn"><div class="t" id="b154">这题最容易错的地方</div><ul><li id="b155">矩阵快速幂里把 <code>PHI</code> 误写成 <code>MOD</code> 是最高频错误。</li><li id="b156"><code>u * (t / d)</code> 在 64 位下可能超过 10<sup>18</sup>，乘积需先强转 <code>__int128</code> 再对 <code>step</code> 取模。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b157">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b158">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b159">挑战 2 · [SDOI2013] 随机数生成器</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b160">洛谷 P3306</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3306" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b161">T ≤ 50 组数据，每组给质数 p（2 ≤ p ≤ 10<sup>9</sup>）和四个整数 a, b, X<sub>1</sub>, t ∈ [0, p − 1]。序列定义为 X<sub>i+1</sub> = (a · X<sub>i</sub> + b) mod p（i ≥ 1），求最小正整数 i 使 X<sub>i</sub> = t，无解输出 -1。</p></div><div class="cap" id="b162">样例</div><div class="csample">输入：
+3
+7 1 1 3 3
+7 2 2 2 0
+7 2 2 2 1
+
 输出：
-<span class="n">3</span></code></pre><p id="b165">对应题目：<a href="https://www.luogu.com.cn/problem/P1908" target="_blank" rel="noopener">洛谷 P1908 逆序对</a><span class="badge diff">普及/提高-</span> —— 给 n 个数（n ≤ 5×10⁵、数值可以到 10⁹），要你数出有多少对 i < j 满足 aᵢ > aⱼ，输出这个对数；本卡第 ② 步的值域树状数组加第 ④ 步的离散化就是它的正解：先排序去重把值域压到 1..n，再从左往右“先 sum 后 add”，每步 O(log n)，总 O(n log n)，答案到 1.25×10¹¹ 必须用 long long。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① 先看暴力：每个数回头扫一遍</div><p id="b166">最直接的做法是双重循环，对每个 j 回头看前面有没有比它大的数。写起来三行，但代价是 O(n²)。</p><div class="cap" id="b167">暴力：两重循环</div><pre id="b168"><code><span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)          <span class="c">// 对每个 i，回头扫一遍</span>
-    <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt;= n; ++j)
-        <span class="k">if</span> (a[i] &gt; a[j]) ++ans;
-<span class="c">// n = 5×10⁵：n(n-1)/2 ≈ 1.25×10¹¹ 次比较，几十秒起步</span></code></pre><div class="ws-why"><b>为什么</b><p id="b169">慢的原因：每个 j 都要重数前面所有的数，而“前面有多少个 ≤ a[j]”这个信息在扫到 j 时其实已经全在手里了，只差一个能 O(log n) 查询、O(log n) 插入的容器。树状数组正好是。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 换成计数：让下标等于值，前缀和就是“值 ≤ v 的个数”</div><p id="b170">扫到第 i 个数时，前面有 i−1 个数。其中 ≤ a[i] 的有 <code>sum(a[i])</code> 个（因为 sum(v) 数的是“值 ≤ v 的出现次数”），剩下的自然全都严格大于 a[i]，就是这一位的贡献：<code>(i − 1) − sum(a[i])</code>。</p><p id="b171">所以每读一个数，做两件事：<b>先查</b> <code>sum(a[i])</code> 算贡献，<b>再改</b> <code>add(a[i], 1)</code> 把“这个值出现过一次”记进去。查询和修改各 O(log n)，总共 O(n log n)。</p><div class="cap" id="b172">整段核心：先查后改</div><pre id="b173"><code><span class="k">int</span> t[N];                              <span class="c">// t 的下标是"值"，不是"位置"</span>
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">int</span> v) { <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) t[i] += v; }
-<span class="k">int</span> <span class="f">sum</span>(<span class="k">int</span> i) { <span class="k">int</span> s = <span class="n">0</span>; <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i)) s += t[i]; <span class="k">return</span> s; }
-
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-    ans += (i - <span class="n">1</span>) - <span class="f">sum</span>(a[i]);   <span class="c">// 前面 i-1 个里，≤ a[i] 的有 sum(a[i]) 个</span>
-    <span class="f">add</span>(a[i], <span class="n">1</span>);                 <span class="c">// 再把 a[i] 记进去：这个值多出现了一次</span>
-}</code></pre><figure class="dia dia-array"><figcaption>逆序对：扫到 a[5] = 3 时，前面有几个比它大</figcaption><div class="darr"><div class="dcell"><b>5</b><u>5&gt;3</u></div><div class="dcell"><b>4</b><u>4&gt;3</u></div><div class="dcell"><b>2</b></div><div class="dcell"><b>6</b><u>6&gt;3</u></div><div class="dcell hl"><b>3</b></div><div class="dcell"><b>1</b></div></div><div class="dnote">a[1..6] = 5 4 2 6 3 1。扫到第 5 个（a[5] = 3）时前面有 4 个数，其中 ≤ 3 的只有 2，所以 sum(3) = 1、本位置贡献 = 4 − 1 = 3；标出的 5、4、6 就是这三个逆序对的另一半。</div></figure><table><thead><tr><th id="b174">代码片段</th><th id="b175">含义与理由</th></tr></thead><tbody><tr><td id="b176">int n, a[N], t[N]</td><td id="b177">这里的 n 同时是“元素个数”和“值域上界”，所以 t 的下标范围刚好够。</td></tr><tr><td id="b178">ans += (i - 1) - sum(a[i])</td><td id="b179">i−1 是前面已有的元素个数，sum(a[i]) 是其中 ≤ a[i] 的个数，相减就是严格大于的个数。</td></tr><tr><td id="b180">为什么用 sum(a[i]) 不是 sum(a[i] - 1)</td><td id="b181">sum(a[i]) 把“等于 a[i]”的也扣掉了，剩下来的才是严格大于，正好符合逆序对的定义。</td></tr><tr><td id="b182">add(a[i], 1)</td><td id="b183">把“值 a[i] 出现了一次”写进树状数组。维护的是计数，所以加 1。</td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b184">拿样例走一遍：<code>a = 3 1 4 1 5</code>。<br>i = 1，a = 3：sum(3) = 0，贡献 0；<br>i = 2，a = 1：sum(1) = 0，贡献 1；<br>i = 3，a = 4：sum(4) = 2，贡献 0；<br>i = 4，a = 1：sum(1) = 1（前面那个 1），贡献 3 − 1 = 2；<br>i = 5，a = 5：sum(5) = 4，贡献 0。合计 3，与手数一致。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 顺序与数值：先 sum 后 add，答案用 long long</div><p id="b185">顺序不能反：先 add 再 sum，会把自己算进“前面”，答案偏大。答案规模也要算清：最坏情况下所有数两两构成逆序对，共 n(n−1)/2 个；n = 5×10⁵ 时约 1.25×10¹¹，int 装不下，必须是 long long。</p><div class="cap" id="b186">先查后改，答案用 long long</div><pre id="b187"><code><span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;                  <span class="c">// 上限 n(n-1)/2 ≈ 1.25×10¹¹，远超 int</span>
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-    ans += (i - <span class="n">1</span>) - <span class="f">sum</span>(a[i]);     <span class="c">// 先查：自己此刻还没进树</span>
-    <span class="f">add</span>(a[i], <span class="n">1</span>);                   <span class="c">// 后改：把这一位记进去</span>
-}</code></pre><table><thead><tr><th id="b188">代码片段</th><th id="b189">含义与理由</th></tr></thead><tbody><tr><td id="b190">先 sum 后 add</td><td id="b191">自己此刻还没进树，不会被 sum 数到。顺序颠倒会让每个数至少多算一次。</td></tr><tr><td id="b192">long long ans</td><td id="b193">答案上限 n(n−1)/2 ≈ 1.25×10¹¹，远超 int 的 2.1×10⁹。</td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b194">对照检查：单看某一项最多 n−1 ≈ 5×10⁵，int 就够；真正需要 long long 的是把它们累加起来的那个总和。另一个容易忽略的点：<code>add(a[i], 1)</code> 里的 1 是“出现一次”，不是 a[i]——维护的是计数不是和。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 值域到 10⁹：先离散化，再当下标</div><p id="b195">下标要求：树状数组的下标必须是 1..n 的整数，所以这个写法只在 <b>1 ≤ a[i] ≤ n</b> 时能直接用。值域到 10⁹ 时必须先离散化（把数值换成名次），节末的挑战题就是这件事。</p><div class="cap" id="b196">离散化：值域压到 1..n</div><pre id="b197"><code><span class="k">sort</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>);                          <span class="c">// b 是 a 的拷贝，a 不能动</span>
-<span class="k">int</span> tot = <span class="k">unique</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>) - b - <span class="n">1</span>;      <span class="c">// 去重后值域缩到 1..tot</span>
-
-<span class="k">int</span> rk = <span class="k">lower_bound</span>(b + <span class="n">1</span>, b + tot + <span class="n">1</span>, a[i]) - b;   <span class="c">// a[i] 的名次</span>
-ans += (i - <span class="n">1</span>) - <span class="f">sum</span>(rk);    <span class="c">// 前面名次 ≤ rk 的个数就是“值 ≤ a[i]”的个数</span>
-<span class="f">add</span>(rk);                     <span class="c">// 再把它的名次记进去</span></code></pre><div class="ws-why"><b>为什么</b><p id="b198">这样不改变答案：离散化只保留大小关系，名次的大小顺序和原数值完全一致。有重复值时共用一个名次，<code>sum(rk)</code> 把相等元素一起数进去，正好符合逆序对“严格大于”的定义。代价是一次排序 O(n log n)，总复杂度不变。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>⑤ 完整代码：值域 ≤ n 的版本</div><div class="cap" id="b199">完整可编译代码（C++17）：值域 ≤ n 的版本</div><pre id="b200"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+1
+3
+-1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b163">仿射递推 X<sub>i+1</sub> = a X<sub>i</sub> + b 可以通过配凑常数 c 变成等比数列 (X<sub>i+1</sub> + c) = a (X<sub>i</sub> + c)。</p><p id="b164">别忘了按 X<sub>1</sub> = t、a = 0、a = 1 以及 X<sub>1</sub> + c ≡ 0 (mod p) 分类讨论所有退化情形！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b165">若 X<sub>1</sub> = t，直接返回 1。</p><p id="b166">若 a = 0，序列从第 2 项起恒为 b，只需判 t = b 返回 2，否则 -1；若 a = 1，X<sub>i</sub> ≡ X<sub>1</sub> + (i − 1)b (mod p)，若 b = 0 无解，否则解线性同余得 i = (t − X<sub>1</sub>)b<sup>−1</sup> mod p + 1。</p><p id="b167">当 a ≥ 2 时，取 c = b · (a − 1)<sup>−1</sup> mod p，则 X<sub>i</sub> + c ≡ a<sup>i−1</sup>(X<sub>1</sub> + c) (mod p)。若 X<sub>1</sub> + c ≡ 0 则序列恒等于 X<sub>1</sub>（无解）；否则移项用 BSGS 解 a<sup>i−1</sup> ≡ (t + c)(X<sub>1</sub> + c)<sup>−1</sup> (mod p)，答案加 1。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b168">参考代码</div><pre id="b169"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;
-<span class="k">int</span> n, a[N], t[N];                    <span class="c">// t 的下标是"值"，不是"位置"</span>
-
-<span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">int</span> v) {
-    <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) t[i] += v;
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> e, <span class="k">long</span> <span class="k">long</span> mod) {
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">1</span> % mod;
+    a %= mod;
+    <span class="k">while</span> (e &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (e &amp; <span class="n">1</span>) res = res * a % mod;
+        a = a * a % mod;
+        e &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> res;
 }
 
-<span class="k">int</span> <span class="f">sum</span>(<span class="k">int</span> i) {
-    <span class="k">int</span> s = <span class="n">0</span>;
-    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i)) s += t[i];
-    <span class="k">return</span> s;
+<span class="k">long</span> <span class="k">long</span> <span class="f">bsgs</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> p) {
+    a %= p; b %= p;
+    <span class="k">if</span> (b == <span class="n">1</span> || p == <span class="n">1</span>) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (a == <span class="n">0</span>) <span class="k">return</span> b == <span class="n">0</span> ? <span class="n">1</span> : -<span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> m = <span class="k">static_cast</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(<span class="f">ceil</span>(<span class="k">sqrt</span>(<span class="k">static_cast</span>&lt;<span class="k">double</span>&gt;(p))));
+    unordered_map&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">long</span> <span class="k">long</span>&gt; mp;
+    mp.<span class="f">reserve</span>(<span class="k">static_cast</span>&lt;<span class="k">size_t</span>&gt;(m) * <span class="n">2</span> + <span class="n">16</span>);
+    <span class="k">long</span> <span class="k">long</span> cur = b;
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+        mp[cur] = j;
+        cur = cur * a % p;
+    }
+    <span class="k">long</span> <span class="k">long</span> am = <span class="f">qpow</span>(a, m, p);
+    cur = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        cur = cur * am % p;
+        <span class="k">auto</span> it = mp.<span class="f">find</span>(cur);
+        <span class="k">if</span> (it != mp.<span class="k">end</span>()) <span class="k">return</span> i * m - it-&gt;<span class="k">second</span>;
+    }
+    <span class="k">return</span> -<span class="n">1</span>;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">solve</span>(<span class="k">long</span> <span class="k">long</span> p, <span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b, <span class="k">long</span> <span class="k">long</span> x1, <span class="k">long</span> <span class="k">long</span> t) {
+    a %= p; b %= p; x1 %= p; t %= p;
+    <span class="k">if</span> (x1 == t) <span class="k">return</span> <span class="n">1</span>;
+    <span class="k">if</span> (a == <span class="n">0</span>) <span class="k">return</span> (t == b) ? <span class="n">2</span> : -<span class="n">1</span>;
+    <span class="k">if</span> (a == <span class="n">1</span>) {
+        <span class="k">if</span> (b == <span class="n">0</span>) <span class="k">return</span> -<span class="n">1</span>;
+        <span class="k">long</span> <span class="k">long</span> k = (t - x1 + p) % p * <span class="f">qpow</span>(b, p - <span class="n">2</span>, p) % p;
+        <span class="k">return</span> k + <span class="n">1</span>;
+    }
+    <span class="k">long</span> <span class="k">long</span> c = b * <span class="f">qpow</span>((a - <span class="n">1</span> + p) % p, p - <span class="n">2</span>, p) % p;
+    <span class="k">long</span> <span class="k">long</span> A = (x1 + c) % p;
+    <span class="k">long</span> <span class="k">long</span> B = (t + c) % p;
+    <span class="k">if</span> (A == <span class="n">0</span>) <span class="k">return</span> -<span class="n">1</span>;               <span class="c">// 序列恒等于 x1，且已知 x1 != t</span>
+    <span class="k">long</span> <span class="k">long</span> rhs = B * <span class="f">qpow</span>(A, p - <span class="n">2</span>, p) % p;
+    <span class="k">long</span> <span class="k">long</span> k = <span class="f">bsgs</span>(a, rhs, p);
+    <span class="k">return</span> (k == -<span class="n">1</span>) ? -<span class="n">1</span> : k + <span class="n">1</span>;
 }
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];   <span class="c">// 保证 1 &lt;= a[i] &lt;= n</span>
-
-    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        ans += (i - <span class="n">1</span>) - <span class="f">sum</span>(a[i]);   <span class="c">// 前面 i-1 个里，≤ a[i] 的有 sum(a[i]) 个</span>
-        <span class="f">add</span>(a[i], <span class="n">1</span>);                 <span class="c">// 再把 a[i] 记进去：这个值多出现了一次</span>
+    <span class="k">int</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (T--) {
+        <span class="k">long</span> <span class="k">long</span> p, a, b, x1, t;
+        <span class="k">cin</span> &gt;&gt; p &gt;&gt; a &gt;&gt; b &gt;&gt; x1 &gt;&gt; t;
+        <span class="k">cout</span> &lt;&lt; <span class="f">solve</span>(p, a, b, x1, t) &lt;&lt; <span class="s">'\n'</span>;
     }
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b201">样例输出 <code>3</code>。这个版本的 <code>n</code> 同时是“元素个数”和“值域上界”，所以 <code>t</code> 的下标范围刚好够；值域更大时换成第 ④ 步的离散化版本，骨架一行都不用改。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b202"><b>看到什么想到它</b>：“前面 / 后面有多少个比它大（小）”“相邻交换次数”“把序列排成升序的最少相邻交换次数”“冒泡排序的交换次数”，以及所有值域不大、要按值计数的统计题 —— 把下标换成值/名次，就是值域树状数组。</p><p id="b203"><b>复杂度</b>：O(n log n)；离散化再加一次排序，仍是 O(n log n)；空间 O(n + 值域)。</p><p id="b204"><b>常见的坑</b>：① 先 add 后 sum，自己也被数进去；② 把 <code>sum(a[i])</code> 写成 <code>sum(a[i] - 1)</code>，相等的元素被算成“比它大”；③ 答案用 int，10¹¹ 溢出成负数；④ 下标从 0 开始时 <code>lowbit(0) = 0</code> 死循环；⑤ 离散化忘了去重，名次不唯一；⑥ 值域到 10⁹ 却直接拿数值当下标 → 越界。</p><div class="tags"><span>模型：值域树状数组</span><span>O(n log n)</span><span>坑：离散化与 long long</span></div></div></div><p id="b205">第四种用法把树状数组当成一棵“二叉搜索树”：在 <b>O(log n)</b> 内找到<b>最小的 p 使 sum(p) ≥ k</b>。答案如果靠二分，就是 O(log²n)，而树状数组自己就能二分。</p><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b206">用法 · 树状数组上二分：O(log n) 找“第 k 小”</b><span class="cover">覆盖：树状数组上二分 / 第 k 小 / step 起点</span></div><div class="walk-req"><b>需求</b><p id="b207">给定每个位置出现了几次：<b>位置 2 出现 1 次、位置 5 出现 2 次、位置 7 出现 1 次</b>，一共 4 个元素。问 k = 1..4 的“第 k 小”分别在哪个位置——把元素按位置排开，答案依次是 <code>2 5 5 7</code>。用 <code>sum(p)</code> 上的二分要 O(log²n)，而树状数组自己就能在 O(log n) 内走下这棵树。</p><div class="cap" id="b208">样例（能手算）</div><pre id="b209"><code>位置:  <span class="n">1</span> <span class="n">2</span> <span class="n">3</span> <span class="n">4</span> <span class="n">5</span> <span class="n">6</span> <span class="n">7</span> <span class="n">8</span>
-次数:  <span class="n">0</span> <span class="n">1</span> <span class="n">0</span> <span class="n">0</span> <span class="n">2</span> <span class="n">0</span> <span class="n">1</span> <span class="n">0</span>
-
-k = <span class="n">1..4</span> 的答案：
-<span class="n">2</span> <span class="n">5</span> <span class="n">5</span> <span class="n">7</span></code></pre><p id="b210">对应题目：<a href="https://www.luogu.com.cn/problem/P1801" target="_blank" rel="noopener">洛谷 P1801 黑匣子</a><span class="badge diff">普及/提高-</span> —— 维护一个黑盒：ADD(x) 往里插入一个数，GET 让 k 自增 1 后输出盒中第 k 小的数，给定操作序列，要求按顺序输出每次 GET 的答案；本卡第 ② 步的 kth 就是它：先把值域离散化到 1..n，再建一棵“下标是值”的树状数组，每插入一个数 O(log n)、每次找第 k 小也就一趟 O(log n) 的拼位，总 O((n + q) log n)。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① 朴素做法：在 sum 上二分，代价 O(log²n)</div><p id="b211">“第 k 小”等价于“最小的 p 使 <code>sum(p) ≥ k</code>”。前缀和单调，所以可以直接二分 p；可每次 check 都要调用一次 sum，而 sum 本身是 O(log n)，合起来 O(log²n)。</p><div class="cap" id="b212">外层二分 + 内层 sum</div><pre id="b213"><code><span class="c">// 朴素做法：对前缀和二分，每次 check 要 O(log n)</span>
-<span class="k">int</span> l = <span class="n">1</span>, r = n;
-<span class="k">while</span> (l &lt; r) {
-    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
-    <span class="k">if</span> (<span class="f">sum</span>(mid) &gt;= k) r = mid;      <span class="c">// sum 每次 O(log n)</span>
-    <span class="k">else</span> l = mid + <span class="n">1</span>;
-}
-<span class="c">// 总复杂度 O(log²n)：n = 5×10⁵ 时 19 × 19 ≈ 361 次操作</span></code></pre><div class="ws-why"><b>为什么</b><p id="b214">361 次不算大，但树状数组的节点本身就构成了一棵“按二进制分段”的树：与其在外面二分、每次重新拼前缀，不如从根往下走一遍，把二分和求和合成一步。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 在树上直接跳：p 从 0 出发，step 从大到小减半</div><p id="b215">原理：从 p = 0 出发，从大到小试 <code>step = 2²⁰, 2¹⁹, …, 1</code>：如果 <code>t[p + step] &lt; k</code>，说明前 p+step 个数的和还不够 k，答案在右边，就跳过去，并把 k 减去这一段的和；否则停在原地。走完 log n 步，p 就是“最后一个前缀和 &lt; k 的位置”，答案是 p+1。</p><div class="cap" id="b216">kth：一趟二进制拼位</div><pre id="b217"><code><span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> k) {                        <span class="c">// 最小的 p，使 sum(p) &gt;= k</span>
-    <span class="k">int</span> p = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> step = <span class="n">1</span> &lt;&lt; <span class="n">20</span>; step; step &gt;&gt;= <span class="n">1</span>)      <span class="c">// 起点取一个不小于 n 的 2 的幂</span>
-        <span class="k">if</span> (p + step &lt;= n &amp;&amp; t[p + step] &lt; k) {     <span class="c">// 这一段还不够，就整段吃掉</span>
-            p += step;
-            k -= t[p];                              <span class="c">// t[p] 正是刚吃掉那一段的和</span>
-        }
-    <span class="k">return</span> p + <span class="n">1</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b218"><code>k -= t[p]</code> 之后，问题变成“在剩下的后缀里找第 k 个”，而 <code>p</code> 的新位置正好是这段后缀的左端；每一步 <code>step</code> 减半，p 的二进制位就从高到低被逐位定下来。</p><figure class="dia dia-flow"><figcaption>在树状数组上二分：找最小的 p 使 sum(p) ≥ k</figcaption><div class="dflow"><div class="dn">t 里记着：2 出现 1 次、5 出现 2 次、7 出现 1 次，一共 4 个</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for (int step = 1 &lt;&lt; 20; step; step &gt;&gt;= 1)</code></div><div class="dt">step 从「不小于 n 的 2 的幂」开始，每次减半</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>p + step &lt;= n 且 t[p + step] &lt; k ？</div><div class="darms"><span class="arm ok"><i>是</i>p += step; k -= t[p];  这一整段还不够 k，吃掉它，答案在右边</span><span class="arm no"><i>否</i>原地不动：答案就落在这一段里</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>return p + 1;</code></div><div class="dt">循环结束时 p 是最后一个 sum(p) &lt; k 的位置，第一个够 k 的就是 p + 1</div></div></div></figure><table><thead><tr><th id="b219">代码片段</th><th id="b220">含义与理由</th></tr></thead><tbody><tr><td id="b221">t[p + step] &lt; k</td><td id="b222">t[p+step] 存的是 (p+step−lowbit, p+step] 这一段的和。它 &lt; k 意味着答案不在这段左边。</td></tr><tr><td id="b223">k -= t[p]</td><td id="b224">把刚跨过的这一段和从 k 里扣掉，问题变成“在剩下的后缀里找第 k 个”。</td></tr><tr><td id="b225">return p + 1</td><td id="b226">循环结束时 p 是最后一个 <code>sum(p) &lt; k</code> 的位置，所以第一个够 k 的位置是 p+1。</td></tr></tbody></table></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 三个边界：step 起点、越界保护、所有数非负</div><p id="b227">这段代码短，但三处边界全都会影响正确性，缺一条就不是“慢一点”，而是直接错。</p><div class="cap" id="b228">三处边界</div><pre id="b229"><code><span class="c">// ① step 的起点：取不小于 n 的 2 的幂（写死 1 &lt;&lt; 20 也行，但要知道为什么）</span>
-<span class="k">int</span> step = <span class="n">1</span>;
-<span class="k">while</span> (step &lt; n) step &lt;&lt;= <span class="n">1</span>;
-
-<span class="k">int</span> p = <span class="n">0</span>;
-<span class="k">for</span> (; step; step &gt;&gt;= <span class="n">1</span>)
-    <span class="k">if</span> (p + step &lt;= n &amp;&amp; t[p + step] &lt; k) {   <span class="c">// ② 越界保护：step 一开始可能远大于 n</span>
-        p += step;
-        k -= t[p];
-    }
-<span class="k">return</span> p + <span class="n">1</span>;
-<span class="c">// ③ 所有数必须非负：前缀和单调才有“第一个 &gt;= k 的位置”这种说法</span></code></pre><table><thead><tr><th id="b230">代码片段</th><th id="b231">含义与理由</th></tr></thead><tbody><tr><td id="b232">step 从 2²⁰ 开始</td><td id="b233">必须从“不小于 n 的 2 的幂”开始：整段跳跃靠的就是二进制拼位，起点换成 n（n 未必是 2 的幂）就拼不回去了。</td></tr><tr><td id="b234">p + step &lt;= n</td><td id="b235">越界保护。step 一开始远大于 n，这个判断会把它挡掉。</td></tr><tr><td id="b236">所有数必须非负</td><td id="b237">前缀和单调才有“第一个 ≥ k 的位置”这种说法。有负数时这个二分直接失效，不是慢，是错。</td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b238">把起点换成 n 会怎样：n = 6 时第一步试 <code>t[6]</code>，而 <code>t[6]</code> 只管 a[5..6]，代码却当成 a[1..6] 整段吃掉，<code>t[6] &lt; k</code> 一旦成立 p 就直接跳到 6、返回 7，越界。起点取不小于 n 的 2 的幂，这个不变量从 p = 0 起就成立。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 完整代码：k = 1..4 输出 2 5 5 7</div><div class="cap" id="b239">完整可编译代码（C++17）</div><pre id="b240"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">int</span> n = <span class="n">8</span>, t[<span class="n">10</span>];                       <span class="c">// 用 t 记"每个位置出现了几次"</span>
-
-<span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i, <span class="k">int</span> v) { <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) t[i] += v; }
-
-<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> k) {                        <span class="c">// 最小的 p，使 sum(p) &gt;= k</span>
-    <span class="k">int</span> p = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> step = <span class="n">1</span> &lt;&lt; <span class="n">20</span>; step; step &gt;&gt;= <span class="n">1</span>)      <span class="c">// 起点取一个不小于 n 的 2 的幂</span>
-        <span class="k">if</span> (p + step &lt;= n &amp;&amp; t[p + step] &lt; k) {     <span class="c">// 这一段还不够，就整段吃掉</span>
-            p += step;
-            k -= t[p];                              <span class="c">// t[p] 正是刚吃掉那一段的和</span>
-        }
-    <span class="k">return</span> p + <span class="n">1</span>;
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="f">add</span>(<span class="n">2</span>, <span class="n">1</span>); <span class="f">add</span>(<span class="n">5</span>, <span class="n">2</span>); <span class="f">add</span>(<span class="n">7</span>, <span class="n">1</span>);                <span class="c">// 位置 2 一个、位置 5 两个、位置 7 一个</span>
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= <span class="n">4</span>; ++k) <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(k) &lt;&lt; <span class="s">" "</span>;   <span class="c">// 2 5 5 7</span>
-    <span class="k">cout</span> &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b241">输出 <code>2 5 5 7</code>，与手算一致。注意它和“前缀和上二分”的复杂度差一个 log：n = 5×10⁵ 时是 19 步对 361 步。改一改：把 <code>step</code> 的起点写成 <code>n</code>，用 n = 6 的数据跑，会看到返回值越界——这就是第 ③ 步那条边界。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b242"><b>看到什么想到它</b>：动态集合里的“第 k 小 / 第 k 大”、按排名查询、值域计数上的 lower_bound，并且所有数非负（前缀和单调）。第 k 大可以转成“总数 − k + 1 小”。</p><p id="b243"><b>复杂度</b>：O(log n)；建树仍是 O(n log n)（或线性建树 O(n)），比“外层二分 + sum”少一个 log。</p><p id="b244"><b>常见的坑</b>：① step 起点不是“不小于 n 的 2 的幂”（写成 n 或从 1 往上乘 2 都会错）；② 漏掉 <code>p + step &lt;= n</code> 的越界保护；③ 有负数时前缀和不单调，这套二分直接失效；④ k 大于总和时返回 n + 1，调用方要判掉；⑤ 下标从 0 开始，整个拼位全乱。</p><div class="tags"><span>模型：树状数组上二分</span><span>O(log n)</span><span>坑：step 起点</span></div></div></div><p id="b245"><b>四种用法，其实是同一份代码。</b>树状数组唯一不变的是骨架：lowbit、add 往上跳、sum 往左上跳。变的是<b>下标代表什么</b>，以及<b>t 里存什么</b>。四种用法对照如下。</p><table><thead><tr><th id="b246">用法</th><th id="b247">下标代表</th><th id="b248">t 存什么</th><th id="b249">查询是什么</th></tr></thead><tbody><tr><td id="b250">单点改 + 区间和</td><td id="b251">位置</td><td id="b252">一段位置的和</td><td id="b253">前缀和相减</td></tr><tr><td id="b254">区间加 + 单点查</td><td id="b255">位置</td><td id="b256">差分数组的一段和</td><td id="b257">前缀和 = 原值</td></tr><tr><td id="b258">逆序对 / 计数</td><td id="b259">数值（名次）</td><td id="b260">该值出现的次数</td><td id="b261">前缀和 = 值 ≤ v 的个数</td></tr><tr><td id="b262">上二分</td><td id="b263">位置</td><td id="b264">一段位置的和</td><td id="b265">不用 sum，直接跳</td></tr></tbody></table><p id="b266"><b>什么时候别用树状数组。</b>它只能维护<b>可差分</b>的运算：加法（有相反数）、异或（自己是自己的逆）、模意义下的乘法（有逆元）。区间最值不行——max(1..r) 没法“减掉” max(1..l−1) 还原出 max(l..r)，因为求最大值没有逆运算。要区间最值就得上线段树，下一节。</p><p id="b267"><b>逆序对还有一个等价身份：</b>冒泡排序的交换次数、插入排序的元素移动次数、把序列排成升序所需的最少相邻交换次数，三者都等于逆序对数。看到“相邻交换”四个字要想得起这一行。</p><p id="b268"><b>反过来扫也一样。</b>求“每个数右边比它小的个数”，从右往左扫：每步贡献是 <code>已插入个数 − sum(a[i] − 1)</code>，再把 a[i] 记进树里。</p><div class="box warn"><div class="t" id="b269">这一节的 6 个坑，按症状记</div><p id="b270">下标从 0 开始：<code>lowbit(0) = 0</code>，<code>add</code> 里 <code>i += 0</code> 永远不动 → <b>TLE</b>，表现为程序卡死、一个字符都不输出。原题 1-based 就直接用，0-based 记得整体 +1。</p><p id="b271">差分区间加漏了 <code>add(r + 1, -k)</code>，或者把 +k 和 −k 写反 → <b>WA</b>。症状很典型：前几个数对，从 l 之后全部偏大（或偏小），而且差值恰好是 k 的倍数。</p><p id="b272">逆序对的 <code>ans</code> 用 int：n = 5×10⁵ 时答案可达 1.25×10¹¹，溢出后变成负数 → <b>WA</b>，而且小数据完全正常，只有大测试点挂。</p><p id="b273">把 <code>ans += (i-1) - sum(a[i])</code> 写成 <code>ans += i - sum(a[i])</code>：多算了自己 → <b>WA</b>，答案恰比如正确答案大 n。</p><p id="b274">用树状数组求区间最大值：<code>sum(r) - sum(l-1)</code> 那套逻辑对 max 不成立，代码能编译能跑，样例甚至可能过 → <b>WA</b>。这类“逻辑不成立”的错最难查，因为不报错。</p><p id="b275">多组数据忘记清空 t：第 2 组开始答案全错 → <b>WA</b>。只要 t 是全局数组，多测就在每组开头 <code>memset(t, 0, sizeof t)</code>。</p></div><div class="reproduce"><div class="rt" id="b276">自己动手复现</div><p id="b277">关掉页面，把 P3374 的 30 行从零敲一遍（不看书），提交确认样例输出 14 和 16。</p><p id="b278">改一改①：把 <code>add</code> 的循环改成 <code>for (; i &gt; 0; i -= lowbit(i))</code>，先预测再跑。你会发现 add(1, x) 只改了很少几个位置，sum(5) 立刻不对——上行下行的方向不能反。</p><p id="b279">改一改②：在 <code>add</code> 里加一句 <code>cout &lt;&lt; i &lt;&lt; ' ';</code>，调用 <code>add(5, 1)</code>，看到 5 6 8 16，这就是“进位”的形状。</p><p id="b280">改一改③：在 P3368 里删掉 <code>add(r + 1, -k)</code>，用样例跑一遍，观察第 2 个输出的变化——一半的区间被多加了，这正是“忘记减回去”。</p></div><div class="mathcard"><div class="mt" id="b281">数学补给 · lowbit 与 log n 到底从哪来</div><p id="b282">把 n = 8 时每个节点的管辖范围列出来，规律一眼可见：</p><table><thead><tr><th id="b283">i</th><th id="b284">二进制</th><th id="b285">lowbit(i)</th><th id="b286">t[i] 管辖</th><th id="b287">下一个管 i 的节点 i+lowbit(i)</th></tr></thead><tbody><tr><td id="b288">1</td><td id="b289">1</td><td id="b290">1</td><td id="b291">a[1..1]</td><td id="b292">2</td></tr><tr><td id="b293">2</td><td id="b294">10</td><td id="b295">2</td><td id="b296">a[1..2]</td><td id="b297">4</td></tr><tr><td id="b298">3</td><td id="b299">11</td><td id="b300">1</td><td id="b301">a[3..3]</td><td id="b302">4</td></tr><tr><td id="b303">4</td><td id="b304">100</td><td id="b305">4</td><td id="b306">a[1..4]</td><td id="b307">8</td></tr><tr><td id="b308">5</td><td id="b309">101</td><td id="b310">1</td><td id="b311">a[5..5]</td><td id="b312">6</td></tr><tr><td id="b313">6</td><td id="b314">110</td><td id="b315">2</td><td id="b316">a[5..6]</td><td id="b317">8</td></tr><tr><td id="b318">7</td><td id="b319">111</td><td id="b320">1</td><td id="b321">a[7..7]</td><td id="b322">8</td></tr><tr><td id="b323">8</td><td id="b324">1000</td><td id="b325">8</td><td id="b326">a[1..8]</td><td id="b327">16</td></tr></tbody></table><p id="b328"><b>为什么 <code>x &amp; -x</code> 能取出最低位的 1。</b>补码下 <code>-x = ~x + 1</code>：取反把最低位 1 变成 0、把它右边的 0 全变成 1，再 +1 让右边的 1 全部进位回 0，只有最低位那个 1 被完整地还原。所以 <code>x &amp; -x</code> 只留下它，其余全 0。</p><p id="b329"><b>sum 为什么是 O(log n)。</b>每步 <code>i -= lowbit(i)</code> 至少消掉一个二进制 1。2¹⁸ = 262144 ≤ n &lt; 2¹⁹ = 524288 时，i 最多 19 位，所以最多 19 步。n = 5×10⁵ 落在这一档，<b>一次 sum 最多 19 次加法</b>。</p><p id="b330"><b>add 为什么也是 O(log n)。</b><code>i += lowbit(i)</code> 是把最低位的 1 往前推一位，下标最多涨到 2 倍，19 步之内必定超过 n。一次 add 也是最多 19 次加法。</p><p id="b331">两边合起来：一次操作 ≤ 19 次加法，5×10⁵ 次操作 ≈ 10⁷ 次，实际运行 0.1 秒量级。这就是为什么树状数组的常数比线段树小得多——它连一次递归都没有。</p><p id="b332"><b>不能做最值的根源是“没有逆运算”。</b>sum 能相减是因为加法有相反数；max 若要“相减”，等于要从 max(l..r) 和 max(1..l−1) 反推出 max(1..r)，信息不足。所以区间最值必须让每个节点存“自己那一段的最值”，查询时把 O(log n) 段的答案合并——这正是线段树。</p></div><div class="box tip"><div class="t" id="b333">自测：能全部回答再进下一节</div><ul><li id="b334">能默写 lowbit、add、sum 三个函数，并说出每个的复杂度。</li><li id="b335">能说出 n = 8 时 t[6] 管辖哪一段，以及 add(6, v) 会改到哪些位置。</li><li id="b336">能解释区间加为什么只改 l 和 r+1 两处，并说明 r = n 时为什么不写越界判断也安全。</li><li id="b337">能用树状数组求逆序对，并说清 <code>(i-1) - sum(a[i])</code> 里每一项的含义。</li><li id="b338">能说出树状数组不能维护区间最值的原因，以及该换成什么结构。</li><li id="b339">能手写树状数组上二分的 6 行，并解释 <code>k -= t[p]</code> 在做什么。</li></ul></div><div class="challenge"><div class="ct" id="b340">挑战题 · 逆序对</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1908</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1908" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b341">给定一个长度为 n 的正整数序列。若 i &lt; j 且 aᵢ &gt; aⱼ，则称 (i, j) 是一个逆序对。求序列中逆序对的个数。</p><p id="b342">输入格式：第一行一个整数 n；第二行 n 个整数，表示序列。<br>输出格式：一行一个整数，表示逆序对个数。</p><p id="b343">数据范围：1 ≤ n ≤ 5×10⁵，1 ≤ aᵢ ≤ 10⁹。答案最大约 n(n−1)/2 ≈ 1.25×10¹¹，需用 64 位整数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b344">值到 10⁹，下标放不下；但 n 只有 5×10⁵——能当下标的只有“排名”，不是数值本身。</p><p id="b345">从左往右扫。读到第 i 个数时，只需要回答一句：前面已经出现过的数里，有多少个严格比它大？</p><p id="b346">把“某个排名出现了几次”存进树状数组，前缀和就是“不超过某排名的元素个数”。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b347"><b>离散化。</b>把 a 拷贝一份排序去重，再用 <code>lower_bound</code> 把每个 a[i] 换成它在去重数组里的名次 1..tot。大小关系不变，而值域被压到 n 以内，可以当下标。O(n log n)。</p><p id="b348"><b>树状数组的含义换成计数。</b>下标是名次，t 里存“这个名次出现了几次”。于是 <code>sum(rk)</code> = 已经出现过的、名次 ≤ rk 的元素个数。</p><p id="b349"><b>逐位统计。</b>扫到第 i 个数时，前面已经有 i−1 个；其中 ≤ a[i] 的有 sum(rk) 个，剩下 (i−1) − sum(rk) 个都严格大于它，每一个都构成逆序对，累加。</p><p id="b350"><b>然后把它记进去。</b><code>add(rk, 1)</code>。先查后改，不能颠倒。</p><p id="b351"><b>复杂度与数值。</b>离散化 O(n log n)，统计 O(n log n)，n = 5×10⁵ 时约 2×10⁷ 次操作。ans 用 long long：最坏 1.25×10¹¹。相同元素不会互相构成逆序对，所以查的是 sum(rk)（含等号）。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b352">参考代码</div><pre id="b353"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;
-<span class="k">int</span> n, a[N], b[N], t[N];              <span class="c">// t 的下标是"名次"</span>
-
-<span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i) {                     <span class="c">// 名次 i 的出现次数 +1</span>
-    <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) ++t[i];
-}
-
-<span class="k">int</span> <span class="f">sum</span>(<span class="k">int</span> i) {                      <span class="c">// 名次 &lt;= i 的元素出现了几个</span>
-    <span class="k">int</span> s = <span class="n">0</span>;
-    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i)) s += t[i];
-    <span class="k">return</span> s;
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
-    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
-
-    <span class="k">cin</span> &gt;&gt; n;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">cin</span> &gt;&gt; a[i]; b[i] = a[i]; }
-
-    <span class="k">sort</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>);                          <span class="c">// 离散化：排序</span>
-    <span class="k">int</span> tot = <span class="k">unique</span>(b + <span class="n">1</span>, b + n + <span class="n">1</span>) - b - <span class="n">1</span>;      <span class="c">// 去重后值域缩到 1..tot</span>
-
-    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">int</span> rk = <span class="k">lower_bound</span>(b + <span class="n">1</span>, b + tot + <span class="n">1</span>, a[i]) - b;   <span class="c">// a[i] 的名次</span>
-        ans += (i - <span class="n">1</span>) - <span class="f">sum</span>(rk);    <span class="c">// 前面 ≤ 它的有 sum(rk) 个，其余都严格大于它</span>
-        <span class="f">add</span>(rk);                     <span class="c">// 再把它的名次记进去</span>
-    }
-    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b354">关键片段拆解</div><table class="lines"><thead><tr><th id="b355">片段</th><th id="b356">作用</th></tr></thead><tbody><tr><td id="b357"><code>b[i] = a[i]; sort(b + 1, b + n + 1)</code></td><td id="b358">拷贝一份排序，原数组 a 不能动，后面还要按原顺序扫。</td></tr><tr><td id="b359"><code>unique(b + 1, b + n + 1) - b - 1</code></td><td id="b360">去重后返回到新末尾的迭代器，减去首地址 b 再 −1 就是不同值的个数 tot。重复值共用一个名次，正好符合逆序对“严格大于”的语义。</td></tr><tr><td id="b361"><code>lower_bound(b + 1, b + tot + 1, a[i]) - b</code></td><td id="b362">找 a[i] 在去重数组里的位置，得到 1..tot 的名次。注意右端是 b + tot + 1，区间左闭右开。</td></tr><tr><td id="b363"><code>ans += (i - 1) - sum(rk)</code></td><td id="b364">把“前面有多少个比我大”算出来。sum(rk) 数的是名次 ≤ rk 的，含相等元素。</td></tr><tr><td id="b365"><code>add(rk)</code></td><td id="b366">计数型树状数组：只 +1，不传 v。先查后改，自己不会被算进 sum。</td></tr><tr><td id="b367"><code>i &lt;= n 的循环上界</code></td><td id="b368">名次只到 tot ≤ n，用 n 当上界完全安全，t 不会越界。</td></tr></tbody></table><div class="box warn"><div class="t" id="b369">这题最容易错的地方</div><ul><li id="b370">离散化时忘记去重，直接用 <code>lower_bound</code> 在未去重的数组里查：名次不唯一，重复元素的计数会错 → WA。</li><li id="b371"><code>ans</code> 用 int：答案到 10¹¹，溢出成负数 → WA，小数据全对，大数据全挂。</li><li id="b372">把 <code>sum(rk)</code> 改成 <code>sum(rk - 1)</code>：相等的元素被算成“比它大”，有重复值时答案偏大。</li><li id="b373">先 <code>add(rk)</code> 再统计：自己也被数进去，每个数贡献少 1 或不稳定 → WA。</li><li id="b374">数组只开到 10⁵（看 n 是 5×10⁵ 却没改）：越界 → RE 或随机 WA。三个数组都要 5×10⁵ 以上。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b375">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b376">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b377">挑战 2 · 火柴排队</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1966</span><span class="badge diff">提高-/提高</span><a href="https://www.luogu.com.cn/problem/P1966" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b378">两盒火柴各 n 根，每根有一个高度。同一列火柴的高度互不相同。两列火柴的距离定义为 Σ(aᵢ − bᵢ)²（aᵢ 是第一列第 i 根的高度，bᵢ 是第二列第 i 根的高度）。</p><p id="b379">每列火柴中<b>相邻两根</b>都可以交换位置。请通过交换使两列火柴的距离最小，求达到最小距离所需的最少交换次数；如果这个数太大，输出它对 10⁸−3 = <b>99999997</b> 取模的结果。</p><p id="b380">输入格式：第一行一个整数 n（1 ≤ n ≤ 10⁵）；第二行 n 个整数，表示第一列火柴的高度；第三行 n 个整数，表示第二列火柴的高度。0 ≤ aᵢ, bᵢ &lt; 2³¹，同一列内高度互不相同。</p><p id="b381">输出格式：一行一个整数，表示最少交换次数对 99999997 取模的结果。</p><p id="b382"><b>样例输入</b><br><code>4<br>2 3 1 4<br>3 2 1 4</code><br><b>样例输出</b><br><code>1</code><br>样例解释：最小距离是 0（两列排到同样顺序即可），交换第一列的前两根就做到了，只需 1 次。</p></div><div class="cap" id="b383">样例</div><div class="csample">输入：
-4
-2 3 1 4
-3 2 1 4
-输出：
-1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b384">先不管交换次数，只问最小距离怎么达到：把两列都从小到大排序，再「第 k 小配第 k 小」，这正是排序不等式取等号的情形。所以真正要做的是把两列按同一套大小顺序对齐。</p><p id="b385">把「第 k 小配第 k 小」写成一个排列：记 pa[k] = 第一列第 k 小所在的位置，pb[k] = 第二列第 k 小所在的位置。于是问题变成「把一个排列变成 1 2 … n 最少要几次相邻交换」。</p><p id="b386">相邻交换的最少次数等于排列里的逆序对个数。n ≤ 10⁵，用树状数组 O(n log n) 数出来，最后对 99999997 取模。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b387"><b>① 最小距离的形态。</b>排序不等式：两列都升序对齐时 Σ(aᵢ−bᵢ)² 最小。证明是一步交换论证：若某处 a₁ &lt; a₂ 却配了 b₁ &gt; b₂，交换后差值平方和不会变大。</p><p id="b388"><b>② 把「配对」写成排列。</b>pa[k] = 第一列第 k 小的位置，pb[k] = 第二列第 k 小的位置。最优状态要求「位置 pb[k] 上放的东西，和位置 pa[k] 上放的东西是同一名次」。于是定义 c[pb[k]] = pa[k]，c 是一个 1..n 的排列，把 c 排成 1,2,…,n 就等价于把两列都对齐了。</p><p id="b389"><b>③ 相邻交换 = 逆序对。</b>一次相邻交换只能让逆序对数变化 1，而冒泡排序每次恰好消掉一个逆序对，所以最少交换次数正好等于 c 的逆序对数。</p><p id="b390"><b>④ 用树状数组数逆序对。</b>从右往左扫 c：扫到 c[i] 时树里是「右边已经出现过的秩」，<code>sum(c[i]−1)</code> 就是右边比它小的个数，累加即可；随后 <code>add(c[i])</code>。</p><p id="b391"><b>⑤ 数值。</b>逆序对最多 n(n−1)/2 ≈ 5×10⁹，超过 int，用 long long 存精确值，最后再对 99999997 取模（先算后模才不会错）。</p><p id="b392"><b>⑥ 复杂度。</b>两次排序 O(n log n)，逆序对 O(n log n)，n = 10⁵ 时约 3×10⁶ 次操作。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b393">参考代码</div><pre id="b394"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>, MOD = <span class="n">99999997</span>;
-<span class="k">int</span> n;
-<span class="k">long</span> <span class="k">long</span> a[N], b[N];
-<span class="k">int</span> pa[N], pb[N], c[N], t[N];      <span class="c">// t：树状数组，下标是“秩”</span>
-
-<span class="k">int</span> <span class="f">lowbit</span>(<span class="k">int</span> x) { <span class="k">return</span> x &amp; -x; }
-<span class="k">void</span> <span class="f">add</span>(<span class="k">int</span> i) { <span class="k">for</span> (; i &lt;= n; i += <span class="f">lowbit</span>(i)) ++t[i]; }
-<span class="k">int</span> <span class="f">sum</span>(<span class="k">int</span> i) { <span class="k">int</span> s = <span class="n">0</span>; <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= <span class="f">lowbit</span>(i)) s += t[i]; <span class="k">return</span> s; }
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;n);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">scanf</span>(<span class="s">"%lld"</span>, &amp;a[i]); pa[i] = i; }
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) { <span class="k">scanf</span>(<span class="s">"%lld"</span>, &amp;b[i]); pb[i] = i; }
-
-    <span class="c">// pa[k]：第一列第 k 小的火柴所在的位置；pb 同理</span>
-    <span class="k">sort</span>(pa + <span class="n">1</span>, pa + n + <span class="n">1</span>, [](<span class="k">int</span> i, <span class="k">int</span> j) { <span class="k">return</span> a[i] &lt; a[j]; });
-    <span class="k">sort</span>(pb + <span class="n">1</span>, pb + n + <span class="n">1</span>, [](<span class="k">int</span> i, <span class="k">int</span> j) { <span class="k">return</span> b[i] &lt; b[j]; });
-
-    <span class="c">// 把“第 k 小配第 k 小”翻译成排列：第二列位置 pb[k] 上要放第一列的位置 pa[k]</span>
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= n; ++k) c[pb[k]] = pa[k];
-
-    <span class="k">long</span> <span class="k">long</span> inv = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = n; i &gt;= <span class="n">1</span>; --i) {   <span class="c">// 逆序对：右边比 c[i] 小的个数</span>
-        inv += <span class="f">sum</span>(c[i] - <span class="n">1</span>);
-        <span class="f">add</span>(c[i]);
-    }
-    <span class="k">printf</span>(<span class="s">"%lld\n"</span>, inv % MOD);
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b395">关键片段拆解</div><table class="lines"><thead><tr><th id="b396">片段</th><th id="b397">作用</th></tr></thead><tbody><tr><td id="b398"><code>sort(pa + 1, pa + n + 1, [](int i, int j) { return a[i] &lt; a[j]; });</code></td><td id="b399">排的是<b>下标</b>不是数值——我们要的是「第 k 小在哪一格」。直接排 a 就把位置信息丢了。</td></tr><tr><td id="b400"><code>for (int k = 1; k &lt;= n; ++k) c[pb[k]] = pa[k];</code></td><td id="b401">全题的核心一行：把两列的排名对应关系压成一个排列。c 的逆序对数就是答案。</td></tr><tr><td id="b402"><code>for (int i = n; i &gt;= 1; --i)</code></td><td id="b403">从右往左扫，树状数组里正好是「i 右边已经出现过的秩」，于是 sum 查出来的就是右边的逆序贡献。</td></tr><tr><td id="b404"><code>inv += sum(c[i] - 1);</code></td><td id="b405">右边比 c[i] 小的个数。用 c[i]−1 排除相等——排列里不会有相等，但写成 −1 能避免把自己算进去。</td></tr><tr><td id="b406"><code>add(c[i]);</code></td><td id="b407">把自己记进树状数组，供更左边查询。漏了这一句答案恒为 0。</td></tr><tr><td id="b408"><code>printf("%lld\n", inv % MOD);</code></td><td id="b409">MOD = 99999997，就是题面的 10⁸−3。先算精确逆序对再取模，因为上界 5×10⁹ 在 long long 内。</td></tr></tbody></table><div class="box warn"><div class="t" id="b410">这题最容易错的地方</div><ul><li id="b411">把树状数组下标用 0 开始：lowbit(0) = 0，add 里 i += 0 原地踏步 → TLE。秩从 1 开始。</li><li id="b412">取模取成 1e9+7 / 998244353：本题是 10⁸−3 = 99999997，抄错就是 0 分。</li><li id="b413">逆序对用 int：最坏 5×10⁹，溢出成负数，而样例只有 1，本地完全看不出来。</li><li id="b414">读入用 int：aᵢ 可以到 2³¹−1，虽然刚好在 int 内，但比较与拷贝时统一 long long 更省心。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b415">延伸阅读 / 参考</div><ul><li id="b416">《算法竞赛进阶指南》0x40 数据结构进阶：树状数组</li><li id="b417">《算法竞赛入门笔记》树状数组与逆序对一节</li><li id="b418">洛谷 P3374、P3368、P1908 题解区的高赞实现</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">用 lowbit 把前缀和切成 log n 段，让“改一个点”和“查一段和”都变成 O(log n)。一份 12 行的代码，换三种下标含义，就能做单点改区间和、区间改单点查、逆序对，再顺手学会在树状数组上二分。</div><nav class="rt-body"><a class="rt-i lv1" href="#b31" data-t="b31">推导 · lowbit（取最低位的 1）</a><a class="rt-i lv1" href="#b59" data-t="b59">推导 · 树状数组（add / sum 两个函数）</a><a class="rt-i lv1" href="#b91" data-t="b91">落地 · 例题 · 【模板】树状数组 1 · 单点修改 + 区间求和</a><a class="rt-i lv1" href="#b126" data-t="b126">落地 · 例题 · 【模板】树状数组 2 · 区间加 + 单点查（差分）</a><a class="rt-i lv1" href="#b160" data-t="b160">落地 · 用法 · 逆序对：从左往右扫，问“前面有多少个比我大”</a><a class="rt-i lv1" href="#b206" data-t="b206">落地 · 用法 · 树状数组上二分：O(log n) 找“第 k 小”</a><a class="rt-i lv2" href="#b269" data-t="b269">这一节的 6 个坑，按症状记</a><a class="rt-i lv2" href="#b276" data-t="b276">自己动手复现</a><a class="rt-i lv1" href="#b281" data-t="b281">数学补给 · lowbit 与 log n 到底从哪来</a><a class="rt-i lv2" href="#b333" data-t="b333">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b340" data-t="b340">挑战题 · 逆序对</a><a class="rt-i lv1" href="#b377" data-t="b377">挑战 2 · 火柴排队</a><a class="rt-i lv2" href="#b415" data-t="b415">延伸阅读 / 参考</a></nav></aside>
-<div class="nav"><a href="45.html">← 45 回顾八：图论</a><a href="47.html">47 线段树 →</a></div>
+}</code></pre><div class="cap" id="b170">关键片段拆解</div><table class="lines"><thead><tr><th id="b171">片段</th><th id="b172">作用</th></tr></thead><tbody><tr><td id="b173"><code>if (x1 == t) return 1;</code></td><td id="b174">题目下标从 1 开始且 X_1 就可能等于目标值，必须放在最前面特判</td></tr><tr><td id="b175"><code>if (A == 0) return -1;</code></td><td id="b176">当 x1 + b/(a-1) ≡ 0 时，x1 是仿射变换的不动点，整个序列恒等于 x1，不可再对 A 求逆元</td></tr><tr><td id="b177"><code>return (k == -1) ? -1 : k + 1;</code></td><td id="b178">BSGS 求出的是指数 i - 1，还原为项数 i 时需要 +1</td></tr></tbody></table><div class="box warn"><div class="t" id="b179">这题最容易错的地方</div><ul><li id="b180">漏判 <code>A == 0</code> 会导致调用 <code>qpow(0, p - 2, p) = 0</code>，把无解误算成有解。</li><li id="b181">漏判 <code>a == 0</code> 或 <code>a == 1</code> 会导致 <code>(a - 1)</code> 无逆元或把等差数列当等比数列处理。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b182">延伸阅读 / 参考</div><ul><li id="b183">OI Wiki：原根 / 二次剩余 / N 次剩余</li><li id="b184">《算法竞赛进阶指南》数论章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握模乘法群的原根判定与生成、二次扩域 O(log p) 开方的 Cipolla 算法，以及用原根 + BSGS 统一求解 N 次剩余。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 阶与原根：模 n 乘法群的生成元</a><a class="rt-i lv1" href="#b24" data-t="b24">推导 · 原根判定与全集生成推导：为何 g^k 的阶等于 φ(n) / gcd(k, φ(n))</a><a class="rt-i lv1" href="#b35" data-t="b35">落地 · 原根落地：筛出存在性并输出模 n 全部原根</a><a class="rt-i lv1" href="#b53" data-t="b53">说明 · 二次剩余与 Cipolla 算法：奇质数模下的 O(log p) 开平方</a><a class="rt-i lv1" href="#b63" data-t="b63">推导 · Cipolla 正确性推导：为何 (a + √w)^((p+1)/2) 的平方正好是 n 且虚部必为 0</a><a class="rt-i lv1" href="#b76" data-t="b76">落地 · 二次剩余落地：Cipolla 模板求解模奇素数平方根</a><a class="rt-i lv1" href="#b94" data-t="b94">说明 · N 次剩余（离散根）：用原根 + BSGS + exgcd 解 x^a ≡ b (mod p)</a><a class="rt-i lv1" href="#b110" data-t="b110">推导 · N 次剩余解的结构推导：存在充要条件与全部 d 个根</a><a class="rt-i lv2" href="#b120" data-t="b120">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b125" data-t="b125">自己动手复现</a><a class="rt-i lv1" href="#b128" data-t="b128">数学补给 · 数学补给：原根的密度与 Cipolla 随机期望次数</a><a class="rt-i lv2" href="#b131" data-t="b131">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b135" data-t="b135">挑战题 · Lunar New Year and a Recursive Sequence</a><a class="rt-i lv1" href="#b159" data-t="b159">挑战 2 · [SDOI2013] 随机数生成器</a><a class="rt-i lv2" href="#b182" data-t="b182">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="45.html">← 45 BSGS 与扩展 BSGS（离散对数）</a><a href="47.html">47 Miller-Rabin 素性测试与 Pollard-Rho 大数分解 →</a></div>
 <footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
 转载请注明出处；模板代码可直接用于比赛</footer>
 </div>

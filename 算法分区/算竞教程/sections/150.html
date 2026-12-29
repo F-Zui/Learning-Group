@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>圆与多边形交、三角剖分与自适应辛普森积分 · 算竞教程</title>
+<meta name="description" content="掌握圆与多边形交的有向三角剖分、多圆可见弧区间覆盖，以及自适应辛普森积分推导、防假收敛技巧与几何面积并应用。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="150" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 150 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>150 · 圆与多边形交、三角剖分与自适应辛普森积分</h1><div class="sub" id="b0">掌握圆与多边形交的有向三角剖分、多圆可见弧区间覆盖，以及自适应辛普森积分推导、防假收敛技巧与几何面积并应用。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 85 分钟</span><span>圆与多边形交</span><span>三角剖分</span><span>自适应辛普森</span></div><p id="b1">本节是计算几何板块的收官课，系统串联<b>解析精确法</b>与<b>数值积分法</b>两条路线：前半部分讲解<b>圆与多边形交的有向三角剖分</b>与<b>多圆交弧区间覆盖</b>；后半部分讲解计算几何万金油——<b>自适应辛普森积分（Adaptive Simpson's Rule）</b>，并攻克月下柠檬树与圆面积并两道经典省选/NOI 真题。</p><div class="quote" id="b2">能用有向三角剖分或圆弧角覆盖精确拆解的题目首选解析法；遇到边界由圆弧与线段混合围成、解析拆分极其繁琐的面积问题，则用自适应辛普森积分把二维面积化为一维截面长度函数 f(x) 的数值积分。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">圆与多边形交的有向三角剖分与圆弧覆盖（解析法）</b><span class="icover" id="b4">覆盖：有向三角剖分 / 参数化统一公式 / 圆弧覆盖</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">给定半径为 <code>R</code> 的圆（先将圆心平移至原点 <code>O</code>）和任意简单多边形 <code>P₀P₁…Pₙ₋₁</code>（<b>不要求凸多边形</b>），把多边形按每条有向边 <code>Pᵢ → Pᵢ₊₁</code> 拆成 <code>n</code> 个以原点为顶点的有向三角形 <code>△OPᵢPᵢ₊₁</code>，圆与多边形的交面积严格等于这 <code>n</code> 个有向三角形与圆的交面积的<b>代数和</b>（带叉积正负号）。</p><p id="b6">处理多个圆的边界周长或轮廓交时，类似地将每个圆周按极角 <code>[-π, π]</code> 参数化，求其他圆对当前圆的遮挡弧区间 <code>[θ - α, θ + α]</code> 并排序合并，即可在 <code>O(n² log n)</code> 内精确算出可见总弧长。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">求任意简单多边形（含凹多边形）与圆的面积交：时间 <code>O(n)</code>，解析精确无积分误差；</li><li id="b8">求 <code>n ≤ 1000</code> 个圆盘重叠后的外轮廓周长 / 可见弧长：余弦定理求交角 + 角度区间并，时间 <code>O(n² log n)</code>；</li><li id="b9">适用边界：单圆与多边形交或两两圆弧覆盖简洁高效；若求 <code>n</code> 个圆交叠的面积并且希望避开格林公式复杂分类，可转用主题 2 的自适应辛普森法。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">圆与多边形交核心函数（三段统一免五路分类）</div><pre id="b11"><code><span class="c">// 圆心在原点、半径 R：求有向三角形 OAB 与圆的有向交面积</span>
+<span class="k">double</span> <span class="f">sector_area</span>(P a, P b, <span class="k">double</span> R) { <span class="c">// 扇形 OAB 有向面积</span>
+    <span class="k">double</span> ang = <span class="f">atan2</span>(<span class="f">cross</span>(a, b), <span class="f">dot</span>(a, b));
+    <span class="k">return</span> <span class="n">0.5</span> * R * R * ang;
+}
+<span class="k">double</span> <span class="f">tri_circle</span>(P a, P b, <span class="k">double</span> R) {
+    <span class="c">// 解 |a + t*(b - a)|^2 = R^2 得参数区间 [t1, t2] 与 [0, 1] 求交</span>
+    <span class="c">// 线段落入 [0, tL] 与 [tR, 1] 在圆外 -&gt; 用扇形；落入 [tL, tR] 在圆内 -&gt; 用叉积三角形</span>
+    P d = b - a;
+    <span class="k">double</span> A = <span class="f">dot</span>(d, d), B = <span class="n">2.0</span> * <span class="f">dot</span>(a, d), C = <span class="f">dot</span>(a, a) - R * R;
+    <span class="k">double</span> disc = B * B - <span class="n">4.0</span> * A * C;
+    <span class="k">if</span> (A &lt; EPS || disc &lt;= EPS) <span class="k">return</span> <span class="f">sector_area</span>(a, b, R); <span class="c">// 整段在圆外或退化</span>
+    <span class="k">double</span> sq = <span class="k">sqrt</span>(<span class="k">max</span>(<span class="n">0.0</span>, disc));
+    <span class="k">double</span> t1 = <span class="f">clamp</span>((-B - sq) / (<span class="n">2.0</span> * A), <span class="n">0.0</span>, <span class="n">1.0</span>);
+    <span class="k">double</span> t2 = <span class="f">clamp</span>((-B + sq) / (<span class="n">2.0</span> * A), <span class="n">0.0</span>, <span class="n">1.0</span>);
+    P p1 = a + d * t1, p2 = a + d * t2;
+    <span class="k">return</span> <span class="f">sector_area</span>(a, p1, R) + <span class="n">0.5</span> * <span class="f">cross</span>(p1, p2) + <span class="f">sector_area</span>(p2, b, R);
+}</code></pre><table><thead><tr><th id="b12">核心公式</th><th id="b13">含义与精度要点</th></tr></thead><tbody><tr><td id="b14"><code>atan2(cross(a, b), dot(a, b))</code></td><td id="b15">有向夹角 <code>∈ (-π, π]</code>，比 <code>acos</code> 更稳且自带正负号，避免 <code>acos(1+1e-12)</code> 出 <code>NaN</code></td></tr><tr><td id="b16"><code>clamp(t, 0.0, 1.0)</code></td><td id="b17">将直线与圆的两个交点参数夹紧到线段 <code>[0, 1]</code>，把 4 种位置关系合一</td></tr><tr><td id="b18">余弦定理交角 <code>α</code></td><td id="b19"><code>cos α = (rᵢ² + d² - rⱼ²) / (2·rᵢ·d)</code>，求圆 <code>j</code> 遮挡圆 <code>i</code> 的弧半角</td></tr></tbody></table><figure class="dia dia-steps"><figcaption id="b20">有向三角形剖分求圆与多边形交面积的四步流程</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>圆心平移至原点 O</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>枚举有向边 A→B 构造 △OAB</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>求线段与圆交点参数夹紧 [t1, t2]</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>累加扇形 + 圆内有向三角形面积</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b21"><div class="tq">在 tri_circle(a, b, R) 中，如果整条线段 AB 完全在圆内部（|a| < R 且 |b| < R），上面短短三行公式是否依然正确？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全正确，无需额外特判。理由：当端点 a 和 b 都在圆内时，直线与圆的两个交点分别位于线段两端延长线上，满足 t1 < 0 且 t2 > 1；经过 clamp(..., 0.0, 1.0) 夹紧后，得到 t1 = 0、t2 = 1，于是 p1 = a、p2 = b，前后两项扇形面积 sector_area(a, a, R) 和 sector_area(b, b, R) 均为 0，仅剩中间项 0.5 * cross(a, b) 恰好是有向三角形面积。常见错路：手写 5 种位置分类（全内/全外/一内一外/双交点/相切）导致分支遗漏和符号写反。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">有向三角剖分正负抵消与圆弧区间拆分原理</b><span class="dcover" id="b23">覆盖：有向剖分正负抵消 / 圆弧跨 π 拆分</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：当多边形是<b>凹多边形</b>、甚至圆心 <code>O</code> 落在多边形外部时，把每个 <code>tri_circle(Pᵢ, Pᵢ₊₁, R)</code> 直接相加，为什么不会多算圆心到多边形之间的空白区域？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 环绕数与正负有向面积抵消定理</span></div><p id="b26">对任意简单多边形 <code>P</code>（设逆时针定向），平面内任一点 <code>X</code> 被有向三角形 <code>△OPᵢPᵢ₊₁</code> 覆盖的<b>带符号次数之和</b>（逆时针计 <code>+1</code>、顺时针计 <code>-1</code>）等于点 <code>X</code> 相对于多边形的环绕数：<code>X</code> 在多边形内部时净和恒为 <code>+1</code>，在外部（包括凹口和原点附近的外部空白）时净和恒为 <code>0</code>。现在只需把积分区域限制在圆盘 <code>D(O, R)</code> 内，圆内每一点的指示函数同样满足该抵消关系，故 <code>Area(P ∩ D) = |∑ tri_circle(Pᵢ, Pᵢ₊₁, R)|</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：取不含原点的正方形 [1,2]×[1,2] 与半径 R=5 的大圆。下边与左边相对原点顺时针（面积负），上边与右边相对原点逆时针（面积正），原点与正方形之间的三角形正负完全抵消，净剩面积 1×1 = 1。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 多圆可见弧的角度区间拆段（跨 ±π 处理）</span></div><p id="b29">判断圆 <code>i</code> 被后落下的圆 <code>j</code> 覆盖的弧段：设两圆心距 <code>d = |Oⱼ - Oᵢ|</code>。若 <code>d + rᵢ ≤ rⱼ + EPS</code>，圆 <code>i</code> 被完全吞没（贡献直接为 0）；若相离或圆 <code>j</code> 在圆 <code>i</code> 内部则无遮挡；若两圆相交，由余弦定理算出遮挡半角 <code>α = arccos((rᵢ² + d² - rⱼ²) / (2 rᵢ d))</code>，中心极角 <code>θ = atan2(yⱼ - yᵢ, xⱼ - xᵢ)</code>，则被盖弧为 <code>[θ - α, θ + α]</code>。若区间越过 <code>[-π, π]</code> 边界，把它拆成两段规范化到 <code>[-π, π]</code> 内，最后按左端点排序合并全部被盖区间，总长 <code>2π - ∑ 被盖弧长</code> 乘以 <code>rᵢ</code> 即可。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：两等半径圆 <code>r = 1</code> 圆心距 <code>d = 1</code>，<code>cos α = 1/2 ⇒ α = π/3</code>，每个圆被盖住 <code>2π/3</code>，露出 <code>4π/3</code>，总周长合为 <code>8π/3</code>，与手算一致。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b31">结论：有向三角剖分对任意简单多边形与圆均 <code>O(n)</code> 精确成立；多圆可见轮廓可通过角度区间并 <code>O(n² log n)</code> 精确求解。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b32">用法 · 多圆圆弧交角与角度区间覆盖</b><span class="cover" id="b33">覆盖：圆弧交角区间覆盖 / 洛谷 P2510</span></div><div class="walk-req"><b>需求</b><p id="b34">对应题目：<a href="https://www.luogu.com.cn/problem/P2510" target="_blank" rel="noopener">洛谷 P2510 [HAOI2008] 下落的圆盘</a> <span class="badge diff">省选/NOI-</span> —— 依次给出 <code>n ≤ 1000</code> 个圆盘的半径与圆心 <code>(rᵢ, xᵢ, yᵢ)</code>，后落下的圆盘会遮挡先落下的圆盘，求最终可见边界（所有未被后落圆盘盖住的圆弧）总长度，保留 3 位小数。</p></div><div class="walk-step"><div class="ws-h" id="b35"><span class="ws-n">1</span> ① 单圆被后续圆盘遮挡弧段计算</div><div class="cap" id="b36">余弦定理求被遮挡弧段并跨 π 拆段</div><pre id="b37"><code><span class="k">auto</span> add_seg = [&amp;](<span class="k">double</span> l, <span class="k">double</span> r) {
+    <span class="k">while</span> (l &lt; -PI) l += <span class="n">2</span> * PI, r += <span class="n">2</span> * PI;
+    <span class="k">while</span> (l &gt;= PI) l -= <span class="n">2</span> * PI, r -= <span class="n">2</span> * PI;
+    <span class="k">if</span> (r &lt;= PI) segs.<span class="k">push_back</span>({l, r});
+    <span class="k">else</span> { segs.<span class="k">push_back</span>({l, PI}); segs.<span class="k">push_back</span>({-PI, r - <span class="n">2</span> * PI}); }
+};
+<span class="c">// 仅需检查在圆 i 之后落下的圆 j (j &gt; i)</span>
+<span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; n; j++) {
+    <span class="k">double</span> d = <span class="f">hypot</span>(c[j].x - c[i].x, c[j].y - c[i].y);
+    <span class="k">if</span> (d + c[i].r &lt;= c[j].r + EPS) { covered_all = <span class="k">true</span>; <span class="k">break</span>; } <span class="c">// 完全被盖住</span>
+    <span class="k">if</span> (d &gt;= c[i].r + c[j].r - EPS || d + c[j].r &lt;= c[i].r + EPS) <span class="k">continue</span>; <span class="c">// 不相交或 j 在 i 内</span>
+    <span class="k">double</span> cos_a = <span class="f">clamp</span>((c[i].r * c[i].r + d * d - c[j].r * c[j].r) / (<span class="n">2.0</span> * c[i].r * d), -<span class="n">1.0</span>, <span class="n">1.0</span>);
+    <span class="k">double</span> ang = <span class="f">atan2</span>(c[j].y - c[i].y, c[j].x - c[i].x);
+    <span class="k">double</span> da = <span class="f">acos</span>(cos_a);
+    <span class="f">add_seg</span>(ang - da, ang + da);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b38">一定要把 <code>cos_a</code> 夹紧在 <code>[-1, 1]</code> 再喂给 <code>acos</code>，防止相切临界点因浮点误差算出 <code>1.0000000000000002</code> 导致 <code>NaN</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b39"><span class="ws-n">2</span> ② 完整程序（C++17）</div><div class="cap" id="b40">完整可编译代码（C++17）</div><pre id="b41"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">10</span>;
+<span class="k">const</span> <span class="k">double</span> PI = <span class="f">acos</span>(-<span class="n">1.0</span>);
+
+<span class="k">struct</span> Cir { <span class="k">double</span> r, x, y; };
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;Cir&gt; <span class="f">c</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">cin</span> &gt;&gt; c[i].r &gt;&gt; c[i].x &gt;&gt; c[i].y;
+
+    <span class="k">double</span> ans = <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">double</span>&gt;&gt; segs;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        segs.<span class="f">clear</span>();
+        <span class="k">bool</span> covered = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; n; j++) {
+            <span class="k">double</span> d = <span class="f">hypot</span>(c[j].x - c[i].x, c[j].y - c[i].y);
+            <span class="k">if</span> (d + c[i].r &lt;= c[j].r + EPS) { covered = <span class="k">true</span>; <span class="k">break</span>; }
+            <span class="k">if</span> (d &gt;= c[i].r + c[j].r - EPS || d + c[j].r &lt;= c[i].r + EPS) <span class="k">continue</span>;
+            <span class="k">double</span> cos_a = <span class="f">clamp</span>((c[i].r * c[i].r + d * d - c[j].r * c[j].r) / (<span class="n">2.0</span> * c[i].r * d), -<span class="n">1.0</span>, <span class="n">1.0</span>);
+            <span class="k">double</span> ang = <span class="f">atan2</span>(c[j].y - c[i].y, c[j].x - c[i].x);
+            <span class="k">double</span> da = <span class="f">acos</span>(cos_a);
+            <span class="k">double</span> l = ang - da, r = ang + da;
+            <span class="k">while</span> (l &lt; -PI) l += <span class="n">2</span> * PI, r += <span class="n">2</span> * PI;
+            <span class="k">while</span> (l &gt;= PI) l -= <span class="n">2</span> * PI, r -= <span class="n">2</span> * PI;
+            <span class="k">if</span> (r &lt;= PI) segs.<span class="k">push_back</span>({l, r});
+            <span class="k">else</span> {
+                segs.<span class="k">push_back</span>({l, PI});
+                segs.<span class="k">push_back</span>({-PI, r - <span class="n">2</span> * PI});
+            }
+        }
+        <span class="k">if</span> (covered) <span class="k">continue</span>;
+        <span class="k">sort</span>(segs.<span class="k">begin</span>(), segs.<span class="k">end</span>());
+        <span class="k">double</span> hid = <span class="n">0</span>, curL = -<span class="n">10.0</span>, curR = -<span class="n">10.0</span>;
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;s : segs) {
+            <span class="k">if</span> (s.<span class="k">first</span> &gt; curR) {
+                hid += curR - curL;
+                curL = s.<span class="k">first</span>;
+                curR = s.<span class="k">second</span>;
+            } <span class="k">else</span> {
+                curR = <span class="k">max</span>(curR, s.<span class="k">second</span>);
+            }
+        }
+        hid += curR - curL;
+        ans += c[i].r * <span class="k">max</span>(<span class="n">0.0</span>, <span class="n">2.0</span> * PI - hid);
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">3</span>) &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b42">注意输入顺序是 <code>r x y</code>（先半径后圆心），时间复杂度 <code>O(n² log n)</code>，空间 <code>O(n)</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b43">竞赛用法：多圆求外轮廓周长、可见弧长、圆交面积格林公式都复用这套「余弦定理求交角 + 跨 π 拆段 + 区间合并」框架。</p><div class="tags" id="b44"><span>模型：圆弧区间覆盖</span> <span>O(n² log n)</span> <span>坑：acos 域保护与输入顺序</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b45"><div class="tq">在 P2510 中，当圆 j 完全位于圆 i 内部（d + r_j <= r_i）时，为什么可以直接 continue 而不把圆 j 计入遮挡区间？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为圆 j 落在圆 i 内部且未触及圆 i 的边界圆周，所以圆 i 的外轮廓圆周一点也没有被圆 j 遮挡。理由：题目统计的是最后从上方能看到的「各圆盘边界线总长度」而非面积；一个更小的圆盘盖在圆 i 中间，圆 i 的圆周仍在外面完整可见，同时圆 j 自身的圆周也会在遍历到 j 时被独立统计。常见错路：只判了两圆是否内含却未区分谁包含谁，误把 j 在 i 内当成 i 被完全覆盖直接 break。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b46">自适应辛普森积分：把不规则面积化为一维数值积分</b><span class="icover" id="b47">覆盖：辛普森公式 / 自适应模板 / 解析与数值选型</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b48">在计算几何与数学题中，常遇到无法轻易写出原函数、或由大量圆弧与斜线混合围成的面积（如月下柠檬树、圆的面积并）。<b>辛普森公式（Simpson's Rule）</b>用过左端点、中点、右端点的二次抛物线近似拟合 <code>f(x)</code>，单段积分近似值为 <code>S(l, r) = (r - l) / 6 · (f(l) + 4f(mid) + f(r))</code>。</p><p id="b49"><b>自适应辛普森法</b>通过递归二分，仅在函数曲率大或出现尖点的子区间加密划分，而在平滑区域快速剪枝，在极少函数求值次数下达到 <code>10⁻⁶ ~ 10⁻¹⁰</code> 精度。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b50">计算光滑或分段光滑函数 <code>∫[L, R] f(x) dx</code> 的定积分与收敛广义积分；</li><li id="b51">计算任意复杂图形（圆并、多边形与圆混合、旋转体投影）的面积：只需写出竖直线 <code>x</code> 上的截面长度函数 <code>f(x)</code>；</li><li id="b52">适用边界：对存在局部窄尖峰或跳跃断点的函数，若直接对整个大区间跑自适应可能因三点恰好采到 0 而<b>假收敛漏算</b>，必须提前按关键断点分段或设置最小递归深度 <code>step</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b53">自适应辛普森积分标准模板（带最小深度防假收敛）</div><pre id="b54"><code><span class="k">double</span> <span class="f">simpson</span>(<span class="k">double</span> l, <span class="k">double</span> r) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">return</span> (r - l) * (<span class="f">f</span>(l) + <span class="n">4.0</span> * <span class="f">f</span>(mid) + <span class="f">f</span>(r)) / <span class="n">6.0</span>;
+}
+<span class="k">double</span> <span class="f">asr</span>(<span class="k">double</span> l, <span class="k">double</span> r, <span class="k">double</span> eps, <span class="k">double</span> S, <span class="k">int</span> step) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">double</span> L = <span class="f">simpson</span>(l, mid), R = <span class="f">simpson</span>(mid, r);
+    <span class="k">if</span> (<span class="f">fabs</span>(L + R - S) &lt;= <span class="n">15.0</span> * eps &amp;&amp; step &lt;= <span class="n">0</span>)
+        <span class="k">return</span> L + R + (L + R - S) / <span class="n">15.0</span>; <span class="c">// Richardson 误差修正项</span>
+    <span class="k">return</span> <span class="f">asr</span>(l, mid, eps * <span class="n">0.5</span>, L, step - <span class="n">1</span>)
+         + <span class="f">asr</span>(mid, r, eps * <span class="n">0.5</span>, R, step - <span class="n">1</span>);
+}</code></pre><table><thead><tr><th id="b55">参数 / 技巧</th><th id="b56">作用与推荐取值</th></tr></thead><tbody><tr><td id="b57"><code>15.0 * eps</code></td><td id="b58">四阶精度外推常数，保证子区间误差严格 <code>≤ eps</code></td></tr><tr><td id="b59"><code>eps * 0.5</code></td><td id="b60">左右两半各自容差减半，使全部叶子区间总误差和不超过顶层 <code>eps</code></td></tr><tr><td id="b61"><code>step</code>（最小深度）</td><td id="b62">强迫至少递归 <code>step</code> 层（如 6~12 层），防止大区间两端与中点同时踩 0 误停</td></tr></tbody></table><figure class="dia dia-compare"><figcaption id="b63">解析几何剖分 vs 自适应辛普森数值积分选型</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">解析法（三角剖分 / 扫描线）</div><ul><li id="b64">无数值积分误差，适合要求极高精度或整数答案</li><li id="b65">多边形交圆、三角形并（n≤100）极稳</li><li id="b66">遇到圆与斜线混合交并时分类讨论代码冗长</li></ul></div><div class="dcmp r"><div class="dcmp-h">自适应辛普森积分（数值法）</div><ul><li id="b67">只需写出截面长度 f(x)，代码统一极短</li><li id="b68">通吃圆并、投影面积、复杂函数定积分</li><li id="b69">需防假收敛（先按连通块/断点分段或设最小深度）</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b70">辛普森公式与 15·eps 误差判据的数学推导</b><span class="dcover" id="b71">覆盖：辛普森 1:4:1 推导 / 15ε 外推证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b72">问题：为什么权值是 <code>1 : 4 : 1</code> 除以 6，且递归终止条件恰好是 <code>|L + R - S| ≤ 15·eps</code>，返回时还要加上 <code>(L + R - S) / 15</code>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b73">① 二次插值导出 1:4:1 权值（意外获得三次精确性）</span></div><p id="b74">把区间平移缩放为 <code>[-h, h]</code>（总长 <code>2h = r - l</code>），过三点 <code>(-h, f(-h))</code>、<code>(0, f(0))</code>、<code>(h, f(h))</code> 作二次拉格朗日插值多项式 <code>P₂(x)</code> 并积分，解得 <code>∫[-h,h] P₂(x)dx = (h/3)[f(-h) + 4f(0) + f(h)] = (r - l)/6 · [f(l) + 4f(mid) + f(r)]</code>。因为奇函数 <code>x³</code> 在对称区间 <code>[-h, h]</code> 上积分与公式值均为 0，辛普森公式对<b>所有次数 ≤ 3 的多项式绝对精确</b>，截断误差首项由四阶导数决定：<code>E(l, r) = -((r - l)⁵ / 2880) · f⁽⁴⁾(ξ)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b75">验证：对 <code>f(x) = x³</code> 在 <code>[0, 2]</code> 积分，真值 <code>2⁴/4 = 4</code>；辛普森公式 <code>(2/6)·(0 + 4·1³ + 2³) = (1/3)·12 = 4</code>，分毫不差。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b76">② Richardson 外推导出 1/15 误差界</span></div><p id="b77">设真值为 <code>I</code>，大区间步长 <code>H = r - l</code> 的近似值为 <code>S</code>，误差 <code>I - S ≈ C · H⁵</code>。对半切分后两子区间步长均为 <code>H/2</code>，设近似和为 <code>L + R</code>，总误差为 <code>I - (L + R) ≈ 2 · C · (H/2)⁵ = (1/16) · C · H⁵</code>。两式相减消去 <code>I</code> 得 <code>(L + R) - S ≈ (15/16) · C · H⁵ = 15 · (I - (L + R))</code>！由此立得：<b><code>|I - (L + R)| ≈ |L + R - S| / 15</code></b>。所以只要 <code>|L + R - S| ≤ 15 · eps</code>，就有 <code>|I - (L + R)| ≤ eps</code>；再补上误差主项 <code>(L + R - S) / 15</code> 还能把精度进一步提升至 <code>O(H⁷)</code>！</p><div class="dcheck"><b>验证 / 关键</b><p id="b78">验证：若某次划分算出 <code>S = 1.0016</code>、<code>L + R = 1.0001</code>，差值 <code>-0.0015</code>，外推修正 <code>1.0001 - 0.0001 = 1.0000</code>，直接抹掉四阶主误差。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b79">结论：辛普森公式具有四阶收敛精度，二分外推误差判据 <code>|L + R - S| ≤ 15·eps</code> 与 <code>+ (L + R - S) / 15</code> 修正项均来自精确泰勒展开。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b80"><div class="tq">如果在自适应递归调用左右两半时，没有把容差 eps 改成 eps / 2，而是原封不动把 eps 往下传，会有什么后果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：最终总积分误差可能放大到目标精度 eps 的几十甚至上百倍导致 WA。理由：递归树如果裂出 K 个叶子区间，每个叶子都允许 eps 的绝对误差，最坏累加总误差达 K·eps；而每次下传 eps / 2 时，每层所有叶子容差之和严格守恒为顶层初始 eps，总误差受严格保护。常见错路：为了少写两个字符省略 / 2，在小样例上看似正常却在长区间大曲率测试点精度超标。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b81">自适应辛普森落地：分式函数定积分模板</b><span class="cover" id="b82">覆盖：洛谷 P4525 / 自适应辛普森模板</span></div><div class="walk-req"><b>需求</b><p id="b83">例题 · 【模板】自适应辛普森法 1 · <a href="https://www.luogu.com.cn/problem/P4525" target="_blank" rel="noopener">洛谷 P4525</a> <span class="badge diff">提高+/省选-</span> —— 给出实数 <code>a, b, c, d, L, R</code>，计算定积分 <code>∫[L, R] (cx + d) / (ax + b) dx</code>，保留 6 位小数（保证积分收敛）。</p></div><div class="walk-step"><div class="ws-h" id="b84"><span class="ws-n">1</span> ① 被积函数与带深度保护的自适应递归</div><div class="cap" id="b85">自适应辛普森核心递归</div><pre id="b86"><code><span class="k">double</span> <span class="f">f</span>(<span class="k">double</span> x) { <span class="k">return</span> (c * x + d) / (a * x + b); }
+<span class="k">double</span> <span class="f">simpson</span>(<span class="k">double</span> l, <span class="k">double</span> r) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">return</span> (r - l) * (<span class="f">f</span>(l) + <span class="n">4.0</span> * <span class="f">f</span>(mid) + <span class="f">f</span>(r)) / <span class="n">6.0</span>;
+}
+<span class="k">double</span> <span class="f">asr</span>(<span class="k">double</span> l, <span class="k">double</span> r, <span class="k">double</span> eps, <span class="k">double</span> S, <span class="k">int</span> step) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">double</span> L = <span class="f">simpson</span>(l, mid), R = <span class="f">simpson</span>(mid, r);
+    <span class="k">if</span> (<span class="f">fabs</span>(L + R - S) &lt;= <span class="n">15.0</span> * eps &amp;&amp; step &lt;= <span class="n">0</span>)
+        <span class="k">return</span> L + R + (L + R - S) / <span class="n">15.0</span>;
+    <span class="k">return</span> <span class="f">asr</span>(l, mid, eps * <span class="n">0.5</span>, L, step - <span class="n">1</span>)
+         + <span class="f">asr</span>(mid, r, eps * <span class="n">0.5</span>, R, step - <span class="n">1</span>);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b87">自适应辛普森积分递归判定流程</figcaption><div class="dflow"><div class="dn">初算整段 S = simpson(L, R)，设定顶层 eps 与最小深度 step</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>mid = (l + r) / 2; L = simpson(l, mid); R = simpson(mid, r);</code></div><div class="dt">切分左右半段</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>|L + R - S| ≤ 15·eps 且 step ≤ 0？</div><div class="darms"><span class="arm ok"><i>是</i>返回 L + R + (L + R - S) / 15</span><span class="arm no"><i>否</i>递归左半 asr(l, mid, eps/2, L) + 右半 asr(mid, r, eps/2, R)</span></div><div class="dar" aria-hidden="true"></div><div class="dn">汇总返回总积分值</div></div></figure><div class="ws-why"><b>为什么</b><p id="b88">把已经算好的 <code>L</code> 和 <code>R</code> 作为参数直接传给下一层递归的 <code>S</code>，避免对同一子区间重复调用 <code>simpson()</code>，速度直接快一倍。</p></div></div><div class="walk-step"><div class="ws-h" id="b89"><span class="ws-n">2</span> ② 完整程序（C++17）</div><div class="cap" id="b90">完整可编译代码（C++17）</div><pre id="b91"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">double</span> a, b, c, d;
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">f</span>(<span class="k">double</span> x) {
+    <span class="k">return</span> (c * x + d) / (a * x + b);
+}
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">simpson</span>(<span class="k">double</span> l, <span class="k">double</span> r) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">return</span> (r - l) * (<span class="f">f</span>(l) + <span class="n">4.0</span> * <span class="f">f</span>(mid) + <span class="f">f</span>(r)) / <span class="n">6.0</span>;
+}
+
+<span class="k">double</span> <span class="f">asr</span>(<span class="k">double</span> l, <span class="k">double</span> r, <span class="k">double</span> eps, <span class="k">double</span> S, <span class="k">int</span> step) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">double</span> L = <span class="f">simpson</span>(l, mid), R = <span class="f">simpson</span>(mid, r);
+    <span class="k">if</span> (<span class="f">fabs</span>(L + R - S) &lt;= <span class="n">15.0</span> * eps &amp;&amp; step &lt;= <span class="n">0</span>)
+        <span class="k">return</span> L + R + (L + R - S) / <span class="n">15.0</span>;
+    <span class="k">return</span> <span class="f">asr</span>(l, mid, eps * <span class="n">0.5</span>, L, step - <span class="n">1</span>)
+         + <span class="f">asr</span>(mid, r, eps * <span class="n">0.5</span>, R, step - <span class="n">1</span>);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">double</span> L, R;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; c &gt;&gt; d &gt;&gt; L &gt;&gt; R)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">6</span>)
+         &lt;&lt; <span class="f">asr</span>(L, R, <span class="n">1e</span>-<span class="n">9</span>, <span class="f">simpson</span>(L, R), <span class="n">8</span>) &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b92">要求保留 6 位小数时，顶层 <code>eps</code> 取 <code>1e-9</code> 留足三位安全裕度，运行时间仅数毫秒。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b93">竞赛用法：任何数值积分题直接复用此 15 行 <code>asr</code> 模板，只需替换 <code>f(x)</code> 并根据题目特点设置合理的分段区间与 <code>step</code>。</p><div class="tags" id="b94"><span>模型：自适应辛普森</span> <span>数值积分</span> <span>坑：最小深度防假收敛</span></div></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b95">用法 · 广义无穷积分的敛散性判定与截断</b><span class="cover" id="b96">覆盖：广义积分截断 / 洛谷 P4526</span></div><div class="walk-req"><b>需求</b><p id="b97">对应题目：<a href="https://www.luogu.com.cn/problem/P4526" target="_blank" rel="noopener">洛谷 P4526 【模板】自适应辛普森法 2</a> <span class="badge diff">提高+/省选-</span> —— 给出实数 <code>a</code>（<code>|a| ≤ 50</code>），计算广义积分 <code>∫[0, +∞) x^(a/x - x) dx</code>；若发散输出 <code>orz</code>，否则保留 5 位小数。</p></div><div class="walk-step"><div class="ws-h" id="b98"><span class="ws-n">1</span> ① 敛散性分析与截断区间选取</div><div class="cap" id="b99">敛散性判据与尾部截断</div><pre id="b100"><code><span class="c">// 1) 当 a &lt; 0 时：x -&gt; 0+ 有 a/x -&gt; -inf，ln(x) -&gt; -inf，乘积 (a/x)*ln(x) -&gt; +inf，</span>
+<span class="c">//    被积函数以超多项式速度爆向 +inf，积分严格发散 -&gt; 直接输出 orz！</span>
+<span class="c">// 2) 当 a &gt;= 0 时：x -&gt; 0+ 有 x^(a/x - x) -&gt; 0；x &gt;= 15 时 x^(-x) &lt; 10^(-17) 衰减可忽略。</span>
+<span class="c">//    为避免在 [eps, 15] 上单峰很窄触发假收敛，可把 [1e-9, 15] 先拆成若干小段分别积分！</span>
+<span class="k">double</span> <span class="f">f</span>(<span class="k">double</span> x) { <span class="k">return</span> <span class="f">pow</span>(x, a / x - x); }</code></pre><div class="ws-why"><b>为什么</b><p id="b101">当 <code>a</code> 较大（如 <code>a = 50</code>）时，函数峰值位于 <code>x ≈ √a ≈ 7</code> 且峰很窄，其余位置几乎为 0，若直接对 <code>[1e-9, 20]</code> 跑且 <code>step = 0</code> 极易漏峰；强制设 <code>step = 10</code> 或把区间均分成 20 段分别调用 <code>asr</code> 可万无一失。</p></div></div><div class="walk-step"><div class="ws-h" id="b102"><span class="ws-n">2</span> ② 完整程序（C++17）</div><div class="cap" id="b103">完整可编译代码（C++17）</div><pre id="b104"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">double</span> a;
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">f</span>(<span class="k">double</span> x) {
+    <span class="k">return</span> <span class="f">pow</span>(x, a / x - x);
+}
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">simpson</span>(<span class="k">double</span> l, <span class="k">double</span> r) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">return</span> (r - l) * (<span class="f">f</span>(l) + <span class="n">4.0</span> * <span class="f">f</span>(mid) + <span class="f">f</span>(r)) / <span class="n">6.0</span>;
+}
+
+<span class="k">double</span> <span class="f">asr</span>(<span class="k">double</span> l, <span class="k">double</span> r, <span class="k">double</span> eps, <span class="k">double</span> S, <span class="k">int</span> step) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">double</span> L = <span class="f">simpson</span>(l, mid), R = <span class="f">simpson</span>(mid, r);
+    <span class="k">if</span> (<span class="f">fabs</span>(L + R - S) &lt;= <span class="n">15.0</span> * eps &amp;&amp; step &lt;= <span class="n">0</span>)
+        <span class="k">return</span> L + R + (L + R - S) / <span class="n">15.0</span>;
+    <span class="k">return</span> <span class="f">asr</span>(l, mid, eps * <span class="n">0.5</span>, L, step - <span class="n">1</span>)
+         + <span class="f">asr</span>(mid, r, eps * <span class="n">0.5</span>, R, step - <span class="n">1</span>);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; a)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (a &lt; <span class="n">0</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"orz\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">double</span> ans = <span class="n">0</span>;
+    <span class="c">// 将 [1e-9, 16] 拆成 16 段分别自适应积分，彻底杜绝大 a 窄峰漏算</span>
+    <span class="k">double</span> prev = <span class="n">1e</span>-<span class="n">9</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= <span class="n">16</span>; k++) {
+        <span class="k">double</span> nxt = (<span class="k">double</span>)k;
+        ans += <span class="f">asr</span>(prev, nxt, <span class="n">1e</span>-<span class="n">9</span>, <span class="f">simpson</span>(prev, nxt), <span class="n">6</span>);
+        prev = nxt;
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">5</span>) &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b105">注意 <code>x = 0</code> 处 <code>a / x</code> 除零，下界取 <code>1e-9</code>；上界取 <code>16</code> 时即使 <code>a = 50</code> 也有 <code>16^(50/16 - 16) &lt; 10⁻¹⁵</code>，远低于 5 位小数精度要求。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b106">竞赛用法：广义积分务必先用极限分析敛散性与尾部衰减界，再对奇异点留极小偏移并分段调用自适应辛普森。</p><div class="tags" id="b107"><span>模型：广义积分</span> <span>自适应辛普森</span> <span>坑：窄峰假收敛</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b108"><div class="tq">在 P4526 中，为什么当 a = 0 时积分收敛，而 a = -1e-6 时立刻发散？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为当 x → 0⁺ 时，被积函数写成 exp((a/x - x) ln x)，其收敛性完全取决于指数主项 (a/x) ln x 的符号。理由：a = 0 时被积函数化为 x^(-x)，在 x → 0⁺ 处极限为 1（有界），在 x → +∞ 处超指数衰减，积分严格收敛；而只要 a < 0，因为 ln x < 0 且 a/x < 0，乘积 (a/x) ln x → +∞ 速度远快于 ln(1/x)，被积函数比 1/x 更快冲向无穷大，积分必然发散。常见错路：未做极限分析直接把 a < 0 也扔进数值积分，靠判断是否 NaN 碰运气，在极小负值 a = -1e-4 上误判为收敛。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b109">圆交剖分与自适应辛普森最容易犯的 4 个错</div><p id="b110"><b>错 1（直接对极宽区间跑辛普森不设最小深度）：</b>如果图形只占区间很小一角，端点与中点恰好都踩到 <code>f(x) = 0</code>，导致 <code>L = R = S = 0</code> 瞬间假收敛返回 0。</p><p id="b111"><b>错 2（圆与圆面积并不先去重/去内含圆）：</b>当输入有大量相同或被完全包含的圆时，<code>f(x)</code> 每次求值都要白扫一遍冗余圆，容易 TLE；务必先按半径降序剔除所有被包含的圆。</p><p id="b112"><b>错 3（<code>acos</code> 传入 <code>1 + 1e-12</code>）：</b>圆相切时余弦值因浮点误差略微越界，必须 <code>clamp(val, -1.0, 1.0)</code>，否则返回 <code>NaN</code> 污染总和。</p><p id="b113"><b>错 4（递归过深卡死）：</b>被积函数存在尖点（如圆的左右切点处导数无穷大）时，<code>eps</code> 设成 <code>1e-14</code> 会把 <code>double</code> 精度耗尽导致无限递归 TLE；通常比要求小数位多 2~3 位（如 <code>1e-8</code>）并限制深度即可。</p></div><div class="reproduce"><div class="rt" id="b114">自己动手复现</div><p id="b115">独立默写圆与多边形交的 tri_circle(a, b, R) 三段统一公式，并用凹多边形与自适应辛普森法互相验证，核对两者结果在小数后 6 位完全一致。</p><p id="b116">在 P4526 中去掉分段循环且令 step = 0，测试 a = 50 观察假收敛如何发生，再加回分段验证修复效果。</p></div><div class="mathcard"><div class="mt" id="b117">数学补给 · 数学补给：自适应辛普森精度控制与圆并优化原理</div><p id="b118"><b>误差阶对比</b>：梯形法则误差阶 <code>O(h²)</code>，辛普森法则误差阶 <code>O(h⁴)</code>（单段 <code>O(h⁵)</code>）。要达到 <code>10⁻⁸</code> 精度，均匀梯形需约 <code>10⁴</code> 份，而自适应辛普森在光滑区间只需数十次函数求值。</p><p id="b119"><b>圆面积并的分块提速</b>：对于 <code>SP8073</code>（<code>n ≤ 1000</code> 个圆），先剔除全部被其他圆包含的圆，再按 <code>x</code> 投影区间 <code>[xᵢ - rᵢ, xᵢ + rᵢ]</code> 合并成若干互不相交的大连通块 <code>[Lₖ, Rₖ]</code>，仅对每块内关联的圆计算 <code>f(x)</code>，既杜绝大片空白区假收敛，又把每块常数压低数倍。</p></div><div class="box tip"><div class="t" id="b120">自测：能全部回答再进下一节</div><ul><li id="b121">能写出圆与多边形交的 tri_circle(a, b, R) 参数夹紧三段统一代码，并说明为何对凹多边形依然成立。</li><li id="b122">能推导辛普森公式与 |L + R - S| <= 15*eps 误差判据，并在代码中加入最小深度与 eps/2 下传。</li><li id="b123">面对几何面积并难题（月下柠檬树、圆面积并），能准确抽象出一维截面函数 f(x) 并避免假收敛与 TLE。</li></ul></div><div class="challenge"><div class="ct" id="b124">挑战题 · [NOI2005] 月下柠檬树</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b125">洛谷 P4207</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4207" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b126">一棵由 <code>n ≤ 500</code> 层圆台和顶部圆锥垂直堆叠而成的柠檬树，给定光线与地面夹角 <code>α</code>（弧度）、<code>n + 1</code> 个分段高度 <code>h₀, h₁, …, hₙ</code>（依次为树干高、各圆台高与树顶锥高）及各层底面半径 <code>r₁, …, rₙ</code>，求树木在地面上的影子总面积，保留 2 位小数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b127">平行光投影下，第 i 个水平圆盘（高度 Hᵢ、半径 rᵢ）在地面上的影子仍是半径为 rᵢ 的圆，圆心在 x 轴上的 (Hᵢ / tan α, 0)！</p><p id="b128">连接相邻圆台的侧面投影恰好是相邻两投影圆的两条外公切线所夹的梯形；整个影子关于 x 轴上下对称，只需对上半轮廓 y = f(x) 做自适应辛普森积分再乘 2！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b129">累加高度 Hᵢ = ∑_{k=0}^{i} hₖ（i = 0..n），将每层圆盘投影到地面 x 轴得圆 Cᵢ(xᵢ, 0, rᵢ)，其中 xᵢ = Hᵢ / tan(α)，顶部树尖视为半径 rₙ = 0 的退化圆。</p><p id="b130">对每对相邻圆 Cᵢ 与 Cᵢ₊₁，若两圆互不包含（|rᵢ - rᵢ₊₁| < xᵢ₊₁ - xᵢ），求上外公切线的切点横纵坐标：sin θ = (rᵢ - rᵢ₊₁) / (xᵢ₊₁ - xᵢ)，切点为 (x + r·sin θ, r·cos θ)，得到一条上轮廓线段。</p><p id="b131">记 f(x) 为所有覆盖 x 的圆上半弧与所有上公切线段纵坐标的最大值，用自适应辛普森法在 [min(xᵢ - rᵢ), max(xᵢ + rᵢ)] 上积分 f(x) 后乘 2 即可。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b132">参考代码</div><pre id="b133"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">8</span>;
+
+<span class="k">struct</span> Cir { <span class="k">double</span> x, r; };
+<span class="k">struct</span> Seg { <span class="k">double</span> x1, y1, x2, y2; };
+
+<span class="k">vector</span>&lt;Cir&gt; cs;
+<span class="k">vector</span>&lt;Seg&gt; segs;
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">f</span>(<span class="k">double</span> x) {
+    <span class="k">double</span> res = <span class="n">0.0</span>;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;c : cs) {
+        <span class="k">double</span> dx = <span class="f">fabs</span>(x - c.x);
+        <span class="k">if</span> (dx &lt; c.r) res = <span class="k">max</span>(res, <span class="k">sqrt</span>(<span class="k">max</span>(<span class="n">0.0</span>, c.r * c.r - dx * dx)));
+    }
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;s : segs) {
+        <span class="k">if</span> (x &gt;= s.x1 &amp;&amp; x &lt;= s.x2) {
+            <span class="k">double</span> y = s.y1 + (s.y2 - s.y1) * (x - s.x1) / (s.x2 - s.x1);
+            res = <span class="k">max</span>(res, y);
+        }
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">simpson</span>(<span class="k">double</span> l, <span class="k">double</span> r) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">return</span> (r - l) * (<span class="f">f</span>(l) + <span class="n">4.0</span> * <span class="f">f</span>(mid) + <span class="f">f</span>(r)) / <span class="n">6.0</span>;
+}
+
+<span class="k">double</span> <span class="f">asr</span>(<span class="k">double</span> l, <span class="k">double</span> r, <span class="k">double</span> eps, <span class="k">double</span> S, <span class="k">int</span> step) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">double</span> L = <span class="f">simpson</span>(l, mid), R = <span class="f">simpson</span>(mid, r);
+    <span class="k">if</span> (<span class="f">fabs</span>(L + R - S) &lt;= <span class="n">15.0</span> * eps &amp;&amp; step &lt;= <span class="n">0</span>)
+        <span class="k">return</span> L + R + (L + R - S) / <span class="n">15.0</span>;
+    <span class="k">return</span> <span class="f">asr</span>(l, mid, eps * <span class="n">0.5</span>, L, step - <span class="n">1</span>)
+         + <span class="f">asr</span>(mid, r, eps * <span class="n">0.5</span>, R, step - <span class="n">1</span>);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">double</span> alpha;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; alpha)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">double</span> cot_a = <span class="n">1.0</span> / <span class="f">tan</span>(alpha);
+    <span class="k">vector</span>&lt;<span class="k">double</span>&gt; <span class="f">h</span>(n + <span class="n">1</span>), <span class="f">r</span>(n + <span class="n">1</span>, <span class="n">0.0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; i++) <span class="k">cin</span> &gt;&gt; h[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">cin</span> &gt;&gt; r[i];
+
+    <span class="k">double</span> sum_h = <span class="n">0</span>;
+    <span class="k">double</span> L = <span class="n">1e100</span>, R = -<span class="n">1e100</span>;
+    cs.<span class="f">resize</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt;= n; i++) {
+        sum_h += h[i];
+        cs[i] = {sum_h * cot_a, r[i]};
+        L = <span class="k">min</span>(L, cs[i].x - cs[i].r);
+        R = <span class="k">max</span>(R, cs[i].x + cs[i].r);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">double</span> dx = cs[i + <span class="n">1</span>].x - cs[i].x;
+        <span class="k">double</span> dr = cs[i].r - cs[i + <span class="n">1</span>].r;
+        <span class="k">if</span> (dx &lt;= <span class="f">fabs</span>(dr) + EPS) <span class="k">continue</span>; <span class="c">// 一圆包含另一圆，无外公切线</span>
+        <span class="k">double</span> sn = dr / dx;
+        <span class="k">double</span> cn = <span class="k">sqrt</span>(<span class="k">max</span>(<span class="n">0.0</span>, <span class="n">1.0</span> - sn * sn));
+        <span class="k">double</span> x1 = cs[i].x + cs[i].r * sn, y1 = cs[i].r * cn;
+        <span class="k">double</span> x2 = cs[i + <span class="n">1</span>].x + cs[i + <span class="n">1</span>].r * sn, y2 = cs[i + <span class="n">1</span>].r * cn;
+        <span class="k">if</span> (x2 &gt; x1 + EPS) segs.<span class="k">push_back</span>({x1, y1, x2, y2});
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; <span class="n">2.0</span> * <span class="f">asr</span>(L, R, <span class="n">1e</span>-<span class="n">6</span>, <span class="f">simpson</span>(L, R), <span class="n">10</span>) &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b134">关键片段拆解</div><table class="lines"><thead><tr><th id="b135">片段</th><th id="b136">作用</th></tr></thead><tbody><tr><td id="b137"><code>cs[i] = {sum_h * cot_a, r[i]};</code></td><td id="b138">h₀..hₙ 是逐层递增高度，累加后除以 tan(α) 得投影圆心横坐标</td></tr><tr><td id="b139"><code>double sn = dr / dx;</code></td><td id="b140">外公切线半径倾角正弦值 sin θ = (rᵢ - rᵢ₊₁) / (xᵢ₊₁ - xᵢ)，兼容树顶 rₙ = 0 的圆锥切线</td></tr><tr><td id="b141"><code>2.0 * asr(L, R, 1e-6, simpson(L, R), 10)</code></td><td id="b142">利用影子关于 x 轴对称，积分上半轮廓后乘 2，最小深度 10 防止窄层假收敛</td></tr></tbody></table><div class="box warn"><div class="t" id="b143">这题最容易错的地方</div><ul><li id="b144">把输入的 h₀..hₙ 误当成直接离地高度而未做前缀累加，导致各层圆心全部错位。</li><li id="b145">忘记把树顶圆锥顶点作为半径为 0 的第 n+1 个圆加入，导致最顶层圆锥投影缺失。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b146">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b147">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b148">挑战 2 · CIRU - The area of the union of circles</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b149">洛谷 SP8073</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/SP8073" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b150">【英文原题精简题意】给定平面上 <code>n ≤ 1000</code> 个圆，每行给出圆心坐标与半径 <code>(xᵢ, yᵢ, rᵢ)</code>（坐标与半径绝对值 <code>≤ 1000</code>），求这 <code>n</code> 个圆的<b>面积并</b>，保留 3 位小数。</p></div><div class="cap" id="b151">样例</div><div class="csample">输入：
+3
+0 0 1
+1 0 1
+0 1 1
+
+输出：
+7.055</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b152">先把所有被其他圆完全包含的冗余圆和半径为 0 的圆剔除，大幅减少 f(x) 计算量！</p><p id="b153">按每个圆的横坐标投影区间 [xᵢ - rᵢ, xᵢ + rᵢ] 合并成若干独立连通块，在每块内对截面长度函数 f(x)（所有截出纵区间的并长）跑自适应辛普森积分！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b154">按半径降序排序，剔除所有半径 ≤ 0 或被之前更大圆完全包含（dist(i, j) + rᵢ ≤ rⱼ + EPS）的圆。</p><p id="b155">把剩余圆按左端点 lᵢ = xᵢ - rᵢ 升序排序，合并相交的 x 轴投影区间为若干互不重叠的连通块 [BL, BR]，并记录每块内包含的圆下标范围。</p><p id="b156">对每个连通块，定义 f(x) 为竖线 x 切到该块内所有圆的纵区间并长（排序合并 O(k log k)），调用自适应辛普森积分累加即可；注意将每一块适当切小或设最小深度防止假收敛。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b157">参考代码</div><pre id="b158"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">8</span>;
+
+<span class="k">struct</span> Cir {
+    <span class="k">double</span> x, y, r, l, ri;
+};
+
+<span class="k">vector</span>&lt;Cir&gt; active;
+<span class="k">int</span> blk_l, blk_r;
+<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">double</span>&gt; segs[<span class="n">1005</span>];
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">f</span>(<span class="k">double</span> x) {
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = blk_l; i &lt;= blk_r; i++) {
+        <span class="k">if</span> (x &lt;= active[i].l || x &gt;= active[i].ri) <span class="k">continue</span>;
+        <span class="k">double</span> dx = x - active[i].x;
+        <span class="k">double</span> dy = <span class="k">sqrt</span>(<span class="k">max</span>(<span class="n">0.0</span>, active[i].r * active[i].r - dx * dx));
+        segs[cnt++] = {active[i].y - dy, active[i].y + dy};
+    }
+    <span class="k">if</span> (cnt == <span class="n">0</span>) <span class="k">return</span> <span class="n">0.0</span>;
+    <span class="k">sort</span>(segs, segs + cnt);
+    <span class="k">double</span> len = <span class="n">0</span>, curL = segs[<span class="n">0</span>].<span class="k">first</span>, curR = segs[<span class="n">0</span>].<span class="k">second</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; cnt; i++) {
+        <span class="k">if</span> (segs[i].<span class="k">first</span> &gt; curR) {
+            len += curR - curL;
+            curL = segs[i].<span class="k">first</span>;
+            curR = segs[i].<span class="k">second</span>;
+        } <span class="k">else</span> {
+            curR = <span class="k">max</span>(curR, segs[i].<span class="k">second</span>);
+        }
+    }
+    <span class="k">return</span> len + (curR - curL);
+}
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">simpson</span>(<span class="k">double</span> l, <span class="k">double</span> r, <span class="k">double</span> fl, <span class="k">double</span> fm, <span class="k">double</span> fr) {
+    <span class="k">return</span> (r - l) * (fl + <span class="n">4.0</span> * fm + fr) / <span class="n">6.0</span>;
+}
+
+<span class="k">double</span> <span class="f">asr</span>(<span class="k">double</span> l, <span class="k">double</span> r, <span class="k">double</span> eps, <span class="k">double</span> S, <span class="k">double</span> fl, <span class="k">double</span> fm, <span class="k">double</span> fr, <span class="k">int</span> step) {
+    <span class="k">double</span> mid = (l + r) * <span class="n">0.5</span>;
+    <span class="k">double</span> flm = <span class="f">f</span>((l + mid) * <span class="n">0.5</span>), frm = <span class="f">f</span>((mid + r) * <span class="n">0.5</span>);
+    <span class="k">double</span> L = <span class="f">simpson</span>(l, mid, fl, flm, fm);
+    <span class="k">double</span> R = <span class="f">simpson</span>(mid, r, fm, frm, fr);
+    <span class="k">if</span> (<span class="f">fabs</span>(L + R - S) &lt;= <span class="n">15.0</span> * eps &amp;&amp; step &lt;= <span class="n">0</span>)
+        <span class="k">return</span> L + R + (L + R - S) / <span class="n">15.0</span>;
+    <span class="k">return</span> <span class="f">asr</span>(l, mid, eps * <span class="n">0.5</span>, L, fl, flm, fm, step - <span class="n">1</span>)
+         + <span class="f">asr</span>(mid, r, eps * <span class="n">0.5</span>, R, fm, frm, fr, step - <span class="n">1</span>);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;Cir&gt; <span class="f">raw</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">cin</span> &gt;&gt; raw[i].x &gt;&gt; raw[i].y &gt;&gt; raw[i].r;
+
+    <span class="c">// 1) 按半径降序剔除所有被完全包含或半径为 0 的圆</span>
+    <span class="k">sort</span>(raw.<span class="k">begin</span>(), raw.<span class="k">end</span>(), [](<span class="k">const</span> Cir &amp;a, <span class="k">const</span> Cir &amp;b) { <span class="k">return</span> a.r &gt; b.r; });
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;c : raw) {
+        <span class="k">if</span> (c.r &lt;= EPS) <span class="k">continue</span>;
+        <span class="k">bool</span> inside = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;o : active) {
+            <span class="k">if</span> (<span class="f">hypot</span>(c.x - o.x, c.y - o.y) + c.r &lt;= o.r + EPS) { inside = <span class="k">true</span>; <span class="k">break</span>; }
+        }
+        <span class="k">if</span> (!inside) {
+            Cir t = c;
+            t.l = t.x - t.r;
+            t.ri = t.x + t.r;
+            active.<span class="k">push_back</span>(t);
+        }
+    }
+
+    <span class="c">// 2) 按左端点排序并划分为互不相交的 x 投影连通块</span>
+    <span class="k">sort</span>(active.<span class="k">begin</span>(), active.<span class="k">end</span>(), [](<span class="k">const</span> Cir &amp;a, <span class="k">const</span> Cir &amp;b) { <span class="k">return</span> a.l &lt; b.l; });
+    <span class="k">double</span> ans = <span class="n">0</span>;
+    <span class="k">int</span> m = (<span class="k">int</span>)active.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ) {
+        <span class="k">int</span> j = i;
+        <span class="k">double</span> curL = active[i].l, curR = active[i].ri;
+        <span class="k">while</span> (j + <span class="n">1</span> &lt; m &amp;&amp; active[j + <span class="n">1</span>].l &lt;= curR + EPS) {
+            j++;
+            curR = <span class="k">max</span>(curR, active[j].ri);
+        }
+        blk_l = i;
+        blk_r = j;
+        <span class="k">double</span> fl = <span class="f">f</span>(curL), fm = <span class="f">f</span>((curL + curR) * <span class="n">0.5</span>), fr = <span class="f">f</span>(curR);
+        ans += <span class="f">asr</span>(curL, curR, <span class="n">1e</span>-<span class="n">6</span>, <span class="f">simpson</span>(curL, curR, fl, fm, fr), fl, fm, fr, <span class="n">6</span>);
+        i = j + <span class="n">1</span>;
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">3</span>) &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b159">关键片段拆解</div><table class="lines"><thead><tr><th id="b160">片段</th><th id="b161">作用</th></tr></thead><tbody><tr><td id="b162"><code>asr(..., double fl, double fm, double fr, int step)</code></td><td id="b163">复用端点与中点函数值，把每层递归新增的 f(x) 调用从 6 次压到仅 2 次，提速 3 倍</td></tr><tr><td id="b164"><code>hypot(c.x - o.x, c.y - o.y) + c.r &lt;= o.r + EPS</code></td><td id="b165">先剔除全部内含圆与零半径圆，防止大量重叠同心圆拖垮 f(x)</td></tr><tr><td id="b166"><code>while (j + 1 &lt; m &amp;&amp; active[j + 1].l &lt;= curR + EPS)</code></td><td id="b167">按 x 连通块切分独立积分，既消除空白区假收敛又缩小每次 f(x) 的循环范围</td></tr></tbody></table><div class="box warn"><div class="t" id="b168">这题最容易错的地方</div><ul><li id="b169">没有复用 fl / fm / fr 而在每次 simpson() 里重算端点值，会导致 f(x) 调用量翻 3 倍容易 TLE。</li><li id="b170">没有先剔除完全包含的圆且没有按 x 连通块切分，遇到相距很远的两堆小圆时会把大片空白算进同一区间触发假收敛或超时。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b171">延伸阅读 / 参考</div><ul><li id="b172">OI Wiki：自适应辛普森法与圆的反演/面积并</li><li id="b173">《算法竞赛进阶指南》计算几何章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握圆与多边形交的有向三角剖分、多圆可见弧区间覆盖，以及自适应辛普森积分推导、防假收敛技巧与几何面积并应用。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 圆与多边形交的有向三角剖分与圆弧覆盖（解析法）</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 有向三角剖分正负抵消与圆弧区间拆分原理</a><a class="rt-i lv1" href="#b32" data-t="b32">落地 · 用法 · 多圆圆弧交角与角度区间覆盖</a><a class="rt-i lv1" href="#b46" data-t="b46">说明 · 自适应辛普森积分：把不规则面积化为一维数值积分</a><a class="rt-i lv1" href="#b70" data-t="b70">推导 · 辛普森公式与 15·eps 误差判据的数学推导</a><a class="rt-i lv1" href="#b81" data-t="b81">落地 · 自适应辛普森落地：分式函数定积分模板</a><a class="rt-i lv1" href="#b95" data-t="b95">落地 · 用法 · 广义无穷积分的敛散性判定与截断</a><a class="rt-i lv2" href="#b109" data-t="b109">圆交剖分与自适应辛普森最容易犯的 4 个错</a><a class="rt-i lv2" href="#b114" data-t="b114">自己动手复现</a><a class="rt-i lv1" href="#b117" data-t="b117">数学补给 · 数学补给：自适应辛普森精度控制与圆并优化原理</a><a class="rt-i lv2" href="#b120" data-t="b120">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b124" data-t="b124">挑战题 · [NOI2005] 月下柠檬树</a><a class="rt-i lv1" href="#b148" data-t="b148">挑战 2 · CIRU - The area of the union of circles</a><a class="rt-i lv2" href="#b171" data-t="b171">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="149.html">← 149 几何扫描线：三角形/圆面积并与平面最近点对进阶</a><a href="151.html">151 回顾一：基础语法综合训练 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

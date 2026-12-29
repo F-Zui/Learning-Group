@@ -42,10 +42,12 @@ def is_full_program(code):
 
 
 def main():
+    import curriculum
     os.makedirs(WORK, exist_ok=True)
     total = ok = skipped = 0
     failures = []
-    for lid in range(1, 61):
+    for m in curriculum.all_lessons():
+        lid = m["id"]
         path = os.path.join(HERE, "lessons", "l%02d.py" % lid)
         if not os.path.exists(path):
             continue

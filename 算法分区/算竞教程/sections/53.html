@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>倍增与 ST 表 · 算竞教程</title>
-<meta name="description" content="把“走 2^k 步”预先存下来，任意步数就能拆成二进制去拼。本节用这一招做 O(1) 的静态区间最值（ST 表），以及 O(log n) 的树上 LCA，并给出 lg 数组、st 递推、up 跳表三张必须背下来的表。">
+<title>高斯消元、行列式与矩阵求逆 · 算竞教程</title>
+<meta name="description" content="以初等行变换为主线，打通实数高斯-约旦消元、任意模数辗转相除行列式、质数模矩阵求逆与 bitset 异或消元。">
 <link rel="stylesheet" href="../assets/style.css">
 <script>(function () { try { var t = localStorage.getItem('ac.theme');
 if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
@@ -13,358 +13,320 @@ document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
   <a href="../index.html">← 目录</a>
   <span class="spacer"></span>
   <span id="pageMark" class="page-mark"></span>
-  <span>第 53 / 60 节</span>
+  <span>第 53 / 162 节</span>
   <span class="spacer"></span>
-  <a href="../index.html">全部 60 节</a>
+  <a href="../index.html">全部 162 节</a>
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
 </div></div>
 <div class="wrap">
-<h1>53 · 倍增与 ST 表</h1><div class="sub">把“走 2^k 步”预先存下来，任意步数就能拆成二进制去拼。本节用这一招做 O(1) 的静态区间最值（ST 表），以及 O(log n) 的树上 LCA，并给出 lg 数组、st 递推、up 跳表三张必须背下来的表。</div><div class="meta"><span class="badge diff">提高</span><span>预计 65 分钟</span><span>ST 表</span><span>倍增</span><span>LCA</span></div><p id="b0">倍增只有一个动作：<b>先把“走 2<sup>k</sup> 步之后到哪”全部算出来，再把任意步数拆成二进制去拼。</b>正整数的二进制分解唯一，所以 10<sup>5</sup> 步最多拆成 17 段，每段长度都是 2 的幂。这一节用它做两件事：O(1) 的静态区间最值（ST 表）、O(log n) 的树上 LCA。</p><div class="quote" id="b1">ST 表 = 预处理所有长度是 2 的幂的区间 + 每次查询用两段这样的区间拼出目标区间。建表 O(n log n)，查询 O(1)，代价是只能用于 max、min、gcd 这类“重复算不影响结果”的运算。</div><table><thead><tr><th id="b2">要做的事</th><th id="b3">数据规模</th><th id="b4">做法</th><th id="b5">复杂度</th></tr></thead><tbody><tr><td id="b6">静态区间最值（ST 表）</td><td id="b7">n ≤ 10<sup>5</sup>，m ≤ 2×10<sup>6</sup></td><td id="b8">倍增预处理 2 的幂长度区间</td><td id="b9">建表 O(n log n)，单次 O(1)</td></tr><tr><td id="b10">树上两点 LCA（倍增）</td><td id="b11">n, m ≤ 5×10<sup>5</sup></td><td id="b12">up[k][v] 跳 2<sup>k</sup> 级祖先</td><td id="b13">预处理 O(n log n)，单次 O(log n)</td></tr><tr><td id="b14">树上第 k 级祖先</td><td id="b15">n, m ≤ 5×10<sup>5</sup></td><td id="b16">把 k 按二进制拆开跳</td><td id="b17">单次 O(log n)</td></tr><tr><td id="b18">快速幂的指数拆分（第 37 节）</td><td id="b19">b ≤ 10<sup>18</sup></td><td id="b20">同一个思想，底数平方递推</td><td id="b21">单次 O(log b)</td></tr></tbody></table><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">查一次询问，怎么知道该用哪一层</b><span class="dcover">覆盖：lg 数组 / floor(log2) / 查表代替 log2</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b23">ST 表的查询要在 O(1) 里完成：已知询问区间长度 len，必须先知道“不超过 len 的最大 2 的幂”是哪一档，也就是 k = ⌊log<sub>2</sub> len⌋。</p><p id="b24">麻烦的是这个 k 每次询问都要算一次，m 到 2×10<sup>6</sup> 就是 2×10<sup>6</sup> 次。能不能让“长度 → 层号”这一步<b>也是一次数组访问</b>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">第一步：看清层号就是二进制位数减一</span></div><p id="b25">k = ⌊log<sub>2</sub> i⌋ 的含义是：最大的非负整数 k，使 2<sup>k</sup> ≤ i。换成二进制看，它就是 <b>i 的二进制位数减 1</b>：7 = 111<sub>2</sub> 是 3 位，⌊log<sub>2</sub> 7⌋ = 2。</p><p id="b26">这也解释了为什么长度翻倍层号才加一：i 与 ⌊i/2⌋ 的二进制位数最多差 1，而 ⌊log<sub>2</sub> i⌋ = ⌊log<sub>2</sub>⌊i/2⌋⌋ + 1 对 i ≥ 2 恒成立（乘 2 = 指数加 1，奇数末位被取整吃掉）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：把这句恒等式写成递推，就是 <code>lg[i] = lg[i &gt;&gt; 1] + 1</code>——因为 ⌊i/2⌋ &lt; i，从小到大循环时右式一定已经算好。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">第二步：为什么不用 log2</span></div><p id="b28">直接写 <code>(int)log2(len)</code> 有两个问题。一是慢：浮点函数一次调用几十纳秒，2×10<sup>6</sup> 次询问就是上百毫秒，正好卡在时限边上。</p><p id="b29">二是不准：log2 是浮点运算，对 2 的幂不保证返回恰好整数（可能算出 2.9999999），转 int 后少 1，直接查错层，答案偏小。查表既快又准。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：GCC 内建 <code>__lg(x)</code> 直接返回 ⌊log<sub>2</sub> x⌋（x ≥ 1），确实准；但它不是标准 C++（MSVC 没有），且实测在密集查询里略慢于查表，竞赛里一般还是预计算。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">第三步：四行预处理</span></div><p id="b31">初始化 <code>lg[1] = 0</code>（2<sup>0</sup> = 1 ≤ 1，而 2<sup>1</sup> = 2 &gt; 1）；<code>lg[0]</code> 用不到，全局数组默认 0 正好无害。<b>循环必须从 i = 2 开始</b>，从 1 开始会把 lg[1] 改写成 1。</p><div class="cap" id="b32">签名</div><pre id="b33"><code>lg[i] = lg[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;          <span class="c">// 预处理，O(n)</span>
-<span class="k">int</span> k = lg[r - l + <span class="n">1</span>];           <span class="c">// 查询时 O(1) 取出</span></code></pre><table><thead><tr><th id="b34">量 / 语句</th><th id="b35">含义 / 格式</th></tr></thead><tbody><tr><td id="b36">lg[i] 的含义</td><td id="b37">最大的非负整数 k，使 2<sup>k</sup> ≤ i。也就是 ⌊log<sub>2</sub> i⌋，等于 i 的二进制位数减 1。</td></tr><tr><td id="b38">初始化</td><td id="b39">lg[1] = 0（2<sup>0</sup> = 1 ≤ 1，而 2<sup>1</sup> = 2 &gt; 1）；lg[0] 用不到，全局数组默认 0 正好无害。循环从 i = 2 开始，不要从 1 开始，否则会把 lg[1] 改写成 1。</td></tr><tr><td id="b40">递推式</td><td id="b41">lg[i >> 1] + 1。因为 i 与 ⌊i/2⌋ 的二进制位数最多差 1，而 ⌊log<sub>2</sub> i⌋ = ⌊log<sub>2</sub>⌊i/2⌋⌋ + 1 对 i ≥ 2 恒成立。</td></tr><tr><td id="b42">数组大小</td><td id="b43">必须开到 n + 1。开成 n 时 lg[n] 越界，症状是随机的 RE 或答案错，而且往往小样例看不出来。</td></tr><tr><td id="b44">为什么不用 log2</td><td id="b45">log2 是浮点函数，一次调用几十纳秒，2×10<sup>6</sup> 次询问就是上百毫秒；而且它不保证对 2 的幂返回恰好整数，转 int 后可能少 1，直接查错层。</td></tr><tr><td id="b46">__lg 的替代</td><td id="b47">GCC 内建 <code>__lg(x)</code> 直接返回 ⌊log<sub>2</sub> x⌋，x ≥ 1。但它不是标准 C++（MSVC 没有），且实测在密集查询里略慢于查表。</td></tr></tbody></table><div class="cap" id="b48">示例：算 lg[1..8]</div><pre id="b49"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<h1>53 · 高斯消元、行列式与矩阵求逆</h1><div class="sub" id="b0">以初等行变换为主线，打通实数高斯-约旦消元、任意模数辗转相除行列式、质数模矩阵求逆与 bitset 异或消元。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 80 分钟</span><span>高斯消元</span><span>行列式</span><span>矩阵求逆</span></div><p id="b1">线性代数在算法竞赛中的核心计算引擎是<b>初等行变换</b>。本节围绕同一套消元框架展开三个递进主题：先用<b>高斯-约旦消元</b>在 O(n<sup>3</sup>) 时间内求解实数线性方程组并精确区分唯一解、无解与无穷多解；再把消元推广到<b>任意模数行列式求值</b>，用辗转相除绕开合数模无逆元的障碍；最后用增广矩阵 <code>[A | I] → [I | A⁻¹]</code> 完成<b>质数模矩阵求逆</b>，并对比 <code>bitset</code> 异或高斯消元的选型边界。</p><div class="quote" id="b2">解方程、算行列式、求逆矩阵本质上是同一次 O(n<sup>3</sup>) 初等行变换：区别只在「选哪个数当主元」「如何消去同列元素」以及「在哪个代数域上做除法」。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">高斯-约旦消元：把增广矩阵直接化为行最简形</b><span class="icover" id="b4">覆盖：增广矩阵 / 初等行变换 / 高斯-约旦骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">给定含 n 个未知数、n 个方程的线性方程组 Ax = b，把系数矩阵 A 与常数列 b 拼成 n × (n+1) 的<b>增广矩阵</b> [A | b]。通过三类不改变解集的初等行变换（交换两行、某行乘非零常数、某行加上另一行的倍数），把左半边消成上三角再回代称为<b>高斯消元</b>；消元时把主元所在列上下两方向全部清零、直接化出对角/行最简形并省去回代，称为<b>高斯-约旦消元</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>求解实数 / 模意义线性方程组</b>：时间复杂度 O(n<sup>3</sup>)，空间 O(n<sup>2</sup>)，可直接处理有环期望 DP、物理平衡方程等联立模型；</li><li id="b7"><b>完整判别解系结构</b>：区分唯一解、无解（矛盾方程 0 = c）与无穷多解（含自由元），并同步得到矩阵的秩 rank(A)；</li><li id="b8"><b>适用边界</b>：n 通常不超过 500（实数/模数）；若系数与常数均在模 2 异或域上，可用 <code>bitset</code> 把常数除以字长 w=64，支持 n ≤ 2000。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">高斯-约旦消元基本框架</div><pre id="b10"><code><span class="c">// 高斯-约旦消元最小骨架（实数域，列主元）</span>
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">8</span>;
+<span class="k">int</span> r = <span class="n">0</span>; <span class="c">// 当前主元行号</span>
+<span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; n; ++c) {
+    <span class="k">int</span> piv = r;
+    <span class="k">for</span> (<span class="k">int</span> i = r; i &lt; n; ++i)
+        <span class="k">if</span> (<span class="f">fabs</span>(a[i][c]) &gt; <span class="f">fabs</span>(a[piv][c])) piv = i;
+    <span class="k">if</span> (<span class="f">fabs</span>(a[piv][c]) &lt; EPS) <span class="k">continue</span>; <span class="c">// 本列无非零主元：自由元列，r 不递增</span>
+    <span class="k">swap</span>(a[r], a[piv]);
+    <span class="k">double</span> div = a[r][c];
+    <span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[r][j] /= div;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">if</span> (i != r &amp;&amp; <span class="f">fabs</span>(a[i][c]) &gt; EPS) {
+        <span class="k">double</span> f = a[i][c];
+        <span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[i][j] -= f * a[r][j];
+    }
+    ++r;
+}</code></pre><table><thead><tr><th id="b11">核心量 / 变量</th><th id="b12">含义与注意点</th></tr></thead><tbody><tr><td id="b13"><code>a[0..n-1][0..n]</code></td><td id="b14">增广矩阵，第 n 列存放右端常数 b<sub>i</sub></td></tr><tr><td id="b15"><code>r</code>（当前主元行）</td><td id="b16">仅当列 c 找到非零主元时才自增；结束时 r 即为系数矩阵的秩</td></tr><tr><td id="b17"><code>piv</code>（列主元行）</td><td id="b18">在 r..n-1 中选 |a[i][c]| 最大者，避免除以接近 0 的小数放大浮点误差</td></tr><tr><td id="b19"><code>EPS = 1e-8</code></td><td id="b20">实数判零阈值；输出答案前还需清洗绝对值极小的 <code>-0.00</code></td></tr></tbody></table><figure class="dia dia-matrix"><figcaption id="b21">增广矩阵经高斯-约旦消元化为行最简形（方程组 x₁+2x₂-x₃=4, 2x₁-x₂+x₃=1, x₁+x₂+x₃=2）</figcaption><div class="dmatrix" style="--cols:10"><div class="dmh"></div><div class="dmh">x₁</div><div class="dmh">x₂</div><div class="dmh">x₃</div><div class="dmh">b</div><div class="dmh">→</div><div class="dmh">x₁</div><div class="dmh">x₂</div><div class="dmh">x₃</div><div class="dmh">解</div><div class="dmh dmhc">行 0</div><div class="dmc">1</div><div class="dmc">2</div><div class="dmc">-1</div><div class="dmc">4</div><div class="dmc">⇒</div><div class="dmc hl">1</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmc hl">1</div><div class="dmh dmhc">行 1</div><div class="dmc">2</div><div class="dmc">-1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">⇒</div><div class="dmc">0</div><div class="dmc hl">1</div><div class="dmc">0</div><div class="dmc hl">2</div><div class="dmh dmhc">行 2</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">2</div><div class="dmc">⇒</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmc hl">1</div><div class="dmc hl">-1</div></div><div class="dnote">左侧 3×3 化为单位阵后，最右列直接读出唯一解 x₁=1, x₂=2, x₃=-1</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b22"><div class="tq">实数高斯消元中，为什么一定要选当前列绝对值最大的行做主元，而不是随便找一个非零行？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：列主元选择能显著抑制浮点舍入误差的指数级放大。理由：消元时会计算乘数 f = a[i][c] / a[r][c]，若选绝对值最大者作主元，可保证 |f| ≤ 1，每步运算不会把已有微小数位误差成倍放大。常见错路：只判断 fabs(a[i][c]) > EPS 就直接当主元，一旦主元本身只有 1e-7，除完后其他行误差会瞬间放大 10^7 倍导致 WA。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b23">高斯消元的核心推导：列主元稳定性与解系三分判定</b><span class="dcover" id="b24">覆盖：主元行推进 / 无解与自由元优先级</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b25">问题：若遇到某列全为 0，直接把行号 r 和列号 c 同步递增会漏掉后续变量的求解；而且存在自由元时，方程组既可能无穷多解也可能无解，该如何严密判定？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b26">① 为什么遇到全零列必须「列进、行不进」</span></div><p id="b27">假设第 0 列有主元且放到第 0 行，第 1 列在剩余行 [1..n-1] 全为 0。此时 x<sub>1</sub> 是自由元，但第 1 行仍可能是关于 x<sub>2</sub> 的有效主元行。若贸然令 <code>r++</code>，第 1 行会被闲置，导致第 2 列的非零主元无处安放，甚至把原本可解的变量判成奇异。正确做法是：仅当第 c 列在 [r..n-1] 中找到非零主元时才交换到行 r 并 <code>++r</code>，否则直接 <code>continue</code> 进入下一列。</p><div class="dcheck"><b>验证 / 关键</b><p id="b28">验证：2 元方程组 x<sub>1</sub> + 0·x<sub>2</sub> = 3, 0·x<sub>1</sub> + 0·x<sub>2</sub> = 0 中，c=0 命中 r=0 后 r 变 1；c=1 在行 1 为 0，跳过后最终 r=1 &lt; 2，准确识别出 1 个自由元。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b29">② 消元结束后如何严谨区分无解与无穷多解</span></div><p id="b30">消元完成后，前 r 行对应 r 个主元列，后 n-r 行（下标 r..n-1）的左半边系数全部为 0。此时必须<b>先检查无解，再判无穷多解</b>：只要存在某一行 i ∈ [r, n-1] 满足 <code>|a[i][n]| &gt; EPS</code>，就出现矛盾等式 <code>0 = 非零常数</code>，整个方程组必无解；只有当所有剩余行右端都为 0，且 r &lt; n 时，才说明有 n-r 个自由元、方程组有无穷多解；当 r = n 时存在唯一解 <code>x[i] = a[i][n]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b31">验证：3 个方程 x₁=1、0=0、0=5，矩阵秩 r=1 &lt; 3，既有自由元 x₂、x₃ 又有矛盾行 0=5，先扫描剩余行即可立刻判出无解，不会被 r &lt; n 误导成无穷多解。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b32">结论：用独立行指针 r 配合列主元做高斯-约旦消元，可在 O(n<sup>3</sup>) 时间内无歧义地完成唯一解求解与「无解 &gt; 无穷多解」的三分判定。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b33"><div class="tq">如果一个 n 元线性方程组既有自由元（系数矩阵秩 r < n），又存在一条矛盾方程（0 = 5），应该输出无解还是无穷多解？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：必须判定为无解。理由：方程组的解集是所有方程解集的交集，只要其中任意一条方程化简为 0 = 非零常数，不存在任何变量取值能满足该等式，交集必然为空。常见错路：代码里一遇到列主元为 0 就立刻 return 无穷多解，没有把剩余行消完并检查常数列是否非零，在洛谷 P2455 等题目上会直接 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b34">高斯-约旦消元落地：求解实数线性方程组</b><span class="cover" id="b35">覆盖：洛谷 P3389 / 高斯-约旦消元落地</span></div><div class="walk-req"><b>需求</b><p id="b36">例题 · 【模板】高斯消元法 · <a href="https://www.luogu.com.cn/problem/P3389" target="_blank" rel="noopener">洛谷 P3389</a> <span class="badge diff">提高+/省选-</span> —— 给出 n (1 ≤ n ≤ 100) 个实数线性方程的增广矩阵，若有唯一解则按顺序输出每个未知数（保留两位小数），否则输出 <code>No Solution</code>。</p></div><div class="walk-step"><div class="ws-h" id="b37"><span class="ws-n">1</span> ① 列主元选取与判唯一解</div><div class="cap" id="b38">唯一解场景下可直接用 c 充当主元行</div><pre id="b39"><code><span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; n; ++c) {
+    <span class="k">int</span> piv = c;
+    <span class="k">for</span> (<span class="k">int</span> i = c + <span class="n">1</span>; i &lt; n; ++i)
+        <span class="k">if</span> (<span class="f">fabs</span>(a[i][c]) &gt; <span class="f">fabs</span>(a[piv][c])) piv = i;
+    <span class="k">if</span> (<span class="f">fabs</span>(a[piv][c]) &lt; EPS) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"No Solution\n"</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">swap</span>(a[c], a[piv]);
+    <span class="c">// 归一化当前行并消去其余所有行的第 c 列</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b40">本题不区分无解与无穷多解（均输出 No Solution），因此只要任意一列在 [c..n-1] 找不到绝对值大于 EPS 的主元，矩阵就不满秩，可直接提前终止。</p></div></div><div class="walk-step"><div class="ws-h" id="b41"><span class="ws-n">2</span> ② 高斯-约旦双向消元与 -0.00 清洗</div><div class="cap" id="b42">同时消去上方和下方行，省去回代</div><pre id="b43"><code><span class="k">double</span> div = a[c][c];
+<span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[c][j] /= div;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    <span class="k">if</span> (i == c || <span class="f">fabs</span>(a[i][c]) &lt; EPS) <span class="k">continue</span>;
+    <span class="k">double</span> f = a[i][c];
+    <span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[i][j] -= f * a[c][j];
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b44">内层循环从 j = c 开始即可，因为第 c 列左侧已经被消成单位阵结构；输出前把绝对值小于 1e-7 的值归零，防止打印 <code>-0.00</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b45"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b46">洛谷 P3389 完整可编译代码（C++17）</div><pre id="b47"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
 
-<span class="k">int</span> lg2v[<span class="n">10</span>];
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">double</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">double</span>&gt;(n + <span class="n">1</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= n; ++j) <span class="k">cin</span> &gt;&gt; a[i][j];
+
+    <span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">8</span>;
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; n; ++c) {
+        <span class="k">int</span> piv = c;
+        <span class="k">for</span> (<span class="k">int</span> i = c + <span class="n">1</span>; i &lt; n; ++i)
+            <span class="k">if</span> (<span class="f">fabs</span>(a[i][c]) &gt; <span class="f">fabs</span>(a[piv][c])) piv = i;
+        <span class="k">if</span> (<span class="f">fabs</span>(a[piv][c]) &lt; EPS) {
+            <span class="k">cout</span> &lt;&lt; <span class="s">"No Solution\n"</span>;
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+        <span class="k">swap</span>(a[c], a[piv]);
+        <span class="k">double</span> div = a[c][c];
+        <span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[c][j] /= div;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">if</span> (i == c || <span class="f">fabs</span>(a[i][c]) &lt; EPS) <span class="k">continue</span>;
+            <span class="k">double</span> f = a[i][c];
+            <span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[i][j] -= f * a[c][j];
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">double</span> ans = a[i][n];
+        <span class="k">if</span> (<span class="f">fabs</span>(ans) &lt; <span class="n">1e</span>-<span class="n">7</span>) ans = <span class="n">0.0</span>;
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b48">时间复杂度 O(n<sup>3</sup>)，n = 100 时运算量约 10<sup>6</sup>，运行耗时不足 5ms；空间 O(n<sup>2</sup>)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b49">竞赛用法：见到多变量线性约束或有环状态转移（期望 DP、电路节点电压），直接列增广矩阵跑高斯-约旦；若题目要求区分无解与无穷多解，则务必改用独立行指针 r（见挑战 1）。</p><div class="tags" id="b50"><span>模型：线性方程组</span> <span>O(n³)</span> <span>坑：列主元与-0.00</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b51"><div class="tq">如果把代码里的判零阈值 EPS 改成 1e-2，或者完全不用 EPS 而直接写 a[piv][c] == 0.0，分别会引发什么错误？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：两种改法都会导致 WA。理由：EPS 过大（如 1e-2）会把真实存在的小主元误判为 0，从而把有唯一解的方程组错判为 No Solution；直接用 == 0.0 则会把本应为 0 但因浮点误差残留为 1e-16 的项当成非零主元，导致奇异矩阵被强行除出巨大垃圾数。常见错路：实数题忽略精度量级，一般 double 取 1e-8~1e-9、long double 取 1e-11 较稳妥。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b52">任意模数行列式求值：用辗转相除绕开逆元限制</b><span class="icover" id="b53">覆盖：行列式性质 / 辗转相除消元流程</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b54">n 阶方阵 A 的行列式 det(A) 在消成上三角矩阵后等于对角线元素的乘积。当模数 p 为质数时，可用费马小定理求主元逆元把下方行消为 0；但若题目给定<b>任意正整数模数 p（可能是合数）</b>，元素与 p 未必互质，逆元根本不存在。此时只需模仿欧几里得算法，在两行之间反复做<b>带余整除消元并交换两行</b>，全程只用整数加减乘与整除，彻底摆脱逆元依赖。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b55"><b>任意模数行列式</b>：在 p ≤ 10<sup>9</sup>+7 且不保证质数的条件下，以 O(n<sup>3</sup> + n<sup>2</sup> log p) 精确算出 det(A) mod p；</li><li id="b56"><b>图论计数核心组件</b>：矩阵树定理（Matrix-Tree）求生成树计数时，若模数为合数（如 10<sup>9</sup>），必须采用辗转相除消元；</li><li id="b57"><b>行变换不变性</b>：交换两行令符号翻转 <code>sgn = -sgn</code>，某行减去另一行的整数倍 <code>t</code> 保持行列式严格不变。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b58">辗转相除消元核心框架</div><pre id="b59"><code><span class="c">// 任意模数行列式：第 i 列用行 i 与行 j 辗转相除把 a[j][i] 消成 0</span>
+<span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; n; ++j) {
+    <span class="k">while</span> (a[j][i]) {
+        <span class="k">long</span> <span class="k">long</span> t = a[i][i] / a[j][i];
+        <span class="k">if</span> (t) {
+            <span class="k">for</span> (<span class="k">int</span> k = i; k &lt; n; ++k)
+                a[i][k] = (a[i][k] - t * a[j][k]) % p;
+        }
+        <span class="k">swap</span>(a[i], a[j]);
+        sgn = -sgn;
+    }
+}</code></pre><table><thead><tr><th id="b60">初等行变换</th><th id="b61">对 det(A) 的影响</th><th id="b62">辗转相除中是否用到</th></tr></thead><tbody><tr><td id="b63">交换第 i 行与第 j 行</td><td id="b64">det(A) 变号（乘 -1）</td><td id="b65">用到：每次交换翻转 sgn</td></tr><tr><td id="b66">第 i 行减去 t × 第 j 行</td><td id="b67">det(A) 严格不变</td><td id="b68">用到：整数倍消去余数</td></tr><tr><td id="b69">某行同乘常数 c</td><td id="b70">det(A) 乘 c（需除以 c 还原）</td><td id="b71">避免使用，从而无需逆元</td></tr></tbody></table><figure class="dia dia-flow"><figcaption id="b72">任意模数行列式辗转相除消元流程</figcaption><div class="dflow"><div class="dn">读入矩阵并把每个元素归约到 [0, p-1]，置 sgn = 1, ans = 1</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for (int i = 0; i &lt; n; ++i)</code></div><div class="dt">按列从左到右消成上三角</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for (int j = i + 1; j &lt; n; ++j)</code></div><div class="dt">用行 i 与行 j 辗转相除直到 a[j][i] == 0</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>t = a[i][i] / a[j][i] 非零？</div><div class="darms"><span class="arm ok"><i>是</i>行 i 减去 t 倍行 j（从列 i 到 n-1 取模）</span><span class="arm no"><i>否</i>跳过整行相减（O(1) 仅做下方交换）</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>swap(a[i], a[j]); sgn = -sgn;</code></div><div class="dt">交换两行指针（O(1)）并翻转符号</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>消完第 i 列后 a[i][i] == 0？</div><div class="darms"><span class="arm ok"><i>是</i>行列式必为 0，直接输出 0 结束</span><span class="arm no"><i>否</i>ans = ans * a[i][i] % p，进入下一列</span></div><div class="dar" aria-hidden="true"></div><div class="dn">若 sgn &lt; 0 则 ans = (p - ans) % p，输出 (ans % p + p) % p</div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b73"><div class="tq">当模数 p 是合数（例如 p = 1000000000）时，既然有扩展欧几里得算法，为什么仍然不能靠求逆元来做普通高斯消元？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为当 gcd(a[i][i], p) > 1 时，a[i][i] 在模 p 意义下根本不存在乘法逆元，扩展欧几里得也求不出来。理由：ax ≡ 1 (mod p) 有解的充要条件是 gcd(a, p) = 1；例如模 10 下元素 2、4、5、6、8 全都没有逆元，若整列全为偶数就彻底卡死。常见错路：强行把 p 拆成质因数再 CRT 合并，代码量暴涨且 p 很大时难以分解，不如直接辗转相除简洁高效。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b74">任意模数行列式的复杂度证明：为什么是 O(n³ + n² log p) 而非 O(n³ log p)</b><span class="dcover" id="b75">覆盖：辗转相除势能分析 / 复杂度证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b76">问题：外层枚举列 i（n 次），中层枚举行 j（n 次），内层 <code>while (a[j][i])</code> 每次还要扫一整行（n 次）。直觉上看起来像 O(n<sup>3</sup> log p)，当 n = 600 时会达到 600<sup>3</sup> × 30 ≈ 6×10<sup>9</sup>，为什么实际却能在 1 秒内轻松通过？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b77">① 固定列 i，观察主元 a[i][i] 的单调下降势能</span></div><p id="b78">在固定第 i 列的循环中，每当 <code>t = a[i][i] / a[j][i]</code> 非零并执行一次整行相减后，新的 <code>a[i][i]</code> 变成原值对 <code>a[j][i]</code> 的余数，随后与行 j 交换。根据欧几里得算法的基本不等式，每经过两次连续的非零整除步骤，<code>max(a[i][i], a[j][i])</code> 至少缩小为原来的一半。更重要的是：处理完第 j 行后，<code>a[i][i]</code> 变成了原 <code>a[i][i]</code> 与 <code>a[j][i]</code> 的最大公约数，<b>只会变小、绝不会变大</b>！</p><div class="dcheck"><b>验证 / 关键</b><p id="b79">验证：若 a[i][i] = 12，依次与 a[j][i] = 8、6、5 消元：先 gcd(12,8)=4，再 gcd(4,6)=2，再 gcd(2,5)=1，之后遇到任何数都只需 1 次相减就能清零。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b80">② 摊还统计整列的总行操作次数</span></div><p id="b81">对于固定列 i，每个 j ∈ [i+1, n-1] 至多触发 1 次「使 a[j][i] 直接归零」的收尾相减，共至多 n-i 次；而其余每一次让 <code>a[i][i]</code> 严格变小的非零整除，都对应一次数值至少折半的阶梯下降，跨过该列<b>全部 n-i 个 j</b> 累计至多发生 2 log<sub>2</sub> p 次！因此处理完第 i 列的总行操作次数仅为 O(n + log p)，乘上单行长度 O(n) 再对 n 列求和，总时间复杂度为 O(n<sup>3</sup> + n<sup>2</sup> log p)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b82">验证：n = 600, p = 10<sup>9</sup>+7 时，n<sup>3</sup>/3 ≈ 7.2×10<sup>7</sup>，而 n<sup>2</sup> log p ≈ 1.1×10<sup>7</sup>，两者之和不足 10<sup>8</sup> 次操作，1 秒内游刃有余。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b83">结论：利用 <code>if (t)</code> 跳过零商相减并用 <code>swap(a[i], a[j])</code> O(1) 交换行指针，任意模数行列式的总时间复杂度严格锁定在 O(n<sup>3</sup> + n<sup>2</sup> log p)。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b84">用法 · 任意模数行列式求值落地</b><span class="cover" id="b85">覆盖：任意模数行列式 / 洛谷 P7112</span></div><div class="walk-req"><b>需求</b><p id="b86">对应题目：<a href="https://www.luogu.com.cn/problem/P7112" target="_blank" rel="noopener">洛谷 P7112 【模板】行列式求值</a> <span class="badge diff">提高+/省选-</span> —— 给定 n × n 整数矩阵（1 ≤ n ≤ 600）与任意模数 p（1 ≤ p ≤ 10<sup>9</sup>+7，不保证为质数），求 det(A) mod p。</p></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">1</span> ① 预处理取模与辗转相除消元</div><div class="cap" id="b88">核心消元与对角线累乘</div><pre id="b89"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; n; ++j) {
+        <span class="k">while</span> (a[j][i]) {
+            <span class="k">long</span> <span class="k">long</span> t = a[i][i] / a[j][i];
+            <span class="k">if</span> (t) {
+                <span class="k">for</span> (<span class="k">int</span> k = i; k &lt; n; ++k)
+                    a[i][k] = (a[i][k] - t * a[j][k]) % p;
+            }
+            <span class="k">swap</span>(a[i], a[j]);
+            sgn = -sgn;
+        }
+    }
+    <span class="k">if</span> (a[i][i] == <span class="n">0</span>) { ans = <span class="n">0</span>; <span class="k">break</span>; }
+    ans = ans * a[i][i] % p;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b90"><code>if (t)</code> 不可省略：当 a[i][i] &lt; a[j][i]（含 a[i][i] == 0）时直接 O(1) 交换两行，既保证正确性又省去整行遍历；取模后允许中间值出现负数，最后统一调整到 [0, p-1] 可减少一半常数。</p></div></div><div class="walk-step"><div class="ws-h" id="b91"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b92">洛谷 P7112 完整可编译代码（C++17）</div><pre id="b93"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
 
 <span class="k">int</span> <span class="f">main</span>() {
-    lg2v[<span class="n">1</span>] = <span class="n">0</span>;                                  <span class="c">// 2^0 = 1</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= <span class="n">8</span>; ++i) lg2v[i] = lg2v[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">long</span> <span class="k">long</span> p;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; p)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; ++j) {
+            <span class="k">cin</span> &gt;&gt; a[i][j];
+            a[i][j] %= p;
+        }
+    }
+    <span class="k">if</span> (p == <span class="n">1</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
 
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= <span class="n">8</span>; ++i) <span class="k">cout</span> &lt;&lt; i &lt;&lt; <span class="s">" -&gt; "</span> &lt;&lt; lg2v[i] &lt;&lt; <span class="s">"\n"</span>;
-    <span class="c">// 1 -&gt; 0    2 -&gt; 1    3 -&gt; 1    4 -&gt; 2</span>
-    <span class="c">// 5 -&gt; 2    6 -&gt; 2    7 -&gt; 2    8 -&gt; 3</span>
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">1</span>;
+    <span class="k">int</span> sgn = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; n; ++j) {
+            <span class="k">while</span> (a[j][i]) {
+                <span class="k">long</span> <span class="k">long</span> t = a[i][i] / a[j][i];
+                <span class="k">if</span> (t) {
+                    <span class="k">for</span> (<span class="k">int</span> k = i; k &lt; n; ++k)
+                        a[i][k] = (a[i][k] - t * a[j][k]) % p;
+                }
+                <span class="k">swap</span>(a[i], a[j]);
+                sgn = -sgn;
+            }
+        }
+        <span class="k">if</span> (a[i][i] == <span class="n">0</span>) {
+            ans = <span class="n">0</span>;
+            <span class="k">break</span>;
+        }
+        ans = ans * a[i][i] % p;
+    }
+    <span class="k">if</span> (sgn &lt; <span class="n">0</span>) ans = -ans;
+    ans = (ans % p + p) % p;
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b50">验证：跑一遍得到 1→0、2→1、3→1、4→2、5→2、6→2、7→2、8→3——长度翻倍层号才加一，长度 7 查到 2，两段长 4 的区间就够盖住它。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b51">于是我们得到：<b>lg 表——四行递推 O(n) 预处理出 ⌊log<sub>2</sub> i⌋，查询时一次数组访问拿到层号</b>。</p><p id="b52">查询里用的长度是 <code>r − l + 1</code>，不是 <code>r − l</code>。差一个 1 会让 k 取小一层，结果只覆盖半个区间（WA，答案偏小）。</p></div></div><figure class="dia dia-array"><figcaption>lg[0..8] 的实际取值：下标是区间长度，值是层号</figcaption><div class="darr"><div class="dcell"><i>0</i><b>0</b><u>不用</u></div><div class="dcell"><i>1</i><b>0</b><u>2^0</u></div><div class="dcell"><i>2</i><b>1</b></div><div class="dcell"><i>3</i><b>1</b></div><div class="dcell hl"><i>4</i><b>2</b><u>2^2</u></div><div class="dcell"><i>5</i><b>2</b></div><div class="dcell"><i>6</i><b>2</b></div><div class="dcell"><i>7</i><b>2</b></div><div class="dcell hl"><i>8</i><b>3</b><u>2^3</u></div></div><div class="dnote">lg[0] 用不到，全局数组默认 0 正好无害；长度翻倍层号才 +1，所以 lg[4] = 2、lg[8] = 3。长度为 7 时查到的是 lg[7] = 2，两段 4 长的区间就够盖住它。</div></figure><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b53">m 很大时，区间最值还能不能只查一次表</b><span class="dcover">覆盖：ST 表 / st[k][i] 递推 / 两段查询</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b54">给 n 个数、m 次区间最大值询问（n ≤ 10<sup>5</sup>、m ≤ 2×10<sup>6</sup>）。每次扫一遍 [l, r] 是 O(n)，总共 2×10<sup>11</sup> 次比较，按每秒 10<sup>9</sup> 次也要 200 秒。</p><p id="b55">要 O(1)，答案就必须“提前算好、查询时只做常数次查表”。于是问题变成：<b>预处理哪些区间，才既装得下、又够用？</b></p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">第一步：把所有区间砍到只剩 2 的幂</span></div><p id="b56">所有区间有 n(n+1)/2 个，n = 10<sup>5</sup> 时约 5×10<sup>9</sup> 个，装不下。于是只留长度是 2 的幂的区间：每一层 n 个，一共 17 层，1.7×10<sup>6</sup> 个数，只占 6.8 MB。<b>少算的代价，用“两段拼接”补回来。</b></p><p id="b57">这就是倍增：先把“长度 2<sup>k</sup> 的所有区间”全部算出来，任意长度都能用两段这样的区间盖住。</p><div class="dcheck"><b>验证 / 关键</b><p id="b58">验证：n = 10<sup>5</sup> 时 ⌊log<sub>2</sub> n⌋ = 16，所以层号 0…16 共 17 层，空间 17n 个 int。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">第二步：定义 st[k][i] 与一行递推</span></div><p id="b59">st[k][i] 是“以 i 为左端点、长度恰好 2<sup>k</sup>”的区间的答案：k 叫层，i 叫起点，两者一起唯一确定一个区间。第 0 层长度 2<sup>0</sup> = 1，就是原数组——建表时可以直接把读入写进 <code>st[0][i]</code>，省掉一个 a[] 数组。</p><p id="b60">长度 2<sup>k</sup> 的区间从中间劈成两个长度 2<sup>k−1</sup> 的半段：[i, i+2<sup>k−1</sup>−1] 与 [i+2<sup>k−1</sup>, i+2<sup>k</sup>−1]，正好是 st[k−1][i] 与 st[k−1][i + 2<sup>k−1</sup>]。所以一行 max 就能合成。</p><div class="cap" id="b61">签名</div><pre id="b62"><code>st[k][i] = 区间 [i, i + <span class="n">2</span>^k - <span class="n">1</span>] 的答案
-st[<span class="n">0</span>][i] = a[i];
-st[k][i] = <span class="k">max</span>(st[k-<span class="n">1</span>][i], st[k-<span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (k-<span class="n">1</span>))]);
-ans = <span class="k">max</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);   <span class="c">// k = lg[r-l+1]</span></code></pre><table><thead><tr><th id="b63">层 k</th><th id="b64">区间长度</th><th id="b65">st[k][1..]</th><th id="b66">说明</th></tr></thead><tbody><tr><td id="b67">0</td><td id="b68">1</td><td id="b69">9 3 1 7 5 2 6 4</td><td id="b70">原数组，一个数一段</td></tr><tr><td id="b71">1</td><td id="b72">2</td><td id="b73">9 3 7 7 5 6 6</td><td id="b74">每两个取 max</td></tr><tr><td id="b75">2</td><td id="b76">4</td><td id="b77">9 7 7 7 6</td><td id="b78">每四个取 max</td></tr><tr><td id="b79">3</td><td id="b80">8</td><td id="b81">9</td><td id="b82">整个数组</td></tr></tbody></table><div class="cap" id="b83">示例：建表 + 查询</div><pre id="b84"><code><span class="c">// n = 1e5，K = 17（2^16 = 65536 &lt;= 1e5 &lt; 2^17）</span>
-<span class="k">int</span> st[<span class="n">17</span>][<span class="n">100005</span>], lg2v[<span class="n">100005</span>];
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b94">注意单比特边界 p = 1 需特判输出 0；<code>t * a[j][k]</code> 最大约 p<sup>2</sup> ≈ 10<sup>18</sup>，使用 <code>long long</code> 恰好不溢出（若 p 可达 2×10<sup>9</sup> 则改用 <code>__int128</code>）。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b95">竞赛用法：无论模数是不是质数，求行列式都可以统一背这一套辗转相除板子——代码短、零逆元、常数小，在 Matrix-Tree 定理题中可直接套用。</p><div class="tags" id="b96"><span>模型：行列式求值</span> <span>O(n³+n²logp)</span> <span>坑：p=1与溢出</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b97">矩阵求逆与异或高斯消元：同一骨架在不同代数域的扩展</b><span class="icover" id="b98">覆盖：矩阵求逆 / bitset 异或消元 / 选型对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b99">若方阵 A 满足 AB = I，则 B = A<sup>-1</sup> 为 A 的逆矩阵。把 A 与单位阵 I 横向拼成 n × 2n 增广矩阵 <code>[A | I]</code>，同步做高斯-约旦行变换把左半边消成 I 时，右半边自然变成 A<sup>-1</sup>。另一方面，当线性方程组定义在模 2 异或域 F<sub>2</sub> 上时，每行是一串 0/1 比特，用 <code>std::bitset</code> 按位异或消元即可把复杂度压到 O(n<sup>3</sup> / 64)。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b100"><b>质数模矩阵求逆</b>：时间 O(n<sup>3</sup>)，空间 O(n<sup>2</sup>)，可一次性算出完整逆矩阵，用于多组右端向量快速求解 x = A<sup>-1</sup>b 或线性递推/图论矩阵公式；</li><li id="b101"><b>异或高斯消元（bitset 优化）</b>：时间 O(n<sup>3</sup> / 64)，轻松解决 n ≤ 2000 的开关翻转、奇偶方程与自由元计数问题；</li><li id="b102"><b>精确选型</b>：按数值域（实数 / 质数模 / 任意模 / 模 2 异或）选择对应消元变体，避免精度丢失或 TLE。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><figure class="dia dia-matrix"><figcaption id="b103">增广矩阵 [A | I] 同步行变换求逆示例（实数 2×2 矩阵）</figcaption><div class="dmatrix" style="--cols:12"><div class="dmh"></div><div class="dmh">c0</div><div class="dmh">c1</div><div class="dmh">|</div><div class="dmh">I0</div><div class="dmh">I1</div><div class="dmh">→</div><div class="dmh">I0</div><div class="dmh">I1</div><div class="dmh">|</div><div class="dmh">A⁻¹0</div><div class="dmh">A⁻¹1</div><div class="dmh dmhc">行 0</div><div class="dmc">1</div><div class="dmc">2</div><div class="dmc">|</div><div class="dmc">1</div><div class="dmc">0</div><div class="dmc">⇒</div><div class="dmc">1</div><div class="dmc">0</div><div class="dmc">|</div><div class="dmc hl">5</div><div class="dmc hl">-2</div><div class="dmh dmhc">行 1</div><div class="dmc">2</div><div class="dmc">5</div><div class="dmc">|</div><div class="dmc">0</div><div class="dmc">1</div><div class="dmc">⇒</div><div class="dmc">0</div><div class="dmc">1</div><div class="dmc">|</div><div class="dmc hl">-2</div><div class="dmc hl">1</div></div><div class="dnote">验证：A · A⁻¹ = [[1×5+2×(-2), 1×(-2)+2×1], [2×5+5×(-2), 2×(-2)+5×1]] = [[1,0],[0,1]]</div></figure><figure class="dia dia-compare"><figcaption id="b104">高斯消元四大场景选型对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">实数域 / 质数模域（O(n³)）</div><ul><li id="b105">实数域：必须选列绝对值最大主元 + EPS 判零 + 清洗 -0.00</li><li id="b106">质数模域：无精度误差，任选首个非零主元 + 费马小定理求逆</li><li id="b107">适用：方程求解、有环期望 DP、矩阵求逆 [A | I]</li></ul></div><div class="dcmp r"><div class="dcmp-h">任意模数 / F₂ 异或域</div><ul><li id="b108">任意模数行列式：无逆元，用辗转相除消元 O(n³ + n² log p)</li><li id="b109">F₂ 异或方程组：用 bitset 整行异或，复杂度降至 O(n³ / 64)</li><li id="b110">适用：合数模 Matrix-Tree、开关灯谜、奇偶线性约束</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b111"><div class="tq">在质数模意义下做矩阵求逆时，为什么不需要像实数高斯消元那样遍历整列找「最大值」当主元，只要找到第一个非零行即可？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为模质数有限域上的加减乘除是完全精确的整数运算，不存在浮点舍入误差。理由：实数选最大主元纯粹是为了让消元乘数绝对值不超过 1 以控制精度损失；在模 p 域中，任何非零元素 1..p-1 都有精确的唯一逆元，选哪一行作主元算出的逆矩阵都逐位完全一致。常见错路：在模意义消元中多写一遍取最大值的无用比较，或误用 fabs 与 EPS。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b112">增广矩阵 [A | I] 求逆的代数证明</b><span class="dcover" id="b113">覆盖：矩阵求逆代数证明 / 不可逆判据</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b114">问题：为什么只要把 <code>[A | I]</code> 的左半边用初等行变换化成单位阵 I，右半边就一定是 A 的逆矩阵，且左半边化不成 I 时一定不存在逆矩阵？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b115">① 初等行变换等价于左乘初等矩阵</span></div><p id="b116">每一次交换两行、行乘非零常数或行倍加，都等价于在矩阵左侧乘上一个可逆的初等矩阵 E<sub>k</sub>。对拼接矩阵 <code>[A | I]</code> 依次施加 m 次行变换，记 P = E<sub>m</sub> ··· E<sub>2</sub> E<sub>1</sub>，则结果恒为 <code>[PA | P·I] = [PA | P]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b117">验证：2×2 示例中，行 1 减 2 倍行 0 得 [[1,2|1,0],[0,1|-2,1]]，再行 0 减 2 倍行 1 得 [[1,0|5,-2],[0,1|-2,1]]，右侧恰好是两步初等矩阵的乘积。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b118">② 唯一性与不可逆判据</span></div><p id="b119">若左半边成功化为 I，则 PA = I，由于 A 是方阵，左逆必等于双边逆，故右侧的 P 必等于 A<sup>-1</sup>。反之，若处理第 i 列时在行 i..n-1 中找不到任何非零元素，说明前 i+1 列线性相关、rank(A) &lt; n，det(A) ≡ 0 (mod p)，A 不可逆。</p><div class="dcheck"><b>验证 / 关键</b><p id="b120">验证：若矩阵某两行模 p 完全成比例，消元到后者时整行归零，找不到非零主元，立刻返回 No Solution。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b121">结论：对 n × 2n 增广矩阵 <code>[A | I]</code> 跑质数模高斯-约旦消元，可在 O(n<sup>3</sup>) 时间内判定可逆性并直接产出 A<sup>-1</sup> mod p。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b122">用法 · 质数模矩阵求逆落地</b><span class="cover" id="b123">覆盖：矩阵求逆 / 洛谷 P4783</span></div><div class="walk-req"><b>需求</b><p id="b124">对应题目：<a href="https://www.luogu.com.cn/problem/P4783" target="_blank" rel="noopener">洛谷 P4783 【模板】矩阵求逆</a> <span class="badge diff">提高+/省选-</span> —— 给出 n × n 矩阵（1 ≤ n ≤ 400），求其在模 10<sup>9</sup>+7 意义下的逆矩阵；若不可逆则输出 <code>No Solution</code>。</p></div><div class="walk-step"><div class="ws-h" id="b125"><span class="ws-n">1</span> ① 拼接增广矩阵与主元归一</div><div class="cap" id="b126">找首个非零主元并整行乘逆元</div><pre id="b127"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) a[i][i + n] = <span class="n">1</span>; <span class="c">// 右半边置为单位阵</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    <span class="k">int</span> piv = -<span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = i; j &lt; n; ++j)
+        <span class="k">if</span> (a[j][i] != <span class="n">0</span>) { piv = j; <span class="k">break</span>; }
+    <span class="k">if</span> (piv == -<span class="n">1</span>) { <span class="k">cout</span> &lt;&lt; <span class="s">"No Solution\n"</span>; <span class="k">return</span> <span class="n">0</span>; }
+    <span class="k">if</span> (piv != i) <span class="k">swap</span>(a[i], a[piv]);
+    <span class="k">long</span> <span class="k">long</span> inv = <span class="f">qpow</span>(a[i][i], MOD - <span class="n">2</span>);
+    <span class="k">for</span> (<span class="k">int</span> k = i; k &lt; <span class="n">2</span> * n; ++k) a[i][k] = a[i][k] * inv % MOD;
+    <span class="c">// 消去其余所有行的第 i 列</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b128">列 k 从 i 遍历到 2n-1 即可，因为主元行在列 0..i-1 已经全是 0；每次仅需对主元做一次快速幂求逆，总逆元耗时仅 O(n log MOD)。</p></div></div><div class="walk-step"><div class="ws-h" id="b129"><span class="ws-n">2</span> ② 消去其他行与完整程序</div><div class="cap" id="b130">洛谷 P4783 完整可编译代码（C++17）</div><pre id="b131"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
 
-lg2v[<span class="n">1</span>] = <span class="n">0</span>;
-<span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) lg2v[i] = lg2v[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> MOD = <span class="n">1000000007LL</span>;
 
-<span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; k) &lt;= n; ++k)                       <span class="c">// 只要 2^k &lt;= n 就有合法区间</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; k) - <span class="n">1</span> &lt;= n; ++i)           <span class="c">// 右端点不能越过 n</span>
-        st[k][i] = <span class="k">max</span>(st[k-<span class="n">1</span>][i], st[k-<span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (k-<span class="n">1</span>))]);
+<span class="k">long</span> <span class="k">long</span> <span class="f">qpow</span>(<span class="k">long</span> <span class="k">long</span> a, <span class="k">long</span> <span class="k">long</span> b) {
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">1</span>;
+    a %= MOD;
+    <span class="k">while</span> (b &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (b &amp; <span class="n">1</span>) res = res * a % MOD;
+        a = a * a % MOD;
+        b &gt;&gt;= <span class="n">1</span>;
+    }
+    <span class="k">return</span> res;
+}
 
-<span class="k">int</span> <span class="f">query</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
-    <span class="k">int</span> k = lg2v[r - l + <span class="n">1</span>];
-    <span class="k">return</span> <span class="k">max</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
-}</code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b85">验证：并成两段只用了 max，所以合并<b>只要求结合律 + 幂等</b>——同一元素算两次不影响结果。max、min、gcd、按位或、按位与都满足；求和、乘积不满足，套进来就错。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">第三步：查询为什么只查两段</span></div><p id="b86">取 k = ⌊log<sub>2</sub> len⌋。左段从 l 起（覆盖前 2<sup>k</sup> 个），右段以 r 结尾（起点 r − 2<sup>k</sup> + 1）。两段的端点都落在 [l, r] 里，所以都在区间内。</p><p id="b87">为什么两段一定盖满：由 k 的定义有 2<sup>k</sup> ≤ len &lt; 2<sup>k+1</sup>。若两段之间有缝，则 len &gt; 2<sup>k+1</sup>，矛盾。所以要么重叠、要么恰好相接。</p><div class="dcheck"><b>验证 / 关键</b><p id="b88">验证：重叠部分被算了两次，但 max 对同一个数算两次没有影响——这就是“幂等”两个字的用处。换成求和，重叠部分会被加两遍，答案必偏大。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">4</span><span class="dt">第四步：空间与写法</span></div><p id="b89"><code>st[K][n+1]</code> 个 int，约 6.8 MB。第一维放层、第二维放起点：查询时同一个 k 连查两个起点，行内地址连续，缓存命中率更高；反过来写成 <code>st[i][k]</code> 会在两个不相邻的行之间来回跳。</p><p id="b90">内层循环的右端点判断 <code>i + (1 &lt;&lt; k) - 1 &lt;= n</code> 不能省：省掉就是越界写，会踩坏后面的数组，症状是 RE 或者只有大数据才错。</p><div class="dcheck"><b>验证 / 关键</b><p id="b91">验证：把 max 换成 + 立刻 WA——查询时两段重叠，重叠部分会被加两次。这就是“只支持幂等运算”的实际含义。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b92">于是我们得到：<b>ST 表——预处理所有长度 2<sup>k</sup> 的区间，查询时用两段长 2<sup>k</sup> 的区间拼出 [l, r]</b>。建表 O(n log n)，单次查询 O(1)，代价是只能用于 max、min、gcd 这类“重复算不影响结果”的运算。</p><p id="b93">把三步写成骨架就是下面这样；<code>lg2v</code> 就是上一张卡的 lg 表。</p><div class="cap" id="b94">三步骨架</div><pre id="b95"><code>lg2v[<span class="n">1</span>] = <span class="n">0</span>
-<span class="k">for</span> i = <span class="n">2</span> .. n:  lg2v[i] = lg2v[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>        <span class="c">// ① 长度 -&gt; 层号</span>
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(<span class="n">2</span> * n, <span class="n">0</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; ++j) {
+            <span class="k">cin</span> &gt;&gt; a[i][j];
+            a[i][j] = (a[i][j] % MOD + MOD) % MOD;
+        }
+        a[i][i + n] = <span class="n">1</span>;
+    }
 
-st[<span class="n">0</span>][i] = a[i]                                     <span class="c">// ② 第 0 层就是原数组</span>
-<span class="k">for</span> k = <span class="n">1</span> .. <span class="k">while</span> <span class="n">2</span>^k &lt;= n:
-    <span class="k">for</span> i = <span class="n">1</span> .. n - <span class="n">2</span>^k + <span class="n">1</span>:
-        st[k][i] = <span class="k">max</span>(st[k-<span class="n">1</span>][i], st[k-<span class="n">1</span>][i + <span class="n">2</span>^(k-<span class="n">1</span>)])
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">int</span> piv = -<span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = i; j &lt; n; ++j) {
+            <span class="k">if</span> (a[j][i] != <span class="n">0</span>) { piv = j; <span class="k">break</span>; }
+        }
+        <span class="k">if</span> (piv == -<span class="n">1</span>) {
+            <span class="k">cout</span> &lt;&lt; <span class="s">"No Solution\n"</span>;
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+        <span class="k">if</span> (piv != i) <span class="k">swap</span>(a[i], a[piv]);
+        <span class="k">long</span> <span class="k">long</span> inv = <span class="f">qpow</span>(a[i][i], MOD - <span class="n">2</span>);
+        <span class="k">for</span> (<span class="k">int</span> k = i; k &lt; <span class="n">2</span> * n; ++k) a[i][k] = a[i][k] * inv % MOD;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; ++j) {
+            <span class="k">if</span> (j == i || a[j][i] == <span class="n">0</span>) <span class="k">continue</span>;
+            <span class="k">long</span> <span class="k">long</span> f = a[j][i];
+            <span class="k">for</span> (<span class="k">int</span> k = i; k &lt; <span class="n">2</span> * n; ++k) {
+                a[j][k] = (a[j][k] - f * a[i][k]) % MOD;
+                <span class="k">if</span> (a[j][k] &lt; <span class="n">0</span>) a[j][k] += MOD;
+            }
+        }
+    }
 
-<span class="f">query</span>(l, r):
-    k = lg2v[r - l + <span class="n">1</span>]                             <span class="c">// ③ 两段拼接</span>
-    <span class="k">return</span> <span class="k">max</span>(st[k][l], st[k][r - <span class="n">2</span>^k + <span class="n">1</span>])</code></pre></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b96"><div class="tq">如果询问换成“区间 gcd”或“区间按位或”，ST 表还能不能原样用？区间和为什么不行？请从“一个元素最多被算几次”这个角度回答。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">gcd 和按位或都能原样用，一行递推只换合并运算：<code>__gcd</code> 或 <code>|</code>。它们都满足结合律，并且<b>幂等</b>——<code>gcd(x,x)=x</code>、<code>x|x=x</code>，所以重叠部分算两次不改变结果。从“一个元素最多被算几次”看：两段长度都是 2<sup>k</sup>，合计盖住 2<sup>k+1</sup> 个位置，而 len ∈ [2<sup>k</sup>, 2<sup>k+1</sup>)，于是重叠 2<sup>k+1</sup> − len 个元素，最多能到 2<sup>k</sup> 个（len 恰好是 2<sup>k</sup> 时两段完全重合）。区间和不行：<code>a + a = 2a ≠ a</code>，重叠部分被加两遍，答案恒偏大（例题里 [1,6] 会算成 16 而真实和是 27）。常见错路是把“结合律”当成充分条件——加法也有结合律，但它不幂等；另一条是 gcd 表忘了第 0 层，全局数组的 0 参加 gcd 反而无害（gcd(x,0)=x），但换成 min 表就会把 0 卷进去，这类“初值恰好无害”的巧合不能当成通用规律。</div></details></li><li id="b97"><div class="tq">要用 ST 表查“区间内出现次数最多的数”或者“区间第 k 小”，行不行？不行的根本原因是缺少哪条性质？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">都不行，缺的是<b>可合并性</b>：每段的答案能不能用 O(1) 大小的信息表示。众数不满足——左段的众数和右段的众数拼不出整体的众数，右段里一个出现 3 次的数可能反超左段的 5 次，你根本不知道它出现了几次；第 k 小同理，两段的“第 k 小”给不出整体的第 k 小，除非知道完整分布。注意这里缺的不是幂等性，而是“信息量”：ST 表能成立的前提是“一段的答案就是一个数、合并只要 O(1)”，而众数和第 k 小的答案携带的信息量是 O(值域)。常见错路是用“左段众数 vs 右段众数，谁出现次数多取谁”——反例：左段 <code>1 1 1</code>、右段 <code>2 2</code>，整体众数是 1 而不是 2 也不是 1 对 2 的直接比较；另一条是把“可合并”误当成“满足结合律”，其实还要 O(1) 合并。这类题的正解是分块 / 莫队 / 值域线段树，不是 ST 表。</div></details></li><li id="b98"><div class="tq">如果数组会被单点修改、同时要区间最大值，ST 表还能保持 O(1) 查询吗？为什么？这时候应该换成什么结构？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">不能。ST 表是“把所有 2<sup>k</sup> 段提前算好”，改一个位置会让所有包含它的段失效：长度 2<sup>k</sup> 的段里，包含位置 p 的起点有 2<sup>k</sup> 个（从 p−2<sup>k</sup>+1 到 p，截断后更少），全部层加起来约 2n 个，所以单点修改要 O(n) 重建。这时换成<b>线段树</b>：单点改 O(log n)、区间查 O(log n)，n = 10<sup>5</sup>、m = 2×10<sup>6</sup> 时约 3.4×10<sup>7</sup> 次操作，勉强能过。注意不能换树状数组——max 没有逆运算，<code>max(1..r) − max(1..l−1)</code> 什么也还原不出（第 46 节已经算过这笔账）。常见错路是“只更新 st[0][p] 就行”，上层全部陈旧，查询命中旧区间时答案随机；另一条是以为可以像树状数组那样“改一个点只动 log n 个格子”——ST 表没有“管辖关系”，它存的是互不相同的固定长度段。</div></details></li></ol></div></div><p id="b99">这两块拼起来就是 ST 表模板。下面这道题把 m 堆到 2×10<sup>6</sup>，正是逼你把单次查询压到 O(1) 的经典设置——线段树 O(log n) 会多出一个 17 的常数，在 3.4×10<sup>7</sup> 次操作上就是过与不过的差别。</p><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b100">m 到两百万次的静态区间最大值</b><span class="cover">覆盖：洛谷 P3865 / ST 表模板</span></div><div class="walk-req"><b>需求</b><p id="b101">例题 · 【模板】ST 表 · <a href="https://www.luogu.com.cn/problem/P3865" target="_blank" rel="noopener">洛谷 P3865</a> <span class="badge diff">普及/提高-</span></p><p id="b102">给定 n 个整数 a<sub>1</sub>…a<sub>n</sub>，和 m 次询问，每次询问区间 [l, r] 内的最大值。</p><p id="b103">输入：第一行两个整数 n、m（1 ≤ n ≤ 10<sup>5</sup>，1 ≤ m ≤ 2×10<sup>6</sup>）。第二行 n 个整数，|a<sub>i</sub>| ≤ 10<sup>9</sup>。接下来 m 行，每行 l、r（1 ≤ l ≤ r ≤ n）。输出：m 行，每行一个整数，表示对应询问的答案。</p><div class="cap" id="b104">样例</div><pre id="b105"><code>输入：
-<span class="n">8</span> <span class="n">3</span>
-<span class="n">9</span> <span class="n">3</span> <span class="n">1</span> <span class="n">7</span> <span class="n">5</span> <span class="n">2</span> <span class="n">6</span> <span class="n">4</span>
-<span class="n">1</span> <span class="n">6</span>
-<span class="n">2</span> <span class="n">8</span>
-<span class="n">3</span> <span class="n">3</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = n; j &lt; <span class="n">2</span> * n; ++j) {
+            <span class="k">if</span> (j &gt; n) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+            <span class="k">cout</span> &lt;&lt; a[i][j];
+        }
+        <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b132">消元循环中先判 <code>a[j][i] == 0</code> 跳过零行可显著减小稀疏矩阵常数；n = 400 时总乘加约 400<sup>3</sup> × 1.5 ≈ 9.6×10<sup>7</sup> 次，稳过 1 秒时限。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b133">竞赛用法：需要重复求解同一系数矩阵的线性方程组、或矩阵快速幂需要除以转移矩阵时，直接用本板求 A<sup>-1</sup>；若矩阵规模更大且具稀疏/带状结构，需利用带状消元把列循环范围缩小到带宽内。</p><div class="tags" id="b134"><span>模型：矩阵求逆</span> <span>O(n³)</span> <span>坑：增广列宽2n与负数取模</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b135"><div class="tq">在矩阵求逆的内层消元循环 <code>for (int k = i; k &lt; 2 * n; ++k)</code> 中，如果有人顺手写成了 <code>k &lt; n</code> 会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：左半边依然会正确消成单位阵，但右半边完全没有跟着做同步行变换，最终输出的仍是原单位阵 I（或残缺结果），必然 WA。理由：增广求逆成立的前提是左半边 A 和右半边 I 承受完全相同的左乘初等矩阵序列，任何一步行缩放或行倍加都必须覆盖到列 2n-1。常见错路：从普通方程组板子复制代码时忘记把循环上界 n 改成 2n-1。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b136">这一节最容易犯的 4 个错</div><p id="b137"><b>错 1（实数精度与 -0.00）：</b>不选列主元导致除数极小放大误差，或直接用 <code>== 0</code> 判零，或输出时未清洗 <code>-1e-12</code> 导致打印 <code>-0.00</code>。</p><p id="b138"><b>错 2（无解与无穷多解优先级搞反）：</b>遇到某列无主元就立刻输出无穷多解，未等消元完毕检查剩余行是否出现 <code>0 = 非零</code> 矛盾方程。</p><p id="b139"><b>错 3（合数模行列式硬求逆元 / 漏判 p = 1）：</b>在模数不保证质数时用费马小定理求逆导致错误；或未特判 <code>p = 1</code> 导致模 1 下逻辑异常。</p><p id="b140"><b>错 4（矩阵求逆循环边界写错）：</b>归一化或行倍加的内层循环只写到 <code>n</code> 而非 <code>2 * n</code>，或减法取模后忘记补加 <code>MOD</code> 产生负数答案。</p></div><div class="reproduce"><div class="rt" id="b141">自己动手复现</div><p id="b142">关掉页面独立默写三套模板：实数三分判定高斯-约旦消元、任意模数辗转相除行列式、模 10^9+7 矩阵求逆，并用随机小矩阵检验 A × A⁻¹ == I。</p><p id="b143">刻意构造三组边界测试：1）含自由元同时含矛盾行的方程组；2）模数 p = 12 且矩阵全为偶数的行列式；3）两行成比例的不可逆矩阵，验证代码全部命中预期分支。</p></div><div class="mathcard"><div class="mt" id="b144">数学补给 · 数学补给：行变换复杂度、带宽压缩与溢出估算</div><p id="b145"><b>1. 运算量精确系数：</b>高斯消元只消下方三角，乘加次数为 ∑<sub>i=1..n</sub> (n-i)<sup>2</sup> ≈ n<sup>3</sup>/3；高斯-约旦同时消上下方，乘加次数约 n<sup>3</sup>/2；矩阵求逆因宽为 2n 且前半列逐步归零，总乘加约 n<sup>3</sup>。因此 n ≤ 500 在 1 秒内均非常安全。</p><p id="b146"><b>2. 任意模数行列式的溢出边界：</b>在 <code>a[i][k] - t * a[j][k]</code> 中，因所有元素维持在 (-p, p) 内且 |t| &lt; p，单次乘积绝对值小于 p<sup>2</sup>。当 p ≤ 10<sup>9</sup>+7 时 p<sup>2</sup> ≈ 10<sup>18</sup> &lt; 2<sup>63</sup>-1，<code>long long</code> 安全；若 p 达到 3×10<sup>9</sup> 则必须用 <code>__int128</code> 中转。</p><p id="b147"><b>3. 空间估算：</b>600 × 600 的 <code>long long</code> 矩阵占 600 × 600 × 8 ≈ 2.88 MB；<code>bitset&lt;1005&gt; eq[2005]</code> 仅占 2005 × 128 ≈ 0.25 MB。</p></div><div class="box tip"><div class="t" id="b148">自测：能全部回答再进下一节</div><ul><li id="b149">能不看页面口述高斯-约旦消元「列进、行按需进」的规则，以及「先判无解、再判无穷多解」的判定顺序。</li><li id="b150">能解释任意模数行列式用辗转相除绕开逆元的原理，并说清为何复杂度是 O(n³ + n² log p) 而非 O(n³ log p)。</li><li id="b151">能独立写出 [A | I] 模意义矩阵求逆，并能针对实数、质数模、任意模与模 2 异或域快速选出正确消元实现。</li></ul></div><div class="challenge"><div class="ct" id="b152">挑战题 · [SDOI2006] 线性方程组</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b153">洛谷 P2455</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2455" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b154">给定 n (1 ≤ n ≤ 50) 个未知数的线性方程组。若有唯一解，按 <code>x1=...</code> 格式保留两位小数输出；若无解输出 <code>-1</code>；若有无穷多解输出 <code>0</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b155">不能一看到某列主元为 0 就立刻输出 0（无穷多解），因为后面可能隐藏着矛盾方程 0 = 5。</p><p id="b156">用独立行号 r 记录当前已确定的主元行，只有本列找到非零主元时才让 r 自增，消完后先扫描行 r..n-1 判无解。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b157">按列 c = 0..n-1 做列主元高斯-约旦消元：若 [r..n-1] 中最大绝对值小于 EPS，则跳过本列（r 不变）；否则交换到行 r、归一化并消去其余所有行，再令 r++。</p><p id="b158">消元完成后：先检查所有 i ∈ [r, n-1]，若存在 |a[i][n]| > EPS 则无解，输出 -1。</p><p id="b159">若无矛盾行但 r < n，说明存在自由元，输出 0；否则 r == n，按格式输出唯一解并把绝对值极小的数置 0 避免 -0.00。</p><p id="b160">时间复杂度 O(n³)，空间复杂度 O(n²)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b161">参考代码</div><pre id="b162"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">double</span>&gt;&gt; <span class="f">a</span>(n, <span class="k">vector</span>&lt;<span class="k">double</span>&gt;(n + <span class="n">1</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= n; ++j) <span class="k">cin</span> &gt;&gt; a[i][j];
+
+    <span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">8</span>;
+    <span class="k">int</span> r = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; n; ++c) {
+        <span class="k">int</span> piv = r;
+        <span class="k">for</span> (<span class="k">int</span> i = r; i &lt; n; ++i)
+            <span class="k">if</span> (<span class="f">fabs</span>(a[i][c]) &gt; <span class="f">fabs</span>(a[piv][c])) piv = i;
+        <span class="k">if</span> (<span class="f">fabs</span>(a[piv][c]) &lt; EPS) <span class="k">continue</span>;
+        <span class="k">swap</span>(a[r], a[piv]);
+        <span class="k">double</span> div = a[r][c];
+        <span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[r][j] /= div;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+            <span class="k">if</span> (i == r || <span class="f">fabs</span>(a[i][c]) &lt; EPS) <span class="k">continue</span>;
+            <span class="k">double</span> f = a[i][c];
+            <span class="k">for</span> (<span class="k">int</span> j = c; j &lt;= n; ++j) a[i][j] -= f * a[r][j];
+        }
+        ++r;
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = r; i &lt; n; ++i) {
+        <span class="k">if</span> (<span class="f">fabs</span>(a[i][n]) &gt; EPS) {
+            <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+    }
+    <span class="k">if</span> (r &lt; n) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">double</span> val = a[i][n];
+        <span class="k">if</span> (<span class="f">fabs</span>(val) &lt; <span class="n">1e</span>-<span class="n">7</span>) val = <span class="n">0.0</span>;
+        <span class="k">cout</span> &lt;&lt; <span class="s">'x'</span> &lt;&lt; (i + <span class="n">1</span>) &lt;&lt; <span class="s">'='</span> &lt;&lt; val &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b163">关键片段拆解</div><table class="lines"><thead><tr><th id="b164">片段</th><th id="b165">作用</th></tr></thead><tbody><tr><td id="b166"><code>int r = 0; ... if (fabs(a[piv][c]) &lt; EPS) continue;</code></td><td id="b167">列推进而主元行不推进，保留自由元列并继续消后续列</td></tr><tr><td id="b168"><code>for (int i = r; i &lt; n; ++i) if (fabs(a[i][n]) &gt; EPS)</code></td><td id="b169">优先检测矛盾方程 0 = 非零常数，确保无解优先于无穷多解</td></tr><tr><td id="b170"><code>if (fabs(val) &lt; 1e-7) val = 0.0;</code></td><td id="b171">消除浮点负零 -0.00，符合评测输出格式</td></tr></tbody></table><div class="box warn"><div class="t" id="b172">这题最容易错的地方</div><ul><li id="b173">忘记把内层行消元范围设为 0..n-1，导致上方行的自由列没消干净而无法直接读解。</li><li id="b174">先判断 r < n 输出 0、后判无解，遇到「既有自由元又有矛盾行」的数据直接 WA。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b175">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b176">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b177">挑战 2 · [SDOI2010] 外星千足虫</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b178">洛谷 P2447</span><span class="badge diff">省选-</span><a href="https://www.luogu.com.cn/problem/P2447" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b179">有 N (1 ≤ N ≤ 1000) 只虫子，每只虫子腿数奇偶性未知（0 表示偶数/Earth，1 表示奇数/?y7M#）。依次给出 M (N ≤ M ≤ 2000) 条记录，每条给出一个长度 N 的 01 串表示参与统计的虫子集合及总腿数奇偶性。求最少只需要前 K 条记录就能唯一确定全部 N 只虫子的奇偶性，并输出 K 与每只虫子身份；若全部记录仍无法唯一确定则输出 <code>Cannot Determine</code>。</p></div><div class="cap" id="b180">样例</div><div class="csample">输入：
+3 5
+011 1
+110 1
+101 0
+111 1
+010 1
+
 输出：
-<span class="n">9</span>
-<span class="n">7</span>
-<span class="n">1</span></code></pre></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>读入：第 0 层直接就是原数组</div><p id="b106">st[0][i] 表示长度 2<sup>0</sup> = 1 的区间，也就是 a[i] 本身。所以读入时直接写进第 0 层，省掉 a[] 数组，也省掉一次复制。</p><div class="cap" id="b107">读入</div><pre id="b108"><code><span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
-<span class="k">const</span> <span class="k">int</span> K = <span class="n">17</span>;                       <span class="c">// 2^16 = 65536 &lt;= 1e5 &lt; 2^17，层数最多到 16</span>
-
-<span class="k">int</span> st[K][N];                           <span class="c">// st[k][i]：区间 [i, i + 2^k - 1] 的最大值</span>
-<span class="k">int</span> lg2v[N];                            <span class="c">// lg2v[len] = floor(log2(len))</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">int</span> n, m;
-    <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m);             <span class="c">// m 到 2e6，用 scanf/printf 比 cin/cout 稳</span>
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;st[<span class="n">0</span>][i]);   <span class="c">// 第 0 层直接读入，省掉 a[]</span></code></pre><div class="ws-why"><b>为什么</b><p id="b109"><code>K = 17</code> 是层数上限：n ≤ 10<sup>5</sup> 时 ⌊log<sub>2</sub> n⌋ = 16，需要 0…16 共 17 层。少开一层就会写越界。</p><p id="b110">层放第一维、起点放第二维：查询时同一个 k 连查两个起点，行内地址连续；写成 <code>st[i][k]</code> 会在两个不相邻的行之间来回跳。</p><p id="b111">询问最多 2×10<sup>6</sup> 次、整数最多 4×10<sup>6</sup> 个，scanf 直读比 cin 少一层类型解析。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>lg 表：长度换算成层号</div><p id="b112">这一段把 len 映射到 ⌊log<sub>2</sub> len⌋，查询时一次数组访问就够了。</p><div class="cap" id="b113">lg 表</div><pre id="b114"><code>    lg2v[<span class="n">1</span>] = <span class="n">0</span>;                                            <span class="c">// 长度 1 只需要第 0 层</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) lg2v[i] = lg2v[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b115"><code>lg2v[1] = 0;</code> 这个初值必须写，循环是从 2 开始的。</p><p id="b116"><code>lg2v[i] = lg2v[i &gt;&gt; 1] + 1</code>：i 的层号 = ⌊i/2⌋ 的层号 + 1。从小到大推，右式一定已算好。</p><p id="b117">别换成 <code>(int)log2(len)</code>：浮点慢，而且对 2 的幂可能算出 2.9999999，转 int 后少 1，直接查错层。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>建表：长度 2^k 的区间由两个 2^(k-1) 合成</div><p id="b118">外层枚举层 k，内层枚举起点 i。右端点不能越过 n，所以内层上界是 <code>n − 2<sup>k</sup> + 1</code>。</p><div class="cap" id="b119">建表</div><pre id="b120"><code>    <span class="c">// 递推：长度 2^k 的区间 = 左右两个长度 2^(k-1) 的区间</span>
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; k) &lt;= n; ++k)
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; k) - <span class="n">1</span> &lt;= n; ++i)         <span class="c">// 右端点不越界</span>
-            st[k][i] = <span class="k">max</span>(st[k - <span class="n">1</span>][i], st[k - <span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (k - <span class="n">1</span>))]);</code></pre><div class="ws-why"><b>为什么</b><p id="b121"><code>(1 &lt;&lt; k) &lt;= n</code>：只要 2<sup>k</sup> ≤ n，这一层就存在合法区间。n = 10<sup>5</sup> 时建到 k = 16 为止。</p><p id="b122"><code>i + (1 &lt;&lt; k) - 1 &lt;= n</code> 不能省。缺这个条件的症状是越界写，小数据正常、大数据 RE。</p><p id="b123"><code>st[k-1][i + (1 &lt;&lt; (k-1))]</code> 的右半段左端点 = i + 2<sup>k−1</sup>，这是整个递推唯一容易写错的下标。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>询问：两段长 2^k 的区间拼出 [l, r]</div><p id="b124">k = lg2v[r − l + 1]，左段以 l 开头、右段以 r 结尾，两段必然盖满整个区间。</p><div class="cap" id="b125">询问</div><pre id="b126"><code>    <span class="k">while</span> (m--) {
-        <span class="k">int</span> l, r;
-        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;l, &amp;r);
-        <span class="k">int</span> k = lg2v[r - l + <span class="n">1</span>];                            <span class="c">// 2^k &lt;= 长度 &lt; 2^(k+1)</span>
-        <span class="c">// 左段以 l 开头，右段以 r 结尾；两段必然覆盖整个区间</span>
-        <span class="k">printf</span>(<span class="s">"%d\n"</span>, <span class="k">max</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]));
-    }
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><figure class="dia dia-matrix"><figcaption>查询 [2, 8]：两段长 4 的区间拼出长度 7 的询问</figcaption><div class="dmatrix" style="--cols:9"><div class="dmh"></div><div class="dmh">1</div><div class="dmh">2</div><div class="dmh">3</div><div class="dmh">4</div><div class="dmh">5</div><div class="dmh">6</div><div class="dmh">7</div><div class="dmh">8</div><div class="dmh dmhc">a[i]</div><div class="dmc">9</div><div class="dmc hl">3</div><div class="dmc hl">1</div><div class="dmc hl">7</div><div class="dmc hl">5</div><div class="dmc hl">2</div><div class="dmc hl">6</div><div class="dmc hl">4</div><div class="dmh dmhc">左段 [2,5]</div><div class="dmc empty"></div><div class="dmc">3</div><div class="dmc">1</div><div class="dmc">7</div><div class="dmc">5</div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmh dmhc">右段 [5,8]</div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc empty"></div><div class="dmc">5</div><div class="dmc">2</div><div class="dmc">6</div><div class="dmc">4</div></div><div class="dnote">len = 7 → k = lg[7] = 2，两段各长 2^2 = 4：左段从 l = 2 起，右段以 r = 8 结尾。答案 max(st[2][2], st[2][5]) = max(7, 6) = 7。下面两行只在位置 5 这一格重合——那个 5 被算了两次，max 幂等所以无害；换成求和会得到 16 + 17 = 33，比真实和 28 多出一个 a[5]。</div></figure><div class="ws-why"><b>为什么</b><p id="b127">长度换层号只花一次数组访问，O(1)。写成 <code>r − l</code> 会取小一层，只覆盖大半个区间，答案偏小。</p><p id="b128"><code>st[k][r - (1 &lt;&lt; k) + 1]</code> 的 +1 不能丢：丢了整段左移一格，答案可能取到区间外的数。</p><p id="b129">走一遍 l = 2、r = 8：len = 7，k = ⌊log<sub>2</sub> 7⌋ = 2。左段 st[2][2] 覆盖 [2,5] 值是 7，右段起点 8 − 4 + 1 = 5，st[2][5] 覆盖 [5,8] 值是 6，答案 max(7, 6) = 7。</p><p id="b130">2×10<sup>6</sup> 行输出用 <code>"\n"</code> 而不是 endl：endl 每次都刷新缓冲区，实测慢 3~10 倍。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">5</span>完整程序</div><p id="b131">五段拼起来：读入第 0 层 → 算 lg 表 → 建表 → 逐次询问。</p><div class="cap" id="b132">完整代码</div><pre id="b133"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+4
+Earth
+?y7M#
+Earth</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b181">每条记录就是一个模 2 异或线性方程，用 bitset<1005> 压缩整行系数与右端常数，异或消元耗时 O(NM·N/64)。</p><p id="b182">处理第 c 列时，从下标 r = c 开始顺序找第一个满足 eq[r][c] == 1 的行并记录 max_used = max(max_used, r)，思考为什么 max_used + 1 就是最小前缀长度 K。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b183">将每条记录存为 bitset<1005> eq[i]（第 0..N-1 位存系数，第 N 位存右端奇偶性）。</p><p id="b184">按列 c = 0..N-1 做异或高斯-约旦消元：从 r = c 向上扫描到 M-1，寻找首个满足 eq[r][c] == 1 的行；若找不到说明全部 M 条方程仍不满秩，输出 Cannot Determine。</p><p id="b185">由于每次只用前 max_used 条记录张成的空间消元，首次找到的最小行号 r 更新 max_used = max(max_used, r)，能精确刻画满秩所需的最短前缀长度 K = max_used + 1。</p><p id="b186">交换 eq[c] 与 eq[r] 后，对所有 i ≠ c 且 eq[i][c] == 1 执行 eq[i] ^= eq[c]，最终 eq[c][N] 即为第 c 只虫子的奇偶性；时间复杂度 O(N²M / 64)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b187">参考代码</div><pre id="b188"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
 <span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
-<span class="k">const</span> <span class="k">int</span> K = <span class="n">17</span>;                       <span class="c">// 2^16 = 65536 &lt;= 1e5 &lt; 2^17，层数最多到 16</span>
-
-<span class="k">int</span> st[K][N];                           <span class="c">// st[k][i]：区间 [i, i + 2^k - 1] 的最大值</span>
-<span class="k">int</span> lg2v[N];                            <span class="c">// lg2v[len] = floor(log2(len))</span>
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">int</span> n, m;
-    <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m);             <span class="c">// m 到 2e6，用 scanf/printf 比 cin/cout 稳</span>
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;st[<span class="n">0</span>][i]);   <span class="c">// 第 0 层直接读入，省掉 a[]</span>
-
-    lg2v[<span class="n">1</span>] = <span class="n">0</span>;                                            <span class="c">// 长度 1 只需要第 0 层</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) lg2v[i] = lg2v[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
-
-    <span class="c">// 递推：长度 2^k 的区间 = 左右两个长度 2^(k-1) 的区间</span>
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; k) &lt;= n; ++k)
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; k) - <span class="n">1</span> &lt;= n; ++i)         <span class="c">// 右端点不越界</span>
-            st[k][i] = <span class="k">max</span>(st[k - <span class="n">1</span>][i], st[k - <span class="n">1</span>][i + (<span class="n">1</span> &lt;&lt; (k - <span class="n">1</span>))]);
-
-    <span class="k">while</span> (m--) {
-        <span class="k">int</span> l, r;
-        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;l, &amp;r);
-        <span class="k">int</span> k = lg2v[r - l + <span class="n">1</span>];                            <span class="c">// 2^k &lt;= 长度 &lt; 2^(k+1)</span>
-        <span class="c">// 左段以 l 开头，右段以 r 结尾；两段必然覆盖整个区间</span>
-        <span class="k">printf</span>(<span class="s">"%d\n"</span>, <span class="k">max</span>(st[k][l], st[k][r - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]));
-    }
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b134">总复杂度：建表 O(n log n) ≈ 1.7×10<sup>6</sup> 次合并，查询 O(1)，总 O(n log n + m)。</p><p id="b135">空间：st 占 17 × 10<sup>5</sup> × 4 B = 6.8 MB，lg2v 0.4 MB，合计 7 MB 出头，125 MB 限制下非常宽裕。</p><p id="b136">线段树同样能做这题，但单次 O(log n) 会多出一个 17 的常数，在 3.4×10<sup>7</sup> 次操作上就是过与不过的差别——这正是出题人把 m 堆到 2×10<sup>6</sup> 的原因。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b137">题型特征：看到“无修改的区间最值 / 区间 gcd / 区间按位或”“询问次数远大于 n”，第一反应是 ST 表；一旦带单点修改，就该换成线段树。</p><p id="b138">复杂度：建表 O(n log n)，单次查询 O(1)，空间 O(n log n)。</p><ul><li id="b139">K 要比 ⌊log<sub>2</sub> n⌋ 大一：n = 10<sup>5</sup> 需要 17 层。</li><li id="b140">建表内层必须判右端点上界 <code>i + (1 &lt;&lt; k) - 1 &lt;= n</code>，否则越界写。</li><li id="b141">查询长度写 <code>r - l + 1</code>，右段起点写 <code>r - (1 &lt;&lt; k) + 1</code>，两个 +1 都不能丢。</li><li id="b142">只能用于幂等运算：max / min / gcd / 或 / 与；求和、乘积、异或一律不行。</li><li id="b143">m 大时用 scanf/printf 与 <code>"\n"</code>，endl 会把输出拖成瓶颈。</li></ul><div class="tags"><span>模型：ST 表（静态 RMQ）</span><span>O(n log n) 建表 + O(1) 查询</span><span>坑：查询长度要 +1</span><span>坑：只支持幂等运算</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b144"><div class="tq">二维 ST 表求子矩阵最大值：多一维之后，预处理和查询各变成多少？空间涨到什么量级？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">二维 ST 表 <code>st[k1][k2][i][j]</code> 表示左上角 (i,j)、大小 2<sup>k1</sup>×2<sup>k2</sup> 的子矩阵最值。预处理 O(nm log n log m)：每个状态由四块 2<sup>k1−1</sup>×2<sup>k2−1</sup> 合并而来，O(1)。查询仍是 O(1)，但要取 <b>4 块</b>：<code>k1 = lg(高)</code>、<code>k2 = lg(宽)</code>，四个角各放一块 2<sup>k1</sup>×2<sup>k2</sup>，取 max——高和宽两个方向都可能留缝，所以两块不够。空间是 O(nm log n log m)：1000×1000 时层数各约 10，共 10×10×10<sup>6</sup> = 10<sup>8</sup> 个 int，<b>400 MB</b>，常见 125 MB 限制直接爆；500×500 才是 9×9×2.5×10<sup>5</sup> ≈ 2×10<sup>7</sup> 个 int ≈ 80 MB 的可接受量级。常见错路是只取两块（一维思维），剩下两个方向的部分完全没参与；另一条是层数按 max(n,m) 开，实际只用得到 log<sub>2</sub>min(n,m) 层，白白翻倍。</div></details></li></ol></div></div><p id="b145">ST 表是倍增在“数组上的一段”里的用法。同一个思想搬到树上，就是求两点的最近公共祖先（LCA）。</p><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b146">沿树往上走，也能按 2 的幂跳吗</b><span class="dcover">覆盖：倍增 / up[k][v] / LCA 三步</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b147">树上求两点最近公共祖先（LCA）。朴素做法：从 u 一路往上走，把经过的点打标记；再从 v 往上走，第一次踩到标记的点就是 LCA。单次 O(深度)。</p><p id="b148">一条链状的树上，深度就是 5×10<sup>5</sup>，5×10<sup>5</sup> 次询问直接退化成 2.5×10<sup>11</sup> 次操作。能不能把“往上走”也像 ST 表那样<b>预先算好、按 2 的幂跳</b>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt">第一步：把“跳 2^k 步到哪”存下来</span></div><p id="b149">定义 up[k][v] 为“从 v 往上走 2<sup>k</sup> 步到达的点”：k = 0 是父亲，k = 1 是爷爷，k = 2 是往上第 4 个点。这样“走 d 步”就能拆成 d 的二进制位，最多 O(log n) 次查表。</p><p id="b150">递推依据：走 2<sup>k</sup> 步 = 先走 2<sup>k−1</sup> 步、再走 2<sup>k−1</sup> 步，所以两次 up[k−1] 串起来就是 up[k]，一行搞定。</p><div class="dcheck"><b>验证 / 关键</b><p id="b151">验证：<code>up[k][v] = up[k-1][up[k-1][v]]</code> 要求内层那个点的整行已经算好，所以计算顺序必须是“父亲先、儿子后”。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt">第二步：一行递推，和建表的顺序</span></div><p id="b152">把根的父亲设成 0，并让 <code>up[*][0] = 0</code>、<code>dep[0] = 0</code>。往上跳出树根时自动停在 0，全程不用特判——这个 0 号哨兵省掉了所有边界讨论。</p><p id="b153">计算顺序必须保证 up[k−1][v] 的整行算完才能算 up[k][v]。两种做法：BFS（父亲先出队），或在 DFS 里“进儿子之前”把当前点整行算完。</p><div class="cap" id="b154">签名</div><pre id="b155"><code>up[<span class="n">0</span>][v] = fa[v];
-up[k][v] = up[k-<span class="n">1</span>][up[k-<span class="n">1</span>][v]];</code></pre><table><thead><tr><th id="b156">量 / 语句</th><th id="b157">含义 / 格式</th></tr></thead><tbody><tr><td id="b158">up[k][v]</td><td id="b159">从 v 往上走 2<sup>k</sup> 步到达的点。k = 0 是父亲，k = 1 是爷爷，k = 2 是往上第 4 个点。</td></tr><tr><td id="b160">递推依据</td><td id="b161">走 2<sup>k</sup> 步 = 先走 2<sup>k−1</sup> 步、再走 2<sup>k−1</sup> 步。所以两次 up[k−1] 串起来就是 up[k]，一行搞定。</td></tr><tr><td id="b162">0 号哨兵</td><td id="b163">把根的父亲设成 0，并让 up[*][0] = 0、dep[0] = 0。往上跳出树根时自动停在 0，全程不用特判。</td></tr><tr><td id="b164">计算顺序</td><td id="b165">必须等 up[k−1][v] 的整行算完，才能算 up[k][v]。所以要么 BFS（父亲先出队），要么在 DFS 里“进儿子之前”把当前点整行算完。</td></tr><tr><td id="b166">深度差怎么用</td><td id="b167">d = dep[u] − dep[v] 是个整数，按二进制位从低到高扫，第 k 位是 1 就 u = up[k][u]，总共只有 O(log n) 跳，而且跳的步数加起来恰好是 d。</td></tr><tr><td id="b168">LCA 的第二步</td><td id="b169">深度对齐后，从 k = K−1 往 0 试：若 up[k][u] ≠ up[k][v]，说明还跳不到公共祖先之上，可以跳；循环结束时 u、v 必是 LCA 的两个不同儿子，答案是 up[0][u]。</td></tr></tbody></table><div class="cap" id="b170">示例：BFS 建表</div><pre id="b171"><code><span class="c">// 建表（跟 BFS 一起做，避免链状树爆栈）</span>
-<span class="k">void</span> <span class="f">bfs</span>(<span class="k">int</span> root) {
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q; q.<span class="f">push</span>(root); dep[root] = <span class="n">1</span>;
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; K; ++k) up[k][u] = up[k-<span class="n">1</span>][up[k-<span class="n">1</span>][u]];
-        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
-            <span class="k">int</span> v = to[e];
-            <span class="k">if</span> (v == up[<span class="n">0</span>][u]) <span class="k">continue</span>;      <span class="c">// 跳过父亲</span>
-            up[<span class="n">0</span>][v] = u; dep[v] = dep[u] + <span class="n">1</span>;
-            q.<span class="f">push</span>(v);
-        }
-    }
-}
-
-<span class="c">// up[k][3] 的含义：从 3 号点往上跳 2^k 步</span>
-<span class="c">// 例：路径 3 -&gt; 5 -&gt; 8 -&gt; 12 -&gt; 1 -&gt; 0（0 是树外的哨兵）</span>
-<span class="c">//     up[0][3] = 5    往上第 1 步</span>
-<span class="c">//     up[1][3] = 8    往上第 2 步（= up[0][up[0][3]]）</span>
-<span class="c">//     up[2][3] = 1    往上第 4 步（= up[1][up[1][3]] = up[1][8]）</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b172">验证：路径 3 → 5 → 8 → 12 → 1 → 0 上，up[0][3] = 5、up[1][3] = 8、up[2][3] = 1，每一步都是把上一行“再跳一次”，跳的步数翻倍。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt">第三步：用二进制拆开深度差</span></div><p id="b173">d = dep[u] − dep[v] 是个整数，按二进制位从低到高扫：第 k 位是 1 就 <code>u = up[k][u]</code>。总共只有 O(log n) 跳，而且跳的步数加起来恰好是 d——正整数的二进制分解唯一。</p><p id="b174">深度对齐后，若 u == v，说明 v 本来就是 u 的祖先，直接返回。否则从 k = K−1 往 0 试：<b>若 up[k][u] ≠ up[k][v]（跳完还不同），才跳</b>；循环结束时 u、v 是 LCA 的两个不同儿子，答案是 up[0][u]。</p><div class="dcheck"><b>验证 / 关键</b><p id="b175">验证：为什么第二步必须从大到小——每次跳“跳了还不同”的最大步长，保证一直停在 LCA 下方；从小到大很可能第一步就跨过 LCA，再也回不来。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b176">于是我们得到：<b>倍增跳表 up[k][v]——往上 2<sup>k</sup> 步到达的点，一行递推 O(n log n) 建表</b>。任意祖先都能按二进制拆成 O(log n) 跳，LCA 就是“对齐深度 → 同时上跳 → 返回父亲”三步。</p><p id="b177">数组开成 <code>up[K][N]</code>，K ≈ log<sub>2</sub> n + 1：n = 5×10<sup>5</sup> 时 K 取 20 足够。建表用 BFS 而不是递归 DFS——链状树深度 5×10<sup>5</sup>，每层栈帧几十字节，递归会爆栈（RE）。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b178"><div class="tq">倍增还能用在哪？至少举出两个例子并说清“跳 2<sup>k</sup> 步”在那里对应什么操作（提示：快速幂的指数、树上第 k 级祖先、后缀数组的倍增构造）。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">三个通用例子：① <b>快速幂</b>——<code>a<sup>2<sup>k</sup></sup></code> 靠不断平方求出，把指数 b 按二进制拆开，“跳 2<sup>k</sup> 步”= 乘上 <code>a<sup>2<sup>k</sup></sup></code>，O(log b)；② <b>树上第 k 级祖先</b>——<code>up[k][v]</code> 就是跳 2<sup>k</sup> 级，“跳 2<sup>k</sup> 步”= 查一次表，O(log n)；③ <b>后缀数组的倍增构造</b>——<code>rk[i]</code> 是“从 i 开始长度 2<sup>k</sup> 的子串的排名”，从 2<sup>k</sup> 推到 2<sup>k+1</sup> 靠 <code>pair(rk[i], rk[i+2<sup>k</sup>])</code> 排序，“跳 2<sup>k</sup> 步”= 用两段 2<sup>k</sup> 拼出长度 2<sup>k+1</sup> 的关键字。本节的挑战题又给了一个：<code>mn[k][v]</code> 表示往上 2<sup>k</sup> 步路径上的最小边权，“跳 2<sup>k</sup> 步”= 合并两段的最小值。常见错路是把倍增和二分混为一谈——倍增是“按 2 的幂拼”，每步自己决定跳不跳，不需要单调性；二分要先有单调性才能砍一半。</div></details></li><li id="b179"><div class="tq">LCA 的第二步为什么必须从大到小枚举 k？请构造一棵具体的小树，说明从小到大枚举会跳到哪里。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">因为“从大到小”配合“跳完还不同才跳”恰好等价于用二进制把“到 LCA 的距离减 1”填出来，每一步都保证仍在 LCA 下方，最终停在 LCA 的两个不同儿子上，返回它们的父亲正好是 LCA。反例：树是两条长 3 的链挂在根 1 下——<code>1-2-3-4</code> 与 <code>1-5-6-7</code>，问 LCA(4,7)，答案是 1。从小到大枚举：k=0 时 up[0][4]=3、up[0][7]=6 不同，于是各跳一步到 3 和 6；k=1 时 up[1][3]=1=up[1][6]，不跳；k=2 时都是 0，不跳。循环结束，返回 up[0][3] = <b>2</b>，而正确答案是 1——因为“跳完还不同”只保证两点不重合，不保证没跨过 LCA，一次跳 1 之后剩下的距离 2 已经没有机会再用 k=1 补上了。常见错路是以为“从小到大也能收敛，只是多跳几步”；另一条是把判据写成 <code>up[k][u] != 0</code>，那会一路跳到根以上。</div></details></li><li id="b180"><div class="tq">如果图的形状不是树而是 DAG（一个点可以有多个父亲），“LCA”还有意义吗？怎么定义才不矛盾？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">原来的定义会失去意义：DAG 里两点可能有多个公共祖先，而且其中可能没有任何一个“最近”的（两个公共祖先互不可达，谁都不比谁近）。两种能自洽的定义：① 加规则——“所有公共祖先里深度最大者，深度并列时取拓扑序最大”，这是工程上常用的补丁，但答案依赖编号；② 换成<b>支配树</b>：u 支配 v 指从源点到 v 的所有路径都经过 u，支配关系天然构成一棵树，在支配树上求 u、v 的 LCA，就是“两条路径共同必经的、最深的那个点”，这也是编译器里求“最近公共支配点”的标准做法（Lengauer–Tarjan）。常见错路是把树上的倍增直接搬过来——沿父亲跳会停在某个公共祖先，但不保证最近，而且 DAG 里根本没有唯一的父亲可跳；另一条是以为“一个点可以有多个父亲”就完全用不了 LCA，其实支配树已经把它变回树了。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b181">用法 · 倍增求 LCA：把“往上走”也拆成 2 的幂</b><span class="cover">覆盖：倍增 LCA / up 跳表 / 0 号哨兵 / 二进制拆深度差</span></div><div class="walk-req"><b>需求</b><p id="b182">需求：给一棵以 s 为根的树和 m 次询问，每次给两点 u、v，求它们的最近公共祖先（LCA）。朴素做法要从 u 一路往上走、把经过的点打上标记，再从 v 往上走，第一次踩到标记的点就是 LCA——单次 O(深度)，一条链上 m = 5×10<sup>5</sup> 次询问直接退化成 2.5×10<sup>11</sup> 次操作。倍增只预存“往上跳 2<sup>k</sup> 步到哪”这 n log n 个位置，把单次压到 O(log n)。</p><p id="b183">下面这棵 7 个点的树可以手算：1 连 2、5；2 连 3；3 连 4；5 连 6、7。4 与 7 的 LCA 是 1，4 与 3 的 LCA 是 3，6 与 7 的 LCA 是 5。</p><div class="cap" id="b184">样例（第一行 n、m、根 s，接着 n−1 条边、m 次询问）</div><pre id="b185"><code>输入：
-<span class="n">7</span> <span class="n">3</span> <span class="n">1</span>
-<span class="n">1</span> <span class="n">2</span>
-<span class="n">1</span> <span class="n">5</span>
-<span class="n">2</span> <span class="n">3</span>
-<span class="n">3</span> <span class="n">4</span>
-<span class="n">5</span> <span class="n">6</span>
-<span class="n">5</span> <span class="n">7</span>
-<span class="n">4</span> <span class="n">7</span>
-<span class="n">4</span> <span class="n">3</span>
-<span class="n">6</span> <span class="n">7</span>
-输出：
-<span class="n">1</span>
-<span class="n">3</span>
-<span class="n">5</span></code></pre><p id="b186">对应题目：<a href="https://www.luogu.com.cn/problem/P3379" target="_blank" rel="noopener">洛谷 P3379 最近公共祖先（LCA）</a><span class="badge diff">普及/提高-</span> —— 题目给一棵 N 个点的树、根为 S，再给 M 次询问，每次要你输出两点 a、b 的最近公共祖先；本卡第 ① 步的 BFS 建表把每个点往上 2<sup>k</sup> 步的位置都存好，第 ② 步把两点深度对齐，第 ③ 步再从大到小同时上跳，单次 O(log N)，N、M ≤ 5×10⁵ 时总 O((N+M) log N)。</p></div><div class="walk-step"><div class="ws-h"><span class="ws-n">1</span>① 建表：BFS 填父亲与深度，再整行递推 up</div><p id="b187">up[k][v] 是“从 v 往上走 2<sup>k</sup> 步到达的点”：k = 0 是父亲，k = 1 是爷爷，k = 2 是往上第 4 个点。走 2<sup>k</sup> 步 = 先走 2<sup>k−1</sup> 步、再走 2<sup>k−1</sup> 步，所以两次 up[k−1] 串起来就是 up[k]。</p><div class="cap" id="b188">建表：BFS 填第 0 层 + 整行递推</div><pre id="b189"><code><span class="k">void</span> <span class="f">bfs</span>(<span class="k">int</span> root) {
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    q.<span class="f">push</span>(root);
-    dep[root] = <span class="n">1</span>;                     <span class="c">// 根的深度设 1，于是 dep[0] = 0 天然是哨兵</span>
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; K; ++k)    <span class="c">// 整行一次算完：2^k = 2^(k-1) + 2^(k-1)</span>
-            up[k][u] = up[k - <span class="n">1</span>][up[k - <span class="n">1</span>][u]];
-        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
-            <span class="k">int</span> v = to[e];
-            <span class="k">if</span> (v == up[<span class="n">0</span>][u]) <span class="k">continue</span>;         <span class="c">// 无向边存了两遍，跳过父亲</span>
-            up[<span class="n">0</span>][v] = u;                        <span class="c">// 儿子的一级祖先就是 u</span>
-            dep[v] = dep[u] + <span class="n">1</span>;
-            q.<span class="f">push</span>(v);
-        }
-    }
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b190"><code>dep[root] = 1;</code>：根深度设 1，则 <code>dep[0] = 0</code>。0 号点成了“树外”的哨兵，跳到根外面会自动停住，全程不用写 if。</p><p id="b191"><code>up[k][u] = up[k-1][up[k-1][u]];</code>：内层先取 <code>up[k-1][u]</code>，外层再取一次 <code>up[k-1]</code>。它要求内层那一点的整行已经算好——BFS 里它一定是 u 的祖先，早就出队算完了。</p><p id="b192"><code>if (v == up[0][u]) continue;</code>：无向边正反存了两份。漏了这一行会把父亲也当儿子压进队列，深度层层加错，最后死循环。</p><p id="b193">建表用 BFS 而不是递归 DFS：链状树深度 5×10<sup>5</sup>，每层栈帧几十字节，递归会爆栈（RE）。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">2</span>② 对齐深度：d 的二进制位决定跳哪几层</div><p id="b194">先把两点挪到同一深度：让 u 更深，d = dep[u] − dep[v] 是个整数，按二进制位从低到高扫，第 k 位是 1 就 <code>u = up[k][u]</code>。</p><div class="cap" id="b195">对齐深度</div><pre id="b196"><code>    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);   <span class="c">// 让 u 更深</span>
-    <span class="k">int</span> d = dep[u] - dep[v];
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; K; ++k)        <span class="c">// 深度差按二进制拆开，逐位往上跳</span>
-        <span class="k">if</span> (d &gt;&gt; k &amp; <span class="n">1</span>) u = up[k][u];</code></pre><figure class="dia dia-tree"><figcaption>沿 3→5→8→12→1 往上，up[k][3] 只记住 2 的幂那几跳</figcaption><div class="dtree"><div class="dti" style="padding-left:0px"><span class="dtn">3（起点）</span></div><div class="dti" style="padding-left:20px"><span class="dtn">5 ← 往上 1 步，up[0][3]</span></div><div class="dti" style="padding-left:40px"><span class="dtn">8 ← 往上 2 步，up[1][3]</span></div><div class="dti" style="padding-left:60px"><span class="dtn">12 ← 往上 3 步</span></div><div class="dti" style="padding-left:80px"><span class="dtn">1 ← 往上 4 步，up[2][3]</span></div><div class="dti" style="padding-left:100px"><span class="dtn leaf">0 ← 往上 8 步，up[3][3]；0 是树外哨兵，再跳也停在 0</span></div></div><div class="dnote">深度差 d 用二进制拆开就够了：d = 3 = 11₂ → 先 up[1][3] 跳到 8、再 up[0][8] 跳到 12，两步到位。</div></figure><div class="ws-why"><b>为什么</b><p id="b197"><code>if (d &gt;&gt; k &amp; 1) u = up[k][u];</code>：把深度差 d 拆成二进制。d 的每一位最多被用一次，跳完恰好等于 d，不会多跳一步。</p><p id="b198">例：dep[7] = 5、dep[6] = 2，<code>swap</code> 之后 u = 7，d = 3 = 11<sub>2</sub> → 只跳 k = 1 和 k = 0 两位。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">3</span>③ 同时上跳：从大到小试，“跳了还不同”才跳</div><p id="b199">深度对齐后，若 u == v，说明 v 本来就是 u 的祖先，直接返回。否则从 k = K−1 往 0 试：若 <code>up[k][u] ≠ up[k][v]</code>（跳完还不同），才跳；循环结束时 u、v 是 LCA 的两个不同儿子，答案是 <code>up[0][u]</code>。</p><div class="cap" id="b200">同时上跳</div><pre id="b201"><code>    <span class="k">if</span> (u == v) <span class="k">return</span> u;              <span class="c">// v 本来就是 u 的祖先</span>
-    <span class="k">for</span> (<span class="k">int</span> k = K - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k)   <span class="c">// 从大到小试：跳完还不同就跳</span>
-        <span class="k">if</span> (up[k][u] != up[k][v]) { u = up[k][u]; v = up[k][v]; }
-    <span class="k">return</span> up[<span class="n">0</span>][u];                   <span class="c">// 此时 u、v 是 LCA 的两个儿子</span></code></pre><figure class="dia dia-flow"><figcaption>lca(u, v) 的三段：对齐深度 → 同时上跳 → 返回父亲</figcaption><div class="dflow"><div class="dn dhas-code"><div class="dc"><code>if (dep[u] &lt; dep[v]) swap(u, v);</code></div><div class="dt">让 u 更深。例：dep[7] = 5、dep[6] = 2，交换后 u = 7</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>int d = dep[u] - dep[v];</code></div><div class="dt">d = 3 = 11₂ → 只跳 k = 1 和 k = 0 两位</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>d 的第 k 位是 1？</div><div class="darms"><span class="arm ok"><i>是</i>u = up[k][u]：d = 3 先跳 2 步、再跳 1 步</span><span class="arm no"><i>否</i>这一位不动，k++ 继续看下一位</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>if (u == v) return u;</code></div><div class="dt">对齐后两点重合 → v 本来就是 u 的祖先，直接返回</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>up[k][u] != up[k][v]？（k 从 19 降到 0）</div><div class="darms"><span class="arm ok"><i>是</i>u = up[k][u]; v = up[k][v]：跳完还不同才跳，保证停在 LCA 下方</span><span class="arm no"><i>否</i>相同说明这一步会落到 LCA 或它上面，不能跳</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>return up[0][u];</code></div><div class="dt">收敛时 u、v 是 LCA 的两个不同儿子，它们的父亲就是答案</div></div></div></figure><div class="ws-why"><b>为什么</b><p id="b202">★ <code>for (int k = K - 1; k &gt;= 0; --k)</code> 必须从大到小：每次跳“跳了还不同”的最大步长，最后必然停在 LCA 下方；从小到大很可能第一步就跨过 LCA，再也回不来，返回的是 LCA 的某个祖先（WA）。</p><p id="b203">判据是“跳完还不同”：相同说明这一步会落到 LCA 或 LCA 之上，不能跳。</p><p id="b204"><code>if (u == v) return u;</code>：深度对齐后两点重合，说明 v 是 u 的祖先，答案就是 v。少了这句，下面会多跳一层，返回 v 的父亲。</p><p id="b205"><code>return up[0][u];</code>：循环收敛时 u、v 深度相同且是 LCA 的两个不同儿子，父亲即答案。</p></div></div><div class="walk-step"><div class="ws-h"><span class="ws-n">4</span>④ 完整程序：输入格式同 P3379</div><p id="b206">四段拼起来：读入 → BFS 建表 → 对齐深度 → 同时上跳。</p><div class="cap" id="b207">倍增求 LCA（输入格式同 P3379：n、m、根，n−1 条边，m 次询问）</div><pre id="b208"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">500005</span>;                  <span class="c">// P3379 的量级：5×10^5 个点</span>
-<span class="k">const</span> <span class="k">int</span> K = <span class="n">20</span>;                      <span class="c">// 2^18 = 262144 &lt;= 5e5 &lt; 2^19，层数到 18，开 20 留余量</span>
-
-<span class="k">int</span> head[N], nxt[N &lt;&lt; <span class="n">1</span>], to[N &lt;&lt; <span class="n">1</span>], ecnt;   <span class="c">// 链式前向星（第 41 节）</span>
-<span class="k">int</span> up[K][N], dep[N];
-
-<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
-    to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt;
-}
-
-<span class="k">void</span> <span class="f">bfs</span>(<span class="k">int</span> root) {
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    q.<span class="f">push</span>(root);
-    dep[root] = <span class="n">1</span>;                     <span class="c">// 根的深度设 1，于是 dep[0] = 0 天然是哨兵</span>
-    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; K; ++k)    <span class="c">// 整行一次算完：2^k = 2^(k-1) + 2^(k-1)</span>
-            up[k][u] = up[k - <span class="n">1</span>][up[k - <span class="n">1</span>][u]];
-        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
-            <span class="k">int</span> v = to[e];
-            <span class="k">if</span> (v == up[<span class="n">0</span>][u]) <span class="k">continue</span>;         <span class="c">// 无向边存了两遍，跳过父亲</span>
-            up[<span class="n">0</span>][v] = u;                        <span class="c">// 儿子的一级祖先就是 u</span>
-            dep[v] = dep[u] + <span class="n">1</span>;
-            q.<span class="f">push</span>(v);
-        }
-    }
-}
-
-<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
-    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);   <span class="c">// 让 u 更深</span>
-    <span class="k">int</span> d = dep[u] - dep[v];
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; K; ++k)        <span class="c">// 深度差按二进制拆开，逐位往上跳</span>
-        <span class="k">if</span> (d &gt;&gt; k &amp; <span class="n">1</span>) u = up[k][u];
-    <span class="k">if</span> (u == v) <span class="k">return</span> u;              <span class="c">// v 本来就是 u 的祖先</span>
-    <span class="k">for</span> (<span class="k">int</span> k = K - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k)   <span class="c">// 从大到小试：跳完还不同就跳</span>
-        <span class="k">if</span> (up[k][u] != up[k][v]) { u = up[k][u]; v = up[k][v]; }
-    <span class="k">return</span> up[<span class="n">0</span>][u];                   <span class="c">// 此时 u、v 是 LCA 的两个儿子</span>
-}
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">int</span> n, m, s;
-    <span class="k">scanf</span>(<span class="s">"%d %d %d"</span>, &amp;n, &amp;m, &amp;s);
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
-        <span class="k">int</span> u, v; <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;u, &amp;v);
-        <span class="f">addEdge</span>(u, v); <span class="f">addEdge</span>(v, u);
-    }
-    <span class="f">bfs</span>(s);
-    <span class="k">while</span> (m--) {
-        <span class="k">int</span> a, b; <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;a, &amp;b);
-        <span class="k">printf</span>(<span class="s">"%d\n"</span>, <span class="f">lca</span>(a, b));
-    }
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="ws-why"><b>为什么</b><p id="b209">复杂度：预处理 O(n log n)，单次询问 O(log n)，总 O((n + m) log n)。预处理约 5×10<sup>5</sup> × 19 = 9.5×10<sup>6</sup> 次赋值；单次询问第一步最多 19 次跳、第二步最多 20 次判断，合计不到 40 次比较，与树有多大完全无关——这就是“把 O(n) 压成 O(log n)”的实际含义：把和规模成正比的部分全部搬到预处理里。</p><p id="b210">数组开成 <code>up[K][N]</code>，K ≈ log<sub>2</sub> n + 1：n = 5×10<sup>5</sup> 时 K 取 20 足够，最高用到第 18 层（2<sup>18</sup> = 262144 ≤ 5×10<sup>5</sup> &lt; 2<sup>19</sup>）。</p><p id="b211">和前面 ST 表卡的关系：ST 表把“长度 2<sup>k</sup> 的区间答案”存在数组段上，这里把“往上 2<sup>k</sup> 步到哪”存在树上的点里；同一个“按 2 的幂预存、按二进制拼”的思路，聚合对象从区间换成了祖先。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b212"><b>看到什么想到它</b>：树上问“两点最近公共祖先”“两点距离”“路径上的边权最值”“第 k 级祖先”，或者看到“n、m 到 5×10<sup>5</sup>、树可能是链”，第一反应就是倍增跳表。</p><p id="b213"><b>复杂度</b>：预处理 O(n log n)，单次询问 O(log n)，空间 O(n log n)。</p><p id="b214"><b>常见的坑</b>：① K 开小一层——n = 5×10<sup>5</sup> 要用到第 18 层，写 <code>K = 18</code> 就越界；② 用递归 DFS 建表，链状树上爆栈；③ 第二步从小到大枚举，跳过了 LCA 再也回不来；④ 漏了“跳过父亲”那一行，父亲被当成儿子压进队列；⑤ 对齐深度前忘了 swap，d 变成负数。</p><div class="tags"><span>模型：倍增（树上跳表）</span><span>O(log n) 单次查询</span><span>坑：第二步从大到小</span><span>坑：K 少开一层</span></div></div></div><div class="box warn"><div class="t" id="b215">这一节的 8 种典型错法（附症状）</div><p id="b216"><b>WA，答案偏小</b>。—— 查询写成 <code>st[k][l]</code> 与 <code>st[k][l + 2^k - 1]</code>，右对齐的那一段没取，区间右半边根本没参与。第二个下标必须是 <code>r - (1 &lt;&lt; k) + 1</code>。</p><p id="b217"><b>WA，答案偏大</b>。—— 把 max 换成 + 或 ×。两段在 len 不是 2 的幂时必然重叠，重叠部分被算了两次。</p><p id="b218"><b>RE，或只有大数据错</b>。—— 建表少了 <code>i + (1 &lt;&lt; k) - 1 &lt;= n</code>，st[k][i] 写到数组外面，踩坏 lg 数组或别的变量。</p><p id="b219"><b>RE，段错误</b>。—— K 开小一层。n = 10<sup>5</sup> 时要用到第 16 层，写 <code>K = 16</code> 就越界；n = 5×10<sup>5</sup> 的 LCA 要用到第 18 层，写 <code>K = 18</code> 同样越界。</p><p id="b220"><b>TLE</b>。—— m = 2×10<sup>6</sup> 还开着 cin/cout 同步、每行用 endl。总量 4×10<sup>6</sup> 次读写，光刷新缓冲区就能吃掉 1 秒以上。</p><p id="b221"><b>WA，全负区间输出 0</b>。—— 把答案初值写成 0 再 max 累加。区间里全是负数时 0 比任何元素都大。正确写法是直接对两个真实元素取 max，不设初值。</p><p id="b222"><b>RE（爆栈）</b>。—— 倍增 LCA 用递归 DFS 建表，遇到链状树（深度 5×10<sup>5</sup>）栈溢出。改用 BFS。</p><p id="b223"><b>WA，LCA 差一层</b>。—— 第二步的循环写成 <code>for (int k = 0; k &lt; K; ++k)</code>。从小到大跳会越过 LCA，返回的是 LCA 的某个祖先。</p></div><div class="reproduce"><div class="rt" id="b224">自己动手复现</div><p id="b225">关掉页面，把 P3865 从空文件敲一遍并提交。</p><p id="b226">改一改 ①：把查询里的 max 换成 +，输入上面的样例，手算 [1,6]：st[2][1] = 9（区间 1–4）、st[2][3] = 7（区间 3–6），相加得 16，而真实和是 27。亲眼看清“重叠”是怎么回事。</p><p id="b227">改一改 ②：删掉 lg 数组，查询里写 <code>int k = (int)log2(r - l + 1);</code>，构造长度 8、16 的询问，看会不会因为浮点误差取到 2 层而不是 3 层。</p><p id="b228">改一改 ③：把 st 声明改成 <code>st[N][K]</code>（两个维度交换），代码逻辑不变，用 2×10<sup>6</sup> 次询问计时对比——差的是缓存命中，不是算法。</p><p id="b229">改一改 ④：把 LCA 代码交到 P3379 上，再把第二步的循环方向改成从小到大，重新提交，看答案错成什么样。</p></div><div class="mathcard"><div class="mt" id="b230">数学补给 · log2、二进制分解与区间覆盖</div><p id="b231">⌊log<sub>2</sub> n⌋ 就是 n 的二进制位数减 1。这个等式说明：<b>倍增的层数，和整数的二进制长度是同一件事</b>。估 K 的时候不用背表，把 n 写成二进制数位数即可。</p><ul><li id="b232">n = 8 = 1000<sub>2</sub>，4 位，⌊log<sub>2</sub> n⌋ = 3，需要 0…3 共 4 层。</li><li id="b233">n = 10<sup>5</sup> = 11000011010100000<sub>2</sub>，17 位，⌊log<sub>2</sub> n⌋ = 16，K 至少 17。</li><li id="b234">n = 5×10<sup>5</sup>：2<sup>18</sup> = 262144 ≤ 5×10<sup>5</sup> &lt; 524288 = 2<sup>19</sup>，故 ⌊log<sub>2</sub> n⌋ = 18，K 至少 19。</li></ul><p id="b235"><b>两段必覆盖的严格论证</b>：设 len = r − l + 1，k = ⌊log<sub>2</sub> len⌋，于是 2<sup>k</sup> ≤ len &lt; 2<sup>k+1</sup>。左段 L = [l, l+2<sup>k</sup>−1]，右段 R = [r−2<sup>k</sup>+1, r]。两段的端点都落在 [l, r] 里，所以 L、R ⊆ [l, r]。若 L ∪ R 有缺口，则 l+2<sup>k</sup>−1 &lt; r−2<sup>k</sup>+1，即 len = r−l+1 &gt; 2<sup>k+1</sup>，与 k 的定义矛盾。所以 L ∪ R = [l, r]，两段至多重叠 2<sup>k+1</sup> − len 个元素。</p><p id="b236"><b>幂等性为什么是必要条件</b>：把运算记作 ⊕。要允许“同一元素被算两次”，必须 a ⊕ a = a（幂等）；要能“劈半合并”，必须有结合律。max、min、gcd、lcm、按位或、按位与都满足这两条；加法、乘法、异或只满足结合律不满足幂等，所以 sum 的区间查询必须用前缀和（第 18 节）或线段树（第 47 节）。</p><p id="b237"><b>空间账</b>：ST 表存 (⌊log<sub>2</sub> n⌋ + 1) × n 个 int。n = 10<sup>5</sup> 时 17 × 10<sup>5</sup> × 4 B = 6.8 MB；lg 数组 0.4 MB。总计 7 MB 出头，洛谷常见的 125 MB 限制下非常宽裕；但 n 涨到 10<sup>6</sup> 就要 20 层、80 MB，这时候要么改用分块（第 57 节），要么改用线段树把空间压回 O(n)。</p><p id="b238"><b>LCA 的运算量</b>：预处理 n log n ≈ 5×10<sup>5</sup> × 19 = 9.5×10<sup>6</sup> 次赋值；单次询问第一步最多 19 次跳、第二步最多 20 次判断，合计不到 40 次比较，与树有多大完全无关。这就是“把 O(n) 压成 O(log n)”的实际含义：<b>把和规模成正比的部分全部搬到预处理里</b>。</p></div><div class="box tip"><div class="t" id="b239">自测：能全部回答再进下一节</div><ul><li id="b240">能默写 lg 数组的递推，并解释为什么 ⌊log<sub>2</sub> i⌋ = ⌊log<sub>2</sub>⌊i/2⌋⌋ + 1。</li><li id="b241">能手算 n = 10<sup>5</sup> 与 n = 5×10<sup>5</sup> 时需要的 K，并说明 st 数组为什么要开 K × (n+1)。</li><li id="b242">能说清 ST 表查询为什么只查两段、为什么允许两段重叠、为什么 sum 不行。</li><li id="b243">能看着样例的 8 个数，把第 0/1/2/3 层全部手写出来。</li><li id="b244">能默写倍增 LCA 的三步：对齐深度、同时上跳、返回父亲，并说清 0 号哨兵的作用。</li><li id="b245">知道倍增 LCA 为什么优先用 BFS 建表而不是递归 DFS。</li><li id="b246">拿到一道“静态区间最值、m 很大”的题，能立刻判断该用 ST 表还是线段树，并说出理由。</li></ul></div><div class="challenge"><div class="ct" id="b247">挑战题 · Balanced Lineup G</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P2880</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P2880" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b248">农夫约翰有 N 头奶牛，每天按固定顺序站成一排，第 i 头奶牛身高为 h<sub>i</sub>。有 Q 次询问，每次给出一个区间 [A, B]，求这段区间里最高牛与最矮牛的身高差。</p><p id="b249">输入：第一行两个整数 N、Q（1 ≤ N ≤ 5×10<sup>4</sup>，1 ≤ Q ≤ 2×10<sup>5</sup>）。接下来 N 行，每行一个整数 h<sub>i</sub>（1 ≤ h<sub>i</sub> ≤ 10<sup>6</sup>）。接下来 Q 行，每行两个整数 A、B（1 ≤ A ≤ B ≤ N）。</p><p id="b250">输出：Q 行，每行一个整数，表示 h<sub>A</sub> 到 h<sub>B</sub> 中的最大值减最小值。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b251">题目只要区间最值，没有任何修改操作——这类题的第一反应应该是 ST 表，而不是线段树。</p><p id="b252">一次询问要两个最值。同一套 st 数组能不能同时存最大和最小？如果不能，要开几个二维数组？</p><p id="b253">答案就是“区间最大值 − 区间最小值”。注意：局部变量的初值、数组的默认值会不会影响 min 的结果？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b254">把 ST 表模板复制两份：mx[k][i] 存区间 [i, i+2^k−1] 的最大值，mn[k][i] 存最小值，两者的建表方式完全一样，只是合并时一个用 max、一个用 min。</p><p id="b255">第 0 层就是原数组，mx[0][i] = mn[0][i] = h[i]。这一步是 min 表唯一能拿到真实值的地方，不能指望全局数组的 0 初值——h<sub>i</sub> ≥ 1，用 0 初始化会让所有 min 都变成 0。</p><p id="b256">每次询问按同样的 k 取出两段：hi = max(mx[k][A], mx[k][B−2^k+1])，lo = min(mn[k][A], mn[k][B−2^k+1])，输出 hi − lo。两段重叠对 max 和 min 都没有影响，所以同一个 k 可以直接用于两张表。</p><p id="b257">复杂度：预处理 O(N log N) ≈ 5×10<sup>4</sup> × 16 = 8×10<sup>5</sup>，Q 次询问每次 4 次取最值，总计不到 10<sup>6</sup> 次运算。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b258">参考代码</div><pre id="b259"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> N = <span class="n">50005</span>;
-<span class="k">const</span> <span class="k">int</span> K = <span class="n">17</span>;                       <span class="c">// 2^15 = 32768 &lt;= 5e4 &lt; 65536，层数最多到 15</span>
-
-<span class="k">int</span> mx[K][N], mn[K][N];
-<span class="k">int</span> lg2v[N];
-
-<span class="k">int</span> <span class="f">main</span>() {
-    <span class="k">int</span> n, q;
-    <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;q);
-
-    lg2v[<span class="n">1</span>] = <span class="n">0</span>;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>; i &lt;= n; ++i) lg2v[i] = lg2v[i &gt;&gt; <span class="n">1</span>] + <span class="n">1</span>;
-
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
-        <span class="k">int</span> x; <span class="k">scanf</span>(<span class="s">"%d"</span>, &amp;x);
-        mx[<span class="n">0</span>][i] = mn[<span class="n">0</span>][i] = x;        <span class="c">// 长度 1 的区间，最大最小都是自己</span>
-    }
-
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; (<span class="n">1</span> &lt;&lt; k) &lt;= n; ++k) {
-        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i + (<span class="n">1</span> &lt;&lt; k) - <span class="n">1</span> &lt;= n; ++i) {
-            <span class="k">int</span> j = i + (<span class="n">1</span> &lt;&lt; (k - <span class="n">1</span>));             <span class="c">// 右半段的左端点</span>
-            mx[k][i] = <span class="k">max</span>(mx[k - <span class="n">1</span>][i], mx[k - <span class="n">1</span>][j]);
-            mn[k][i] = <span class="k">min</span>(mn[k - <span class="n">1</span>][i], mn[k - <span class="n">1</span>][j]);
-        }
-    }
-
-    <span class="k">while</span> (q--) {
-        <span class="k">int</span> a, b;
-        <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;a, &amp;b);
-        <span class="k">int</span> k = lg2v[b - a + <span class="n">1</span>];
-        <span class="k">int</span> hi = <span class="k">max</span>(mx[k][a], mx[k][b - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
-        <span class="k">int</span> lo = <span class="k">min</span>(mn[k][a], mn[k][b - (<span class="n">1</span> &lt;&lt; k) + <span class="n">1</span>]);
-        <span class="k">printf</span>(<span class="s">"%d\n"</span>, hi - lo);         <span class="c">// 身高差，不是和</span>
-    }
-    <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b260">关键片段拆解</div><table class="lines"><thead><tr><th id="b261">片段</th><th id="b262">作用</th></tr></thead><tbody><tr><td id="b263"><code>int mx[K][N], mn[K][N];</code></td><td id="b264">两张表结构完全相同，只有合并运算不同。一次建表顺手把两个都填好，比建两遍各扫一次省一半时间。</td></tr><tr><td id="b265"><code>mx[0][i] = mn[0][i] = x;</code></td><td id="b266">★ 第 0 层必须真的写入。全局数组默认是 0，如果漏了 mn[0][i]，min 会在第 1 层就把 0 卷进去，答案恒等于最大值。</td></tr><tr><td id="b267"><code>(1 &lt;&lt; k) &lt;= n</code></td><td id="b268">层数上限由 n 决定：2<sup>15</sup> = 32768 ≤ 5×10<sup>4</sup>，所以最高建到 k = 15。</td></tr><tr><td id="b269"><code>int j = i + (1 &lt;&lt; (k - 1));</code></td><td id="b270">右半段起点。写成 i + (1 &lt;&lt; k) 会跳过半个区间，写成 i + (1 &lt;&lt; k) - 1 会少覆盖一个元素。</td></tr><tr><td id="b271"><code>int k = lg2v[b - a + 1];</code></td><td id="b272">长度 → 层号。两个查询都复用这个 k，因为 mx、mn 的层划分完全一致。</td></tr><tr><td id="b273"><code>b - (1 &lt;&lt; k) + 1</code></td><td id="b274">右段的起点。与模板一致，+1 不能丢。</td></tr><tr><td id="b275"><code>hi - lo</code></td><td id="b276">题目要的是差。写成 lo - hi 会输出负数；写成 hi + lo 是另一道题。</td></tr></tbody></table><div class="box warn"><div class="t" id="b277">这题最容易错的地方</div><ul><li id="b278">mn 表没有写第 0 层：全局数组的 0 被卷进 min，n 以内的最小值全变 0，输出恒等于最大值，样例就能看出来。</li><li id="b279">K 写成 15：n 到 5×10<sup>4</sup> 时需要第 15 层，数组只有 0…14，越界写 → RE 或答案随机。</li><li id="b280">两张表用了不同的 k：mx 取 lg2v[len]、mn 取 lg2v[len−1]，覆盖区间不同，差值没有意义。</li><li id="b281">把 hi − lo 写成 lo − hi 或 hi + lo：前者三个询问全是负数，后者全错，样例一眼可见，别靠样例蒙。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b282">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b283">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b284">挑战 2 · 货车运输</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip">洛谷 P1967</span><span class="badge diff">提高-/提高</span><a href="https://www.luogu.com.cn/problem/P1967" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b285">A 国有 n 座城市（编号 1..n）和 m 条双向道路，每条道路对车辆有限重 z。有 q 辆货车，第 i 辆要从城市 x 运货到城市 y。问：在「路径上每条边的限重都不小于车载重」的前提下，这辆车最多能运多重的货？也就是求 x 到 y 所有路径中，<b>路径上最小边权的最大值</b>。</p><p id="b286">输入：第一行两个整数 n、m（1 ≤ n &lt; 10<sup>4</sup>，1 ≤ m &lt; 5×10<sup>4</sup>）；接下来 m 行，每行三个整数 x、y、z（0 ≤ z ≤ 10<sup>5</sup>），表示 x 与 y 之间有一条限重 z 的道路，两点之间可能有多条道路。接下来一行一个整数 q（1 ≤ q &lt; 3×10<sup>4</sup>），再往下 q 行，每行两个整数 x、y，表示一次运输。</p><p id="b287">输出：q 行，每行一个整数，表示该次运输的最大载重；若 x 到 y 不连通，输出 −1。</p><p id="b288">样例：4 座城市、(1,2,7)、(2,3,5)、(1,3,3) 三条路。1 到 3 可以走 1-2-3（瓶颈 5）或直接走 1-3（瓶颈 3），取大的 5；4 号城市孤立，任何询问含 4 都输出 −1。</p></div><div class="cap" id="b289">样例</div><div class="csample">输入：
-4 3
-1 2 7
-2 3 5
-1 3 3
-3
-1 3
-3 1
-1 4
-输出：
-5
-5
--1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b290">q 只有 3×10<sup>4</sup>，但 m 有 5×10<sup>4</sup>。先想一个更基本的问题：图里那么多条边，哪些边是<b>永远不可能</b>成为最优路径的一部分的？</p><p id="b291">如果一条边的权值比另一条「同样连通这两堆点」的边小，它就没用。把所有「把两部分连通的最宽的那条边」留下来，剩下的结构是什么？</p><p id="b292">换成一片森林之后，一次询问变成「树上两点路径上的最小边权」。链上求这个、还要 q 次，本节的正课里正好有一张表能让单次询问降到 log 级。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b293">暴力：每次询问跑一次「最大瓶颈路」的 Dijkstra 变体，O(m log n) 一次，q = 3×10<sup>4</sup> 时约 1.5×10<sup>9</sup>，TLE。</p><p id="b294">关键结论：这样的边只可能来自<b>最大生成森林</b>。Kruskal 从大到小加边时，两点在「只保留权值 ≥ X 的边」下连通，当且仅当它们在最大生成森林里也连通。所以最大瓶颈路的瓶颈值 = 生成森林路径上的最小边权。</p><p id="b295">第一步：边按权值降序排，用并查集合并，能合并就把这条边加进森林。O(m log m)，最多留下 n−1 条边。</p><p id="b296">第二步：对森林的每一棵树 BFS，填 dep[v]、up[0][v]（父亲）、mn[0][v]（到父亲这条边的权值）。图可能不连通，所以要对每个没访问过的点都起一次 BFS。</p><p id="b297">第三步：倍增。up[k][v] 是 v 的 2<sup>k</sup> 级祖先，mn[k][v] 是从 v 往上走 2<sup>k</sup> 步经过的最小边权，递推 mn[k][v] = min(mn[k−1][v], mn[k−1][up[k−1][v]])：跳 2<sup>k</sup> 步 = 先跳 2<sup>k−1</sup> 再跳 2<sup>k−1</sup>。</p><p id="b298">询问：先把深的点跳到同一深度（沿途取 min）；两点重合就结束；否则从高位到低位同时往上跳，只要跳完祖先不同就跳并取 min，最后停在 LCA 的两个儿子上，再补上各自到 LCA 的那条边。</p><p id="b299">不连通：并查集根不同，直接 −1。复杂度 O(m log m + (n + q) log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b300">参考代码</div><pre id="b301"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
-<span class="k">using</span> <span class="k">namespace</span> std;
-
-<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">10005</span>, MAXM = <span class="n">50005</span>, LOG = <span class="n">15</span>, INF = <span class="n">1e9</span>;
-<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; } e[MAXM];
-
-<span class="k">int</span> head[MAXN], nxt[MAXN &lt;&lt; <span class="n">1</span>], to[MAXN &lt;&lt; <span class="n">1</span>], wt[MAXN &lt;&lt; <span class="n">1</span>], ecnt = <span class="n">0</span>;
-<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> w) {
-    to[++ecnt] = v; wt[ecnt] = w; nxt[ecnt] = head[u]; head[u] = ecnt;
-}
-
-<span class="k">int</span> fa[MAXN];
-<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) { <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]); }
-
-<span class="k">int</span> up[LOG][MAXN], mn[LOG][MAXN], dep[MAXN];
-<span class="k">bool</span> vis[MAXN];
 
 <span class="k">int</span> <span class="f">main</span>() {
     <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
     <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
     <span class="k">int</span> n, m;
-    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cin</span> &gt;&gt; e[i].u &gt;&gt; e[i].v &gt;&gt; e[i].w;
-
-    <span class="c">// 1) Kruskal 建最大生成森林：只有这些边可能出现在最优路径上</span>
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) fa[i] = i;
-    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) { <span class="k">return</span> a.w &gt; b.w; });
-    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
-        <span class="k">int</span> ru = <span class="f">find</span>(e[i].u), rv = <span class="f">find</span>(e[i].v);
-        <span class="k">if</span> (ru == rv) <span class="k">continue</span>;
-        fa[ru] = rv;
-        <span class="f">addEdge</span>(e[i].u, e[i].v, e[i].w);
-        <span class="f">addEdge</span>(e[i].v, e[i].u, e[i].w);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;bitset&lt;<span class="n">1005</span>&gt;&gt; <span class="f">eq</span>(m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">string</span> s;
+        <span class="k">int</span> rhs;
+        <span class="k">cin</span> &gt;&gt; s &gt;&gt; rhs;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; n; ++j)
+            <span class="k">if</span> (s[j] == <span class="s">'1'</span>) eq[i].<span class="k">set</span>(j);
+        <span class="k">if</span> (rhs) eq[i].<span class="k">set</span>(n);
     }
 
-    <span class="c">// 2) 每棵树 BFS 一遍，填第 0 层：父亲与到父亲的边权</span>
-    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
-    <span class="k">for</span> (<span class="k">int</span> r = <span class="n">1</span>; r &lt;= n; ++r) {
-        <span class="k">if</span> (vis[r]) <span class="k">continue</span>;
-        vis[r] = <span class="k">true</span>; dep[r] = <span class="n">0</span>; up[<span class="n">0</span>][r] = r; mn[<span class="n">0</span>][r] = INF;
-        q.<span class="f">push</span>(r);
-        <span class="k">while</span> (!q.<span class="k">empty</span>()) {
-            <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
-            <span class="k">for</span> (<span class="k">int</span> i = head[u]; i; i = nxt[i]) {
-                <span class="k">int</span> v = to[i];
-                <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
-                vis[v] = <span class="k">true</span>; dep[v] = dep[u] + <span class="n">1</span>;
-                up[<span class="n">0</span>][v] = u; mn[<span class="n">0</span>][v] = wt[i];
-                q.<span class="f">push</span>(v);
-            }
+    <span class="k">int</span> max_used = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; n; ++c) {
+        <span class="k">int</span> r = c;
+        <span class="k">while</span> (r &lt; m &amp;&amp; !eq[r][c]) ++r;
+        <span class="k">if</span> (r == m) {
+            <span class="k">cout</span> &lt;&lt; <span class="s">"Cannot Determine\n"</span>;
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+        max_used = <span class="k">max</span>(max_used, r);
+        <span class="k">if</span> (r != c) <span class="k">swap</span>(eq[c], eq[r]);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">if</span> (i != c &amp;&amp; eq[i][c]) eq[i] ^= eq[c];
         }
     }
 
-    <span class="c">// 3) 倍增表：2^k 级祖先 + 这一段路径上的最小边权</span>
-    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; LOG; ++k)
-        <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v) {
-            up[k][v] = up[k - <span class="n">1</span>][up[k - <span class="n">1</span>][v]];
-            mn[k][v] = <span class="k">min</span>(mn[k - <span class="n">1</span>][v], mn[k - <span class="n">1</span>][up[k - <span class="n">1</span>][v]]);
-        }
-
-    <span class="k">int</span> Q;
-    <span class="k">cin</span> &gt;&gt; Q;
-    <span class="k">while</span> (Q--) {
-        <span class="k">int</span> u, v;
-        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
-        <span class="k">if</span> (<span class="f">find</span>(u) != <span class="f">find</span>(v)) { <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>; <span class="k">continue</span>; }
-        <span class="k">int</span> ans = INF;
-        <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);
-        <span class="k">int</span> diff = dep[u] - dep[v];
-        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; LOG; ++k)
-            <span class="k">if</span> (diff &gt;&gt; k &amp; <span class="n">1</span>) { ans = <span class="k">min</span>(ans, mn[k][u]); u = up[k][u]; }
-        <span class="k">if</span> (u == v) { <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>; <span class="k">continue</span>; }
-        <span class="k">for</span> (<span class="k">int</span> k = LOG - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k)
-            <span class="k">if</span> (up[k][u] != up[k][v]) {
-                ans = <span class="k">min</span>(ans, <span class="k">min</span>(mn[k][u], mn[k][v]));
-                u = up[k][u]; v = up[k][v];
-            }
-        ans = <span class="k">min</span>(ans, <span class="k">min</span>(mn[<span class="n">0</span>][u], mn[<span class="n">0</span>][v]));   <span class="c">// 补最后一条边，跳到 LCA</span>
-        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">cout</span> &lt;&lt; (max_used + <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; n; ++c) {
+        <span class="k">cout</span> &lt;&lt; (eq[c][n] ? <span class="s">"?y7M#"</span> : <span class="s">"Earth"</span>) &lt;&lt; <span class="s">'\n'</span>;
     }
     <span class="k">return</span> <span class="n">0</span>;
-}</code></pre><div class="cap" id="b302">关键片段拆解</div><table class="lines"><thead><tr><th id="b303">片段</th><th id="b304">作用</th></tr></thead><tbody><tr><td id="b305"><code>sort(e + 1, e + m + 1, ... a.w &gt; b.w)</code></td><td id="b306">★ 要的是「最小边尽量大」，所以按权值从大到小加边。写反就成了最小生成树，答案系统性偏小。</td></tr><tr><td id="b307"><code>if (ru == rv) continue; ... addEdge(...)</code></td><td id="b308">Kruskal：把 m 条边的图压成森林，后续才能用树上工具。</td></tr><tr><td id="b309"><code>mn[k][v] = min(mn[k-1][v], mn[k-1][up[k-1][v]])</code></td><td id="b310">倍增的核心：跳 2<sup>k</sup> 步拆成两段 2<sup>k−1</sup> 步，最小值照样可以这样合并。</td></tr><tr><td id="b311"><code>for (int r = 1; r &lt;= n; ++r) { if (vis[r]) continue; ... }</code></td><td id="b312">图可能不连通：每棵树的根都要起一次 BFS，否则另一棵树的 up/mn 全是 0。</td></tr><tr><td id="b313"><code>for (int k = 0; k &lt; LOG; ++k) if (diff &gt;&gt; k &amp; 1)</code></td><td id="b314">先对齐深度。二进制拆分保证每个点只跳 O(log n) 次。</td></tr><tr><td id="b315"><code>ans = min(ans, min(mn[0][u], mn[0][v]));</code></td><td id="b316">★ 最后补的那一跳：两点还差一步就到 LCA，忘了它答案会偏大。</td></tr></tbody></table><div class="box warn"><div class="t" id="b317">这题最容易错的地方</div><ul><li id="b318">按权值升序排序（写成了最小生成树）：答案是 WA 而不是 RE，纠错时先看这一行。</li><li id="b319">倍增结束后忘了补 mn[0][u]、mn[0][v]：路径上最深的那条边没被统计，答案偏大。</li><li id="b320">只从 1 号点开始建表：图不连通时其他树的 up/mn 全是 0，答案变 0。</li><li id="b321">LOG 开小：n &lt; 10<sup>4</sup> 需要 2<sup>14</sup> &gt; 10<sup>4</sup>，所以 LOG 至少 15，数组下标 0..14。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b322">延伸阅读 / 参考</div><ul><li id="b323">《算法竞赛入门笔记》倍增与 RMQ 章节</li><li id="b324">《算法竞赛进阶指南》0x21 树与图的遍历：倍增求 LCA</li><li id="b325">《算法竞赛试炼场：洛谷300题精析》P3865、P2880 两题的精析</li><li id="b326">《算法竞赛黄金法则：提高算法和思考力的77项技巧》第 44 条：把 2 的幂当作步长的单位</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把“走 2^k 步”预先存下来，任意步数就能拆成二进制去拼。本节用这一招做 O(1) 的静态区间最值（ST 表），以及 O(log n) 的树上 LCA，并给出 lg 数组、st 递推、up 跳表三张必须背下来的表。</div><nav class="rt-body"><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 查一次询问，怎么知道该用哪一层</a><a class="rt-i lv1" href="#b53" data-t="b53">推导 · m 很大时，区间最值还能不能只查一次表</a><a class="rt-i lv1" href="#b100" data-t="b100">落地 · m 到两百万次的静态区间最大值</a><a class="rt-i lv1" href="#b146" data-t="b146">推导 · 沿树往上走，也能按 2 的幂跳吗</a><a class="rt-i lv1" href="#b181" data-t="b181">落地 · 用法 · 倍增求 LCA：把“往上走”也拆成 2 的幂</a><a class="rt-i lv2" href="#b215" data-t="b215">这一节的 8 种典型错法（附症状）</a><a class="rt-i lv2" href="#b224" data-t="b224">自己动手复现</a><a class="rt-i lv1" href="#b230" data-t="b230">数学补给 · log2、二进制分解与区间覆盖</a><a class="rt-i lv2" href="#b239" data-t="b239">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b247" data-t="b247">挑战题 · Balanced Lineup G</a><a class="rt-i lv1" href="#b284" data-t="b284">挑战 2 · 货车运输</a><a class="rt-i lv2" href="#b322" data-t="b322">延伸阅读 / 参考</a></nav></aside>
-<div class="nav"><a href="52.html">← 52 KMP 与字符串匹配</a><a href="54.html">54 二分图与匈牙利算法 →</a></div>
+}</code></pre><div class="cap" id="b189">关键片段拆解</div><table class="lines"><thead><tr><th id="b190">片段</th><th id="b191">作用</th></tr></thead><tbody><tr><td id="b192"><code>while (r &lt; m &amp;&amp; !eq[r][c]) ++r;</code></td><td id="b193">按编号从小到大找首个可用主元行，保证不引入多余的后方记录</td></tr><tr><td id="b194"><code>max_used = max(max_used, r);</code></td><td id="b195">维护使前 c+1 列线性无关所需的最大原始记录下标</td></tr><tr><td id="b196"><code>if (i != c &amp;&amp; eq[i][c]) eq[i] ^= eq[c];</code></td><td id="b197">bitset 整行按位异或，将单步消元常数压缩 64 倍</td></tr></tbody></table><div class="box warn"><div class="t" id="b198">这题最容易错的地方</div><ul><li id="b199">把 bitset 大小开成 1000 而漏掉存放右端常数的第 N 位（需要至少 1001 位）。</li><li id="b200">输出 1 对应的字符串 <code>?y7M#</code> 或 0 对应的 <code>Earth</code> 拼写错误，或忘记将 0-indexed 的 max_used 加 1。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b201">延伸阅读 / 参考</div><ul><li id="b202">OI Wiki · 高斯消元 / 矩阵求逆 / 行列式</li><li id="b203">《算法竞赛进阶指南》线性代数章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">以初等行变换为主线，打通实数高斯-约旦消元、任意模数辗转相除行列式、质数模矩阵求逆与 bitset 异或消元。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 高斯-约旦消元：把增广矩阵直接化为行最简形</a><a class="rt-i lv1" href="#b23" data-t="b23">推导 · 高斯消元的核心推导：列主元稳定性与解系三分判定</a><a class="rt-i lv1" href="#b34" data-t="b34">落地 · 高斯-约旦消元落地：求解实数线性方程组</a><a class="rt-i lv1" href="#b52" data-t="b52">说明 · 任意模数行列式求值：用辗转相除绕开逆元限制</a><a class="rt-i lv1" href="#b74" data-t="b74">推导 · 任意模数行列式的复杂度证明：为什么是 O(n³ + n² log p) 而非 O(n³ log p)</a><a class="rt-i lv1" href="#b84" data-t="b84">落地 · 用法 · 任意模数行列式求值落地</a><a class="rt-i lv1" href="#b97" data-t="b97">说明 · 矩阵求逆与异或高斯消元：同一骨架在不同代数域的扩展</a><a class="rt-i lv1" href="#b112" data-t="b112">推导 · 增广矩阵 [A | I] 求逆的代数证明</a><a class="rt-i lv1" href="#b122" data-t="b122">落地 · 用法 · 质数模矩阵求逆落地</a><a class="rt-i lv2" href="#b136" data-t="b136">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b141" data-t="b141">自己动手复现</a><a class="rt-i lv1" href="#b144" data-t="b144">数学补给 · 数学补给：行变换复杂度、带宽压缩与溢出估算</a><a class="rt-i lv2" href="#b148" data-t="b148">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b152" data-t="b152">挑战题 · [SDOI2006] 线性方程组</a><a class="rt-i lv1" href="#b177" data-t="b177">挑战 2 · [SDOI2010] 外星千足虫</a><a class="rt-i lv2" href="#b201" data-t="b201">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="52.html">← 52 置换群、Burnside 引理与 Pólya 定理</a><a href="54.html">54 线性基 →</a></div>
 <footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
 转载请注明出处；模板代码可直接用于比赛</footer>
 </div>

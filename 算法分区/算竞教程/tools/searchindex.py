@@ -15,16 +15,18 @@ from html.parser import HTMLParser
 VOID = {"br", "img", "hr", "input", "meta", "link", "col", "area", "base",
         "embed", "source", "track", "wbr", "param", "keygen"}
 
-ANCHOR_TAGS = {"p", "li", "td", "th", "pre", "h2", "h3", "h4", "blockquote"}
+ANCHOR_TAGS = {"p", "li", "td", "th", "pre", "h2", "h3", "h4", "blockquote", "figcaption"}
 ANCHOR_DIV_CLASS = {"quote", "sh", "fh", "ct", "cap", "rt", "t", "io", "sig",
-                                        "pn", "mt", "tt"}
+                    "pn", "mt", "tt", "sub", "ws-h", "tags", "pintro"}
+ANCHOR_INLINE_CLASS = {"pn", "ptt", "itl", "dtl", "wtl",
+                       "ochip", "icover", "dcover", "cover", "dt", "ptitle", "pwhy"}
 HEADING_TAGS = {"h2", "h3", "h4"}
-HEADING_DIV_CLASS = {"sh", "fh", "ct", "t"}
+HEADING_DIV_CLASS = {"sh", "fh", "ct", "t", "mt", "tt"}
 
 # 右侧「本节目录」用：标签/类名 -> 层级
 OUTLINE_TAGS = {"h2": 1, "h3": 2, "h4": 3}
 OUTLINE_CLASS = {"pn": 1, "ct": 1, "mt": 1, "tt": 1, "ptt": 1,
-                 "dtl": 1, "wtl": 1,
+                 "itl": 1, "dtl": 1, "wtl": 1,
                  "fh": 2, "sh": 2, "t": 2, "rt": 2}
 OUTLINE_SKIP_PREFIX = ("挑战 2 · 难度",)
 OUTLINE_SKIP_TEXT = {"注意", "这题最容易错的地方", "引导性提示（先只看这里）",
@@ -131,7 +133,7 @@ class _Scanner(HTMLParser):
         if tag == "div":
             return bool(_classes(attrs) & ANCHOR_DIV_CLASS)
         if tag in ("span", "b"):
-            return bool(_classes(attrs) & {"pn", "ptt", "dtl", "wtl"})
+            return bool(_classes(attrs) & ANCHOR_INLINE_CLASS)
         return False
 
     def _finish(self):
@@ -143,17 +145,32 @@ class _Scanner(HTMLParser):
         cap = MAX_CODE if ent["k"] == "pre" else MAX_PROSE
         if len(txt) > cap:
             txt = txt[:cap] + "…"
+        cls = set(ent.get("cls") or [])
         # 章节目录用的标题（哪怕是「思路」这种两字标题）不按长度剔除
         is_outline = ent["k"] in HEADING_TAGS or (
-            ent["k"] in ("div", "span") and set(ent.get("cls") or []) & set(OUTLINE_CLASS))
+            ent["k"] in ("div", "span", "b") and bool(cls & set(OUTLINE_CLASS)))
         if len(txt) < MIN_LEN and not is_outline:
             self.entries.pop()
             return
         ent["t"] = txt
+        new_h = None
         if ent["k"] in HEADING_TAGS:
-            self.heading = txt
-        elif ent["k"] == "div" and set(ent.get("cls") or []) & HEADING_DIV_CLASS:
-            self.heading = txt
+            new_h = txt
+        elif ent["k"] == "div" and (cls & HEADING_DIV_CLASS):
+            if txt not in OUTLINE_SKIP_TEXT and not txt.startswith(OUTLINE_SKIP_PREFIX):
+                new_h = txt
+        elif ent["k"] in ("span", "b"):
+            if "itl" in cls:
+                new_h = "说明 · " + txt
+            elif "dtl" in cls:
+                new_h = "推导 · " + txt
+            elif "wtl" in cls:
+                new_h = "落地 · " + txt
+            elif "ptt" in cls or "pn" in cls:
+                new_h = txt
+        if new_h is not None:
+            self.heading = new_h
+            ent["h"] = new_h
 
 
 def outline_of(entries):
@@ -170,7 +187,9 @@ def outline_of(entries):
             continue
         t = e["t"]
         cls = set(e.get("cls") or [])
-        if "dtl" in cls:
+        if "itl" in cls:
+            t = "说明 · " + t
+        elif "dtl" in cls:
             t = "推导 · " + t
         elif "wtl" in cls:
             t = "落地 · " + t

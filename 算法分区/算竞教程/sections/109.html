@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>树套树与动态区间第 k 小 · 算竞教程</title>
+<meta name="description" content="掌握线段树套平衡树、树状数组套权值线段树、替罪羊树套权值线段树与权值线段树套区间线段树四类核心嵌套架构。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="109" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 109 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>109 · 树套树与动态区间第 k 小</h1><div class="sub" id="b0">掌握线段树套平衡树、树状数组套权值线段树、替罪羊树套权值线段树与权值线段树套区间线段树四类核心嵌套架构。</div><div class="meta"><span class="badge diff">省选</span><span>预计 85 分钟</span><span>树套树</span><span>动态第k小</span><span>线段树套平衡树</span></div><p id="b1">静态主席树无法高效应对单点修改，因为改一个位置会使后续 <code>O(n)</code> 棵前缀树失效。<b>树套树（Tree in Tree）</b>通过「外层按一维划分、每个外层节点挂一棵内层树」把修改范围压到 <code>O(log n)</code>。本节按三类核心嵌套架构依次展开：① <b>线段树套平衡树</b>（全功能二逼平衡树）；② <b>树状数组套动态开点权值线段树</b>（<code>O(log² n)</code> 动态第 k 小）；③ <b>替罪羊树套权值线段树</b>（支持任意位置动态插入）。</p><div class="quote" id="b2">树套树的本质是二维分治嵌套：外层把区间拆成 O(log n) 个块，内层在每个块里用平衡树或权值线段树回答 O(log n) 级查询，把单次时空控制在 O(log² n) 到 O(log³ n)。</div><figure class="dia dia-steps"><figcaption id="b3">按题目操作选择四类主流树套树的决策链</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>查区间排名/前驱/后继 + 单点改 → 线段树套平衡树</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>纯动态区间第 k 小 / 逆序对 → 树状数组套权值线段树</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>支持任意位置插入改变下标 → 替罪羊树套权值线段树</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>区间整体加一个数 + 查第 k 大 → 权值线段树套区间线段树</span></div></div></figure><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b4">树套树与线段树套平衡树：二维嵌套动态结构</b><span class="icover" id="b5">覆盖：线段树套平衡树结构 / 外层嵌套原理图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b6">外层建一棵维护序列下标 <code>[1, n]</code> 的普通线段树，每个线段树节点 <code>p</code> 仅保存一个整数根指针 <code>rt[p]</code>，指向一棵维护 <code>a[l..r]</code> 权值集合的内层平衡树（推荐 FHQ-Treap）；所有内层树共享同一套静态节点池。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">单点修改 <code>a[pos]</code>：沿根到叶删除旧值、插入新值各 <code>⌈log₂n⌉ + 1</code> 次，耗时 <code>O(log² n)</code>；</li><li id="b8">查询区间 <code>[l, r]</code> 的排名、前驱、后继：汇总 <code>O(log n)</code> 棵内层平衡树答案，单次 <code>O(log² n)</code>；</li><li id="b9">查询区间第 <code>k</code> 小：外层二分答案 + 调用查排名，单次 <code>O(log³ n)</code>；活跃总节点数守恒为 <code>O(n log n)</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">外层线段树联动内层平衡树骨架</div><pre id="b11"><code><span class="c">// 外层线段树单点修改骨架：每层内层平衡树删旧插新</span>
+<span class="k">void</span> <span class="f">seg_modify</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> old_v, <span class="k">int</span> new_v) {
+    <span class="f">treap_del</span>(rt[p], old_v);
+    <span class="f">treap_ins</span>(rt[p], new_v);
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">seg_modify</span>(p &lt;&lt; <span class="n">1</span>, l, mid, pos, old_v, new_v);
+    <span class="k">else</span>            <span class="f">seg_modify</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, old_v, new_v);
+}</code></pre><figure class="dia dia-btree"><figcaption id="b12">外层区间线段树 [1,4] 的每个节点内部各挂一棵平衡树（或权值线段树）</figcaption><svg class="btree" viewBox="0 0 408 326" width="408" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M204.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M204.0 48.0 L306.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M306.0 140.0 L357.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="171.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="38.0" text-anchor="middle">[1,4]→T1</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">[1,2]→T2</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">[1,1]→{5}</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">[2,2]→{2}</text><rect class="bt-box" x="273.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="306.0" y="130.0" text-anchor="middle">[3,4]→T3</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">[3,3]→{8}</text><rect class="bt-box" x="324.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="357.0" y="222.0" text-anchor="middle">[4,4]→{3}</text></svg><div class="dnote">每个元素仅在从根到叶子的 ⌈log₂n⌉+1 棵内层树中各出现 1 次，总空间严格 O(n log n)。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b13"><div class="tq">在「线段树套平衡树」中，为什么单点修改的空间复杂度是 <code>O(n log n)</code>，而「树状数组套动态开点权值线段树」的空间复杂度却是 <code>O((n + m) log² n)</code>？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为平衡树删除旧值时可以回收或仅维护当前活跃的 <code>n</code> 个元素，而动态开点权值线段树每次修改会在 <code>O(log n)</code> 棵树里各自新开一条 <code>O(log V)</code> 的链。理由：线段树套平衡树中每个数组位置永远只在根到叶子的 <code>O(log n)</code> 棵平衡树里各占 1 个节点，删旧插新后活跃节点总数守恒为 <code>O(n log n)</code>（若加内存回收池，<code>m</code> 次修改零净增空间）；而树状数组套权值线段树每次修改要给 <code>O(log n)</code> 棵权值树各加减 1，若该权值路径未开过点就必须新开 <code>O(log V)</code> 个节点，累积 <code>m</code> 次修改最坏达到 <code>O((n + m) log n log V)</code>。常见错路：按主席树的 25 倍去开树状数组套权值线段树的节点池，结果直接越界 RE。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b14">静态主席树为何改不动单点？不同「外层 × 内层」如何权衡？</b><span class="dcover" id="b15">覆盖：树套树设计推导 / 四类嵌套与整体二分选型</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b16">问题：静态前缀主席树改 1 个位置要改后面 <code>O(n)</code> 棵前缀树。怎样把单点修改波及的树个数压到 <code>O(log n)</code>，并针对不同查询选出最优内层结构？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b17">第一步：用树状数组 / 线段树替代朴素前缀和</span></div><p id="b18">朴素前缀和改 1 点波及 <code>O(n)</code> 项，而树状数组（<code>lowbit</code> 拆解）与线段树把单点修改压缩到 <code>O(log n)</code> 个节点，且仍能用 <code>O(log n)</code> 个节点拼出任意区间。把外层前缀换成树状数组或线段树，每个节点挂内层权值结构，单点修改立刻降为 <code>O(log² n)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b19">验证：对 <code>n = 5×10⁴</code>，每个元素最多进入 17 棵内层平衡树，总节点仅 <code>8.5×10⁵</code>（不到 25 MB）。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b20">第二步：内层平衡树 vs 内层权值线段树 vs 整体二分</span></div><p id="b21">内层用平衡树可 O(log² n) 查排名/前驱/后继，但因各平衡树拓扑不同，查第 k 小只能外层二分答案（<code>O(log³ n)</code>）；内层改用共享值域划分的<b>动态开点权值线段树</b>后，可把 <code>O(log n)</code> 棵加树与减树同步向下二分，把动态第 k 小压回严格 <code>O(log² n)</code>。</p><figure class="dia dia-compare"><figcaption id="b22">三种动态区间第 k 小主流方案横向对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">树套树（在线，O(log²n) ~ O(log³n)）</div><ul><li id="b23">线段树套平衡树：全功能（排名/k小/前驱后继），空间 O(n log n)</li><li id="b24">树状数组套权值线段树：动态第 k 小严格 O(log² n)，空间 O((n+m) log² n)</li><li id="b25">替罪羊树套权值线段树：额外支持任意位置插入元素</li></ul></div><div class="dcmp r"><div class="dcmp-h">整体二分（离线，O((n+m) log²n)）</div><ul><li id="b26">把所有修改与询问按值域一起分治，只需 1 棵一维树状数组</li><li id="b27">空间仅 O(n + m)，常数极小，代码极短</li><li id="b28">致命限制：不支持强制在线加密，且不便直接求前驱后继</li></ul></div></div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b29">验证：离线纯动态第 k 小优先整体二分；强制在线或需前驱/后继/动态插点时，树套树是通解。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b30">结论：树套树选型口诀——查前驱后继选「线段树套平衡树」；在线动态第 k 小选「树状数组套权值线段树」；动态插点选「替罪羊树套权值线段树」；区间加集合选「权值线段树套区间线段树」。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b31"><div class="tq">线段树套平衡树查第 <code>k</code> 小时，二分的边界 <code>[lo, hi]</code> 应该如何选取？为什么不能用「排名 == k」直接结束二分？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：二分边界应取题目值域 <code>[0, 10⁸]</code>（或所有出现值的最小到最大值），且必须求「严格小于 <code>mid</code> 的个数 ≤ <code>k - 1</code> 的最大 <code>mid</code>」，不能见到 <code>rank == k</code> 就返回。理由：区间内可能存在重复元素，也可能某个试探值 <code>mid</code> 根本不在区间内；例如区间 <code>{2, 2, 7}</code> 查第 2 小，值为 <code>2</code>、<code>3</code>、<code>4</code> 时「小于它的个数」分别对应 <code>0</code>、<code>2</code>、<code>2</code>，其中 <code>2</code> 的排名是 1（小于它的有 0 个），而 <code>3</code> 并不在序列里。只有找满足 <code>count(&lt; mid) &lt; k</code> 的最大整数 <code>mid</code>，才能精确锁定第 <code>k</code> 小的实际值 2。常见错路：找到 <code>rank(mid) == k</code> 就直接返回 <code>mid</code>，结果输出了根本不存在于序列里的空档数。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b32">线段树套平衡树（二逼平衡树）：全功能动态区间维护</b><span class="cover" id="b33">覆盖：线段树套平衡树 / 洛谷 P3380</span></div><div class="walk-req"><b>需求</b><p id="b34">对应题目：<a href="https://www.luogu.com.cn/problem/P3380" target="_blank" rel="noopener">洛谷 P3380 【模板】树套树（二逼平衡树）</a> <span class="badge diff">省选/NOI-</span> —— 维护长 <code>n ≤ 5×10⁴</code> 序列（值 <code>[0, 10⁸]</code>），在线支持 <code>m ≤ 5×10⁴</code> 次操作：区间查排名、区间第 k 小、单点修改、区间严格前驱与后继（不存在输出 <code>±2147483647</code>）。</p></div><div class="walk-step"><div class="ws-h" id="b35"><span class="ws-n">1</span> ① 内层 FHQ-Treap 只读查询函数</div><p id="b36">内层 <code>treap_less</code>、<code>treap_pre</code>、<code>treap_nxt</code> 全用非递归 <code>while</code> 循环实现，外层线段树分别求累加和、<code>max</code> 与 <code>min</code>。</p><div class="cap" id="b37">内层只读统计与前驱</div><pre id="b38"><code><span class="k">int</span> <span class="f">treap_less</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (val[u] &lt; k) { res += sz[ls[u]] + <span class="n">1</span>; u = rs[u]; }
+        <span class="k">else</span> u = ls[u];
+    }
+    <span class="k">return</span> res;
+}
+<span class="k">int</span> <span class="f">treap_pre</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> ans = -INF_VAL;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (val[u] &lt; k) { ans = val[u]; u = rs[u]; }
+        <span class="k">else</span> u = ls[u];
+    }
+    <span class="k">return</span> ans;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b39">只读查询不触发 <code>split/merge</code>，常数比分裂写法快 3 倍以上。</p></div></div><div class="walk-step"><div class="ws-h" id="b40"><span class="ws-n">2</span> ② 二分答案查区间第 k 小与单点改边界</div><p id="b41">第 <code>k</code> 小等价于满足 <code>seg_less(1, 1, n, l, r, mid) &lt; k</code> 的最大整数 <code>mid ∈ [0, 10⁸]</code>；修改时严格只删 1 个 <code>old_v</code> 并同步更新 <code>a[pos] = new_v</code>。</p><div class="cap" id="b42">二分查找区间第 k 小</div><pre id="b43"><code><span class="k">int</span> lo = <span class="n">0</span>, hi = <span class="n">100000000</span>, ans = <span class="n">0</span>;
+<span class="k">while</span> (lo &lt;= hi) {
+    <span class="k">int</span> mid = lo + ((hi - lo) &gt;&gt; <span class="n">1</span>);
+    <span class="k">if</span> (<span class="f">seg_less</span>(<span class="n">1</span>, <span class="n">1</span>, n, l, r, mid) &lt; k) { ans = mid; lo = mid + <span class="n">1</span>; }
+    <span class="k">else</span> hi = mid - <span class="n">1</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b44">用 <code>lo + ((hi - lo) &gt;&gt; 1)</code> 防大边界相加溢出；若允许负数只需下调 <code>lo</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b45"><span class="ws-n">3</span> ③ 完整可编译程序（P3380）</div><p id="b46">汇总建树、单点修改与五类查询，<code>n, m = 5×10⁴</code> 开 <code>2×10⁶</code> 节点约占 40 MB。</p><div class="cap" id="b47">洛谷 P3380 完整代码</div><pre id="b48"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">50005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXNODE = <span class="n">2000005</span>;
+<span class="k">const</span> <span class="k">int</span> INF_VAL = <span class="n">2147483647</span>;
+
+<span class="k">int</span> n, m, tot;
+<span class="k">int</span> a[MAXN], rt[MAXN &lt;&lt; <span class="n">2</span>];
+<span class="k">int</span> ls[MAXNODE], rs[MAXNODE], val[MAXNODE], sz[MAXNODE];
+<span class="k">unsigned</span> <span class="k">int</span> pri[MAXNODE];
+mt19937 <span class="f">rng</span>(<span class="n">2026075</span>);
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) { sz[u] = sz[ls[u]] + sz[rs[u]] + <span class="n">1</span>; }
+
+<span class="k">int</span> <span class="f">new_node</span>(<span class="k">int</span> v) {
+    <span class="k">int</span> u = ++tot;
+    val[u] = v; pri[u] = <span class="f">rng</span>(); sz[u] = <span class="n">1</span>;
+    ls[u] = rs[u] = <span class="n">0</span>;
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> &amp;x, <span class="k">int</span> &amp;y) {
+    <span class="k">if</span> (!u) { x = y = <span class="n">0</span>; <span class="k">return</span>; }
+    <span class="k">if</span> (val[u] &lt;= k) {
+        x = u;
+        <span class="f">split</span>(rs[u], k, rs[u], y);
+        <span class="f">pushup</span>(x);
+    } <span class="k">else</span> {
+        y = u;
+        <span class="f">split</span>(ls[u], k, x, ls[u]);
+        <span class="f">pushup</span>(y);
+    }
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">if</span> (!x || !y) <span class="k">return</span> x | y;
+    <span class="k">if</span> (pri[x] &lt; pri[y]) {
+        rs[x] = <span class="f">merge_tree</span>(rs[x], y);
+        <span class="f">pushup</span>(x);
+        <span class="k">return</span> x;
+    } <span class="k">else</span> {
+        ls[y] = <span class="f">merge_tree</span>(x, ls[y]);
+        <span class="f">pushup</span>(y);
+        <span class="k">return</span> y;
+    }
+}
+
+<span class="k">void</span> <span class="f">treap_ins</span>(<span class="k">int</span> &amp;root, <span class="k">int</span> v) {
+    <span class="k">int</span> x, y;
+    <span class="f">split</span>(root, v, x, y);
+    root = <span class="f">merge_tree</span>(<span class="f">merge_tree</span>(x, <span class="f">new_node</span>(v)), y);
+}
+
+<span class="k">void</span> <span class="f">treap_del</span>(<span class="k">int</span> &amp;root, <span class="k">int</span> v) {
+    <span class="k">int</span> x, y, z;
+    <span class="f">split</span>(root, v, x, z);
+    <span class="f">split</span>(x, v - <span class="n">1</span>, x, y);
+    <span class="k">if</span> (y) y = <span class="f">merge_tree</span>(ls[y], rs[y]);
+    root = <span class="f">merge_tree</span>(<span class="f">merge_tree</span>(x, y), z);
+}
+
+<span class="k">int</span> <span class="f">treap_less</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (val[u] &lt; k) { res += sz[ls[u]] + <span class="n">1</span>; u = rs[u]; }
+        <span class="k">else</span> u = ls[u];
+    }
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">treap_pre</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> ans = -INF_VAL;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (val[u] &lt; k) { ans = val[u]; u = rs[u]; }
+        <span class="k">else</span> u = ls[u];
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">int</span> <span class="f">treap_nxt</span>(<span class="k">int</span> u, <span class="k">int</span> k) {
+    <span class="k">int</span> ans = INF_VAL;
+    <span class="k">while</span> (u) {
+        <span class="k">if</span> (val[u] &gt; k) { ans = val[u]; u = ls[u]; }
+        <span class="k">else</span> u = rs[u];
+    }
+    <span class="k">return</span> ans;
+}
+
+<span class="k">void</span> <span class="f">build</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) <span class="f">treap_ins</span>(rt[p], a[i]);
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">build</span>(p &lt;&lt; <span class="n">1</span>, l, mid);
+    <span class="f">build</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r);
+}
+
+<span class="k">void</span> <span class="f">seg_modify</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> old_v, <span class="k">int</span> new_v) {
+    <span class="f">treap_del</span>(rt[p], old_v);
+    <span class="f">treap_ins</span>(rt[p], new_v);
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">seg_modify</span>(p &lt;&lt; <span class="n">1</span>, l, mid, pos, old_v, new_v);
+    <span class="k">else</span> <span class="f">seg_modify</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, old_v, new_v);
+}
+
+<span class="k">int</span> <span class="f">seg_less</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">int</span> k) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> <span class="f">treap_less</span>(rt[p], k);
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, res = <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= mid) res += <span class="f">seg_less</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, k);
+    <span class="k">if</span> (qr &gt; mid) res += <span class="f">seg_less</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, k);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">seg_pre</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">int</span> k) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> <span class="f">treap_pre</span>(rt[p], k);
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, res = -INF_VAL;
+    <span class="k">if</span> (ql &lt;= mid) res = <span class="k">max</span>(res, <span class="f">seg_pre</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, k));
+    <span class="k">if</span> (qr &gt; mid) res = <span class="k">max</span>(res, <span class="f">seg_pre</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, k));
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">seg_nxt</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">int</span> k) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> <span class="f">treap_nxt</span>(rt[p], k);
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, res = INF_VAL;
+    <span class="k">if</span> (ql &lt;= mid) res = <span class="k">min</span>(res, <span class="f">seg_nxt</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, k));
+    <span class="k">if</span> (qr &gt; mid) res = <span class="k">min</span>(res, <span class="f">seg_nxt</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, k));
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="f">build</span>(<span class="n">1</span>, <span class="n">1</span>, n);
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> l, r, k;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
+            <span class="k">cout</span> &lt;&lt; <span class="f">seg_less</span>(<span class="n">1</span>, <span class="n">1</span>, n, l, r, k) + <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">int</span> l, r, k;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
+            <span class="k">int</span> lo = <span class="n">0</span>, hi = <span class="n">100000000</span>, ans = <span class="n">0</span>;
+            <span class="k">while</span> (lo &lt;= hi) {
+                <span class="k">int</span> mid = lo + ((hi - lo) &gt;&gt; <span class="n">1</span>);
+                <span class="k">if</span> (<span class="f">seg_less</span>(<span class="n">1</span>, <span class="n">1</span>, n, l, r, mid) &lt; k) {
+                    ans = mid;
+                    lo = mid + <span class="n">1</span>;
+                } <span class="k">else</span> {
+                    hi = mid - <span class="n">1</span>;
+                }
+            }
+            <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">3</span>) {
+            <span class="k">int</span> pos, k;
+            <span class="k">cin</span> &gt;&gt; pos &gt;&gt; k;
+            <span class="k">if</span> (a[pos] != k) {
+                <span class="f">seg_modify</span>(<span class="n">1</span>, <span class="n">1</span>, n, pos, a[pos], k);
+                a[pos] = k;
+            }
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">4</span>) {
+            <span class="k">int</span> l, r, k;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
+            <span class="k">cout</span> &lt;&lt; <span class="f">seg_pre</span>(<span class="n">1</span>, <span class="n">1</span>, n, l, r, k) &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">int</span> l, r, k;
+            <span class="k">cin</span> &gt;&gt; l &gt;&gt; r &gt;&gt; k;
+            <span class="k">cout</span> &lt;&lt; <span class="f">seg_nxt</span>(<span class="n">1</span>, <span class="n">1</span>, n, l, r, k) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b49">单点修改前若 <code>a[pos] == k</code> 可直接跳过，减少无效删插。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b50">竞赛用法：动态区间同时要求前驱、后继、排名、第 k 小，首选线段树套 FHQ-Treap（易加回收栈锁定空间）。</p><div class="tags" id="b51"><span>模型：线段树套平衡树</span> <span>O(m log³ n)</span> <span>坑：二分第k小边界</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b52"><div class="tq">在 P3380 的操作 2 中，如果每次修改节点不断 <code>++tot</code> 而不回收已删除的节点，当 <code>n = 5×10⁴, m = 5×10⁴</code> 时需要多少节点？什么时候必须加回收栈？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：建树需约 <code>n × 17 ≈ 8.5×10⁵</code> 个节点，<code>m</code> 次全为修改最多再增 <code>5×10⁴ × 17 ≈ 8.5×10⁵</code> 个节点，合计约 <code>1.7×10⁶</code>，开 <code>2×10⁶</code> 节点完全足够；但若 <code>m</code> 达到 <code>2×10⁵</code> 以上或空间卡 64MB，就必须加垃圾回收栈。理由：<code>treap_del</code> 每次弹出的孤立节点编号 <code>y</code> 只要顺手压进 <code>rubbish[++rtop] = y</code>，<code>new_node</code> 优先从 <code>rubbish</code> 取编号，就能让总节点数永远锁定在建树时的 <code>O(n log n)</code>。常见错路：既不回收又把 <code>MAXNODE</code> 按 <code>n × 4</code> 乱开，修改几千次就 RE。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b53">树状数组套权值线段树（带修主席树）：O(log² n) 动态第 k 小</b><span class="icover" id="b54">覆盖：带修主席树原理 / bit_add 骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b55">外层用树状数组按 <code>lowbit</code> 维护前缀分块，每个树状数组节点 <code>rt[i]</code> 是一棵动态开点权值线段树的根，维护管辖区间 <code>(i - lowbit(i), i]</code> 内的权值频次，各棵内层树彼此独立、原地修改。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b56">单点修改与在线动态区间第 <code>k</code> 小均严格 <code>O(log n log V)</code>，比线段树套平衡树少一个 log；</li><li id="b57">树状数组平均只访问 <code>(log₂n)/2</code> 个节点，常数极低；同样适用于动态逆序对与树上带修路径第 <code>k</code> 小；</li><li id="b58">空间最坏 <code>O((n + m) log n log V)</code>（静态初值若单独建主席树可省一半空间）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b59">外层树状数组驱动内层原地修改 O(log² n)</div><pre id="b60"><code><span class="k">void</span> <span class="f">bit_add</span>(<span class="k">int</span> idx, <span class="k">int</span> val_id, <span class="k">int</span> delta) {
+    <span class="k">for</span> (<span class="k">int</span> i = idx; i &lt;= n; i += i &amp; -i)
+        <span class="f">seg_add</span>(rt[i], <span class="n">1</span>, len, val_id, delta);
+}</code></pre></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b61"><div class="tq">既然叫「树状数组套主席树」，为什么实际代码里 <code>seg_add</code> 是原地修改 <code>cnt[u] += delta</code> 而不是路径复制？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为动态第 k 小不需要查询历史版本，树状数组每个下标 <code>i</code> 只需要维护当前时刻 <code>(i - lowbit(i), i]</code> 的最新权值树，原地修改既正确又省空间。理由：这里借用的是主席树的「动态开点权值线段树 + 多根同步二分」思想，而非可持久化版本共享；树状数组各节点 <code>rt[i]</code> 之间完全独立、没有共享子树，因此可以直接原地增减 <code>cnt[u]</code>。常见错路：照搬主席树的路径复制写法给每次 <code>bit_add</code> 都强行新开节点，导致内存凭空暴涨数倍。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b62">用法 · 树状数组套权值线段树：O(log² n) 动态区间第 k 小</b><span class="cover" id="b63">覆盖：树状数组套权值线段树 / 洛谷 P2617</span></div><div class="walk-req"><b>需求</b><p id="b64">对应题目：<a href="https://www.luogu.com.cn/problem/P2617" target="_blank" rel="noopener">洛谷 P2617 Dynamic Rankings</a> <span class="badge diff">省选/NOI-</span> —— 长 <code>n ≤ 10⁵</code> 的序列与 <code>m ≤ 10⁵</code> 次操作：<code>Q l r k</code> 查区间第 <code>k</code> 小，<code>C x y</code> 将 <code>a[x]</code> 改为 <code>y</code>。</p></div><div class="walk-step"><div class="ws-h" id="b65"><span class="ws-n">1</span> ① 收集加树与减树根组，同步向下二分</div><p id="b66">把初始值与全部修改值离线离散化到 <code>[1, len]</code>（若强制在线则直接在 <code>[0, 10⁹]</code> 动态开点）。查询时分别沿 <code>r</code> 与 <code>l - 1</code> 收集 <code>add_p[]</code>、<code>sub_p[]</code> 两组根指针，每层汇总左儿子差分决定整体跳左或跳右。</p><div class="cap" id="b67">多根同步二分 O(log² n)</div><pre id="b68"><code><span class="k">int</span> <span class="f">query_kth</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = r; i &gt; <span class="n">0</span>; i -= i &amp; -i) add_p[c1++] = rt[i];
+    <span class="k">for</span> (<span class="k">int</span> i = l - <span class="n">1</span>; i &gt; <span class="n">0</span>; i -= i &amp; -i) sub_p[c2++] = rt[i];
+    <span class="k">int</span> L = <span class="n">1</span>, R = len;
+    <span class="k">while</span> (L &lt; R) {
+        <span class="k">int</span> mid = (L + R) &gt;&gt; <span class="n">1</span>, left_cnt = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c1; ++i) left_cnt += cnt[ls[add_p[i]]];
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c2; ++i) left_cnt -= cnt[ls[sub_p[i]]];
+        <span class="k">if</span> (k &lt;= left_cnt) {
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c1; ++i) add_p[i] = ls[add_p[i]];
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c2; ++i) sub_p[i] = ls[sub_p[i]];
+            R = mid;
+        } <span class="k">else</span> {
+            k -= left_cnt;
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c1; ++i) add_p[i] = rs[add_p[i]];
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c2; ++i) sub_p[i] = rs[sub_p[i]];
+            L = mid + <span class="n">1</span>;
+        }
+    }
+    <span class="k">return</span> L;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b69">树状数组套权值线段树同步跳指针查询流程</figcaption><div class="dflow"><div class="dn">沿 r 与 l-1 反复减去 lowbit，收集加树组 add_p[] 与减树组 sub_p[]</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>left_cnt = sum(cnt[ls[add_p]]) - sum(cnt[ls[sub_p]]);</code></div><div class="dt">汇总区间 [l, r] 左半值域元素总数</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>k &lt;= left_cnt ？</div><div class="darms"><span class="arm ok"><i>是</i>全部指针同步跳左儿子，R = mid</span><span class="arm no"><i>否</i>k -= left_cnt，全部指针同步跳右儿子，L = mid + 1</span></div><div class="dar" aria-hidden="true"></div><div class="dn">重复直到 L == R，还原输出离散化原值 b[L]</div></div></figure><div class="ws-why"><b>为什么</b><p id="b70">每层仅遍历 ≤ <code>2 log₂n</code> 个指针，严格省去外层二分答案的一个 log。</p></div></div><div class="walk-step"><div class="ws-h" id="b71"><span class="ws-n">2</span> ② 完整可编译程序（P2617）</div><p id="b72">节点池开 <code>2.8×10⁷</code>（约 336 MB，满足 512 MB 限制）；若把初始数组先建成 1 套静态主席树，空间还能再压一半。</p><div class="cap" id="b73">洛谷 P2617 完整代码</div><pre id="b74"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">28000005</span>;
+
+<span class="k">struct</span> Op {
+    <span class="k">char</span> type;
+    <span class="k">int</span> l, r, k;
+} ops[MAXN];
+
+<span class="k">int</span> n, m, len, tot;
+<span class="k">int</span> a[MAXN], b[MAXN * <span class="n">2</span>], rt[MAXN];
+<span class="k">int</span> ls[MAXM], rs[MAXM], cnt[MAXM];
+<span class="k">int</span> add_p[<span class="n">30</span>], sub_p[<span class="n">30</span>];
+
+<span class="k">void</span> <span class="f">seg_add</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> delta) {
+    <span class="k">if</span> (!u) u = ++tot;
+    cnt[u] += delta;
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">seg_add</span>(ls[u], l, mid, pos, delta);
+    <span class="k">else</span> <span class="f">seg_add</span>(rs[u], mid + <span class="n">1</span>, r, pos, delta);
+}
+
+<span class="k">void</span> <span class="f">bit_add</span>(<span class="k">int</span> idx, <span class="k">int</span> val_id, <span class="k">int</span> delta) {
+    <span class="k">for</span> (<span class="k">int</span> i = idx; i &lt;= n; i += i &amp; -i) {
+        <span class="f">seg_add</span>(rt[i], <span class="n">1</span>, len, val_id, delta);
+    }
+}
+
+<span class="k">int</span> <span class="f">query_kth</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">int</span> c1 = <span class="n">0</span>, c2 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = r; i &gt; <span class="n">0</span>; i -= i &amp; -i) add_p[c1++] = rt[i];
+    <span class="k">for</span> (<span class="k">int</span> i = l - <span class="n">1</span>; i &gt; <span class="n">0</span>; i -= i &amp; -i) sub_p[c2++] = rt[i];
+    <span class="k">int</span> L = <span class="n">1</span>, R = len;
+    <span class="k">while</span> (L &lt; R) {
+        <span class="k">int</span> mid = (L + R) &gt;&gt; <span class="n">1</span>;
+        <span class="k">int</span> left_cnt = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c1; ++i) left_cnt += cnt[ls[add_p[i]]];
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c2; ++i) left_cnt -= cnt[ls[sub_p[i]]];
+        <span class="k">if</span> (k &lt;= left_cnt) {
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c1; ++i) add_p[i] = ls[add_p[i]];
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c2; ++i) sub_p[i] = ls[sub_p[i]];
+            R = mid;
+        } <span class="k">else</span> {
+            k -= left_cnt;
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c1; ++i) add_p[i] = rs[add_p[i]];
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; c2; ++i) sub_p[i] = rs[sub_p[i]];
+            L = mid + <span class="n">1</span>;
+        }
+    }
+    <span class="k">return</span> L;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> bcnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        b[++bcnt] = a[i];
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">cin</span> &gt;&gt; ops[i].type;
+        <span class="k">if</span> (ops[i].type == <span class="s">'Q'</span>) {
+            <span class="k">cin</span> &gt;&gt; ops[i].l &gt;&gt; ops[i].r &gt;&gt; ops[i].k;
+        } <span class="k">else</span> {
+            <span class="k">cin</span> &gt;&gt; ops[i].l &gt;&gt; ops[i].r;
+            b[++bcnt] = ops[i].r;
+        }
+    }
+    <span class="k">sort</span>(b + <span class="n">1</span>, b + bcnt + <span class="n">1</span>);
+    len = (<span class="k">int</span>)(<span class="k">unique</span>(b + <span class="n">1</span>, b + bcnt + <span class="n">1</span>) - (b + <span class="n">1</span>));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> id = (<span class="k">int</span>)(<span class="k">lower_bound</span>(b + <span class="n">1</span>, b + len + <span class="n">1</span>, a[i]) - b);
+        <span class="f">bit_add</span>(i, id, <span class="n">1</span>);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">if</span> (ops[i].type == <span class="s">'Q'</span>) {
+            <span class="k">int</span> id = <span class="f">query_kth</span>(ops[i].l, ops[i].r, ops[i].k);
+            <span class="k">cout</span> &lt;&lt; b[id] &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">int</span> pos = ops[i].l, new_v = ops[i].r;
+            <span class="k">int</span> old_id = (<span class="k">int</span>)(<span class="k">lower_bound</span>(b + <span class="n">1</span>, b + len + <span class="n">1</span>, a[pos]) - b);
+            <span class="k">int</span> new_id = (<span class="k">int</span>)(<span class="k">lower_bound</span>(b + <span class="n">1</span>, b + len + <span class="n">1</span>, new_v) - b);
+            <span class="k">if</span> (old_id != new_id) {
+                <span class="f">bit_add</span>(pos, old_id, -<span class="n">1</span>);
+                <span class="f">bit_add</span>(pos, new_id, <span class="n">1</span>);
+                a[pos] = new_v;
+            }
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b75">单点修改严格调用先 <code>-1</code> 再 <code>+1</code>，并同步更新 <code>a[pos] = new_v</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b76">竞赛用法：「在线带修二维偏序 / 动态第 k 小 / 树上带修路径第 k 小（DFS 序区间加单点查）」的黄金模板。</p><div class="tags" id="b77"><span>模型：带修主席树</span> <span>O((n+m) log² n)</span> <span>坑：千万级节点池</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b78">替罪羊树套权值线段树：支持任意位置插入的动态第 k 小</b><span class="icover" id="b79">覆盖：平衡树套重型结构选型 / 内存回收骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b80">当序列支持「在任意下标前插入新元素」时，固定下标的线段树与树状数组失效；把外层换成按子树大小索引的<b>替罪羊树（无旋转）</b>，每个外层节点挂一棵覆盖其整棵子树的动态开点权值线段树。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b81">外层绝不旋转：避免 Splay/Treap 一次旋转导致两棵重型内层树 <code>O(n log V)</code> 重构的灾难；</li><li id="b82">插入、修改与区间第 <code>k</code> 小均摊 <code>O(log n log V)</code>；</li><li id="b83">拍扁失衡子树前通过 <code>recycle_seg</code> 回收内层节点进垃圾栈 <code>pool[]</code>，防止反复重构 MLE。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b84">重构前回收内层权值线段树节点</div><pre id="b85"><code><span class="k">void</span> <span class="f">recycle_seg</span>(<span class="k">int</span> &amp;u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">recycle_seg</span>(sls[u]); <span class="f">recycle_seg</span>(srs[u]);
+    scnt[u] = <span class="n">0</span>; pool[++ptop] = u; u = <span class="n">0</span>;
+}</code></pre></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b86">用法 · 平衡树套线段树（替罪羊树套权值线段树）：支持任意位置插入的动态第 k 小</b><span class="cover" id="b87">覆盖：平衡树套线段树 / 洛谷 P4278</span></div><div class="walk-req"><b>需求</b><p id="b88">对应题目：<a href="https://www.luogu.com.cn/problem/P4278" target="_blank" rel="noopener">洛谷 P4278 带插入区间 K 小值</a> <span class="badge diff">省选/NOI-</span> —— 初始序列（值域 <code>[0, 70000]</code>），强制在线异或解密支持任意位置插入 <code>I x v</code>、单点修改 <code>M x v</code> 与查询区间第 <code>k</code> 小 <code>Q x y k</code>。</p></div><div class="walk-step"><div class="ws-h" id="b89"><span class="ws-n">1</span> ① 拆分 [l, r] 为完整权值子树根 + 散点数组</div><p id="b90">沿外层替罪羊树按子树大小拆解 <code>[l, r]</code>：完全包含的子树直接收集 <code>sgt[u]</code> 到 <code>trees[]</code>，路径上落入区间的单点值收集到 <code>pts[]</code>；随后在值域 <code>[0, 70000]</code> 同步二分，合并统计两类计数。</p><div class="cap" id="b91">拆解 O(log n) 棵权值树与散点</div><pre id="b92"><code><span class="k">void</span> <span class="f">collect</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (l == <span class="n">1</span> &amp;&amp; r == sz[u]) { trees[tcnt++] = sgt[u]; <span class="k">return</span>; }
+    <span class="k">int</span> lsz = sz[ls[u]];
+    <span class="k">if</span> (l &lt;= lsz + <span class="n">1</span> &amp;&amp; lsz + <span class="n">1</span> &lt;= r) pts[pcnt++] = val[u];
+    <span class="k">if</span> (l &lt;= lsz) <span class="f">collect</span>(ls[u], l, <span class="k">min</span>(r, lsz));
+    <span class="k">if</span> (r &gt; lsz + <span class="n">1</span>) <span class="f">collect</span>(rs[u], <span class="k">max</span>(<span class="n">1</span>, l - lsz - <span class="n">1</span>), r - lsz - <span class="n">1</span>);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b93">二分中统计散点时必须写 <code>pts[i] &gt;= L &amp;&amp; pts[i] &lt;= mid</code>，把已被排除在左边界 <code>L</code> 外的散点过滤掉。</p></div></div><div class="walk-step"><div class="ws-h" id="b94"><span class="ws-n">2</span> ② 完整可编译程序（P4278）</div><p id="b95">插入时回溯记录最高失衡点 <code>bad_ptr</code>，拍扁前逐一调用 <code>recycle_seg</code> 回收内存池，再二分重建。</p><div class="cap" id="b96">洛谷 P4278 完整代码</div><pre id="b97"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">70005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">70000</span>;
+<span class="k">const</span> <span class="k">int</span> MAXS = <span class="n">14000005</span>;
+<span class="k">const</span> <span class="k">double</span> ALPHA = <span class="n">0.75</span>;
+
+<span class="k">int</span> n, q, root, ttot;
+<span class="k">int</span> ls[MAXN], rs[MAXN], sz[MAXN], val[MAXN], sgt[MAXN];
+
+<span class="k">int</span> stot, ptop;
+<span class="k">int</span> sls[MAXS], srs[MAXS], scnt[MAXS], pool[MAXS];
+
+<span class="k">int</span> flat_nodes[MAXN], fcnt;
+<span class="k">int</span> trees[<span class="n">200</span>], tcnt, pts[<span class="n">200</span>], pcnt;
+<span class="k">int</span> *bad_ptr;
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">new_seg</span>() {
+    <span class="k">if</span> (ptop) <span class="k">return</span> pool[ptop--];
+    <span class="k">return</span> ++stot;
+}
+
+<span class="k">void</span> <span class="f">recycle_seg</span>(<span class="k">int</span> &amp;u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">recycle_seg</span>(sls[u]);
+    <span class="f">recycle_seg</span>(srs[u]);
+    scnt[u] = <span class="n">0</span>;
+    pool[++ptop] = u;
+    u = <span class="n">0</span>;
+}
+
+<span class="k">void</span> <span class="f">seg_add</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> delta) {
+    <span class="k">if</span> (!u) u = <span class="f">new_seg</span>();
+    scnt[u] += delta;
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">seg_add</span>(sls[u], l, mid, pos, delta);
+    <span class="k">else</span> <span class="f">seg_add</span>(srs[u], mid + <span class="n">1</span>, r, pos, delta);
+}
+
+<span class="k">void</span> <span class="f">flatten</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="f">flatten</span>(ls[u]);
+    <span class="f">recycle_seg</span>(sgt[u]);
+    flat_nodes[++fcnt] = u;
+    <span class="f">flatten</span>(rs[u]);
+}
+
+<span class="k">int</span> <span class="f">rebuild</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">int</span> u = flat_nodes[mid];
+    sgt[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+        <span class="f">seg_add</span>(sgt[u], <span class="n">0</span>, MAXV, val[flat_nodes[i]], <span class="n">1</span>);
+    }
+    ls[u] = <span class="f">rebuild</span>(l, mid - <span class="n">1</span>);
+    rs[u] = <span class="f">rebuild</span>(mid + <span class="n">1</span>, r);
+    sz[u] = r - l + <span class="n">1</span>;
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">insert_node</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> k, <span class="k">int</span> v) {
+    <span class="k">if</span> (!u) {
+        u = ++ttot;
+        val[u] = v; sz[u] = <span class="n">1</span>;
+        ls[u] = rs[u] = sgt[u] = <span class="n">0</span>;
+        <span class="f">seg_add</span>(sgt[u], <span class="n">0</span>, MAXV, v, <span class="n">1</span>);
+        <span class="k">return</span>;
+    }
+    <span class="f">seg_add</span>(sgt[u], <span class="n">0</span>, MAXV, v, <span class="n">1</span>);
+    <span class="k">int</span> lsz = sz[ls[u]];
+    <span class="k">if</span> (k &lt;= lsz + <span class="n">1</span>) <span class="f">insert_node</span>(ls[u], k, v);
+    <span class="k">else</span> <span class="f">insert_node</span>(rs[u], k - lsz - <span class="n">1</span>, v);
+    sz[u] = sz[ls[u]] + sz[rs[u]] + <span class="n">1</span>;
+    <span class="k">if</span> (<span class="k">max</span>(sz[ls[u]], sz[rs[u]]) &gt; ALPHA * sz[u] + <span class="n">3</span>) {
+        bad_ptr = &amp;u;
+    }
+}
+
+<span class="k">int</span> <span class="f">modify_node</span>(<span class="k">int</span> u, <span class="k">int</span> k, <span class="k">int</span> new_v) {
+    <span class="k">int</span> lsz = sz[ls[u]], old_v;
+    <span class="k">if</span> (k == lsz + <span class="n">1</span>) {
+        old_v = val[u];
+        val[u] = new_v;
+    } <span class="k">else</span> <span class="k">if</span> (k &lt;= lsz) {
+        old_v = <span class="f">modify_node</span>(ls[u], k, new_v);
+    } <span class="k">else</span> {
+        old_v = <span class="f">modify_node</span>(rs[u], k - lsz - <span class="n">1</span>, new_v);
+    }
+    <span class="k">if</span> (old_v != new_v) {
+        <span class="f">seg_add</span>(sgt[u], <span class="n">0</span>, MAXV, old_v, -<span class="n">1</span>);
+        <span class="f">seg_add</span>(sgt[u], <span class="n">0</span>, MAXV, new_v, <span class="n">1</span>);
+    }
+    <span class="k">return</span> old_v;
+}
+
+<span class="k">void</span> <span class="f">collect</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!u) <span class="k">return</span>;
+    <span class="k">if</span> (l == <span class="n">1</span> &amp;&amp; r == sz[u]) {
+        trees[tcnt++] = sgt[u];
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> lsz = sz[ls[u]];
+    <span class="k">if</span> (l &lt;= lsz + <span class="n">1</span> &amp;&amp; lsz + <span class="n">1</span> &lt;= r) pts[pcnt++] = val[u];
+    <span class="k">if</span> (l &lt;= lsz) <span class="f">collect</span>(ls[u], l, <span class="k">min</span>(r, lsz));
+    <span class="k">if</span> (r &gt; lsz + <span class="n">1</span>) <span class="f">collect</span>(rs[u], <span class="k">max</span>(<span class="n">1</span>, l - lsz - <span class="n">1</span>), r - lsz - <span class="n">1</span>);
+}
+
+<span class="k">int</span> <span class="f">query_kth</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    tcnt = pcnt = <span class="n">0</span>;
+    <span class="f">collect</span>(root, l, r);
+    <span class="k">int</span> L = <span class="n">0</span>, R = MAXV;
+    <span class="k">while</span> (L &lt; R) {
+        <span class="k">int</span> mid = (L + R) &gt;&gt; <span class="n">1</span>, left_cnt = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; tcnt; ++i) left_cnt += scnt[sls[trees[i]]];
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; pcnt; ++i)
+            <span class="k">if</span> (pts[i] &gt;= L &amp;&amp; pts[i] &lt;= mid) ++left_cnt;
+        <span class="k">if</span> (k &lt;= left_cnt) {
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; tcnt; ++i) trees[i] = sls[trees[i]];
+            R = mid;
+        } <span class="k">else</span> {
+            k -= left_cnt;
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; tcnt; ++i) trees[i] = srs[trees[i]];
+            L = mid + <span class="n">1</span>;
+        }
+    }
+    <span class="k">return</span> L;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        ++ttot;
+        <span class="k">cin</span> &gt;&gt; val[ttot];
+        flat_nodes[i] = ttot;
+    }
+    fcnt = n;
+    root = <span class="f">rebuild</span>(<span class="n">1</span>, n);
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">int</span> last_ans = <span class="n">0</span>;
+    <span class="k">while</span> (q--) {
+        <span class="k">char</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="s">'Q'</span>) {
+            <span class="k">int</span> x, y, k;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y &gt;&gt; k;
+            x ^= last_ans; y ^= last_ans; k ^= last_ans;
+            last_ans = <span class="f">query_kth</span>(x, y, k);
+            <span class="k">cout</span> &lt;&lt; last_ans &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'M'</span>) {
+            <span class="k">int</span> x, v;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; v;
+            x ^= last_ans; v ^= last_ans;
+            <span class="f">modify_node</span>(root, x, v);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'I'</span>) {
+            <span class="k">int</span> x, v;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; v;
+            x ^= last_ans; v ^= last_ans;
+            bad_ptr = <span class="k">nullptr</span>;
+            <span class="f">insert_node</span>(root, x, v);
+            <span class="k">if</span> (bad_ptr) {
+                fcnt = <span class="n">0</span>;
+                <span class="f">flatten</span>(*bad_ptr);
+                *bad_ptr = <span class="f">rebuild</span>(<span class="n">1</span>, fcnt);
+            }
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b98">外层替罪羊树 + 内层回收池保证在多次强制在线动态插入后依然时空双稳。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b99">竞赛用法：凡需在平衡树节点挂重型内层结构（权值线段树、01-Trie、凸包、KD-Tree），外层一律选无旋转的替罪羊树。</p><div class="tags" id="b100"><span>模型：替罪羊树套线段树</span> <span>O(q log² n)</span> <span>坑：重构必须回收内存</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b101"><div class="tq">在 P4278 的 <code>query_kth</code> 中，判断散点 <code>pts[i]</code> 是否落入左半值域时，如果只写 <code>if (pts[i] &lt;= mid)</code> 而漏掉 <code>pts[i] &gt;= L</code>，会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一旦查询向右半值域走过一步，之后所有本已被排除在更小值域里的散点都会被重复统计进 <code>left_cnt</code>，导致答案严重偏小。理由：内层权值线段树指针 <code>trees[i]</code> 跳向右儿子后自然只统计 <code>[L, mid]</code> 内的频次，但散点数组 <code>pts[]</code> 并没有随每次跳转删除元素；所以当 <code>L</code> 变大后，原本小于 <code>L</code> 的散点依然满足 <code>pts[i] &lt;= mid</code>，必须同时约束 <code>L &lt;= pts[i] &lt;= mid</code>。常见错路：只测单调向左走的样例完全通过，遇到右走几层的查询立即 WA。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b102">这一节最容易犯的 4 个错</div><p id="b103"><b>错 1（空间倍数照抄单层线段树）：</b>树状数组套权值线段树与权值线段树套区间线段树的空间都是 <code>O(m log² n)</code>，必须按操作次数乘 <code>log² n</code> 精算字节数，必要时使用垃圾回收栈或 32 位整型。</p><p id="b104"><b>错 2（修改操作忘记同步更新原数组 a[pos]）：</b>线段树套平衡树和带修主席树在删旧值、插新值后，若忘了写 <code>a[pos] = new_v</code>，第二次修改同一位置时就会删错旧值，导致内部计数永久错乱。</p><p id="b105"><b>错 3（二分第 k 小的判据与重复值混淆）：</b>必须求「严格小于 <code>mid</code> 的个数 <code>&lt; k</code>」的最大 <code>mid</code>；若写成「小于等于 <code>mid</code> 的个数 <code>&gt;= k</code>」则要反过来找最小 <code>mid</code>，二者绝不能混写。</p><p id="b106"><b>错 4（权值套区间或区间套权值分不清维度）：</b>遇到「给区间 <code>[l, r]</code> 每个位置集合都加入一个数 <code>c</code>」时，区间更新必须放内层（区间线段树支持区间加），权值查询放外层（外层直接按值域二分，单次 <code>O(log² n)</code>）。</p></div><div class="reproduce"><div class="rt" id="b107">自己动手复现</div><p id="b108">独立实现 P2617（树状数组套权值线段树）并写一份 <code>O(mn log n)</code> 暴力排序程序对拍 500 组，刻意包含同一位置连续修改多次、全部元素相等、<code>k = 1</code> 与 <code>k = r - l + 1</code> 等极端场景。</p><p id="b109">对比 P3380（<code>O(log³ n)</code> 二分答案）与 P2617（<code>O(log² n)</code> 多根同步跳）在 <code>n = m = 5×10⁴</code> 随机数据下的运行时间差距，体会少一个 log 的实际加速效果。</p></div><div class="mathcard"><div class="mt" id="b110">数学补给 · 树套树时间与空间的精算模型</div><table><thead><tr><th id="b111">树套树类型</th><th id="b112">修改时间</th><th id="b113">查询时间</th><th id="b114">空间复杂度</th></tr></thead><tbody><tr><td id="b115">线段树套平衡树（P3380）</td><td id="b116">O(log² n)</td><td id="b117">排名/前驱 O(log² n)，第 k 小 O(log³ n)</td><td id="b118">O(n log n)（带回收）</td></tr><tr><td id="b119">树状数组套权值线段树（P2617）</td><td id="b120">O(log n log V)</td><td id="b121">O(log n log V)</td><td id="b122">O((n + m) log n log V)</td></tr><tr><td id="b123">替罪羊树套权值线段树（P4278）</td><td id="b124">均摊 O(log n log V)</td><td id="b125">O(log n log V)</td><td id="b126">O(n log n log V)（带回收）</td></tr><tr><td id="b127">权值线段树套区间线段树（P3332）</td><td id="b128">O(log V log n)</td><td id="b129">O(log V log n)</td><td id="b130">O(m log V log n)</td></tr></tbody></table><p id="b131">注意树状数组外层的常数极低：虽然树状数组上界是 <code>⌊log₂n⌋ + 1</code> 个节点，但在均匀随机下标下，每次 <code>i -= lowbit(i)</code> 平均只经过 <code>(log₂n) / 2</code> 个节点（<code>n = 10⁵</code> 时平均仅 8~9 棵内层树），这就是为什么树状数组套权值线段树在实际评测中远比线段树套线段树快得多。</p></div><div class="box tip"><div class="t" id="b132">自测：能全部回答再进下一节</div><ul><li id="b133">能根据题目是否需要前驱/后继、区间加集合、任意位置插入，在四类树套树中选出最优架构。</li><li id="b134">能独立写出线段树套 FHQ-Treap（P3380）与树状数组套动态开点权值线段树（P2617）。</li><li id="b135">能讲清为何「平衡树套重型结构」外层必须使用无旋转的替罪羊树，以及内存回收的必要性。</li><li id="b136">能用「标记永久化」编写权值线段树套区间线段树，避免动态开点下传标记带来的双倍节点开销。</li></ul></div><div class="challenge"><div class="ct" id="b137">挑战题 · [CQOI2011] 动态逆序对</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b138">洛谷 P3157</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3157" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b139">给定 <code>1..n</code> 的一个排列 <code>a[1..n]</code>（<code>n ≤ 10⁵, m ≤ 5×10⁴</code>），接下来依次删除 <code>m</code> 个给定的元素。请在每次删除操作<b>之前</b>，输出当前序列的逆序对总数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b140">删除位置 <code>p</code> 上值为 <code>v</code> 的元素时，全局逆序对总数恰好减少多少？</p><p id="b141">减少量 = 「下标在 <code>[1, p-1]</code> 中值 <code>&gt; v</code> 的存活元素个数」+「下标在 <code>[p+1, n]</code> 中值 <code>&lt; v</code> 的存活元素个数」，这正是典型的二维动态数点！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b142">先用普通树状数组在 <code>O(n log n)</code> 内算出初始排列的逆序对总数 <code>ans</code>，同时把所有元素插入「树状数组套动态开点权值线段树」（值域 <code>[1, n]</code>）。</p><p id="b143">每次要求删除数值 <code>v</code>（通过 <code>pos[v]</code> 立刻定位下标 <code>p</code>）：先输出当前 <code>ans</code>，再查询：① 下标 <code>[1, p-1]</code> 内值域 <code>[v+1, n]</code> 的个数；② 下标 <code>[p+1, n]</code> 内值域 <code>[1, v-1]</code> 的个数。</p><p id="b144">将 <code>ans</code> 减去上述两者之和，然后调用 <code>bit_add(p, v, -1)</code> 将该元素从树套树中彻底删除。</p><p id="b145">单次查询与删除均 <code>O(log² n)</code>，总时间 <code>O((n + m) log² n)</code>（注意逆序对总数可达 <code>n(n-1)/2 ≈ 5×10⁹</code>，必须开 <code>long long</code>！）。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b146">参考代码</div><pre id="b147"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">20000005</span>;
+
+<span class="k">int</span> n, m, tot;
+<span class="k">int</span> a[MAXN], pos[MAXN], rt[MAXN];
+<span class="k">int</span> ls[MAXM], rs[MAXM], cnt[MAXM];
+<span class="k">int</span> init_bit[MAXN];
+
+<span class="k">void</span> <span class="f">init_add</span>(<span class="k">int</span> i) {
+    <span class="k">for</span> (; i &lt;= n; i += i &amp; -i) ++init_bit[i];
+}
+<span class="k">int</span> <span class="f">init_sum</span>(<span class="k">int</span> i) {
+    <span class="k">int</span> s = <span class="n">0</span>;
+    <span class="k">for</span> (; i &gt; <span class="n">0</span>; i -= i &amp; -i) s += init_bit[i];
+    <span class="k">return</span> s;
+}
+
+<span class="k">void</span> <span class="f">seg_add</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> p, <span class="k">int</span> d) {
+    <span class="k">if</span> (!u) u = ++tot;
+    cnt[u] += d;
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (p &lt;= mid) <span class="f">seg_add</span>(ls[u], l, mid, p, d);
+    <span class="k">else</span> <span class="f">seg_add</span>(rs[u], mid + <span class="n">1</span>, r, p, d);
+}
+
+<span class="k">int</span> <span class="f">seg_query</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (!u || ql &gt; qr) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> cnt[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>, res = <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= mid) res += <span class="f">seg_query</span>(ls[u], l, mid, ql, qr);
+    <span class="k">if</span> (qr &gt; mid) res += <span class="f">seg_query</span>(rs[u], mid + <span class="n">1</span>, r, ql, qr);
+    <span class="k">return</span> res;
+}
+
+<span class="k">void</span> <span class="f">bit_add</span>(<span class="k">int</span> idx, <span class="k">int</span> v, <span class="k">int</span> d) {
+    <span class="k">for</span> (<span class="k">int</span> i = idx; i &lt;= n; i += i &amp; -i) <span class="f">seg_add</span>(rt[i], <span class="n">1</span>, n, v, d);
+}
+
+<span class="k">int</span> <span class="f">bit_query</span>(<span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> vl, <span class="k">int</span> vr) {
+    <span class="k">if</span> (l &gt; r || vl &gt; vr) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> res = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = r; i &gt; <span class="n">0</span>; i -= i &amp; -i) res += <span class="f">seg_query</span>(rt[i], <span class="n">1</span>, n, vl, vr);
+    <span class="k">for</span> (<span class="k">int</span> i = l - <span class="n">1</span>; i &gt; <span class="n">0</span>; i -= i &amp; -i) res -= <span class="f">seg_query</span>(rt[i], <span class="n">1</span>, n, vl, vr);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; a[i];
+        pos[a[i]] = i;
+        ans += (i - <span class="n">1</span>) - <span class="f">init_sum</span>(a[i]);
+        <span class="f">init_add</span>(a[i]);
+        <span class="f">bit_add</span>(i, a[i], <span class="n">1</span>);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> v;
+        <span class="k">cin</span> &gt;&gt; v;
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">int</span> p = pos[v];
+        ans -= <span class="f">bit_query</span>(<span class="n">1</span>, p - <span class="n">1</span>, v + <span class="n">1</span>, n);
+        ans -= <span class="f">bit_query</span>(p + <span class="n">1</span>, n, <span class="n">1</span>, v - <span class="n">1</span>);
+        <span class="f">bit_add</span>(p, v, -<span class="n">1</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b148">关键片段拆解</div><table class="lines"><thead><tr><th id="b149">片段</th><th id="b150">作用</th></tr></thead><tbody><tr><td id="b151"><code>ans += (i - 1) - init_sum(a[i]);</code></td><td id="b152">用一维树状数组快速求初始逆序对总数，顺便完成树套树初始化</td></tr><tr><td id="b153"><code>bit_query(1, p - 1, v + 1, n)</code></td><td id="b154">统计位置 p 左侧仍然存活且数值大于 v 的元素个数</td></tr><tr><td id="b155"><code>bit_query(p + 1, n, 1, v - 1)</code></td><td id="b156">统计位置 p 右侧仍然存活且数值小于 v 的元素个数</td></tr></tbody></table><div class="box warn"><div class="t" id="b157">这题最容易错的地方</div><ul><li id="b158">题目要求输出每次删除<b>之前</b>的逆序对数，如果先减再输出会整体错位 1 行。</li><li id="b159">逆序对总数最高约 <code>5×10⁹</code>，<code>ans</code> 必须用 <code>long long</code>；此外 <code>bit_query</code> 里一定要判 <code>l &gt; r || vl &gt; vr</code> 防止空区间越界。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b160">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b161">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b162">挑战 2 · [ZJOI2013] K大数查询（权值线段树套区间线段树）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b163">洛谷 P3332</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3332" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b164">有 <code>n</code> 个初始为空的可重集（编号 <code>1..n</code>，<code>n, m ≤ 5×10⁴</code>），执行 <code>m</code> 次操作：① <code>1 l r c</code> 向编号在 <code>[l, r]</code> 内的每个集合各加入一个整数 <code>c</code>（<code>|c| ≤ n</code>）；② <code>2 l r c</code> 查询编号在 <code>[l, r]</code> 内所有集合的并集中，第 <code>c</code> <b>大</b>的数（<code>1 ≤ c ≤ 2⁶³ - 1</code>）。</p></div><div class="cap" id="b165">样例</div><div class="csample">输入：
+2 5
+1 1 2 1
+1 1 2 2
+2 1 1 2
+2 1 1 1
+2 1 2 3
+
+输出：
+1
+2
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b166">如果外层按位置 <code>[1, n]</code> 建树，操作 1 要给一整段区间加入同一个数 <code>c</code>，没办法打懒标记！把内外层颠倒一下：外层按<b>权值</b>建线段树，内层按<b>位置区间</b>建动态开点线段树会怎样？</p><p id="b167">外层权值线段树每个节点只需支持「位置区间 <code>[l, r]</code> 整体 +1」和「查询位置区间 <code>[l, r]</code> 的和」——用<b>标记永久化</b>可以不写 <code>pushdown</code>，直接省一半节点！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b168">把值域 <code>[-n, n]</code> 整体平移 <code>+ n + 1</code> 映射到 <code>[1, 2n + 1]</code>，以此为范围建立一棵普通的静态<b>外层权值线段树</b>（共 <code>4 × (2n + 1)</code> 个节点）。</p><p id="b169">每个外层节点 <code>p</code> 挂一棵<b>内层动态开点位置线段树</b> <code>rt[p]</code>，维护区间 <code>[1, n]</code> 内各集合拥有「属于 <code>p</code> 所辖值域的数」的个数。</p><p id="b170">操作 1（<code>1 l r c</code>）：沿外层权值线段树从根走到叶子 <code>c' = c + n + 1</code>，对路径上经过的 <code>O(log n)</code> 个节点，在各自内层树 <code>rt[p]</code> 上执行位置区间 <code>[l, r]</code> 整体 +1（使用标记永久化：沿路更新 <code>sum[u] += overlap</code>，完全覆盖时 <code>tag[u] += 1</code>）。</p><p id="b171">操作 2（<code>2 l r k</code>，求第 <code>k</code> <b>大</b>）：从外层权值根向下二分！先查右儿子（较大值域）的内层位置区间 <code>[l, r]</code> 之和 <code>rcnt</code>：若 <code>k ≤ rcnt</code> 则进入右儿子；否则令 <code>k -= rcnt</code> 并进入左儿子。单次修改与查询均严格 <code>O(log² n)</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b172">参考代码</div><pre id="b173"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">50005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXV = MAXN * <span class="n">2</span> + <span class="n">5</span>;
+<span class="k">const</span> <span class="k">int</span> MAXM = <span class="n">20000005</span>;
+
+<span class="k">int</span> n, m, V, tot;
+<span class="k">int</span> rt[MAXV &lt;&lt; <span class="n">2</span>];
+<span class="k">int</span> ls[MAXM], rs[MAXM];
+<span class="k">unsigned</span> <span class="k">int</span> tag[MAXM];
+<span class="k">long</span> <span class="k">long</span> sum_v[MAXM];
+
+<span class="k">void</span> <span class="f">inner_add</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (!u) u = ++tot;
+    sum_v[u] += (<span class="k">long</span> <span class="k">long</span>)(<span class="k">min</span>(r, qr) - <span class="k">max</span>(l, ql) + <span class="n">1</span>);
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) {
+        ++tag[u];
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (ql &lt;= mid) <span class="f">inner_add</span>(ls[u], l, mid, ql, qr);
+    <span class="k">if</span> (qr &gt; mid) <span class="f">inner_add</span>(rs[u], mid + <span class="n">1</span>, r, ql, qr);
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">inner_query</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">long</span> <span class="k">long</span> acc) {
+    <span class="k">if</span> (!u) <span class="k">return</span> acc * (<span class="k">min</span>(r, qr) - <span class="k">max</span>(l, ql) + <span class="n">1</span>);
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> sum_v[u] + acc * (r - l + <span class="n">1</span>);
+    acc += tag[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> res = <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= mid) res += <span class="f">inner_query</span>(ls[u], l, mid, ql, qr, acc);
+    <span class="k">if</span> (qr &gt; mid) res += <span class="f">inner_query</span>(rs[u], mid + <span class="n">1</span>, r, ql, qr, acc);
+    <span class="k">return</span> res;
+}
+
+<span class="k">void</span> <span class="f">outer_add</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> val_pos, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="f">inner_add</span>(rt[p], <span class="n">1</span>, n, ql, qr);
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (val_pos &lt;= mid) <span class="f">outer_add</span>(p &lt;&lt; <span class="n">1</span>, l, mid, val_pos, ql, qr);
+    <span class="k">else</span> <span class="f">outer_add</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, val_pos, ql, qr);
+}
+
+<span class="k">int</span> <span class="f">outer_query</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">long</span> <span class="k">long</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> rcnt = <span class="f">inner_query</span>(rt[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>], <span class="n">1</span>, n, ql, qr, <span class="n">0</span>);
+    <span class="k">if</span> (k &lt;= rcnt) <span class="k">return</span> <span class="f">outer_query</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, k);
+    <span class="k">return</span> <span class="f">outer_query</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, k - rcnt);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    V = <span class="n">2</span> * n + <span class="n">1</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op, l, r;
+        <span class="k">long</span> <span class="k">long</span> c;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; l &gt;&gt; r &gt;&gt; c;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="f">outer_add</span>(<span class="n">1</span>, <span class="n">1</span>, V, (<span class="k">int</span>)c + n + <span class="n">1</span>, l, r);
+        } <span class="k">else</span> {
+            <span class="k">int</span> ans = <span class="f">outer_query</span>(<span class="n">1</span>, <span class="n">1</span>, V, l, r, c);
+            <span class="k">cout</span> &lt;&lt; ans - (n + <span class="n">1</span>) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b174">关键片段拆解</div><table class="lines"><thead><tr><th id="b175">片段</th><th id="b176">作用</th></tr></thead><tbody><tr><td id="b177"><code>sum_v[u] += (long long)(min(r, qr) - max(l, ql) + 1);</code></td><td id="b178">标记永久化修改：沿途每个被部分或完全覆盖的节点直接加上交集长度</td></tr><tr><td id="b179"><code>if (!u) return acc * (min(r, qr) - max(l, ql) + 1);</code></td><td id="b180">即使当前节点为空，祖先累积下来的永久化标记 acc 依然对交集区间生效</td></tr><tr><td id="b181"><code>long long rcnt = inner_query(rt[p &lt;&lt; 1 | 1], ...);</code></td><td id="b182">本题求第 k 大（不是第 k 小），因此先查右半较大值域的总数 rcnt</td></tr></tbody></table><div class="box warn"><div class="t" id="b183">这题最容易错的地方</div><ul><li id="b184">本题求的是<b>第 c 大</b>，且 <code>c</code> 可达 <code>n × m = 2.5×10⁹</code>，必须用 <code>long long</code> 接收 <code>c</code> 与 <code>sum_v</code>；若按第 k 小去先查左儿子会彻底反过来。</li><li id="b185">标记永久化最容易忘的是空节点 <code>!u</code> 的返回值：千万不能直接 <code>return 0</code>，而要返回 <code>acc × 交集长度</code>，否则祖先的整段加标记会丢失！</li></ul></div></div></details></div><div class="box info"><div class="t" id="b186">延伸阅读 / 参考</div><ul><li id="b187">OI Wiki · 树套树</li><li id="b188">《算法竞赛进阶指南》· 高级数据结构</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握线段树套平衡树、树状数组套权值线段树、替罪羊树套权值线段树与权值线段树套区间线段树四类核心嵌套架构。</div><nav class="rt-body"><a class="rt-i lv1" href="#b4" data-t="b4">说明 · 树套树与线段树套平衡树：二维嵌套动态结构</a><a class="rt-i lv1" href="#b14" data-t="b14">推导 · 静态主席树为何改不动单点？不同「外层 × 内层」如何权衡？</a><a class="rt-i lv1" href="#b32" data-t="b32">落地 · 线段树套平衡树（二逼平衡树）：全功能动态区间维护</a><a class="rt-i lv1" href="#b53" data-t="b53">说明 · 树状数组套权值线段树（带修主席树）：O(log² n) 动态第 k 小</a><a class="rt-i lv1" href="#b62" data-t="b62">落地 · 用法 · 树状数组套权值线段树：O(log² n) 动态区间第 k 小</a><a class="rt-i lv1" href="#b78" data-t="b78">说明 · 替罪羊树套权值线段树：支持任意位置插入的动态第 k 小</a><a class="rt-i lv1" href="#b86" data-t="b86">落地 · 用法 · 平衡树套线段树（替罪羊树套权值线段树）：支持任意位置插入的动态第 k 小</a><a class="rt-i lv2" href="#b102" data-t="b102">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b107" data-t="b107">自己动手复现</a><a class="rt-i lv1" href="#b110" data-t="b110">数学补给 · 树套树时间与空间的精算模型</a><a class="rt-i lv2" href="#b132" data-t="b132">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b137" data-t="b137">挑战题 · [CQOI2011] 动态逆序对</a><a class="rt-i lv1" href="#b162" data-t="b162">挑战 2 · [ZJOI2013] K大数查询（权值线段树套区间线段树）</a><a class="rt-i lv2" href="#b186" data-t="b186">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="108.html">← 108 可持久化拓展：并查集、Trie、左偏树与平衡树</a><a href="110.html">110 KD-Tree 与高维空间检索 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

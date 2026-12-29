@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>平面几何基础深化：直线、线段相交、多边形与 Pick 定理 · 算竞教程</title>
+<meta name="description" content="掌握零浮点误差的线段判交（快速排斥 + 跨立实验）、下闭上开环绕数点包含判定、鞋带公式与 Pick 定理格点计数。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="145" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 145 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>145 · 平面几何基础深化：直线、线段相交、多边形与 Pick 定理</h1><div class="sub" id="b0">掌握零浮点误差的线段判交（快速排斥 + 跨立实验）、下闭上开环绕数点包含判定、鞋带公式与 Pick 定理格点计数。</div><div class="meta"><span class="badge diff">提高-</span><span>预计 75 分钟</span><span>线段相交</span><span>多边形面积</span><span>Pick 定理</span></div><p id="b1">在向量点积、叉积与凸包的基础上，平面计算几何进一步落实到三类高频基础工具：线段相交判定（快速排斥 + 跨立实验）、任意简单多边形的点包含判定（射线法 / 环绕数），以及整数级精确的多边形面积（鞋带公式）与格点计数（Pick 定理）。本节按这三个主题依次展开，并全部给出零浮点误差的整数实现框架。</p><div class="quote" id="b2">能用整数点积和叉积解决的判定绝不引入浮点数：线段相交靠「快速排斥 + 双向跨立」，多边形包含靠「下闭上开射线法」，面积与格点靠「鞋带公式 + Pick 定理」。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">点线位置与线段相交：快速排斥实验与双向跨立实验</b><span class="icover" id="b4">覆盖：点在线段上 / 快速排斥 / 双向跨立</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">给定两条线段 AB 与 CD，判断它们是否存在公共点（含端点重合或部分重叠）分为两个阶段：第一步<b>快速排斥实验</b>检查两线段的外接坐标轴矩形是否相交；第二步<b>双向跨立实验</b>利用叉积符号检查 C、D 是否分别位于直线 AB 的异侧（或在线上），同时 A、B 也位于直线 CD 的异侧（或在线上）。此外，点 P 位于线段 AB 上当且仅当 (P - A) × (P - B) = 0 且 (P - A) · (P - B) ≤ 0。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>O(1) 精确判交</b>：在整数坐标 |x|, |y| ≤ 10⁹ 下，用 64 位整数计算单次叉积并取符号函数 <code>sgn</code> 相乘，零精度误差且不溢出；</li><li id="b7"><b>通用几何基元</b>：支撑扫描线判交、多边形交集、射线判包含及线段覆盖等各类计算几何题；注意区分「规范相交」（交点在两线段内部）与「非规范相交」（含端点或共线重叠）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">整数版点线关系与线段相交模板</div><pre id="b9"><code><span class="k">struct</span> Pt { <span class="k">long</span> <span class="k">long</span> x, y; };
+Pt <span class="k">operator</span>-(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> {a.x - b.x, a.y - b.y}; }
+<span class="k">long</span> <span class="k">long</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">long</span> <span class="k">long</span> <span class="f">dot</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+<span class="k">int</span> <span class="f">sgn</span>(<span class="k">long</span> <span class="k">long</span> v) { <span class="k">return</span> (v &gt; <span class="n">0</span>) - (v &lt; <span class="n">0</span>); }
+
+<span class="k">bool</span> <span class="f">on_seg</span>(<span class="k">const</span> Pt &amp;p, <span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+    <span class="k">return</span> <span class="f">cross</span>(a - p, b - p) == <span class="n">0</span> &amp;&amp; <span class="f">dot</span>(a - p, b - p) &lt;= <span class="n">0</span>;
+}
+
+<span class="k">bool</span> <span class="f">seg_intersect</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b, <span class="k">const</span> Pt &amp;c, <span class="k">const</span> Pt &amp;d) {
+    <span class="c">// 1. 快速排斥实验</span>
+    <span class="k">if</span> (<span class="k">max</span>(a.x, b.x) &lt; <span class="k">min</span>(c.x, d.x) || <span class="k">max</span>(c.x, d.x) &lt; <span class="k">min</span>(a.x, b.x) ||
+        <span class="k">max</span>(a.y, b.y) &lt; <span class="k">min</span>(c.y, d.y) || <span class="k">max</span>(c.y, d.y) &lt; <span class="k">min</span>(a.y, b.y))
+        <span class="k">return</span> <span class="k">false</span>;
+    <span class="c">// 2. 双向跨立实验（用 sgn 避免两叉积相乘爆 long long）</span>
+    <span class="k">int</span> c1 = <span class="f">sgn</span>(<span class="f">cross</span>(b - a, c - a)), c2 = <span class="f">sgn</span>(<span class="f">cross</span>(b - a, d - a));
+    <span class="k">int</span> c3 = <span class="f">sgn</span>(<span class="f">cross</span>(d - c, a - c)), c4 = <span class="f">sgn</span>(<span class="f">cross</span>(d - c, b - c));
+    <span class="k">return</span> c1 * c2 &lt;= <span class="n">0</span> &amp;&amp; c3 * c4 &lt;= <span class="n">0</span>;
+}</code></pre><table><thead><tr><th id="b10">判定任务</th><th id="b11">充要条件（全整数无误差）</th></tr></thead><tbody><tr><td id="b12">点 P 在线段 AB 上</td><td id="b13">cross(A - P, B - P) == 0 且 dot(A - P, B - P) ≤ 0</td></tr><tr><td id="b14">规范相交（不含端点）</td><td id="b15">c1 * c2 &lt; 0 且 c3 * c4 &lt; 0（此时必然通过快速排斥）</td></tr><tr><td id="b16">非规范相交（含端点/共线）</td><td id="b17">通过快速排斥实验 且 c1 * c2 ≤ 0 且 c3 * c4 ≤ 0</td></tr><tr><td id="b18">直线 AB 与 CD 交点</td><td id="b19">先判 cross(B-A, D-C) ≠ 0，交点 A + t(B-A)，t = ((C-A)×(D-C))/((B-A)×(D-C))</td></tr></tbody></table><figure class="dia dia-steps"><figcaption id="b20">线段相交判定三阶段流程</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>外接矩形检查（快速排斥）</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>双向叉积符号（跨立实验）</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>依据等号区分规范 / 端点相交</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b21"><div class="tq">在判断包含端点和共线情况的线段相交时，为什么不能省略快速排斥实验、只做双向跨立实验？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：省略快速排斥实验会把「共线但互不重叠」的两条分离线段误判为相交。理由：当四点 A(0,0)、B(1,0)、C(2,0)、D(3,0) 共线时，四个叉积 c1, c2, c3, c4 全部为 0，双向跨立实验的 c1 * c2 ≤ 0 与 c3 * c4 ≤ 0 全部为真，但两线段实际上相距 1 个单位并无交点；快速排斥实验用 max(0, 1) < min(2, 3) 立刻将其拦截为不相交。常见错路：只记住叉积异号口诀，漏掉共线分离边界。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">线段相交推导：为什么双向跨立与快速排斥缺一不可</b><span class="dcover" id="b23">覆盖：双向跨立必要性 / 规范与非规范充要性</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：两条线段各自确定一条无限延伸的直线，仅靠叉积符号怎样严密区分「真交于线段内」「只交于延长线」「端点接触」和「共线分离」四种几何构型？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 单向跨立为什么不够</span></div><p id="b26">叉积 (B - A) × (C - A) 与 (B - A) × (D - A) 异号，只能说明点 C、D 分别在无限长直线 AB 的两侧，即<b>直线 AB 穿过了线段 CD</b>，并不能保证交点落在线段 AB 内部。取 A(0,0), B(1,0), C(2,-1), D(2,1)：直线 AB（x 轴）穿过 CD，但线段 AB 与 CD 毫不相干。因此必须对称地再做一次直线 CD 对线段 AB 的跨立实验。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：对上述反例，(D - C) × (A - C) = (0, 2) × (-2, 1) = 4 &gt; 0，(D - C) × (B - C) = (0, 2) × (-1, 1) = 2 &gt; 0，同号，第二次跨立立刻将其排除。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 规范相交与边界特例的完备性</span></div><p id="b29">若四个叉积均非零且双向严格异号，两线段必交于严格内点（规范相交）。若至少有一个叉积为 0，说明某端点落在另一条直线上：在不共线时，另一侧跨立实验恰好等价于该端点落在线段投影区间内；在四点全共线时，四个叉积均为 0，快速排斥实验检查 x 投影与 y 投影区间是否同时有交，恰为共线线段有公共点的充要条件。</p><div class="dcheck"><b>验证 / 关键</b><figure class="dia dia-compare"><figcaption id="b30">规范相交 vs 非规范相交（含端点与共线）判定对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">规范相交（严格内部交点）</div><ul><li id="b31">要求 c1 * c2 &lt; 0 且 c3 * c4 &lt; 0</li><li id="b32">不可能出现四点共线或端点接触</li><li id="b33">此时快速排斥可作加速，但逻辑上非必需</li></ul></div><div class="dcmp r"><div class="dcmp-h">非规范相交（允许端点 / 共线重叠）</div><ul><li id="b34">要求 c1 * c2 &lt;= 0 且 c3 * c4 &lt;= 0</li><li id="b35">必须前置快速排斥实验兜底共线分离</li><li id="b36">交点可以是单个端点或一整段重合区间</li></ul></div></div></figure></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b37">结论：「快速排斥 + 双向跨立（含等号）」构成非规范线段相交的充要条件；去掉等号即为规范相交的充要条件。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b38"><div class="tq">当坐标范围达到 |x|, |y| ≤ 10⁹ 时，为什么必须把叉积先通过 sgn() 转成 -1/0/1 再相乘，而不能直接写 cross(b-a, c-a) * cross(b-a, d-a) <= 0？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：直接把两个叉积相乘会严重超出 64 位整数范围导致符号反转 WA。理由：当坐标绝对值为 10⁹ 时，差向量分量可达 2×10⁹，单次叉积可达 4×10¹⁸（仍在 long long 约 9.2×10¹⁸ 范围内，若坐标为 ±10⁹ 则建议用 __int128 或注意最大值为 4×10¹⁸）；但把两个 10¹⁸ 级别的叉积直接相乘会达到 10³⁶，必然发生 64 位有符号整数溢出。先调用 sgn() 压到 {-1, 0, 1} 后相乘，结果只在 {-1, 0, 1} 中，彻底杜绝溢出。常见错路：随手把两个 long long 叉积直接相乘判 <= 0。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b39">线段相交落地：扫描线定位唯一需要删去的相交线段</b><span class="cover" id="b40">覆盖：洛谷 P5428 / 线段相交 + 扫描线</span></div><div class="walk-req"><b>需求</b><p id="b41">例题 · [USACO19OPEN] Cow Steeplechase II S · <a href="https://www.luogu.com.cn/problem/P5428" target="_blank" rel="noopener">洛谷 P5428</a> <span class="badge diff">提高+</span> —— 给定平面上 N ≤ 10⁵ 条线段（坐标为 [0, 10⁹] 整数），已知删去其中某一条线段后剩余所有线段两两不相交（含端点不重合），求所有可删去线段中的最小编号。</p></div><div class="walk-step"><div class="ws-h" id="b42"><span class="ws-n">1</span> ① 扫描线 + set 查找第一对相交线段</div><div class="cap" id="b43">扫描线动态比较器</div><pre id="b44"><code><span class="c">// 活跃线段按当前扫描线 curX 处的纵坐标升序排入 set</span>
+<span class="k">long</span> <span class="k">long</span> curX;
+<span class="k">double</span> <span class="f">eval_y</span>(<span class="k">const</span> Seg &amp;s) {
+    <span class="k">if</span> (s.a.x == s.b.x) <span class="k">return</span> (<span class="k">double</span>)s.a.y;
+    <span class="k">return</span> s.a.y + (<span class="k">double</span>)(s.b.y - s.a.y) * (curX - s.a.x) / (s.b.x - s.a.x);
+}
+<span class="k">struct</span> Cmp {
+    <span class="k">bool</span> <span class="k">operator</span>()(<span class="k">int</span> i, <span class="k">int</span> j) <span class="k">const</span> {
+        <span class="k">double</span> yi = <span class="f">eval_y</span>(segs[i]), yj = <span class="f">eval_y</span>(segs[j]);
+        <span class="k">if</span> (<span class="f">fabs</span>(yi - yj) &gt; <span class="n">1e</span>-<span class="n">12</span>) <span class="k">return</span> yi &lt; yj;
+        <span class="k">return</span> i &lt; j;
+    }
+};</code></pre><div class="ws-why"><b>为什么</b><p id="b45">在发现第一对相交线段之前，所有活跃线段互不相交，它们在扫描线上的上下相对顺序不会改变，因此 set 只需维护相邻前驱与后继并在插入/删除时做 O(1) 次 seg_intersect 检查。</p></div></div><div class="walk-step"><div class="ws-h" id="b46"><span class="ws-n">2</span> ② 星型相交图与 O(N) 确定最小可删编号</div><div class="cap" id="b47">O(N) 确定唯一或最小编号</div><pre id="b48"><code><span class="c">// 找到第一对相交线段 (p1, p2) 且令 p1 &lt; p2</span>
+<span class="k">if</span> (p1 &gt; p2) <span class="k">swap</span>(p1, p2);
+<span class="k">int</span> cnt2 = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">if</span> (i != p2 &amp;&amp; <span class="f">seg_intersect</span>(segs[p2].a, segs[p2].b, segs[i].a, segs[i].b))
+        ++cnt2;
+}
+<span class="k">cout</span> &lt;&lt; (cnt2 &gt; <span class="n">1</span> ? p2 : p1) &lt;&lt; <span class="s">'\n'</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b49">由于删掉一条线段就能消除所有相交，相交关系图必为星型图（或仅有一条边）；若编号较大的 p2 与超过 1 条线段相交，则 p2 必是唯一星心，否则 p1 一定可删且编号更小。</p></div></div><div class="walk-step"><div class="ws-h" id="b50"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b51">完整可编译代码（C++17）</div><pre id="b52"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Pt { <span class="k">long</span> <span class="k">long</span> x, y; };
+Pt <span class="k">operator</span>-(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> {a.x - b.x, a.y - b.y}; }
+<span class="k">long</span> <span class="k">long</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">int</span> <span class="f">sgn</span>(<span class="k">long</span> <span class="k">long</span> v) { <span class="k">return</span> (v &gt; <span class="n">0</span>) - (v &lt; <span class="n">0</span>); }
+
+<span class="k">bool</span> <span class="f">seg_intersect</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b, <span class="k">const</span> Pt &amp;c, <span class="k">const</span> Pt &amp;d) {
+    <span class="k">if</span> (<span class="k">max</span>(a.x, b.x) &lt; <span class="k">min</span>(c.x, d.x) || <span class="k">max</span>(c.x, d.x) &lt; <span class="k">min</span>(a.x, b.x) ||
+        <span class="k">max</span>(a.y, b.y) &lt; <span class="k">min</span>(c.y, d.y) || <span class="k">max</span>(c.y, d.y) &lt; <span class="k">min</span>(a.y, b.y))
+        <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">int</span> c1 = <span class="f">sgn</span>(<span class="f">cross</span>(b - a, c - a)), c2 = <span class="f">sgn</span>(<span class="f">cross</span>(b - a, d - a));
+    <span class="k">int</span> c3 = <span class="f">sgn</span>(<span class="f">cross</span>(d - c, a - c)), c4 = <span class="f">sgn</span>(<span class="f">cross</span>(d - c, b - c));
+    <span class="k">return</span> c1 * c2 &lt;= <span class="n">0</span> &amp;&amp; c3 * c4 &lt;= <span class="n">0</span>;
+}
+
+<span class="k">struct</span> Seg { Pt a, b; };
+<span class="k">struct</span> Event {
+    <span class="k">long</span> <span class="k">long</span> x;
+    <span class="k">int</span> type, id; <span class="c">// type = 0 插入，1 删除</span>
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Event &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (x != o.x) <span class="k">return</span> x &lt; o.x;
+        <span class="k">return</span> type &lt; o.type;
+    }
+};
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+Seg segs[MAXN];
+<span class="k">long</span> <span class="k">long</span> curX;
+
+<span class="k">double</span> <span class="f">eval_y</span>(<span class="k">const</span> Seg &amp;s) {
+    <span class="k">if</span> (s.a.x == s.b.x) <span class="k">return</span> (<span class="k">double</span>)s.a.y;
+    <span class="k">return</span> s.a.y + (<span class="k">double</span>)(s.b.y - s.a.y) * (<span class="k">double</span>)(curX - s.a.x) / (<span class="k">double</span>)(s.b.x - s.a.x);
+}
+
+<span class="k">struct</span> Cmp {
+    <span class="k">bool</span> <span class="k">operator</span>()(<span class="k">int</span> i, <span class="k">int</span> j) <span class="k">const</span> {
+        <span class="k">double</span> yi = <span class="f">eval_y</span>(segs[i]), yj = <span class="f">eval_y</span>(segs[j]);
+        <span class="k">if</span> (<span class="f">fabs</span>(yi - yj) &gt; <span class="n">1e</span>-<span class="n">12</span>) <span class="k">return</span> yi &lt; yj;
+        <span class="k">return</span> i &lt; j;
+    }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;Event&gt; ev;
+    ev.<span class="f">reserve</span>(<span class="n">2</span> * n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; segs[i].a.x &gt;&gt; segs[i].a.y &gt;&gt; segs[i].b.x &gt;&gt; segs[i].b.y;
+        <span class="k">if</span> (segs[i].a.x &gt; segs[i].b.x || (segs[i].a.x == segs[i].b.x &amp;&amp; segs[i].a.y &gt; segs[i].b.y))
+            <span class="k">swap</span>(segs[i].a, segs[i].b);
+        ev.<span class="k">push_back</span>({segs[i].a.x, <span class="n">0</span>, i});
+        ev.<span class="k">push_back</span>({segs[i].b.x, <span class="n">1</span>, i});
+    }
+    <span class="k">sort</span>(ev.<span class="k">begin</span>(), ev.<span class="k">end</span>());
+
+    <span class="k">set</span>&lt;<span class="k">int</span>, Cmp&gt; active;
+    <span class="k">vector</span>&lt;<span class="k">set</span>&lt;<span class="k">int</span>, Cmp&gt;::iterator&gt; <span class="f">pos</span>(n + <span class="n">1</span>);
+    <span class="k">int</span> p1 = -<span class="n">1</span>, p2 = -<span class="n">1</span>;
+
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;e : ev) {
+        curX = e.x;
+        <span class="k">int</span> id = e.id;
+        <span class="k">if</span> (e.type == <span class="n">0</span>) {
+            <span class="k">auto</span> it = active.<span class="f">insert</span>(id).<span class="k">first</span>;
+            pos[id] = it;
+            <span class="k">if</span> (it != active.<span class="k">begin</span>()) {
+                <span class="k">int</span> prv = *<span class="f">prev</span>(it);
+                <span class="k">if</span> (<span class="f">seg_intersect</span>(segs[prv].a, segs[prv].b, segs[id].a, segs[id].b)) {
+                    p1 = prv; p2 = id; <span class="k">break</span>;
+                }
+            }
+            <span class="k">if</span> (<span class="f">next</span>(it) != active.<span class="k">end</span>()) {
+                <span class="k">int</span> nxt = *<span class="f">next</span>(it);
+                <span class="k">if</span> (<span class="f">seg_intersect</span>(segs[nxt].a, segs[nxt].b, segs[id].a, segs[id].b)) {
+                    p1 = nxt; p2 = id; <span class="k">break</span>;
+                }
+            }
+        } <span class="k">else</span> {
+            <span class="k">auto</span> it = pos[id];
+            <span class="k">if</span> (it != active.<span class="k">begin</span>() &amp;&amp; <span class="f">next</span>(it) != active.<span class="k">end</span>()) {
+                <span class="k">int</span> prv = *<span class="f">prev</span>(it), nxt = *<span class="f">next</span>(it);
+                <span class="k">if</span> (<span class="f">seg_intersect</span>(segs[prv].a, segs[prv].b, segs[nxt].a, segs[nxt].b)) {
+                    p1 = prv; p2 = nxt; <span class="k">break</span>;
+                }
+            }
+            active.<span class="f">erase</span>(it);
+        }
+    }
+
+    <span class="k">if</span> (p1 &gt; p2) <span class="k">swap</span>(p1, p2);
+    <span class="k">int</span> cnt2 = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (i != p2 &amp;&amp; <span class="f">seg_intersect</span>(segs[p2].a, segs[p2].b, segs[i].a, segs[i].b))
+            ++cnt2;
+    }
+    <span class="k">cout</span> &lt;&lt; (cnt2 &gt; <span class="n">1</span> ? p2 : p1) &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b53">总时间复杂度 O(N log N)，空间复杂度 O(N)；扫描线阶段用 set 迭代器缓存 pos[id]，避免删除时因浮点 y 坐标微小扰动导致 active.find(id) 查找失败。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b54">竞赛用法：多线段判交标准套路是「扫描线 + 平衡树维护相邻前驱后继 + 迭代器数组 pos[]」，配合纯整数 seg_intersect 精确验证。</p><div class="tags" id="b55"><span>模型：线段判交与扫描线</span> <span>O(N log N)</span> <span>坑：事件顺序与迭代器删除</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b56"><div class="tq">在 P5428 的扫描线事件排序中，为什么同一横坐标 x 处必须把「左端点插入（type = 0）」排在「右端点删除（type = 1）」之前？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：为了捕获在横坐标 x 处恰好端点相接的两条线段。理由：若线段 A 的右端点与线段 B 的左端点重合在同一坐标 (x, y) 上，如果先删除了 A 再插入 B，那么 A 与 B 从未同时出现在 active 集合中，扫描线就会完全漏掉这组端点相交；把插入排在删除前面，可确保 B 插入时 A 仍在集合内并紧邻 B，立刻被 seg_intersect 检出。常见错路：只按 x 排序不指定 type 次序，或在删除时用 active.erase(id) 按值查找。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b57">点与多边形位置判定：射线法、环绕数与下闭上开约定</b><span class="icover" id="b58">覆盖：射线法 / 环绕数 / 下闭上开约定</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b59">判断点 P 是否位于任意简单多边形（允许凹多边形）内部，通用标准算法是<b>环绕数 / 水平射线法</b>：首先逐边用 <code>on_seg</code> 检查点 P 是否恰好落在多边形边界上；若不在边界上，则假想从 P 向右（+x 方向）发射一条水平射线，遍历每条有向边 AB，规定每条边在纵坐标上采用<b>下闭上开</b>区间 [min(A.y, B.y), max(A.y, B.y))，统计射线向右穿过该边的有向次数 wn（向上穿过 +1，向下穿过 -1），最终 wn ≠ 0 即在多边形内部。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b60"><b>任意简单多边形 O(n) 精确判定</b>：无需三角剖分，全程可用整数叉积实现（判断射线在边左侧还是右侧），彻底免疫水平边与射线恰好穿过顶点的边界坑；</li><li id="b61"><b>特例加速</b>：对三角形或凸多边形，若按逆时针给出顶点，可直接检查点 P 对每条有向边的叉积是否均严格大于 0。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b62">整数版环绕数 / 射线法通用模板</div><pre id="b63"><code><span class="c">// 返回值：2 = 在边界上，1 = 在内部，0 = 在外部（全整数实现）</span>
+<span class="k">int</span> <span class="f">in_polygon</span>(<span class="k">const</span> Pt &amp;p, <span class="k">const</span> <span class="k">vector</span>&lt;Pt&gt; &amp;poly) {
+    <span class="k">int</span> n = (<span class="k">int</span>)poly.<span class="k">size</span>(), wn = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        Pt a = poly[i], b = poly[(i + <span class="n">1</span>) % n];
+        <span class="k">if</span> (<span class="f">on_seg</span>(p, a, b)) <span class="k">return</span> <span class="n">2</span>;
+        <span class="k">long</span> <span class="k">long</span> k = <span class="f">cross</span>(b - a, p - a);
+        <span class="k">long</span> <span class="k">long</span> d1 = a.y - p.y, d2 = b.y - p.y;
+        <span class="k">if</span> (k &gt; <span class="n">0</span> &amp;&amp; d1 &lt;= <span class="n">0</span> &amp;&amp; d2 &gt; <span class="n">0</span>) ++wn;  <span class="c">// 向上穿过右侧射线（下闭上开）</span>
+        <span class="k">if</span> (k &lt; <span class="n">0</span> &amp;&amp; d2 &lt;= <span class="n">0</span> &amp;&amp; d1 &gt; <span class="n">0</span>) --wn;  <span class="c">// 向下穿过右侧射线（下闭上开）</span>
+    }
+    <span class="k">return</span> wn != <span class="n">0</span> ? <span class="n">1</span> : <span class="n">0</span>;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b64">点在多边形内判定（射线法）与格点定理整体流向</figcaption><div class="dflow"><div class="dn">逐边检查 on_seg(P, A, B)</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>点 P 是否在某顶点或边上？</div><div class="darms"><span class="arm ok"><i>是</i>直接判定在边界（或顶点）上</span><span class="arm no"><i>否</i>进入下闭上开射线穿越统计</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>if (k &gt; 0 &amp;&amp; d1 &lt;= 0 &amp;&amp; d2 &gt; 0) ++wn;</code></div><div class="dt">按边方向累加环绕数 wn</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>wn != 0？</div><div class="darms"><span class="arm ok"><i>是</i>点 P 在多边形内部</span><span class="arm no"><i>否</i>点 P 在多边形外部</span></div></div></figure></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b65">用法 · 点与多边形落地：点与三角形位置四分类精确判定</b><span class="cover" id="b66">覆盖：洛谷 P1355 / 环绕数点在多边形内判定</span></div><div class="walk-req"><b>需求</b><p id="b67">对应题目：<a href="https://www.luogu.com.cn/problem/P1355" target="_blank" rel="noopener">洛谷 P1355 神秘大三角</a> <span class="badge diff">普及/提高-</span> —— 按 <code>(x,y)</code> 格式输入三角形三顶点与查询点 P（坐标为 [0, 100] 整数），判断 P 在三角形内部（1）、外部（2）、边上（3）还是顶点上（4）。</p></div><div class="walk-step"><div class="ws-h" id="b68"><span class="ws-n">1</span> ① 四分类精确优先级</div><div class="cap" id="b69">调用通用模板完成四分类</div><pre id="b70"><code><span class="c">// 优先级：先判顶点(4) → 再判边上(3) → 最后环绕数判内(1)/外(2)</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; ++i)
+    <span class="k">if</span> (p.x == tri[i].x &amp;&amp; p.y == tri[i].y) { <span class="k">cout</span> &lt;&lt; <span class="n">4</span> &lt;&lt; <span class="s">'\n'</span>; <span class="k">return</span> <span class="n">0</span>; }
+<span class="k">int</span> res = <span class="f">in_polygon</span>(p, tri);
+<span class="k">if</span> (res == <span class="n">2</span>) <span class="k">cout</span> &lt;&lt; <span class="n">3</span> &lt;&lt; <span class="s">'\n'</span>;
+<span class="k">else</span> <span class="k">if</span> (res == <span class="n">1</span>) <span class="k">cout</span> &lt;&lt; <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+<span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="n">2</span> &lt;&lt; <span class="s">'\n'</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b71">由于顶点本身也在边上，必须先特判顶点重合输出 4，再把余下情况直接交给通用的整数环绕数模板，无需关心输入三点是顺时针还是逆时针。</p></div></div><div class="walk-step"><div class="ws-h" id="b72"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b73">完整可编译代码（C++17）</div><pre id="b74"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Pt { <span class="k">long</span> <span class="k">long</span> x, y; };
+Pt <span class="k">operator</span>-(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> {a.x - b.x, a.y - b.y}; }
+<span class="k">long</span> <span class="k">long</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+<span class="k">long</span> <span class="k">long</span> <span class="f">dot</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.x + a.y * b.y; }
+
+<span class="k">bool</span> <span class="f">on_seg</span>(<span class="k">const</span> Pt &amp;p, <span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) {
+    <span class="k">return</span> <span class="f">cross</span>(a - p, b - p) == <span class="n">0</span> &amp;&amp; <span class="f">dot</span>(a - p, b - p) &lt;= <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">in_polygon</span>(<span class="k">const</span> Pt &amp;p, <span class="k">const</span> <span class="k">vector</span>&lt;Pt&gt; &amp;poly) {
+    <span class="k">int</span> n = (<span class="k">int</span>)poly.<span class="k">size</span>(), wn = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        Pt a = poly[i], b = poly[(i + <span class="n">1</span>) % n];
+        <span class="k">if</span> (<span class="f">on_seg</span>(p, a, b)) <span class="k">return</span> <span class="n">2</span>;
+        <span class="k">long</span> <span class="k">long</span> k = <span class="f">cross</span>(b - a, p - a);
+        <span class="k">long</span> <span class="k">long</span> d1 = a.y - p.y, d2 = b.y - p.y;
+        <span class="k">if</span> (k &gt; <span class="n">0</span> &amp;&amp; d1 &lt;= <span class="n">0</span> &amp;&amp; d2 &gt; <span class="n">0</span>) ++wn;
+        <span class="k">if</span> (k &lt; <span class="n">0</span> &amp;&amp; d2 &lt;= <span class="n">0</span> &amp;&amp; d1 &gt; <span class="n">0</span>) --wn;
+    }
+    <span class="k">return</span> wn != <span class="n">0</span> ? <span class="n">1</span> : <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">vector</span>&lt;Pt&gt; <span class="f">tri</span>(<span class="n">3</span>);
+    Pt p;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; ++i) <span class="k">scanf</span>(<span class="s">" (%lld,%lld)"</span>, &amp;tri[i].x, &amp;tri[i].y);
+    <span class="k">scanf</span>(<span class="s">" (%lld,%lld)"</span>, &amp;p.x, &amp;p.y);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; ++i) {
+        <span class="k">if</span> (p.x == tri[i].x &amp;&amp; p.y == tri[i].y) {
+            <span class="k">printf</span>(<span class="s">"4\n"</span>);
+            <span class="k">return</span> <span class="n">0</span>;
+        }
+    }
+    <span class="k">int</span> res = <span class="f">in_polygon</span>(p, tri);
+    <span class="k">if</span> (res == <span class="n">2</span>) <span class="k">printf</span>(<span class="s">"3\n"</span>);
+    <span class="k">else</span> <span class="k">if</span> (res == <span class="n">1</span>) <span class="k">printf</span>(<span class="s">"1\n"</span>);
+    <span class="k">else</span> <span class="k">printf</span>(<span class="s">"2\n"</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b75">时间复杂度 O(1)，空间复杂度 O(1)；使用 <code>scanf(" (%lld,%lld)", ...)</code> 格式串首部的空格会自动跳过任意换行与空白符。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b76">竞赛用法：只要涉及点在多边形内判定，直接上「下闭上开整数环绕数模板」，无论凸多边形还是凹多边形、顺时针还是逆时针都能一次过。</p><div class="tags" id="b77"><span>模型：点在多边形内</span> <span>O(n)</span> <span>坑：顶点优先与输入格式</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b78">多边形有向面积（鞋带公式）与 Pick 定理</b><span class="icover" id="b79">覆盖：鞋带公式 / Pick 定理 / 格点计数</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b80">按逆时针（或顺时针）依次给出简单多边形的 n 个顶点 P₀, P₁, …, P<sub>n-1</sub>，其两倍有向面积满足<b>鞋带公式</b>：2S = ∑<sub>i=0</sub><sup>n-1</sup> (P<sub>i</sub> × P<sub>(i+1) mod n</sub>)，取绝对值再除以 2 即为真实面积。若多边形全部顶点均为整数格点，设其面积为 S、严格位于内部的整点数为 I、落在边界上的整点数为 B，则三者满足 <b>Pick 定理</b>：S = I + B / 2 - 1。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b81"><b>纯整数精确求面积</b>：对任意简单（含凹）整点多边形，2S 恒为整数，无需任何浮点运算即可精确求值与比较；</li><li id="b82"><b>格点计数秒杀</b>：配合单条格点线段经过 <code>gcd(|dx|, |dy|)</code> 个整点的性质，O(n log V) 求出任意简单格点多边形的边界格点数 B 与内部格点数 I = (2S - B + 2) / 2。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b83">鞋带公式与 Pick 定理整数实现</div><pre id="b84"><code><span class="c">// 给定简单格点多边形 poly，返回 {两倍面积 2S, 边界格点数 B, 内部格点数 I}</span>
+tuple&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">long</span> <span class="k">long</span>, <span class="k">long</span> <span class="k">long</span>&gt; <span class="f">polygon_stats</span>(<span class="k">const</span> <span class="k">vector</span>&lt;Pt&gt; &amp;poly) {
+    <span class="k">int</span> n = (<span class="k">int</span>)poly.<span class="k">size</span>();
+    <span class="k">long</span> <span class="k">long</span> area2 = <span class="n">0</span>, B = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        Pt a = poly[i], b = poly[(i + <span class="n">1</span>) % n];
+        area2 += <span class="f">cross</span>(a, b);
+        B += std::<span class="f">gcd</span>(<span class="f">llabs</span>(b.x - a.x), <span class="f">llabs</span>(b.y - a.y));
+    }
+    area2 = <span class="f">llabs</span>(area2);
+    <span class="k">long</span> <span class="k">long</span> I = (area2 - B + <span class="n">2</span>) / <span class="n">2</span>; <span class="c">// Pick 定理整数形式：2S = 2I + B - 2</span>
+    <span class="k">return</span> {area2, B, I};
+}</code></pre><table><thead><tr><th id="b85">几何量</th><th id="b86">整数计算公式与说明</th></tr></thead><tbody><tr><td id="b87">两倍面积 2S</td><td id="b88">|∑ cross(P[i], P[(i+1)%n])|，防顺时针负数需取绝对值</td></tr><tr><td id="b89">单边格点数（半开）</td><td id="b90">gcd(|x₂ - x₁|, |y₂ - y₁|)，各边累加不重复计顶点即得 B</td></tr><tr><td id="b91">内部格点数 I</td><td id="b92">(2S - B + 2) / 2，保证 2S - B + 2 恒为偶数</td></tr></tbody></table></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b93">鞋带公式与 Pick 定理推导：有向面积正负抵消与格点不变量</b><span class="dcover" id="b94">覆盖：鞋带公式证明 / Pick 定理不变量</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b95">问题：原点 O 可能在多边形外部，甚至多边形本身是凹的，为什么 ∑ (P<sub>i</sub> × P<sub>i+1</sub>) / 2 依然严格等于多边形面积？又为何格点数与面积满足线性关系 S = I + B/2 - 1？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b96">① 有向三角形抵消推导鞋带公式</span></div><p id="b97">把每条有向边 P<sub>i</sub> → P<sub>i+1</sub> 与原点 O 连成有向三角形 ΔOP<sub>i</sub>P<sub>i+1</sub>，其有向面积为 (P<sub>i</sub> × P<sub>i+1</sub>) / 2。当沿着逆时针绕多边形一周时，从原点出发的射线穿过外部区域必然是一进一出（逆时针扫过 +1 次、顺时针扫过 -1 次），所有位于多边形外部的多余面积正负完全抵消；而多边形内部区域净被逆时针覆盖恰好 +1 次。</p><div class="dcheck"><b>验证 / 关键</b><p id="b98">验证：取平移到原点的外侧正方形 (1,1)→(3,1)→(3,3)→(1,3)，叉积依次为 1×1-1×3=-2、3×3-1×3=6、3×3-3×1=6、1×1-3×1=-2，和为 8，面积 8 / 2 = 4。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b99">② 边界格点 gcd 与 Pick 定理可加性</span></div><p id="b100">对整点线段 A(x₁, y₁) → B(x₂, y₂)，令 dx = |x₂ - x₁|, dy = |y₂ - y₁|, g = gcd(dx, dy)，则该线段被等分为 g 段最小整步长向量 (dx/g, dy/g)，故含起点不含终点恰有 g 个格点，累加各边即得边界格点总数 B。将任意格点多边形沿内部格点剖分为面积 1/2 的基本三角形（I = 0, B = 3，满足 1/2 = 0 + 3/2 - 1），每次沿公共边合并两块多边形时，面积、内部点与边界点的变化量保持 S - I - B/2 恒等于 -1。</p><div class="dcheck"><b>验证 / 关键</b><p id="b101">验证：对上述 2×2 格点正方形，2S = 8，B = 2 + 2 + 2 + 2 = 8，代入 I = (8 - 8 + 2) / 2 = 1，恰好对应唯一的内部整点 (2, 2)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b102">结论：鞋带公式适用于任意简单多边形（含凹多边形）；Pick 定理的整数形式 2S = 2I + B - 2 实现了面积、边界点与内部点三者间的无损互推。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b103"><div class="tq">若一个简单格点多边形的面积 S 恰好是整数（即 2S 是偶数），能否直接用 Pick 定理断言其边界格点数 B 必定是偶数？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一定可以，B 必定是偶数。理由：由 Pick 定理的整数恒等式 2S = 2I + B - 2 移项得 B = 2(S - I + 1)；当 S 为整数时，因为内部格点数 I 本身也是整数，右侧 2(S - I + 1) 必然是 2 的倍数，因此边界格点数 B 只能为偶数。反之，只要 B 为奇数，该格点多边形的面积必然带有 .5 的小数部分。常见错路：试图直接对 B / 2 向下取整计算 S 而丢失小数位 0.5。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b104">用法 · 鞋带公式与 Pick 定理落地：多边形面积与格点计算</b><span class="cover" id="b105">覆盖：洛谷 P1183 / 鞋带公式与 Pick 定理</span></div><div class="walk-req"><b>需求</b><p id="b106">对应题目：<a href="https://www.luogu.com.cn/problem/P1183" target="_blank" rel="noopener">洛谷 P1183 多边形的面积</a> <span class="badge diff">普及-</span> —— 按逆时针顺序给出 n ≤ 100 个整点顶点（|x|, |y| ≤ 200），保证该简单多边形面积为整数，输出其面积。</p></div><div class="walk-step"><div class="ws-h" id="b107"><span class="ws-n">1</span> ① 鞋带累加与 Pick 定理复用</div><div class="cap" id="b108">一次遍历同时算出面积与格点数</div><pre id="b109"><code><span class="k">long</span> <span class="k">long</span> area2 = <span class="n">0</span>, B = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+    Pt a = poly[i], b = poly[(i + <span class="n">1</span>) % n];
+    area2 += <span class="f">cross</span>(a, b);
+    B += std::<span class="f">gcd</span>(<span class="f">llabs</span>(b.x - a.x), <span class="f">llabs</span>(b.y - a.y));
+}
+area2 = <span class="f">llabs</span>(area2);
+<span class="k">long</span> <span class="k">long</span> I = (area2 - B + <span class="n">2</span>) / <span class="n">2</span>; <span class="c">// 若题目同时问内部格点数直接输出 I</span></code></pre><div class="ws-why"><b>为什么</b><p id="b110">把第 n - 1 个点与第 0 个点用取模 (i + 1) % n 闭合，一次 O(n) 循环即可同时算出两倍面积 2S 与 Pick 定理所需的 B、I。</p></div></div><div class="walk-step"><div class="ws-h" id="b111"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b112">完整可编译代码（C++17）</div><pre id="b113"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Pt { <span class="k">long</span> <span class="k">long</span> x, y; };
+<span class="k">long</span> <span class="k">long</span> <span class="f">cross</span>(<span class="k">const</span> Pt &amp;a, <span class="k">const</span> Pt &amp;b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;Pt&gt; <span class="f">poly</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; poly[i].x &gt;&gt; poly[i].y;
+    <span class="k">long</span> <span class="k">long</span> area2 = <span class="n">0</span>, B = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        Pt a = poly[i], b = poly[(i + <span class="n">1</span>) % n];
+        area2 += <span class="f">cross</span>(a, b);
+        B += std::<span class="f">gcd</span>(<span class="f">llabs</span>(b.x - a.x), <span class="f">llabs</span>(b.y - a.y));
+    }
+    area2 = <span class="f">llabs</span>(area2);
+    <span class="k">long</span> <span class="k">long</span> I = (area2 - B + <span class="n">2</span>) / <span class="n">2</span>;
+    (<span class="k">void</span>)I;
+    <span class="k">cout</span> &lt;&lt; area2 / <span class="n">2</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b114">时间复杂度 O(n log V)，空间复杂度 O(n)；全程使用整数，零浮点舍入风险。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b115">竞赛用法：求多边形面积、判断多边形顶点顺逆时针（area2 &gt; 0 为逆时针）以及格点统计问题，均以鞋带公式和 Pick 定理为首选整数工具。</p><div class="tags" id="b116"><span>模型：鞋带公式与Pick定理</span> <span>O(n log V)</span> <span>坑：顺逆时针绝对值</span></div></div></div><div class="box warn"><div class="t" id="b117">这一节最容易犯的 4 个错</div><p id="b118"><b>错 1（叉积直接相乘爆 long long）：</b>在跨立实验中写成 <code>cross(...) * cross(...) &lt;= 0</code>，当坐标达 10⁹ 时两叉积相乘直接溢出反转正负号；务必先 <code>sgn()</code> 再相乘。</p><p id="b119"><b>错 2（射线法穿过顶点重复计数）：</b>统计射线与边交点时两边端点都用 <code>&lt;=</code> 或都用 <code>&lt;</code>，导致射线擦过凸/凹顶点时交点数奇偶性出错；必须严格使用下闭上开约定（<code>d1 &lt;= 0 &amp;&amp; d2 &gt; 0</code>）。</p><p id="b120"><b>错 3（忘记对有向面积取绝对值）：</b>题目未保证顶点按逆时针给出时，直接输出 <code>area2 / 2</code> 会输出负面积；且做两倍面积和时若点数多且坐标大，需检查是否会超过 <code>long long</code>（必要时转 <code>__int128</code>）。</p><p id="b121"><b>错 4（直线求交点漏判平行或重合）：</b>计算两条直线交点时未先判方向向量叉积为 0，直接除零产生 <code>nan / inf</code> 导致运行错乱。</p></div><div class="reproduce"><div class="rt" id="b122">自己动手复现</div><p id="b123">关闭页面独立默写「整数版快速排斥 + 跨立实验」「下闭上开环绕数判定」「鞋带公式 + Pick 定理」三份基元，并针对共线分离、端点相接、凹多边形顶点射线三类边界手工构造测试数据验证。</p><p id="b124">尝试把环绕数模板中的 d1 <= 0 && d2 > 0 改成 d1 <= 0 && d2 >= 0，构造一个射线恰好穿过顶点的凹多边形观察误判结果。</p></div><div class="mathcard"><div class="mt" id="b125">数学补给 · 数学补给：整数防溢出边界与下闭上开射线法严密性</div><p id="b126">设平面整点坐标满足 |x|, |y| ≤ M：单次差向量分量不超过 2M，单次叉积绝对值不超过 4M²。当 M = 10⁹ 时，4M² = 4×10¹⁸ &lt; 9.22×10¹⁸，因此单次叉积仍安全留在 64 位有符号整数内；但两叉积相乘达 16M⁴ ≈ 1.6×10³⁷，且多边形鞋带累加 n 项后可能超过 9×10¹⁸，大坐标多边形求面积时应使用 <code>__int128</code> 累加。</p><p id="b127">关于下闭上开区间 [min(y₁, y₂), max(y₁, y₂)) 的严密性：可将水平射线 y = P.y 想象为向上微扰 ε（0 &lt; ε ≪ 1）后的射线 y = P.y + ε。由于所有顶点纵坐标均为离散值，微扰后射线绝不再经过任何顶点；一条边与微扰射线相交当且仅当其一端纵坐标 ≤ P.y 且另一端严格 &gt; P.y，这在代数上严格等价于下闭上开约定，且完全无需真的引入浮点 ε。</p></div><div class="box tip"><div class="t" id="b128">自测：能全部回答再进下一节</div><ul><li id="b129">能不看代码写出零浮点误差的快速排斥 + 双向跨立线段判交函数，并解释每一步的作用。</li><li id="b130">能讲清环绕数下闭上开约定的原理，并正确处理顶点、边上、内部、外部四类位置。</li><li id="b131">能推导鞋带公式与 Pick 定理，用纯整数计算任意简单多边形面积及内外格点数。</li></ul></div><div class="challenge"><div class="ct" id="b132">挑战题 · Chords</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b133">洛谷 AT_abc338_e</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/AT_abc338_e" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b134">圆周上按顺时针依次标号为 1, 2, …, 2N（N ≤ 2×10⁵）共 2N 个点。给定 N 条弦，第 i 条弦连接点 A<sub>i</sub> 与 B<sub>i</sub>，保证所有 2N 个端点互不相同。判断这 N 条弦中是否存在至少一对弦在圆内部相交，存在输出 Yes，否则输出 No。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b135">圆上两条弦 (a, b) 与 (c, d)（设 a < b, c < d）在圆内相交，等价于四个端点在圆周顺序上满足什么交错关系？</p><p id="b136">把每条弦较小的端点看作左括号、较大的端点看作右括号，按 1 到 2N 顺时针扫描，什么时候会出现合法嵌套、什么时候必然相交？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b137">两条圆上弦 (a, b) 与 (c, d)（a < b, c < d）在圆内部相交，当且仅当两区间交错重叠（a < c < b < d 或 c < a < d < b），即互不包含也不分离。</p><p id="b138">顺时针从 1 扫到 2N：遇到某条弦的左端点就将该弦编号压栈；遇到某条弦的右端点时，若它不与任何未闭合的弦交错，那么栈顶必然恰好是该弦自身。若栈顶编号与当前弦编号不同，则当前弦与栈顶弦的端点交替出现，必然相交。</p><p id="b139">时间复杂度 O(N)，空间复杂度 O(N)，完全避免 O(N²) 暴力线段判交。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b140">参考代码</div><pre id="b141"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> N;
+    <span class="k">cin</span> &gt;&gt; N;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">id</span>(<span class="n">2</span> * N + <span class="n">1</span>), <span class="f">isRight</span>(<span class="n">2</span> * N + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= N; ++i) {
+        <span class="k">int</span> a, b;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;
+        <span class="k">if</span> (a &gt; b) <span class="k">swap</span>(a, b);
+        id[a] = id[b] = i;
+        isRight[b] = <span class="n">1</span>;
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; st;
+    st.<span class="f">reserve</span>(N);
+    <span class="k">for</span> (<span class="k">int</span> p = <span class="n">1</span>; p &lt;= <span class="n">2</span> * N; ++p) {
+        <span class="k">if</span> (!isRight[p]) {
+            st.<span class="k">push_back</span>(id[p]);
+        } <span class="k">else</span> {
+            <span class="k">if</span> (st.<span class="k">empty</span>() || st.<span class="f">back</span>() != id[p]) {
+                <span class="k">cout</span> &lt;&lt; <span class="s">"Yes\n"</span>;
+                <span class="k">return</span> <span class="n">0</span>;
+            }
+            st.<span class="k">pop_back</span>();
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; <span class="s">"No\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b142">关键片段拆解</div><table class="lines"><thead><tr><th id="b143">片段</th><th id="b144">作用</th></tr></thead><tbody><tr><td id="b145"><code>if (a &gt; b) swap(a, b); isRight[b] = 1;</code></td><td id="b146">统一规定较小标号为进入端点、较大标号为离开端点，将圆周弦相交等价转化为括号嵌套合法性检查。</td></tr><tr><td id="b147"><code>if (st.empty() || st.back() != id[p])</code></td><td id="b148">只要离开的弦不是当前最晚进入的未闭合弦，就存在交叉区间，直接输出 Yes。</td></tr></tbody></table><div class="box warn"><div class="t" id="b149">这题最容易错的地方</div><ul><li id="b150">输入不保证 A_i < B_i，必须先执行 swap(a, b) 统一左右端点。</li><li id="b151">数组大小需开到 2 * N + 1（而非 N + 1），因为端点编号最大为 2N。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b152">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b153">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b154">挑战 2 · 圆</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b155">洛谷 P1652</span><span class="badge diff">普及-</span><a href="https://www.luogu.com.cn/problem/P1652" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b156">平面上给出 n ≤ 50 个两两不相交、也不相切的圆（圆心坐标与半径均为绝对值不超过 1000 的整数），再给出两点 A(x₁, y₁) 与 B(x₂, y₂)（保证不在任何圆的边界上）。求从 A 到 B 沿任意连续曲线行进，最少需要穿过多少次圆的边界。</p></div><div class="cap" id="b157">样例</div><div class="csample">输入：
+7
+1 -3 2 5 -4 12 12
+1 -1 2 5 5 1 1
+8 1 2 1 1 1 2
+-5 1 12 1
+
+输出：
+3</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b158">由于任意两个圆都不相交，一个圆把整个平面严格划分成内部和外部两个互不连通的区域。什么情况下从 A 到 B 必须穿过某个圆？</p><p id="b159">判断点在圆内时，用平方比较代替开根号避免浮点误差；用异或（^）统计恰好包含 A、B 之一的圆的个数。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b160">任意闭曲线（圆）将平面分成内部与外部两部分。若 A、B 同在某圆内部或同在某圆外部，由于各圆互不相交，总能绕行而不穿过该圆边界；若 A、B 一点在圆内、一点在圆外，则任意连续路径至少穿过该圆边界 1 次。</p><p id="b161">因此最少穿界次数恰好等于「仅包含 A、B 之一」的圆的数量。</p><p id="b162">用整数平方比较 (x - cx)² + (y - cy)² < r² 判定点在圆内，两布尔值异或累加即可，总时间复杂度 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b163">参考代码</div><pre id="b164"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">bool</span> <span class="f">inside</span>(<span class="k">long</span> <span class="k">long</span> px, <span class="k">long</span> <span class="k">long</span> py, <span class="k">long</span> <span class="k">long</span> cx, <span class="k">long</span> <span class="k">long</span> cy, <span class="k">long</span> <span class="k">long</span> r) {
+    <span class="k">long</span> <span class="k">long</span> dx = px - cx, dy = py - cy;
+    <span class="k">return</span> dx * dx + dy * dy &lt; r * r;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">x</span>(n), <span class="f">y</span>(n), <span class="f">r</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; x[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; y[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; r[i];
+    <span class="k">long</span> <span class="k">long</span> x1, y1, x2, y2;
+    <span class="k">cin</span> &gt;&gt; x1 &gt;&gt; y1 &gt;&gt; x2 &gt;&gt; y2;
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">if</span> (<span class="f">inside</span>(x1, y1, x[i], y[i], r[i]) ^ <span class="f">inside</span>(x2, y2, x[i], y[i], r[i])) {
+            ++ans;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b165">关键片段拆解</div><table class="lines"><thead><tr><th id="b166">片段</th><th id="b167">作用</th></tr></thead><tbody><tr><td id="b168"><code>dx * dx + dy * dy &lt; r * r</code></td><td id="b169">全程使用整数平方比较，避免 hypot / sqrt 带来的浮点精度误差。</td></tr><tr><td id="b170"><code>inside(A) ^ inside(B)</code></td><td id="b171">异或为真当且仅当 A、B 分别位于圆边界的两侧，精准对应必须穿过该圆一次。</td></tr></tbody></table><div class="box warn"><div class="t" id="b172">这题最容易错的地方</div><ul><li id="b173">注意本题的输入顺序是先读完所有 n 个 x，再读所有 n 个 y，再读所有 n 个 r，而不是逐圆读入 (x, y, r)。</li><li id="b174">虽然坐标范围在 1000 以内，平方比较统一使用 long long 可养成防止几何距离溢出的好习惯。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b175">延伸阅读 / 参考</div><ul><li id="b176">OI Wiki：计算几何二维基础 / Pick 定理</li><li id="b177">《算法竞赛进阶指南》计算几何章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握零浮点误差的线段判交（快速排斥 + 跨立实验）、下闭上开环绕数点包含判定、鞋带公式与 Pick 定理格点计数。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 点线位置与线段相交：快速排斥实验与双向跨立实验</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 线段相交推导：为什么双向跨立与快速排斥缺一不可</a><a class="rt-i lv1" href="#b39" data-t="b39">落地 · 线段相交落地：扫描线定位唯一需要删去的相交线段</a><a class="rt-i lv1" href="#b57" data-t="b57">说明 · 点与多边形位置判定：射线法、环绕数与下闭上开约定</a><a class="rt-i lv1" href="#b65" data-t="b65">落地 · 用法 · 点与多边形落地：点与三角形位置四分类精确判定</a><a class="rt-i lv1" href="#b78" data-t="b78">说明 · 多边形有向面积（鞋带公式）与 Pick 定理</a><a class="rt-i lv1" href="#b93" data-t="b93">推导 · 鞋带公式与 Pick 定理推导：有向面积正负抵消与格点不变量</a><a class="rt-i lv1" href="#b104" data-t="b104">落地 · 用法 · 鞋带公式与 Pick 定理落地：多边形面积与格点计算</a><a class="rt-i lv2" href="#b117" data-t="b117">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b122" data-t="b122">自己动手复现</a><a class="rt-i lv1" href="#b125" data-t="b125">数学补给 · 数学补给：整数防溢出边界与下闭上开射线法严密性</a><a class="rt-i lv2" href="#b128" data-t="b128">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b132" data-t="b132">挑战题 · Chords</a><a class="rt-i lv1" href="#b154" data-t="b154">挑战 2 · 圆</a><a class="rt-i lv2" href="#b175" data-t="b175">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="144.html">← 144 计算几何入门：向量与凸包</a><a href="146.html">146 旋转卡壳 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

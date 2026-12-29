@@ -1,788 +1,548 @@
 # -*- coding: utf-8 -*-
-"""第 36 节 · 质数与整除：筛法与分解"""
-import sys, os
+"""第 36 节 · 后缀自动机（SAM）与广义 SAM"""
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dsl import *  # noqa
 
 SEC = []
 
-SEC.append(P("正整数只有两类：除 1 和自身外没有别的因子的叫<b>质数</b>，有的叫<b>合数</b>。"
-             "这个划分之所以重要，是因为唯一分解定理：任何大于 1 的整数都能写成若干质数之积，写法唯一。"
-             "所以数论题的第一步几乎总是“把这个数拆成质数”，而拆之前必须先知道哪些数是质数。"))
+# ================================================================ 0. 本节概述
+SEC.append(P("本节讲字符串算法体系中最强大的线性结构——<b>后缀自动机（Suffix Automaton，SAM）</b>及其多串扩展<b>广义 SAM</b>。它用至多 $2n-1$ 个状态和 $3n-4$ 条转移边浓缩了一个字符串的全部 $O(n^2)$ 个子串，把出现次数统计、本质不同子串计数、字典序第 $K$ 小子串和多串匹配全部压缩到 $O(n)$ 级别。"))
+SEC.append(Q("理解 SAM 的核心是同时看清它的两张图：按字符前进的<b>转移 DAG</b>（每条从根出发的路径一一对应一个本质不同子串）和按 <code>endpos</code> 包含关系连边的<b>Parent 树</b>（每个节点的子树规模就是该类子串在原串中的精确出现次数）。"))
 
-SEC.append(Q("判一个数是不是质数，试到 √n 就够；找一整段的质数，用筛；"
-             "分解一个数，同样只试到 √n，最后剩下的那部分不用再试。"))
+# ================================================================ 主题 1：后缀自动机（SAM）
+SEC.append(INTRO(
+    "后缀自动机（SAM）：endpos 等价类、Parent 树与在线线性构造",
+    what=[P("对字符串 $S$ 的任意非空子串 $t$，定义 <code>endpos(t)</code> 为 $t$ 在 $S$ 中所有出现的<b>结束位置集合</b>。把 <code>endpos</code> 完全相同的子串归入同一个等价类，每个等价类就是 SAM 的一个状态节点 $u$。SAM 由两套边叠合而成：字符转移边 <code>ch[u][c]</code> 构成有向无环图（转移 DAG），后缀链接 <code>link[u]</code> 指向包含 <code>endpos(u)</code> 的最小真超集等价类，反向连边构成以初始状态 <code>1</code> 为根的 <b>Parent 树</b>。")],
+    can=[L([
+        "<b>线性点数与线性在线构建</b>：对长为 $n$ 的字符串，状态数严格 $\\le 2n - 1$，边数 $\\le 3n - 4$，逐字符增量插入总时间 $O(n)$（字符集 $\\Sigma = 26$）；",
+        "<b>子串全家桶查询</b>：状态 $u$ 涵盖长度连续的后缀集合 $[len[link[u]] + 1, len[u]]$；本质不同子串数 $= \\sum (len[u] - len[link[u]])$；Parent 树子树和 <code>sz[u]</code> 为出现次数；转移 DAG 上 DP 可求第 $K$ 小子串。",
+    ])],
+    frame=[
+        C(r'''int ch[MAXN * 2][26], link[MAXN * 2], len[MAXN * 2], sz[MAXN * 2];
+int tot = 1, last = 1; // 初始状态（空串）编号为 1，len[1] = 0, link[1] = 0
 
-SEC.append(T(["要做的事", "数据规模", "用什么", "复杂度"], [
-    ["判单个 n 是否质数", "n ≤ 10^12", "试除到 √n", "≤ 10^6 次除法"],
-    ["求 2..n 的全部质数", "n ≤ 10^7", "埃氏筛", "O(n log log n)"],
-    ["同上，还要最小质因子", "n ≤ 10^7", "线性筛", "O(n)"],
-    ["分解一个 n", "n ≤ 10^12", "试除到 √n", "≤ 10^6 次除法"],
-    ["[L, R] 内的质数", "R ≤ 10^12，R−L ≤ 10^6", "区间筛", "O(√R + (R−L)·log log R)"],
-]))
-
-SEC.append(P("先证明第一条结论，它决定了后面所有循环的边界。若 n = a·b 且 a ≤ b，则 a·a ≤ a·b = n，"
-             "所以 a ≤ √n。也就是说：n 只要有真因子，就一定有一个不超过 √n。"
-             "于是“试完 2..√n 都没有因子”与“n 是质数”完全等价。"
-             "n = 10^12 时这是 10^6 次除法对 10^12 次除法——六个数量级的差距，就在这一个不等号上。"))
-
-# ---------------------------------------------------------------- 新工具
-SEC.append(DERIVE(
-    "判一个数是不是质数：为什么试到 √n 就够",
-    [P("要判断 n（n 可以到 10^12）是不是质数。定义直接给出的做法是：把 2..n−1 全试一遍，看有没有因子。"
-       "n = 10^12 时这是 10^12 次取模，一秒几亿次的机器也要跑一小时——必须在循环边界上想办法。")],
-    [
-        ("把边界从 n 压到 √n",
-         [P("若 n 不是质数，就有 n = a·b 且 2 ≤ a ≤ b。由 a ≤ b 两边同乘 a，得 a·a ≤ a·b = n，"
-            "也就是 a ≤ √n。"),
-          P("<b>所以 n 只要有真因子，就一定有一个不超过 √n。</b>“2..√n 全试完都没有因子”与“n 是质数”完全等价。"),
-          C(r'''bool isPrime(long long n) {
-    if (n < 2) return false;                       // 0、1 不是质数
-    if (n % 2 == 0) return n == 2;                // 唯一的偶质数是 2
-    for (long long i = 3; i <= n / i; i += 2) {   // 只试奇数，且防止 i*i 溢出
-        if (n % i == 0) return false;
+void extend(int c) {
+    int cur = ++tot, p = last;
+    len[cur] = len[p] + 1;
+    sz[cur] = 1; // 只有新建实节点代表前缀终点，克隆节点 sz 初值为 0
+    for (; p && !ch[p][c]; p = link[p]) ch[p][c] = cur;
+    if (!p) {
+        link[cur] = 1;
+    } else {
+        int q = ch[p][c];
+        if (len[q] == len[p] + 1) {
+            link[cur] = q;
+        } else {
+            int nq = ++tot;
+            len[nq] = len[p] + 1;
+            memcpy(ch[nq], ch[q], sizeof(ch[q]));
+            link[nq] = link[q];
+            for (; p && ch[p][c] == q; p = link[p]) ch[p][c] = nq;
+            link[q] = link[cur] = nq;
+        }
     }
-    return true;
-}''')],
-         [P("n = 10^12 时循环上界从 10^12 变成 10^6，再因为只试奇数又砍掉一半——六个数量级的差距，就在这一个不等号上。"),
-          P("<code>i &lt;= n / i</code> 与 <code>i * i &lt;= n</code> 等价，但前者永不溢出。"
-            "后者在 i 接近 10^9 时会把 i·i 溢出成负数，循环变成死循环（TLE）。这是数论里最该背下来的写法之一。")]),
-        ("三处边界，一处都不能少",
-         [P("0 和 1 不是质数；② 2 是唯一的偶质数，单独处理它之后就能跳过所有偶数；③ 循环上界用除法而不是乘法。"),
-          P("少第 ① 条：答案多算一个 1。少第 ② 条：仍然正确，但白试一半。少第 ③ 条：大数据点全部 TLE 或 RE。")],
-         [P("复杂度 O(√n)。n 到 2×10^9 时最多试 22360 个奇数，一次判素不到一毫秒；"
-            "但要判 10^5 个数就是 2.2×10^9 次，此时必须换筛法——这就是下一张卡片的入口。")]),
-        ("参数逐个过一遍：这个函数只有六行",
-         [T(["组成部分", "含义 / 格式要求"], [
-              ["n", "要判断的数。用 long long：n 到 10^12 时 int 装不下。"],
-              ["if (n &lt; 2) return false;", "0 和 1 不是质数。这是最常漏的一句，漏了会让答案多算一个 1。"],
-              ["n % 2 == 0", "单独处理 2，之后就能每次跳过所有偶数，试除次数直接减半。"],
-              ["i &lt;= n / i", "循环条件，等价于 i·i ≤ n。写成 i &lt; n 会慢 √n 倍；写成 i·i ≤ n 在 i 用 int 时会溢出。"],
-              ["i += 2", "只试奇数。3、5、7、9、…，其中 9、15 是合数，多试几次但省掉了全部偶数。"],
-              ["return false", "找到一个真因子就立刻退出，不必再试。"],
-          ])],
-         [P("六行里四个 return 出口，分别对应：太小、偶数、找到因子、试完没找到。写函数前先把这四个出口列出来，就不会漏。")]),
+    last = cur;
+}''', "SAM 在线增量构建 extend(c) 最小核心骨架（22 行）"),
+        T(["数组", "含义与规模（需开 2n）"], [
+            ["<code>ch[u][26]</code>", "转移 DAG 的字符出边；大字符集时改用 <code>map&lt;int, int&gt;</code>"],
+            ["<code>len[u]</code>", "状态 <code>u</code> 等价类中最长子串的长度；最短长度恒为 <code>len[link[u]] + 1</code>"],
+            ["<code>link[u]</code>", "Parent 树上的父节点（后缀链接），恒满足 <code>len[link[u]] &lt; len[u]</code>"],
+            ["<code>sz[u]</code>", "<code>|endpos(u)|</code> 即出现次数：新建 <code>cur</code> 置 1、克隆 <code>nq</code> 置 0，建完后在 Parent 树自底向上累加"],
+        ]),
+        DIAG("mtree", cap="串 S = \"abcb\" 的 Parent 树与 endpos 集合划分（含克隆节点 6）",
+             root={"t": "1:空(l=0)", "kids": [
+                 {"t": "2:a {1}", "e": "l=1"},
+                 {"t": "6:b {2,4}", "e": "l=1", "kids": [
+                     {"t": "3:ab {2}", "e": "l=2"},
+                     {"t": "5:abcb..cb {4}", "e": "l=4"},
+                 ]},
+                 {"t": "4:abc..c {3}", "e": "l=3"},
+             ]},
+             note="插入第 2 个 'b' 时，原状态 3({ab,b}, endpos={2}) 被拆出克隆点 6({b}, endpos={2,4})；同一父节点的儿子 endpos 两两不相交"),
     ],
-    [P("<b>判素只要试到 √n，而且循环条件要写成 i &lt;= n / i</b>。"),
-     C("bool isPrime(long long n);"),
-     L(["<code>i &lt;= n / i</code> 与 <code>i * i &lt;= n</code> 等价，但前者永不溢出。这是数论里最该背下来的写法之一。",
-        "n 到 2×10^9 时最多试 22360 个奇数，一次判素不到一毫秒；但要判 10^5 个数就是 2.2×10^9 次，必须换筛法。"])],
-    cover="覆盖：isPrime / 上界 √n / 0 与 1 / 偶质数 2 / n/i 防溢出",
+    cover="覆盖：endpos 与 Parent 树 / extend 骨架 / 样例图解",
     think=[
-        ('如果有 10<sup>5</sup> 个不超过 10<sup>12</sup> 的数要判素，筛法筛不到 10<sup>12</sup>，逐个试除又要 10<sup>5</sup>×10<sup>6</sup> 次，你会怎么折中？（提示：试除时只除以质数，能省多少？）', '折中的关键是把“试除的候选”从 10<sup>6</sup> 个整数换成 10<sup>6</sup> 以内的 78498 个质数，省 12.7 倍：总量从 10<sup>11</sup> 降到约 7.8×10<sup>9</sup>。这还不够稳，所以同时要加两条：一旦 p &gt; n/p 立刻停；大部分合数会被前几十个小质数除掉，实际远小于最坏值。剩下最坏的情况（10<sup>5</sup> 个大质数）才需要 Miller-Rabin。常见错路：为每个数都重新筛一遍 10<sup>6</sup> 的表（筛 10<sup>5</sup> 次），或者忘了 p &gt; n/p 的提前退出。'),
-        ('为什么 1 既不算质数也不算合数？如果把 1 当质数，唯一分解定理会怎么破？举个具体的反例。', '质数的定义是“恰有两个正因子”，合数是“因子多于两个”；1 只有一个因子（它自己），两边都不沾。把 1 当质数，唯一分解就变成 6 = 2×3 = 1×2×3 = 1×1×2×3 = …，同一个数有无数种写法，“唯一”当场作废。所以唯一分解定理的前提必须写“大于 1 的整数”，这个前提不是客套。常见错路：筛表忘了 isp[1] = false，1 被当成质数装进口袋，P5723 的第二行从 100 变成 101。'),
-        ('n = 10<sup>18</sup> 时还能筛吗？不能的话，判断一个 10<sup>18</sup> 的数是否质数，有什么别的思路？', '不能筛：10<sup>18</sup> 个 bool 就是 10<sup>18</sup> 字节，约 10<sup>9</sup> GB，连分配都做不到；试除到 10<sup>9</sup> 也远超时限。思路是换判定方式：Miller-Rabin 概率判素，配合快速幂，复杂度 O(k log³n)，取前 12 个质数 2、3、5、…、37 作底数时，在 64 位范围内是<b>确定</b>正确的；要分解则用 Pollard-Rho。常见错路：以为“把筛的上界开大一点”或“少开几个数组”就能糊过去；或者仍然去试除到 √n——10<sup>18</sup> 的平方根是 10<sup>9</sup>，10<sup>9</sup> 次除法必 TLE。'),
-    ]))
-
-SEC.append(DIAG("flow", cap="试除法判素的三道门：先砍掉 0/1，再单独处理偶数，最后只试到 √n 的奇数", items=[
-    "输入 n（用 long long，因为 n 会到 10^12）",
-    {"q": "n < 2 吗？", "yes": "return false：0 和 1 都不是质数", "no": "进下一道门"},
-    {"q": "n % 2 == 0 吗？", "yes": "return n == 2：偶数里只有 2 是质数", "no": "n 必是奇数，从 3 开始只试奇数"},
-    {"c": "for (long long i = 3; i <= n / i; i += 2)", "t": "循环条件等价于 i·i ≤ n，但永远不溢出；步长 2 把候选数砍掉一半"},
-    {"q": "n % i == 0 吗？", "yes": "return false：找到一个真因子就立刻收工", "no": "i 加 2，继续试下一个奇数"},
-    "循环跑完一个因子都没找到 → return true",
-]))
+        ("统计各等价类出现次数时，为什么新建实节点 cur 的 sz[cur] 初值设为 1，而克隆节点 nq 的 sz[nq] 初值必须设为 0（不能复制 sz[q]）？",
+         "结论：因为每个原串前缀唯一对应一个实节点 cur，克隆节点 nq 并不代表任何新的原串前缀终点，若复制 sz[q] 会导致 Parent 树累加时重复计算出现次数。理由：在 Parent 树中，节点 u 的 endpos 集合等于它所有子节点的 endpos 之无交并（若 u 自身含某个原串前缀再额外多 1 个位置）。被拆开的 q 与新前缀 cur 都挂在 nq 下方成为 nq 的儿子，q 原先代表的那些前缀终点依然完整留在 q 的子树里；汇总时 nq 会从儿子 q 和 cur 处自动收齐全部出现次数，若再给 nq 赋非零初值就会平白多算一遍。常见错路：复制 q 信息时顺手把 sz[nq] = sz[q] 也抄过去，导致次数翻倍 WA。"),
+    ],
+))
 
 SEC.append(DERIVE(
-    "一整段的质数怎么找：埃氏筛的两个优化",
-    [P("如果要对 2..n（n ≤ 10^7）里的每个数都判一次素，用上一张卡片的试除法：10^7 × 316 ≈ 3×10^9 次除法，"
-       "必挂。而且这些判断之间在做大量重复工作——一个合数会被它的每个质因子各判一次。能不能换个方向？")],
-    [
-        ("反过来：不判每个数，而是划掉倍数",
-         [P("从 2 开始，把每个质数的所有倍数标成合数。剩下的没被划掉的，就是质数。"
-            "这样每个合数不再是“被判断”，而是“被划掉”。"),
-          C(r'''int n;  cin >> n;
-vector<char> isp(n + 1, 1);              // 先假设 2..n 全是质数
-isp[0] = isp[1] = 0;                     // 0、1 不是质数
-for (int i = 2; i <= n / i; ++i) {       // 优化一：外层只到 √n
-    if (!isp[i]) continue;               // i 是合数，它的倍数早被更小的质数划过了
-    for (int j = i * i; j <= n; j += i)  // 优化二：从 i*i 起
-        isp[j] = 0;
-}
-// 此时 isp[k] == 1 的 k 就是质数'''),
-          P("表用 <code>vector&lt;char&gt;</code> 而不是 <code>vector&lt;int&gt;</code>：n = 10^7 时是 10 MB 对 40 MB。")],
-         [P("复杂度 O(n log log n)。n = 10^7 约 0.06 秒，n = 10^8 约 0.8 秒，n = 10^9 就得换策略了。"),
-          P("内层写成 <code>j = 2 * i</code> 答案仍然正确，只是多做一倍无用功。")]),
-        ("两个优化解决的是两件不同的事",
-         [P("<b>优化一（外层到 √n）</b>：合数 k 一定有一个 ≤ √k 的质因子，所以所有合数都会被不超过 √n 的质数划掉。"
-            "i 超过 √n 后，内层循环一次也不会执行。"),
-          P("<b>优化二（内层从 i·i 起）</b>：i 的 2i、3i、…、(i−1)i 已经分别被 2、3、…、i−1 划掉了，"
-            "从 i·i 起才第一次需要自己动手。")],
-         [P("两个优化作用不同：优化一决定外层跑几轮，优化二决定内层从哪起步，谁也替代不了谁。"
-            "只写其中一个，答案都对，但都白跑一半。"),
-          P("重复执行筛法时上一轮的表会残留，多测要重新 fill 一遍，或者把筛法写成函数、每次重新构造 vector。")]),
-        ("参数逐个过一遍：筛法的六个要点",
-         [T(["组成部分", "含义 / 格式要求"], [
-              ["isp[k]", "1 表示 k 还没被划掉、是质数；0 表示合数。用 char 不用 int：n = 10^7 时 10 MB 对 40 MB。"],
-              ["isp[0] = isp[1] = 0;", "筛前手动把 0 和 1 划掉。全局数组默认全 0，所以用 vector 构造时给初值 1 更省事。"],
-              ["i 只到 √n（优化一）", "合数 k 一定有一个 ≤ √k 的质因子，所以所有合数都会被不超过 √n 的质数划掉。i 超过 √n 后，内层循环一次也不会执行。"],
-              ["j 从 i·i 起（优化二）", "i 的 2i、3i、…、(i−1)i 已经分别被 2、3、…、i−1 划掉了，从 i·i 起才第一次需要自己动手。"],
-              ["j += i", "步长就是 i，把 i 的所有倍数依次标 0。"],
-              ["复杂度", "O(n log log n)。n = 10^7 约 0.06 秒，n = 10^8 约 0.8 秒，n = 10^9 就得换策略了。"],
-          ])],
-         [P("看到“求一整段区间的全部质数”“质数表”“最小质因子”，先想筛法；单个 n 才用试除。")]),
-    ],
-    [P("<b>整段质数用“划倍数”，外层到 √n、内层从 i·i 起，总代价 O(n log log n)</b>。"),
-     C("vector<char> isp(n + 1, 1);  然后双重循环把合数标 0"),
-     L(["内层写成 <code>j = 2 * i</code> 答案仍然正确，只是多做一倍无用功。两个优化作用不同：优化一决定外层跑几轮，优化二决定内层从哪起步，谁也替代不了谁。",
-        "重复执行筛法时上一轮的表会残留，多测要重新 fill 一遍，或者把筛法写成函数、每次重新构造 vector。"])],
-    cover="覆盖：埃氏筛 / isp 表 / 外层 √n / 内层 i·i / 复杂度",
+    "SAM 核心推导：endpos 嵌套定理与 extend(c) 三分支的必然性",
+    [P("问题：长度为 $n$ 的字符串最多有 $O(n^2)$ 个子串，如何在每末尾追加一个字符时，只用均摊 $O(1)$ 的代价同时维护转移 DAG 与 Parent 树，并保证总点数不超过 $2n - 1$？")],
+    [("① endpos 嵌套性质与连续长度段",
+      [P("任取两个非空子串 $u, v$（设 $|u| \\le |v|$）：若它们有公共结束位置 $r$，则两串都在位置 $r$ 结束，短串 $u$ 必然是长串 $v$ 的后缀，进而 $v$ 每出现一次 $u$ 也随之出现一次，即 $\\text{endpos}(v) \\subseteq \\text{endpos}(u)$。因此任意两个 <code>endpos</code> 集合<b>要么互不相交，要么真包含</b>——这直接保证了后缀链接 <code>link</code> 构成一棵树（Parent 树），且同一状态内的子串是某个最长串的若干连续长度后缀，长度范围恰为 $[len[link[u]] + 1, len[u]]$。")],
+      [P("验证：对 <code>\"abcb\"</code> 的状态 5（最长串 <code>\"abcb\"</code>，<code>link[5] = 6(\"b\")</code>），其包含子串长度范围为 $[1+1, 4] = [2, 4]$，即 <code>\"cb\", \"bcb\", \"abcb\"</code>，三者 <code>endpos</code> 均为 <code>{4}</code>。")]),
+     ("② extend(c) 增量维护的三分支分类",
+      [P("在原串末尾追加字符 <code>c</code>，新建代表新整串的状态 <code>cur</code>（<code>len[cur] = len[last] + 1</code>）。从 <code>p = last</code> 沿 <code>link</code> 向上跳，依次考察原串的所有后缀：凡是尚无 <code>c</code> 转移的 <code>p</code>，说明 <code>p + c</code> 是全新出现的子串（<code>endpos = {n}</code>），直接连边 <code>ch[p][c] = cur</code>。循环停下只有三种可能：")],
+      [L([
+          "<b>情况 A（<code>p == 0</code>）：</b>所有旧后缀后接 <code>c</code> 都不曾出现（<code>c</code> 是新字符），<code>link[cur] = 1</code>；",
+          "<b>情况 B（<code>len[q] == len[p] + 1</code>，其中 <code>q = ch[p][c]</code>）：</b>状态 <code>q</code> 中的最长串恰为 <code>p</code> 的最长串加 <code>c</code>，故 <code>q</code> 内<b>所有</b>子串都是新前缀的后缀，直接令 <code>link[cur] = q</code>；",
+          "<b>情况 C（<code>len[q] &gt; len[p] + 1</code>）：</b>状态 <code>q</code> 中只有长度 $\\le len[p] + 1$ 的串在末尾多出了新结束位置，更长的串没有！因此必须克隆节点 <code>nq</code>（<code>len[nq] = len[p] + 1</code>，继承 <code>q</code> 的出边与 <code>link</code>），将 <code>link[q]</code> 和 <code>link[cur]</code> 均改为 <code>nq</code>，并把沿 <code>link</code> 向上所有指向 <code>q</code> 的 <code>c</code> 边重定向到 <code>nq</code>。",
+      ])]),
+     ("③ 点数上界 2n - 1 与线性复杂度",
+      [P("前两个字符各只建 1 个节点（不可能触发拆点），从第 3 个字符起每次 <code>extend</code> 最多新建 1 个 <code>cur</code> 和 1 个克隆点 <code>nq</code>，故对 $n \\ge 2$ 总状态数严格 $\\le 1 + 2 + 2(n - 2) = 2n - 1$。通过分析重定向循环每次推进都会严格缩小 <code>len[link[last]]</code>，可证总边数 $\\le 3n - 4$ 且总构建时间为严格 $O(n)$。")],
+      [P("验证：极值串 <code>\"abbb...b\"</code>（1 个 <code>'a'</code> 加 $n-1$ 个 <code>'b'</code>）恰好达到 $2n - 1$ 个状态（例如 $n = 4$ 的 <code>\"abbb\"</code> 有 7 个状态），因此数组必须开 <code>2 * MAXN</code>。")])],
+    [P("结论：依托 <code>endpos</code> 嵌套树形结构，在线算法 <code>extend(c)</code> 通过三种精确分类，在 $O(n)$ 时间与 $\\le 2n - 1$ 状态内建成后缀自动机。")],
+    cover="覆盖：endpos 嵌套定理 / extend 三分支 / 2n-1 上界",
     think=[
-        ('怎么用筛法一次求出 1..n 每个数的约数个数，而不是逐个分解？状态该怎么设计？', '不用分解，反着来：让每个数 i 主动去给自己的所有倍数记一笔。<code>for (i = 1..n) for (j = i; j &lt;= n; j += i) ++d[j];</code>，d[k] 就是 k 的约数个数，复杂度是调和级数 Σ n/i = O(n log n)，n = 10<sup>6</sup> 时约 1.4×10<sup>7</sup> 次。状态设计就是“d[k] = 目前统计到的约数个数”，i 从 1 开始——漏掉 1 会少算每个数的约数 1。常见错路：想“先分解每个数再乘 (eᵢ+1)”，那要每个数都分解，退化成 O(n√n)；同理约数和只要把 ++d[j] 换成 d[j] += i。'),
-        ('如果一个合数被它的两个质因子各划了一次，答案会错吗？会错的是哪个量？这解释了线性筛存在的理由吗？', '答案不会错：两次都是把同一个位置赋成 0，标记是单向的，重复划不会把质数划成质数之外的东西。错的是<b>工作量</b>——埃氏筛的内层总次数是 Σ n/p 而不是 n，多出来的那个 log log n 就是重复划的代价。所以线性筛存在的理由不是“改答案”，是把每个合数限定为只被最小质因子划一次，把总次数压到 n，同时顺手拿到埃氏筛给不了的 lpf（埃氏筛只知道“是合数”，不知道最小质因子是谁）。常见错路：以为重复标记会让某个数被误判——真正会误判的是忘了 isp[1] = false，那是另一回事。'),
-        ('区间筛的时间花在两段：筛 √R 内的质数、划 [L, R] 的倍数。R = 10<sup>12</sup>、R−L = 10<sup>6</sup> 时哪段更贵？如果改成 R−L = 10<sup>2</sup> 呢？', 'R = 10<sup>12</sup>、R−L = 10<sup>6</sup> 时两段同量级：筛 √R 内的质数约 2.2×10<sup>6</sup> 次标记，划区间是 Σ<sub>p ≤ 10<sup>6</sup></sub> ((R−L)/p + 1) ≈ 10<sup>6</sup>×2.9 + 78498 ≈ 3×10<sup>6</sup>，第二段略贵。改成 R−L = 10<sup>2</sup> 后，第二段只剩约 7.9×10<sup>4</sup> 次（主要是在 78498 个质数上各查一次），第一段仍是 2.2×10<sup>6</sup>——这时候贵的是筛 √R，不如直接对这一个小区间里的每个数试除或做 Miller-Rabin。常见错路：以为区间越小就一定越快，忘了“筛 √R”这一步与区间长度无关，是固定成本。'),
-    ]))
+        ("在情况 C 拆出克隆节点 nq 时，为什么必须用循环 for (; p && ch[p][c] == q; p = link[p]) ch[p][c] = nq; 把指向 q 的边重定向到 nq，如果不重定向会破坏什么？",
+         "结论：不重定向会导致从根走某条路径进入 q 后，匹配到的子串长度超过原本应有的 len，甚至破坏「每个状态子串长度落在 [len[link]+1, len]」的不变量，直接 WA。理由：原本从 p 及更浅祖先经字符 c 走到的子串长度都 <= len[p] + 1，拆点后这批短串已经从 q 剥离并归属于新状态 nq（q 现在只保留长度 >= len[p] + 2 的长串）。若 p 的 c 边仍然指着 q，就会让短串错误落入长串等价类 q 中，既错乱后续转移，也破坏 Parent 树与转移 DAG 的一一对应。常见错路：只改了当前 p 的 ch[p][c] = nq，忘了继续沿 link[p] 向上改完所有指向 q 的祖先。"),
+    ],
+))
 
-SEC.append(DIAG("array", cap="n = 16 时埃氏筛实际划掉的那些数：高亮的是被标成合数的位置", cells=["2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"], idx=True,
-     hl=[2, 4, 6, 7, 8, 10, 12, 13, 14],
-     note="i=2 从 4 起划掉 4 6 8 10 12 14 16；i=3 从 9 起划掉 9 15；i=4 自己已是合数，直接跳过。没被高亮的 2 3 5 7 11 13 就是 16 以内的全部质数"))
-
-# ---------------------------------------------------------------- 落地卡
 SEC.append(WALK(
-    "质数口袋 P5723：筛表 + 从小到大装",
-    [P('例题 · 质数口袋 · <a href="https://www.luogu.com.cn/problem/P5723" target="_blank" rel="noopener">洛谷 P5723</a> <span class="badge diff">普及-</span>'),
-     P("小 A 有一个“质数口袋”，他从 2 开始依次检查每个自然数，是质数就装进口袋。"
-       "口袋的负荷是里面所有质数之和，负荷不允许超过 L。"),
-     P("求口袋最多能装下多少个质数，以及此时口袋的负荷。"),
-     P("输入：一个正整数 L（1 ≤ L ≤ 10<sup>5</sup>）。输出：两行，第一行为最多能装的质数个数，第二行为此时的负荷。"),
-     C("输入：\n100\n输出：\n9\n100", "样例")],
-    [
-        ("埃氏筛：一次标出 2..L 的所有质数",
-         [C(r'''const int MAXN = 100005;         // L ≤ 10^5，多留几个位置
-bool isp[MAXN];                  // isp[i] = true 表示 i 是质数
+    "SAM 落地：求所有出现次数大于 1 的子串中「次数 × 长度」最大值",
+    [P('例题 · 【模板】后缀自动机（SAM） · <a href="https://www.luogu.com.cn/problem/P3804" target="_blank" rel="noopener">洛谷 P3804</a> <span class="badge diff">提高+/省选-</span> —— 给定只含小写字母的字符串 $S$（$|S| \\le 10^6$），求所有出现次数不为 1 的子串中，「出现次数 $\\times$ 子串长度」的最大值。')],
+    [("① 桶排序拓扑汇总 sz[u] 与执行流程",
+      [C(r'''// 按 len[u] 计数排序，ord[tot..1] 即 Parent 树自底向上拓扑序
+for (int i = 1; i <= tot; i++) cnt[len[i]]++;
+for (int i = 1; i <= n; i++) cnt[i] += cnt[i - 1];
+for (int i = 1; i <= tot; i++) ord[cnt[len[i]]--] = i;
 
-int main() {
-    int L;
-    cin >> L;
-
-    // ---------- ① 埃氏筛：标出 2..L 的所有质数 ----------
-    fill(isp, isp + L + 1, true);        // 只填 0..L，别填满 MAXN
-    isp[0] = isp[1] = false;             // 0 和 1 不是质数，漏了答案会多算一个
-
-    for (int i = 2; i <= L / i; ++i) {   // 外层只到 √L：更大的 i 划不动任何新数
-        if (!isp[i]) continue;           // i 自己是合数，跳过
-        for (int j = i * i; j <= L; j += i) {
-            isp[j] = false;              // 从 i*i 起划，2i..(i-1)i 已被更小的质数划掉
-        }
-    }''')],
-         [P("L 最大 10^5，下标要能取到 10^5，所以开 100005 而不是 100000。"),
-          P("全局数组默认全 false——<b>“全局数组默认是质数”是错觉</b>，必须先 fill 成 true。只填 [0, L] 就够，"
-            "填满整个数组也不会错，但白刷 10 万个位置。")]),
-        ("从小到大装：装到再加一个就超重为止",
-         [C(r'''    // ---------- ② 从小到大装 ----------
-    int cnt = 0, sum = 0;
-    for (int i = 2; i <= L; ++i) {
-        if (!isp[i]) continue;           // 不是质数
-        if (sum + i > L) break;          // 再加就超重；后面的质数更大，一定也超
-        sum += i;
-        ++cnt;
-    }'''),
-          P("题目要“装得尽量多”。所有质数都是正整数，所以装 2 一定比装 3 划算：要数量最多，"
-            "就只能从最小的质数开始一个个往后装。")],
-         [P("超重必须 <code>break</code> 不能 <code>continue</code>：后面的质数更大，只会更超重，continue 会白扫到底。"),
-          P("比较要写 <code>sum + i &gt; L</code> 而不是 <code>sum &gt;= L</code>：后者会把正好装满的最后一个质数丢掉。")]),
-        ("两行输出：数量在前，负荷在后",
-         [C(r'''    cout << cnt << "\n" << sum << "\n";
-    return 0;
-}''')],
-         [P("顺序是“数量、负荷”，题目规定的顺序。样例 L = 100：2+3+5+7+11+13+17+19+23 = 100，正好 9 个、负荷 100，"
-            "所以 <code>&gt;</code> 这个不等号必须写对，写成 <code>&gt;=</code> 会输出 8。")]),
-        ("完整代码：提交版",
-         [C(r'''#include <bits/stdc++.h>
+long long ans = 0;
+for (int i = tot; i >= 1; i--) {
+    int u = ord[i];
+    sz[link[u]] += sz[u];
+    if (sz[u] > 1) ans = max(ans, 1LL * sz[u] * len[u]);
+}''', "免建邻接表，按 len 桶排序 O(n) 统计所有等价类出现次数"),
+       DIAG("flow", cap="SAM 增量建图 extend(c) 与桶排序汇总执行流程", items=[
+           "新建 cur，len[cur] = len[last] + 1，sz[cur] = 1；沿 link 补齐 ch[p][c] = cur",
+           {"q": "跳到 p == 0 ？", "yes": "link[cur] = 1", "no": "取 q = ch[p][c]，判断 len[q] == len[p] + 1"},
+           {"q": "len[q] == len[p] + 1 ？", "yes": "link[cur] = q（无须拆点）", "no": "拆出克隆点 nq，复制转移与 link，重定向 ch[p][c]=nq"},
+           "全串插完后按 len[u] 桶排序得 ord[]，倒序累加 sz[link[u]] += sz[u] 并更新 max(sz[u]*len[u])",
+       ])],
+      [P("同一等价类 <code>u</code> 中所有子串出现次数都等于 <code>sz[u]</code>，因此使 <code>次数 × 长度</code> 最大的必然是该等价类中最长的那一个串（长度 <code>len[u]</code>）。")]) ,
+     ("② 完整程序",
+      [C(r'''#include <bits/stdc++.h>
 using namespace std;
 
-const int MAXN = 100005;         // L ≤ 10^5，多留几个位置
-bool isp[MAXN];                  // isp[i] = true 表示 i 是质数
+const int MAXN = 1000005;
+int ch[MAXN * 2][26], link[MAXN * 2], len[MAXN * 2], sz[MAXN * 2];
+int cnt[MAXN], ord[MAXN * 2];
+int tot = 1, last = 1;
 
-int main() {
-    int L;
-    cin >> L;
-
-    // ---------- ① 埃氏筛：标出 2..L 的所有质数 ----------
-    fill(isp, isp + L + 1, true);        // 只填 0..L，别填满 MAXN
-    isp[0] = isp[1] = false;             // 0 和 1 不是质数，漏了答案会多算一个
-
-    for (int i = 2; i <= L / i; ++i) {   // 外层只到 √L：更大的 i 划不动任何新数
-        if (!isp[i]) continue;           // i 自己是合数，跳过
-        for (int j = i * i; j <= L; j += i) {
-            isp[j] = false;              // 从 i*i 起划，2i..(i-1)i 已被更小的质数划掉
+void extend(int c) {
+    int cur = ++tot, p = last;
+    len[cur] = len[p] + 1;
+    sz[cur] = 1;
+    for (; p && !ch[p][c]; p = link[p]) ch[p][c] = cur;
+    if (!p) {
+        link[cur] = 1;
+    } else {
+        int q = ch[p][c];
+        if (len[q] == len[p] + 1) {
+            link[cur] = q;
+        } else {
+            int nq = ++tot;
+            len[nq] = len[p] + 1;
+            memcpy(ch[nq], ch[q], sizeof(ch[q]));
+            link[nq] = link[q];
+            for (; p && ch[p][c] == q; p = link[p]) ch[p][c] = nq;
+            link[q] = link[cur] = nq;
         }
     }
-
-    // ---------- ② 从小到大装 ----------
-    int cnt = 0, sum = 0;
-    for (int i = 2; i <= L; ++i) {
-        if (!isp[i]) continue;           // 不是质数
-        if (sum + i > L) break;          // 再加就超重；后面的质数更大，一定也超
-        sum += i;
-        ++cnt;
-    }
-
-    cout << cnt << "\n" << sum << "\n";
-    return 0;
-}''', "完整代码")],
-         [P("两段骨架拼起来：筛表（标出谁能用）+ 贪心（从最小开始装）。这类“先筛后扫”的题在数论入门里非常固定，"
-            "记住这两段的形状就能直接套。")]),
-    ],
-    [P("<b>题型特征</b>：要处理的是一整段连续整数里的质数（求质数个数、质数和、第 k 个质数），L 在 10^7 以内——"
-       "看到“2..n 里所有质数”就写筛法，不要逐个试除。"),
-     P("<b>复杂度</b>：O(L log log L)，L = 10^5 时约 3×10^4 次标记，一瞬间。逐个试除是 O(L√L)，"
-       "L = 10^5 时约 3×10^7，勉强能过但完全没有必要。"),
-     L(["忘了 <code>isp[0] = isp[1] = false</code>：1 被当成质数，cnt 多 1、sum 多 1。",
-        "全局 bool 数组不 fill 就直接用：默认全 false，一个质数也筛不出来。",
-        "超重写 <code>continue</code> 而不是 <code>break</code>：白扫，且可能多装。",
-        "比较写 <code>sum &gt;= L</code>：把正好装满的那个质数丢掉。"]),
-     P("<b>可扩展</b>：要求“最小质因子表”或在筛的同时算积性函数，换线性筛；只判单个数是否质数，用试除。")],
-    cover="覆盖：洛谷 P5723 / 埃氏筛 + 贪心", tags=["模型：筛法 + 贪心", "O(L log log L)",
-                                                    "坑：1 不是质数，超重要 break"],
-    think=[
-        ('有了 lpf 表以后，怎么把一个数 n 在 O(log n) 内分解完？写出循环，并说明为什么它比试除到 √n 快。', '循环是 <code>while (n &gt; 1) { p = lpf[n]; while (n % p == 0) n /= p; }</code>：lpf 直接告诉你下一个因子是谁，不用再从 2 一个个试。每轮至少把 n 除以 2，不同质因子个数不超过 log₂n，每轮的除法总次数就是指数和，也 ≤ log₂n，所以 n = 10<sup>12</sup> 时最多约 40 次除法，而试除要 10<sup>6</sup> 次。常见错路：内层把 while 写成 if，同一个质因子只除一次，剩下的数就不再是质数；还有忘了 lpf 表只能覆盖筛过的范围（一般 10<sup>7</sup>），n 更大就得先试除小因子再用别的办法。'),
-    ]))
-
-
-# ---------------------------------------------------------------- 线性筛
-SEC.append(WALK(
-    "用法 · 线性筛：每个合数只被最小质因子划一次",
-    [P("埃氏筛有个小浪费：一个合数会被它的每个质因子各划一次，比如 30 会被 2、3、5 各划一遍。"
-       "线性筛把它修掉——让每个合数<b>只被它的最小质因子划一次</b>，代价是多用一个数组 primes 存已找到的质数，"
-       "顺手还能免费得到每个数的最小质因子表 lpf。"),
-     P("需求：一次求出 2..n 的全部质数，同时得到每个数的最小质因子。以 n = 10 为例，能手算："
-       "质数是 2 3 5 7，lpf[2..10] 依次是 2 3 2 5 2 7 2 3 2。"),
-     C("输入：10\n输出：2 3 5 7\nlpf[2..10] = 2 3 2 5 2 7 2 3 2", "样例"),
-     P("对应题目：<a href=\"https://www.luogu.com.cn/problem/P3383\" target=\"_blank\" rel=\"noopener\">"
-       "洛谷 P3383 线性筛素数</a><span class=\"badge diff\">普及/提高-</span> —— "
-       "题目给 n = 10⁸ 和 q 次询问，每次要第 k 小的素数；"
-       "本卡第 2、3 步的线性筛把 MAXN 开到 10⁸+5，一次跑出 isp 与 primes（本题不需要 lpf，去掉可省 400 MB），"
-       "第 5 步按顺序取第 k 个，O(n) 时间在 10⁸ 规模下正好。"),
-    ],
-    [
-        ("① 三张表分工：primes 是名单，lpf 记最小质因子，isp 判质数",
-         [C(r'''const int MAXN = 1000000 + 5;
-vector<int> primes;          // 已找到的质数，从小到大
-int lpf[MAXN];               // lpf[k]：k 的最小质因子
-bool isp[MAXN];              // 是否是质数''', "三张表")],
-         [P("埃氏筛只要一张 isp 表。线性筛多一张 primes：内层“拿谁去乘 i”靠的就是这份名单，"
-            "而且它天然有序，越界条件才能写成一句 <code>break</code>。"),
-          P("<code>lpf</code> 是白送的副产物：有了 lpf，分解质因数从 O(√n) 降到 O(log n)（反复除以 lpf 即可）。"
-            "后面算约数个数、欧拉函数，第一步都是这张表——埃氏筛只知道“是合数”，不知道最小质因子是谁。")]),
-        ("② 外层 i 跑满 n：质数登记进 primes，自己就是自己的最小质因子",
-         [C(r'''void eulerSieve(int n) {
-    primes.clear();                          // 多测：上一轮攒下的质数必须清掉
-    fill(isp, isp + n + 1, true);
-    isp[0] = isp[1] = false;
-
-    for (int i = 2; i <= n; ++i) {
-        if (isp[i]) {
-            primes.push_back(i);
-            lpf[i] = i;                        // 质数的最小质因子是它自己
-        }''', "初始化与外层")],
-         [P("这里和埃氏筛最大的差别是<b>外层上界</b>：埃氏筛外层写到 √n 就够（合数 k 一定有一个 ≤ √k 的质因子），"
-            "线性筛外层必须跑到 n —— 合数 k 是在 i = k / lpf[k] 那一轮才被标掉的，而这个 i 可能很大。"),
-          P("<code>lpf[i] = i</code>：质数的最小质因子就是它自己。这一格不是可选项，"
-            "后面 <code>k / lpf[k]</code> 的对应关系全靠它。"),
-          P("多测时 <code>primes.clear()</code> 与 <code>fill</code> 都不能省，上一轮的表会残留。")]),
-        ("③ 内层：拿每个已知质数去乘 i，越界就停",
-         [C(r'''        for (int p : primes) {
-            if ((long long)p * i > n) break;   // 越界，后面的 p 只会更大
-            isp[p * i] = false;
-            lpf[p * i] = p;                    // p 是 p*i 的最小质因子''', "内层标合数")],
-         [P("<code>p</code> 取的是已经找到的质数，从小到大乘 i，乘出来的 <code>p·i</code> 一定是合数，顺手标掉。"),
-          P("越界判断写 <code>(long long)p * i &gt; n</code>：p 递增，后面的只会更大，越界就该跳出。"
-            "乘的时候要抬成 long long，p、i 都接近 10<sup>7</sup> 时 p·i 会溢出 int。"),
-          P("<b>为什么 <code>lpf[p * i] = p</code> 是对的</b>：能执行到这一句，说明 p 不大于 i 的最小质因子，"
-            "因此 p 一定是 p·i 的最小质因子。")]),
-        ("④ ★ 一句 break：i 已经含 p，再乘更大的质数就轮不到它标了",
-         [C(r'''            if (i % p == 0) break;             // ★ 关键的一句
-        }
-    }
-}''', "关键的一句")],
-         [P("<b><code>i % p == 0</code> 就收工</b>：i 已含质因子 p，再乘更大的 p′，p′·i 的最小质因子仍然是 p，"
-            "应该由 p 去标，不在这里标——否则同一个合数被标两次，退化回埃氏筛。"),
-          P("正因为这一句，任一合数 k 只会在 <code>i = k / lpf[k]</code>、<code>p = lpf[k]</code> 这一种情况下被标，"
-            "所以内层总执行次数 ≤ n，整体 O(n)。这也是它叫“线性筛”的全部理由。"),
-          P("删掉它答案仍然对（只是同一格被重复标），错的是工作量：总次数退化成埃氏筛的 Σ n/p。")]),
-        ("⑤ 完整程序：筛完直接打印质数与 lpf",
-         [C(r'''#include <bits/stdc++.h>
-using namespace std;
-
-const int MAXN = 1000000 + 5;
-vector<int> primes;
-int lpf[MAXN];
-bool isp[MAXN];
-
-void eulerSieve(int n) {
-    primes.clear();
-    fill(isp, isp + n + 1, true);
-    isp[0] = isp[1] = false;
-    for (int i = 2; i <= n; ++i) {
-        if (isp[i]) { primes.push_back(i); lpf[i] = i; }
-        for (int p : primes) {
-            if ((long long)p * i > n) break;
-            isp[p * i] = false;
-            lpf[p * i] = p;
-            if (i % p == 0) break;          // ★ 每个合数只被最小质因子标一次
-        }
-    }
+    last = cur;
 }
 
 int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    string s;
+    cin >> s;
+    int n = (int)s.size();
+    for (char ch_c : s) extend(ch_c - 'a');
+
+    for (int i = 1; i <= tot; i++) cnt[len[i]]++;
+    for (int i = 1; i <= n; i++) cnt[i] += cnt[i - 1];
+    for (int i = 1; i <= tot; i++) ord[cnt[len[i]]--] = i;
+
+    long long ans = 0;
+    for (int i = tot; i >= 1; i--) {
+        int u = ord[i];
+        sz[link[u]] += sz[u];
+        if (sz[u] > 1) ans = max(ans, 1LL * sz[u] * len[u]);
+    }
+    cout << ans << '\n';
+    return 0;
+}''', "完整可编译代码（C++17，数组开 2*MAXN）")],
+      [P("时间复杂度 $O(n)$，空间复杂度 $O(26 \\cdot 2n)$（约 240 MB）；对样例 <code>\"abab\"</code>，子串 <code>\"ab\"</code> 出现 2 次、长度 2，输出 <code>4</code>。")])],
+    [P("竞赛用法：见到「子串出现次数 × 长度」「本质不同子串」「第 K 小子串」「子串 LCS」，优先考虑 SAM；记住 <code>MAXN * 2</code>、克隆点 <code>sz = 0</code>、按 <code>len</code> 桶排序三大要点。")],
+    cover="覆盖：洛谷 P3804 / SAM 模板与桶排序汇总",
+    tags=["模型：子串频次与长度最值", "O(n)", "坑：2n 空间与克隆点 sz=0"],
+    think=[
+        ("为什么按 len[u] 从小到大做一次计数排序得到 ord[1..tot]，倒序遍历 ord[tot..1] 就同时是 Parent 树和转移 DAG 两个图的合法逆拓扑序？",
+         "结论：因为 Parent 树和转移 DAG 的所有有向边都严格满足起点 len 小于终点 len。理由：在 Parent 树中，link[u] 代表 u 中最短串删去首字符后的真后缀等价类，必有 len[link[u]] < len[u]；在转移 DAG 中，从 u 经字符边 c 到达 v = ch[u][c] 时，u 的最长串拼上 c 属于 v，故必有 len[v] >= len[u] + 1 > len[u]。因此按 len 升序排列节点后，任意一条 Parent 树边或转移边都从排位靠前指向靠后，倒序扫描天然满足先算完所有后继/子节点再算当前节点，零递归零爆栈。常见错路：直接倒序扫编号 tot..1 代替 ord[]——这是错的，因为克隆节点 nq 编号比 q 大但 len[nq] < len[q]。"),
+    ],
+))
+
+# ================================================================ 主题 2：广义后缀自动机（广义 SAM）
+SEC.append(INTRO(
+    "广义后缀自动机（广义 SAM）：离线 Trie + BFS 零漏洞多串建图",
+    what=[P("要把 $m$ 个字符串 $S_1, S_2, \\dots, S_m$ 的全部子串纳入同一棵最小自动机，只需两步：先把 $m$ 个串全部插入一棵 <b>Trie 树</b>（合并所有公共前缀），再按 <b>BFS 顺序</b>逐层遍历 Trie 树，对每条 Trie 边 $u \\xrightarrow{c} v$，以父节点对应的 SAM 状态 <code>pos[u]</code> 作为 <code>last</code> 调用单串 <code>extend(c, pos[u])</code>，记下 <code>pos[v]</code>。")],
+    can=[L([
+        "<b>多串本质不同子串总数与严格最小 DFA</b>：零冗余空节点，总点数严格等于最小 DFA 点数（$\\le 2 \\sum |S_i|$），本质不同子串数仍为 $\\sum_{u=2}^{tot} (len[u] - len[link[u]])$；",
+        "<b>多串公共子串与子树颜色统计</b>：在广义 SAM 的 Parent 树上维护每个节点属于哪些串，结合启发式合并或线段树合并可解各类省选多串查询题。",
+    ])],
+    frame=[
+        C(r'''// 1. 先把所有串插入 Trie（tr[u][c]）
+// 2. BFS 遍历 Trie，按层调用单串 extend(c, last)
+queue<int> q;
+pos[0] = 1; // Trie 根 0 对应 SAM 初始状态 1
+q.push(0);
+while (!q.empty()) {
+    int u = q.front(); q.pop();
+    for (int c = 0; c < 26; c++) {
+        int v = tr[u][c];
+        if (!v) continue;
+        pos[v] = extend(c, pos[u]); // BFS 序保证 ch[pos[u]][c] 必为 0
+        q.push(v);
+    }
+}''', "离线 Trie + BFS 建广义 SAM 最小骨架"),
+        DIAG("compare", cap="多串建广义 SAM：朴素重置 last=1（伪广义）vs 离线 Trie + BFS（真广义）",
+             left=("直接重置 last = 1 跑单串 extend", ["遇重复前缀会盲目 ++tot 产生 len[cur]==len[link] 的空节点", "总点数大于最小 DFA，P6139 第二行直接 WA", "复杂多串数据上甚至破坏时间上界"]),
+             right=("离线先建 Trie 再 BFS 扩展", ["Trie 天然去重公共前缀，BFS 严格按深度从小到大扩展", "处理每条 Trie 边时 ch[pos[u]][c] 恒为 0，零空节点", "直接复用单串 extend(c, last)，严格 O(Σ|S|) 与最小点数"])),
+    ],
+    cover="覆盖：广义 SAM 构造 / Trie+BFS 骨架 / 真伪写法对比",
+))
+
+SEC.append(DERIVE(
+    "广义 SAM 推导：为什么 Trie 上按 BFS 顺序调用单串 extend 绝对不会产生空节点",
+    [P("问题：把多个字符串直接重置 <code>last = 1</code> 塞进单串 <code>extend(c)</code>，一旦第二个串的前缀已在第一个串中出现，就会在 <code>ch[p][c]</code> 已经非空的情况下强行新建空节点 <code>cur</code>。为什么换成「先建 Trie 再按 BFS 序扩展」就能彻底杜绝这一问题？")],
+    [("① 公共前缀去重 + 同深度节点长度与状态唯一性",
+      [P("Trie 首先合并了所有字符串的相同前缀，同一节点 <code>u</code> 的同一字符 <code>c</code> 只会有一条儿子边。再按 BFS 深度 $d = 0, 1, 2, \\dots$ 归纳：假设处理完所有深度 $&lt; d$ 的 Trie 节点后，每个深度为 $d$ 的 Trie 节点 $u$ 都在 SAM 中对应一个专属状态 <code>pos[u]</code>，且满足 <code>len[pos[u]] == d</code>、<code>ch[pos[u]][0..25]</code> 全为 0。由于同一等价类中的不同串长度必互不相等，深度同为 $d$ 的两个不同 Trie 节点绝不可能落入同一个 SAM 状态。")],
+      [P("验证：对 <code>{\"a\", \"ab\", \"ac\"}</code>，深度 1 只有 <code>\"a\"</code>（状态 2，<code>len=1</code>）；深度 2 的 <code>\"ab\"</code> 与 <code>\"ac\"</code> 依次从状态 2 沿不同字符 <code>'b','c'</code> 扩展，毫无冲突。")]),
+     ("② BFS 单调深度保证 ch[pos[u]][c] 恒为 0",
+      [P("现在依次处理深度为 $d$ 的节点 $u$ 及其儿子 $v = tr[u][c]$：在此之前，SAM 中已创建的任何状态 <code>x</code> 的 <code>len[x]</code> 都不超过 $d$（只有同层前面刚生成的儿子 <code>len</code> 达到 $d+1$）。同层前面生成的儿子沿 <code>link</code> 上跳时，第一步就会落到 <code>len &lt;= d - 1</code> 的浅层节点，永远不可能经过 <code>len == d</code> 的 <code>pos[u]</code>！因此轮到 $u$ 时，<code>ch[pos[u]][c]</code> <b>严格保证为 0</b>，直接调用标准单串 <code>extend(c, pos[u])</code> 既不会产生空节点，也不会破坏 <code>tot &lt;= 2 * trie_nodes</code> 的线性上界。")],
+      [P("验证：在 <code>{\"aab\", \"cb\"}</code> 中，深度 1 建 <code>a, c</code>，深度 2 建 <code>aa, cb</code>，深度 3 扩展 <code>aab</code> 时 <code>ch[pos[\"aa\"]]['b'] == 0</code>，跳到根 1 命中 <code>ch[1]['b'] = pos[\"cb\"]</code> 并拆出克隆点 <code>\"b\"</code>，总点数 7（恰为最小 DFA），子串数 7。")])],
+    [P("结论：离线建 Trie 合并公共前缀，再按 BFS 顺序逐层调用单串 <code>extend(c, pos[u])</code>，即可在 $O(\\sum |S_i|)$ 时间内得到零空节点的严格最小广义后缀自动机。")],
+    cover="覆盖：BFS 深度归纳 / ch[pos[u]][c]==0 零空节点证明",
+    think=[
+        ("既然已经建好了 Trie 树，如果把 BFS 换成 DFS 遍历 Trie 树去调用单串 extend(c, pos[u])，为什么依然可能出错或超时？",
+         "结论：DFS 遍历 Trie 无法保证 ch[pos[u]][c] == 0，直接复用单串 extend 会产生空节点（甚至在特判写法下退化到 O(n^2)）。理由：DFS 会先一口气把一条极深分支（如 \"baaa...a\"）全部插完，导致深层后缀沿 link 回填了浅层节点的转移边（例如给 \"a\" 填上了 'a' 出边）；等 DFS 回溯到另一条浅分支 \"aa\" 时，ch[pos[\"a\"]]['a'] 早已非空！若直接跑单串 extend 会强行新建重复空节点破坏最小 DFA，即便加特判复用旧点，在构造的菊花加长链 Trie 上也会因反复遍历长链而退化。BFS 按层推进从根源上杜绝了深层污染浅层。常见错路：觉得 DFS 少写一个队列更方便，结果在 P6139 被卡成 WA/TLE。"),
+    ],
+))
+
+SEC.append(WALK(
+    "用法 · 广义 SAM 落地：多串本质不同子串总数与最小 DFA 点数",
+    [P('对应题目：<a href="https://www.luogu.com.cn/problem/P6139" target="_blank" rel="noopener">洛谷 P6139 【模板】广义后缀自动机（广义 SAM）</a> <span class="badge diff">省选/NOI-</span> —— 给定 $n$ 个小写字母串（总长 $\\sum |S_i| \\le 10^6$），第一行输出这些串的本质不同非空子串总数，第二行输出广义 SAM（最小 DFA）的总点数。')],
+    [("① 离线 Trie 插入与 BFS 扩展流程",
+      [C(r'''int extend(int c, int last) {
+    int cur = ++tot, p = last;
+    len[cur] = len[p] + 1;
+    for (; p && !ch[p][c]; p = link[p]) ch[p][c] = cur;
+    if (!p) link[cur] = 1;
+    else {
+        int q = ch[p][c];
+        if (len[q] == len[p] + 1) link[cur] = q;
+        else {
+            int nq = ++tot;
+            len[nq] = len[p] + 1;
+            memcpy(ch[nq], ch[q], sizeof(ch[q]));
+            link[nq] = link[q];
+            for (; p && ch[p][c] == q; p = link[p]) ch[p][c] = nq;
+            link[q] = link[cur] = nq;
+        }
+    }
+    return cur;
+}''', "广义 SAM 的 extend 直接返回新状态编号 cur"),
+       DIAG("flow", cap="离线 Trie + BFS 构建广义 SAM 执行流程", items=[
+           "读入全部 n 个字符串，逐个插入 Trie 树（共 trie_tot 个节点）",
+           "置 pos[0] = 1（SAM 根），将 Trie 根 0 入队",
+           {"c": "pos[v] = extend(c, pos[u]); q.push(v);", "t": "BFS 弹出 u，枚举真儿子 v = tr[u][c] 扩展 SAM"},
+           "遍历 u = 2..tot 累加 ans += len[u] - len[link[u]]",
+           "输出 ans（本质不同子串总数）与 tot（最小 DFA 总点数）",
+       ])],
+      [P("注意 P6139 要求输出两行：第一行本质不同子串数，第二行最小 DFA 总点数 <code>tot</code>（专门用于卡掉产生多余空节点的伪广义 SAM 写法）。")]) ,
+     ("② 完整程序",
+      [C(r'''#include <bits/stdc++.h>
+using namespace std;
+
+const int MAXN = 1000005;
+int tr[MAXN][26], trie_tot = 0, pos[MAXN];
+int ch[MAXN * 2][26], link[MAXN * 2], len[MAXN * 2], tot = 1;
+
+void insert_trie(const string& s) {
+    int u = 0;
+    for (char ch_c : s) {
+        int c = ch_c - 'a';
+        if (!tr[u][c]) tr[u][c] = ++trie_tot;
+        u = tr[u][c];
+    }
+}
+
+int extend(int c, int last) {
+    int cur = ++tot, p = last;
+    len[cur] = len[p] + 1;
+    for (; p && !ch[p][c]; p = link[p]) ch[p][c] = cur;
+    if (!p) {
+        link[cur] = 1;
+    } else {
+        int q = ch[p][c];
+        if (len[q] == len[p] + 1) {
+            link[cur] = q;
+        } else {
+            int nq = ++tot;
+            len[nq] = len[p] + 1;
+            memcpy(ch[nq], ch[q], sizeof(ch[q]));
+            link[nq] = link[q];
+            for (; p && ch[p][c] == q; p = link[p]) ch[p][c] = nq;
+            link[q] = link[cur] = nq;
+        }
+    }
+    return cur;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
     int n;
     cin >> n;
-    eulerSieve(n);
-    for (int p : primes) cout << p << " ";                // 2 3 5 7
-    cout << "\n";
-    for (int k = 2; k <= n; ++k) cout << lpf[k] << " ";   // 2 3 2 5 2 7 2 3 2
-    cout << "\n";
-    return 0;
-}''', "完整程序")],
-         [P("样例 n = 10 的输出与上面两行一致。时间 O(n)、空间 O(n)：n = 10<sup>7</sup> 时 primes + lpf + isp 约 50 MB。"),
-          P("和埃氏筛的取舍：埃氏筛代码短、常数小，只求质数表时它更省事；要 lpf、要严格 O(n)、"
-            "或者要在筛的同时算积性函数（约数个数、欧拉函数），才换线性筛。")]),
-    ],
-    [P("<b>看到什么想到它</b>：题目要“最小质因子表”“积性函数”“严格 O(n) 的筛”，"
-       "或者要在筛的同时算约数个数 / 欧拉函数——这些都需要 lpf，埃氏筛给不了。"),
-     P("<b>复杂度</b>：O(n) 时间、O(n) 空间，内层总执行次数 ≤ n。"),
-     P("<b>常见的坑</b>：① 外层学埃氏筛只写到 √n，大量合数没人标；② 漏掉 <code>if (i % p == 0) break;</code>，"
-       "答案对但退化回埃氏筛；③ 越界判断用 <code>p * i &gt; n</code> 而 p、i 都是 int，接近 10<sup>7</sup> 时溢出；"
-       "④ 多测不 clear primes、不重新 fill isp。")],
-    cover="覆盖：线性筛 / primes / lpf / i % p == 0",
-    tags=["模型：线性筛", "O(n)", "坑：break 那一句不能漏"],
-))
-
-# ---------------------------------------------------------------- 分解
-SEC.append(WALK(
-    "用法 · 分解质因数：边除边缩上界，剩下的必是质数",
-    [P("分解质因数就是试除法的直接应用，只有一个新要点：<b>除干净之后，剩下的那部分不用再试</b>。"
-       "因为每除一次 n 就变小，循环条件 p ≤ n/p 会自动收紧；而循环结束时若 n 仍大于 1，"
-       "这个 n 一定是质数（否则它会有个不超过 √n 的因子，早就被除走了）。"),
-     P("需求：把 n 拆成质因子幂的乘积，按底数从小到大输出。以 360 为例，能手算：360 = 2³ × 3² × 5。"),
-     C("输入：360\n输出：360 = 2^3 * 3^2 * 5", "样例"),
-     P("对应题目：<a href=\"https://www.luogu.com.cn/problem/P1075\" target=\"_blank\" rel=\"noopener\">"
-       "洛谷 P1075 质因数分解</a><span class=\"badge diff\">普及-</span> —— "
-       "题目给 n = p·q（p、q 是两个不同的质数，n ≤ 2×10⁹），要求较大的那个质数；"
-       "本卡第 1、2 步从 p = 2 试除到 n/p，第一次除尽得到的 p 就是较小质数，"
-       "剩下的 n/p 就是答案，O(√n) 最多 44721 次除法。"),
-    ],
-    [
-        ("① 上界跟着 n 一起缩小：p ≤ n / p",
-         [C(r'''long long n;
-cin >> n;
-cout << n << " = ";
-
-bool first = true;
-for (long long p = 2; p <= n / p; ++p) {   // 上界跟着 n 一起缩小
-    if (n % p != 0) continue;              // p 不是因子''', "读入与循环上界"),
-          DIAG("compare", cap="判素/分解的循环上界：i * i <= n 会溢出成负数，i <= n / i 永远不会",
-               left=("写 i * i <= n，且 i 是 int（错）", [
-                   "n = 2147483647（2³¹−1），i 一路试到 46341",
-                   "i·i = 2147488281，比 INT_MAX 大 4634",
-                   "溢出成负数，于是 i·i <= n 恒成立",
-                   "循环再也停不下来 → TLE，小数据点全过、大数据点全挂"]),
-               right=("写 i <= n / i（对）", [
-                   "n / i 是整数除法，i 最多走到 ⌊√n⌋ 附近",
-                   "n = 10^12 时 i 到 10^6 就停，共 10^6 次除法",
-                   "全程只有除法、没有乘法，不存在溢出",
-                   "同一份代码换成 long long 的 n 也不用改"]),
-               note="两种写法在 n ≤ 10^9 时结果一模一样，小样例永远暴露不了，所以这是必须背下来的一条")],
-         [P("上界不是 √原数，而是 √当前 n。每除掉一个因子，n 变小，上界随之变小，循环会更早结束——"
-            "这是复杂度能接受的根本原因。"),
-          P("<code>p &lt;= n / p</code> 与 <code>p * p &lt;= n</code> 等价，但前者永不溢出。"
-            "写成 <code>p * p &lt;= n</code> 且 p 是 int 时，n 到 10^18、p 接近 10^9，p·p 溢出成负数，"
-            "循环变成死循环，表现为 TLE。")]),
-        ("② 一次除干净：c 就是指数",
-         [C(r'''    int c = 0;
-    while (n % p == 0) { n /= p; ++c; }    // 除干净，c 就是指数''', "除干净"),
-          DIAG("steps", cap="分解 360 的完整轨迹：每轮把一个 p 除干净，n 一边变小、循环上界跟着收紧", items=[
-              "p = 2：360 → 180 → 90 → 45，连除 3 次，记下 2^3",
-              "p = 3：45 → 15 → 5，连除 2 次，记下 3^2",
-              "p = 4：此时 n = 5，循环条件 4 ≤ 5 / 4 = 1 已不成立，循环直接退出",
-              "退出后 n = 5 > 1，所以还要补记一项 5^1——漏掉它答案就少一个质因子",
-              "最终 360 = 2^3 × 3^2 × 5，三个质因子都是循环里一个个除出来的",
-          ])],
-         [P("<code>while (n % p == 0) { n /= p; ++c; }</code>：一次除干净。换成 <code>if</code> 只除一次，"
-            "n 就没被除透：360 会拆成 2^1 * 3^1 * 4^1 * 15^1，合数 4 和 15 都被当成了质因子。")]),
-        ("③ 输出格式：分隔符只交给 first 管",
-         [C(r'''    if (!first) cout << " * ";
-    cout << p << "^" << c;
-    first = false;
-}''', "输出这一项")],
-         [P("<code>bool first</code> 只控制分隔符，保证行末不多一个 “ * ”。格式题里多一个字符就是 WA。"),
-          P("底数从小到大、指数紧跟其后，是因为 p 递增、每个 p 只处理一次；输出顺序就是分解结果的规范顺序。")]),
-        ("④ 收尾：剩下的 n &gt; 1 一定是质数",
-         [C(r'''if (n > 1) {                               // 剩下的一定是质数
-    if (!first) cout << " * ";
-    cout << n << "^1";
-}
-cout << "\n";
-return 0;
-}''', "补最后一项")],
-         [P("循环结束后 n 若大于 1，它必是质数。例 n = 14：p = 2 除完 n 变成 7，"
-            "此时条件 3 ≤ 7/3 = 2 已不成立，循环立即结束，剩下的 7 只能在这里补输出。"),
-          P("漏掉这一段，任何“含一个大于 √原数 的质因子”的数都会少一项，答案直接错。")]),
-        ("⑤ 完整程序：提交版",
-         [C(r'''#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    long long n;
-    cin >> n;
-    cout << n << " = ";
-
-    bool first = true;
-    for (long long p = 2; p <= n / p; ++p) {   // 上界跟着 n 一起缩小
-        if (n % p != 0) continue;              // p 不是因子
-        int c = 0;
-        while (n % p == 0) { n /= p; ++c; }    // 除干净，c 就是指数
-        if (!first) cout << " * ";
-        cout << p << "^" << c;
-        first = false;
-    }
-    if (n > 1) {                               // 剩下的一定是质数
-        if (!first) cout << " * ";
-        cout << n << "^1";
-    }
-    cout << "\n";
-    return 0;
-}''', "完整程序")],
-         [P("复杂度 O(√n)：n ≤ 10<sup>12</sup> 时循环最多到 10<sup>6</sup>，且 n 每被除一次上界就更小，实际远不到这个上界。"),
-          P("样例 360 输出 <code>360 = 2^3 * 3^2 * 5</code>；换成 14 输出 <code>14 = 2^1 * 7^1</code>，"
-            "第二个因子就是靠最后那段补出来的。")]),
-    ],
-    [P("<b>看到什么想到它</b>：题目出现“质因数分解”“约数个数”“约数和”“最大质因子”“欧拉函数”——"
-       "第一步几乎都是把这个数拆开。"),
-     P("<b>复杂度</b>：O(√n)，n ≤ 10<sup>12</sup> 时 ≤ 10<sup>6</sup> 次除法；n 到 10<sup>18</sup> 就要换 Miller–Rabin + Pollard–Rho。"),
-     P("<b>常见的坑</b>：① <code>while</code> 写成 <code>if</code>，质因子没除透；② 忘了 <code>if (n &gt; 1)</code> 补最后一项；"
-       "③ <code>p * p &lt;= n</code> 配 int 溢出成死循环；④ 分隔符没管好，行末多一个 “ * ”。")],
-    cover="覆盖：试除分解 / 边除边缩上界 / n^1 收尾 / 输出格式",
-    tags=["模型：试除分解", "O(√n)", "坑：while 要除干净"],
-))
-
-# ---------------------------------------------------------------- 区间筛
-SEC.append(WALK(
-    "用法 · 区间筛：R 到 10¹²，只筛 [L, R] 这一小段",
-    [P("最后一招：R 可以很大（10<sup>12</sup>），但区间长度 R−L 很小（10<sup>6</sup>）。"
-       "筛法筛不了 10<sup>12</sup> 个位置，可我们只需要 [L, R] 这一小段。"
-       "做法是：先筛出 √R ≤ 10<sup>6</sup> 以内的质数，再用这些质数去划 [L, R] 里的倍数，"
-       "下标整体平移 L，用一个长度 R−L+1 的数组装下。"),
-     P("需求：统计 [L, R] 内的质数个数，L ≥ 1、R ≤ 10<sup>12</sup>、R−L ≤ 10<sup>6</sup>。"
-       "以 [10, 20] 为例，能手算：11、13、17、19，共 4 个。"),
-     C("输入：10 20\n输出：4", "样例"),
-     P("对应题目：<a href=\"https://www.luogu.com.cn/problem/P1865\" target=\"_blank\" rel=\"noopener\">"
-       "洛谷 P1865 A % B Problem</a><span class=\"badge diff\">普及/提高-</span> —— "
-       "题目给 n 次询问，每次问 [l, r] 内的质数个数，越界输出 Crossing the line（m ≤ 10⁶）；"
-       "本卡第 1 步先筛 √m 内的质数、第 3 步划 [l, r] 的倍数，单次 O(√m + (r−l)log log m) 够用；"
-       "n 次询问时改成一次筛满 1..m 再前缀和，O(m + n)。"),
-    ],
-    [
-        ("① 先筛 √R 以内的质数",
-         [C(r'''int lim = (int)sqrt((long double)R) + 1;        // 只需 √R 以内的质数
-vector<char> small(lim + 1, 1);
-small[0] = small[1] = 0;
-for (int i = 2; i <= lim / i; ++i)
-    if (small[i])
-        for (int j = i * i; j <= lim; j += i) small[j] = 0;''', "小质数表")],
-         [P("<code>sqrt</code> 返回浮点数，可能比真值差一点点，加 1 保证上界够用；多筛一格没有代价。"),
-          P("R = 10<sup>12</sup> 时 lim = 10<sup>6</sup>，这一步与区间长度无关，是固定成本——"
-            "区间长度小到 10<sup>2</sup> 时，贵的就是它。")]),
-        ("② 区间整体平移：seg[k] 装真实数字 L + k",
-         [C(r'''vector<char> seg(R - L + 1, 1);                 // seg[k] 对应数字 L + k
-if (L == 1) seg[0] = 0;                         // 1 不是质数''', "平移"),
-          DIAG("array", cap="区间筛把 [10, 20] 整体搬到 seg[0..10]：下标 k 装的是真实数字 10 + k",
-               cells=["10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"], idx=True,
-               hl=[1, 3, 7, 9], marks={0: "seg[0]=10", 10: "seg[10]=20"},
-               note="p=2 从 max(4, 10) = 10 起划掉 10 12 14 16 18 20；p=3 从 max(9, 12) = 12 起划掉 12 15 18；"
-                    "p=5 起点 25 已越过 20，什么也不划。剩下的 11 13 17 19 就是区间里的质数")],
-         [P("下标平移：所有真实数字都减去 L，落到 [0, R−L] 这个小区间里，数组就只要开 R−L+1 个 char。"),
-          P("区间左端可能是 1，单独处理；L ≥ 2 时这一行不会误伤。")]),
-        ("③ 用每个小质数去划区间里的倍数",
-         [C(r'''for (int i = 2; i <= lim; ++i) {
-    if (!small[i]) continue;
-    long long p = i;
-    // 从 p*p 与 “不小于 L 的最小 p 的倍数” 中取较大者
-    long long start = max(p * p, (L + p - 1) / p * p);
-    for (long long j = start; j <= R; j += p) seg[j - L] = 0;
-}''', "划区间")],
-         [P("<code>(L + p - 1) / p * p</code> 是向上取整到 p 的倍数：不小于 L 的最小 p 的倍数。"
-            "整数除法自动下取整，所以先加 p−1。"),
-          P("<b>★ 不能只写后面那半</b>：若 L ≤ p，向上取整会得到 p 自己，于是质数 p 被自己划掉，答案少算。"
-            "取 <code>max(p * p, ...)</code> 保证 p 本身不被划；p·2、p·3 … 这些更小的倍数也早被更小的质数划过了，"
-            "从 p² 起才第一次需要自己动手。"),
-          P("j 必须用 long long：R 到 10<sup>12</sup>，int 存不下。")]),
-        ("④ 扫一遍 seg 数个数",
-         [C(r'''long long cnt = 0;
-for (long long k = L; k <= R; ++k) cnt += seg[k - L];
-return cnt;
-}''', "统计答案")],
-         [P("复杂度 O(√R + (R−L)·log log R)。R = 10<sup>12</sup>、R−L = 10<sup>6</sup> 时两段同量级："
-            "筛 √R 约 2.2×10<sup>6</sup> 次标记，划区间是 Σ (R−L)/p ≈ 3×10<sup>6</sup>，第二段略贵。"),
-          P("区间越小不一定越快：“筛 √R”这一步与区间长度无关，是固定成本；R−L 只有 10<sup>2</sup> 时，"
-            "不如直接对区间里每个数试除。")]),
-        ("⑤ 完整程序：读 L、R 直接输出个数",
-         [C(r'''#include <bits/stdc++.h>
-using namespace std;
-
-// 统计 [L, R] 内的质数个数，要求 L ≥ 1，R ≤ 10^12，R - L ≤ 10^6
-long long countPrimes(long long L, long long R) {
-    int lim = (int)sqrt((long double)R) + 1;
-    vector<char> small(lim + 1, 1);
-    small[0] = small[1] = 0;
-    for (int i = 2; i <= lim / i; ++i)
-        if (small[i])
-            for (int j = i * i; j <= lim; j += i) small[j] = 0;
-
-    vector<char> seg(R - L + 1, 1);
-    if (L == 1) seg[0] = 0;
-
-    for (int i = 2; i <= lim; ++i) {
-        if (!small[i]) continue;
-        long long p = i;
-        long long start = max(p * p, (L + p - 1) / p * p);
-        for (long long j = start; j <= R; j += p) seg[j - L] = 0;
+    string s;
+    for (int i = 0; i < n; i++) {
+        cin >> s;
+        insert_trie(s);
     }
 
-    long long cnt = 0;
-    for (long long k = L; k <= R; ++k) cnt += seg[k - L];
-    return cnt;
-}
+    queue<int> q;
+    pos[0] = 1;
+    q.push(0);
+    while (!q.empty()) {
+        int u = q.front();
+        q.pop();
+        for (int c = 0; c < 26; c++) {
+            int v = tr[u][c];
+            if (!v) continue;
+            pos[v] = extend(c, pos[u]);
+            q.push(v);
+        }
+    }
 
-int main() {
-    long long L, R;
-    cin >> L >> R;
-    cout << countPrimes(L, R) << "\n";
+    long long ans = 0;
+    for (int u = 2; u <= tot; u++) {
+        ans += len[u] - len[link[u]];
+    }
+    cout << ans << '\n' << tot << '\n';
     return 0;
-}''', "完整程序")],
-         [P("样例 [10, 20] 输出 4。seg 只占 R−L+1 个 char（10<sup>6</sup> 时 1 MB），"
-            "small 只占 √R 个 char（10<sup>6</sup> 时 1 MB）——两头都不大。"),
-          P("同一副骨架也用于“区间内与 m 互质”“区间内的最大质因子”：把内层“标成合数”换成要统计的量即可。")]),
+}''', "完整可编译代码（C++17，零空节点严格最小 DFA）")],
+      [P("总时间复杂度 $O(26 \\sum |S_i|)$，空间约 330 MB（在 512 MB 限制内）；对样例 <code>{\"a\", \"ab\", \"ac\"}</code>，输出本质不同子串数 <code>5</code> 与最小 DFA 总点数 <code>4</code>。")])],
+    [P("竞赛用法：多串子串统计、多串公共子串一律采用「离线 Trie + BFS 广义 SAM」；若内存受限（如 256 MB），可用链式前向星存 Trie 边（省掉 104 MB 的 <code>tr[MAXN][26]</code>），主体逻辑完全不变。")],
+    cover="覆盖：广义 SAM 离线 BFS / 洛谷 P6139",
+    tags=["模型：多串本质不同子串", "O(Σ|S|)", "坑：必须 BFS 不可 DFS"],
+    think=[
+        ("在 P6139 的循环 for (int u = 2; u <= tot; u++) ans += len[u] - len[link[u]]; 中，为什么从 u = 2 开始而不是 u = 1？如果多串输入中包含完全相同的两个字符串，这套写法会不会重复计数？",
+         "结论：u = 1 是空串初始状态（len[1] = 0, link[1] = 0），非空子串全部由状态 2..tot 贡献；即使输入包含完全相同的字符串，也不会重复计数。理由：相同字符串在第一阶段插入 Trie 时会完全重合在同一条路径上，根本不会新建多余 Trie 节点，更不会产生重复 SAM 状态；每个状态 u >= 2 代表的等价类互不相交，恰好涵盖 len[u] - len[link[u]] 个本质不同非空子串，求和严丝合缝。常见错路：把 u = 1 也纳入计数但把 link[1] 初始化为 -1 或未清零，导致答案多 1 或越界。"),
     ],
-    [P("<b>看到什么想到它</b>：R 到 10<sup>12</sup> 而 R−L 只有 10<sup>6</sup>；"
-       "题目问“区间内有几个质数”“区间内与 m 互质”。"),
-     P("<b>复杂度</b>：O(√R + (R−L)·log log R)，两段各自都是 10<sup>6</sup> 量级。"),
-     P("<b>常见的坑</b>：① 起点漏了 <code>max(p * p, ...)</code>，区间内的质数 p 被自己划掉；"
-       "② 向上取整写成 <code>(L / p) * p</code>，起点落在 L 左边；③ L = 1 没单独处理；"
-       "④ j 用 int 存，R = 10<sup>12</sup> 时溢出。")],
-    cover="覆盖：区间筛 / 下标平移 / 起点 max(p², ⌈L/p⌉p) / L=1",
-    tags=["模型：区间筛", "O(√R + (R−L)log log R)", "坑：max(p*p, …) 不能省"],
 ))
 
-SEC.append(WARN("这一节的 7 种典型错法（含症状）", [
-    "<b>WA，答案多 1</b>。—— 筛完忘了 <code>isp[1] = false</code>。1 被当成质数先装进去，白占 1 点负荷，"
-    "后面的数整体错位（L = 100 时第二行变成 78，而不是 100）。",
-    "<b>TLE，卡在 n 接近 2<sup>31</sup> 的数据点上</b>。—— 循环写成 <code>i * i &lt;= n</code> 且 i 是 int。"
-    "i 到 46341 时 i·i = 2147488281 &gt; INT_MAX，溢出成负数，条件永远成立，循环停不下来。改用 <code>i &lt;= n / i</code>。",
-    "<b>WA，表里全是 true、cnt 大得离谱</b>。—— 把 <code>bool isp[]</code> 换成 <code>int isp[]</code> 后"
-    "还用 <code>memset(isp, 1, sizeof(isp))</code>。逐字节填 1 得到 16843009，不是 1（第 26 节的坑在这里复发）。",
-    "<b>RE，越界写</b>。—— 数组开 <code>MAXN = 1000000</code> 却让 n = 10<sup>6</sup>，"
-    "<code>isp[1000000]</code> 已经越界一格，读到数组外的内存，症状是随机 WA 或 RE。开 1000005。",
-    "<b>WA，代码看着全对但答案是错的</b>。—— 分解质因数里把 <code>while (n % p == 0)</code> 写成 if，"
-    "同一个质因子只除一次，n 没除透：360 会拆成 2^1 * 3^1 * 4^1 * 15^1，合数被当成了质因子。",
-    "<b>TLE，n 是大质数时跑不出来</b>。—— 分解循环写成 <code>p &lt; n</code>，对 n = 999999937 要试 10<sup>9</sup> 次。"
-    "必须是 <code>p &lt;= n / p</code>。",
-    "<b>WA，区间筛少算质数</b>。—— 起手写成 <code>start = (L + p - 1) / p * p</code>，漏了 <code>max(p * p, ...)</code>，"
-    "于是区间内的质数 p 自己被自己划掉。症状是答案比正确值少一点，且 L 越小区越多。",
+# ================================================================ 收尾：易错 / 复现 / 数学补给 / 小结 / 挑战题
+SEC.append(WARN("这一节最容易犯的 4 个错", [
+    "<b>错 1（数组只开 1 倍 MAXN）：</b>SAM 状态数上限是 $2n - 1$，<code>ch</code>、<code>link</code>、<code>len</code>、<code>sz</code>、<code>ord</code> 都必须开到 <code>2 * MAXN</code>（唯有按 <code>len</code> 计数排序的桶 <code>cnt</code> 只需开到 <code>MAXN</code>，因为最大长度 $\\le n$）。",
+    "<b>错 2（克隆点 nq 忘复制转移表或误复制 sz）：</b>克隆 <code>nq</code> 必须 <code>memcpy(ch[nq], ch[q], sizeof(ch[q]))</code> 并设 <code>link[nq] = link[q]</code>，但绝对不能复制 <code>sz[q]</code>（<code>sz[nq]</code> 必须保持 0）。",
+    "<b>错 3（用编号倒序 tot..1 代替按 len 排序的拓扑序）：</b>克隆节点 <code>nq</code> 编号大于 <code>q</code>，但 <code>len[nq] &lt; len[q]</code>（<code>nq</code> 是 <code>q</code> 的父亲！），倒序遍历编号会先把父节点汇总给祖父、再把儿子加进父节点，直接漏算！",
+    "<b>错 4（大字符集硬开 int ch[2*MAXN][Sigma]）：</b>像 P4070 字符值域高达 $10^9$，必须改用 <code>map&lt;int, int&gt; ch[MAXN * 2]</code> 存转移边，复制转移直接写 <code>ch[nq] = ch[q];</code>（时间 $O(n \\log \\Sigma)$，空间线性）。",
 ]))
 
-SEC.append(REPRO("关掉页面，从空文件把 P5723 敲一遍并提交到洛谷。",
-                 "改一改 ①：把外层换成 <code>for (int i = 2; i &lt;= L; ++i)</code>，输入 100000，"
-                 "用 <code>time ./a.out</code> 计时，和原版比一下——两行代码差多少倍？",
-                 "改一改 ②：把内层的 <code>j = i * i</code> 改成 <code>j = 2 * i</code>，重跑样例与 100000。"
-                 "答案变了吗？为什么变不了（想清楚“多做的功”和“错的功”的区别）？",
-                 "改一改 ③：把 <code>bool isp[MAXN]</code> 改成 <code>int isp[MAXN]</code>，"
-                 "把 <code>fill(...)</code> 换成 <code>memset(isp, 1, sizeof(isp))</code>，打印 isp[4] 的值。"
-                 "看清楚它是不是 1，再解释为什么筛完表里还有合数被当成质数。",
-                 "改一改 ④：写一份分解质因数的程序，输入 999999937（10<sup>9</sup> 以内最大的质数），"
-                 "先把循环写成 <code>p &lt; n</code> 计时，再改成 <code>p &lt;= n / p</code> 计时。"))
+SEC.append(REPRO(
+    "合上页面，独立默写单串 SAM（extend + 按 len 桶排序汇总 sz）与离线 Trie + BFS 广义 SAM，用 set<string> 暴力枚举所有子串在随机小串（长度 1..30，字符集 {'a','b'}）上对拍 3000 组，特别检验本质不同子串数、出现次数和状态数。",
+    "刻意把 extend 里的重定向循环 for (; p && ch[p][c] == q; p = link[p]) 改成只改一次 if (p && ch[p][c] == q)，观察对拍器抓出的最小反例。",
+))
 
-M = MATH("为什么筛法比试除快：调和级数与素数计数", [
-    P("判 n 以内每个数是不是质数，逐个试除是 O(n√n)：n = 10<sup>6</sup> 时 √n = 10<sup>3</sup>，总工作量 10<sup>9</sup>，必然超时。"
-      "筛法把这件事压到 O(n log log n)，差在哪？"),
-    P("<b>筛法的工作量</b>：质数 p 会划掉 n/p 个倍数，总工作量 = Σ<sub>p ≤ n</sub> n/p = n · Σ<sub>p ≤ n</sub> 1/p。"
-      "而质数倒数和满足 Σ<sub>p ≤ n</sub> 1/p ≈ ln ln n + 0.2615（梅滕斯定理）。"),
-    T(["n", "ln ln n", "n log log n 的常数因子"], [
-        ["10^5", "2.44", "2.4"],
-        ["10^7", "2.78", "2.8"],
-        ["10^9", "3.03", "3.0"],
-        ["10^12", "3.32", "3.3"],
-    ]),
-    P("这张表的意思是：n 从 10<sup>5</sup> 涨到 10<sup>12</sup>（一千万倍），常数因子只从 2.4 涨到 3.3。"
-      "所以埃氏筛几乎就是线性的，重活全在 n 那个乘法里。"),
-    P("<b>素数的个数</b>：π(n) ≈ n / ln n，实际值比估计略大。"),
-    T(["n", "π(n) 实际值", "n / ln n"], [
-        ["10^5", "9592", "8686"],
-        ["10^6", "78498", "72382"],
-        ["10^7", "664579", "620421"],
-        ["10^8", "5761455", "5428681"],
-    ]),
-    P("用途很直接：<b>开数组估大小</b>。n = 10<sup>8</sup> 时质数只有 5.76×10<sup>6</sup> 个，"
-      "primes 数组开 6×10<sup>6</sup> 就够（int 约 23 MB），不用开 10<sup>8</sup>。按 n/ln n 再乘 1.1 估，永远够用。"),
-    P("<b>唯一分解定理的推论</b>：若 n = p<sub>1</sub><sup>e<sub>1</sub></sup>p<sub>2</sub><sup>e<sub>2</sub></sup>…p<sub>k</sub><sup>e<sub>k</sub></sup>，则"),
-    L(["约数个数 d(n) = (e<sub>1</sub>+1)(e<sub>2</sub>+1)…(e<sub>k</sub>+1)；",
-       "约数之和 σ(n) = Π (p<sub>i</sub><sup>e<sub>i</sub>+1</sup> − 1) / (p<sub>i</sub> − 1)；",
-       "欧拉函数 φ(n) = n · Π (1 − 1/p<sub>i</sub>)。"]),
-    P("这说明分解质因数不是一道孤立的题，而是数论题的通用预处理。"
-      "后面凡是题目里出现“约数”“真因子”“能整除的数有几个”，想到的第一步都该是这个循环。"),
+M = MATH("数学补给：SAM 状态数/边数上界与空间估算", [
+    P("<b>1. 状态数 $\\le 2n - 1$ 与边数 $\\le 3n - 4$：</b>当 $n \\ge 2$ 时，状态数至多 $2n - 1$（由 <code>\"abbb...b\"</code> 达到）。边数上界证明思路：取转移 DAG 的一棵生成树（含至多 $2n - 2$ 条树边）；对每条非树边 $(u, v)$，从根沿树边到 $u$、走 $(u, v)$、再沿任意路径走到某终止态，对应一个唯一的非空后缀，除去生成树中已占用的后缀外，非树边总数至多为 $n - 2$ 条，合计转移边严格 $\\le (2n - 2) + (n - 2) = 3n - 4$（$n \\ge 3$）。"),
+    P("<b>2. 动态插入增量恒等于 len[cur] - len[link[cur]]：</b>在情况 C 将 <code>q</code> 拆出 <code>nq</code> 后，原贡献 $len[q] - len[link_{\\text{old}}[q]]$ 变为 $(len[q] - len[nq]) + (len[nq] - len[link_{\\text{old}}[q]])$，两项抵消后净增量为 0！因此每次末尾追加一个字符，本质不同子串总数的精确增量始终仅为 <code>len[cur] - len[link[cur]]</code>，支持在线 $O(1)$ 维护（见挑战 2）。"),
+    P("<b>3. 百万级内存规划：</b>当 $n = 10^6, \\Sigma = 26$ 时，<code>int ch[2e6][26]</code> 占 $2\\times 10^6 \\times 26 \\times 4 \\approx 208$ MB，加上 <code>link, len, sz, ord</code> 各 8 MB 合计约 240 MB；广义 SAM 再加 <code>int tr[1e6][26]</code> 约 345 MB，若遇 256 MB 限制可改用前向星存 Trie 边压到 250 MB 内。"),
 ])
 
 CHECK = [
-    "能不看资料写出 <code>i &lt;= n / i</code> 版本的试除法判素，并说清为什么不能用 <code>i * i &lt;= n</code> 配 int。",
-    "能默写埃氏筛，并分别说出两个优化各自省了什么，以及删掉其中一个会发生什么。",
-    "能解释线性筛里 <code>if (i % p == 0) break;</code> 的作用，说清删掉它之后哪个结果会错。",
-    "能写出分解质因数的循环，并说明 <code>if (n &gt; 1)</code> 那一句为什么必要。",
-    "知道 10<sup>7</sup>、10<sup>8</sup> 以内各有多少个质数，能据此估算 primes 数组该开多大。",
-    "拿到一道题，能根据 n 的范围在 10 秒内选对：试除、埃氏筛、线性筛还是区间筛。",
+    "能不看代码讲清 endpos 等价类、Parent 树与转移 DAG 的关系，以及 extend(c) 三种分支各自的触发条件。",
+    "能独立写出 SAM 的 22 行 extend 模板和按 len 桶排序自底向上汇总 sz[u] 的完整代码。",
+    "能说明为什么广义 SAM 必须先建 Trie 再 BFS 扩展（而非直接重置 last = 1 或 DFS 遍历 Trie）。",
 ]
 
-CH2 = CH(
-    "细胞分裂", "P1069", "普及+/提高", "https://www.luogu.com.cn/problem/P1069",
-    [
-        P("有 N 种细胞，第 i 种细胞每过 1 秒就分裂成 Sᵢ 个同种细胞。培养皿里最初放 1 个选定的细胞，让它自由分裂。"),
-        P("一段时间后要把培养皿里的所有细胞平均分进 M 个试管，其中 M = m₁^{m₂}。不能分割单个细胞，所以细胞总数必须能被 M 整除，实验才能开始。"),
-        P("求最少经过多少秒可以让实验开始（可以任选一种细胞培养）；若任何一种细胞都做不到，输出 −1。"),
-        P("输入格式：第一行 N（1 ≤ N ≤ 10000）。第二行两个正整数 m₁、m₂（1 ≤ m₁ ≤ 30000，1 ≤ m₂ ≤ 10000）。第三行 N 个正整数 S₁…S_N（1 ≤ Sᵢ ≤ 2×10⁹）。"),
-        P("输出格式：一行一个整数，最少秒数；无解输出 −1。"),
-    ],
+CH1 = CH(
+    "[TJOI2015] 弦论", "P3975", "省选/NOI-", "https://www.luogu.com.cn/problem/P3975",
+    [P("给定只含小写字母的字符串 $S$（$|S| \\le 5 \\times 10^5$）以及两个整数 $T \\in \\{0, 1\\}$、$K$（$1 \\le K \\le 10^9$）。当 $T = 0$ 时不同位置的相同子串只算 1 个；当 $T = 1$ 时不同位置的相同子串算多个。求 $S$ 的字典序第 $K$ 小非空子串；若总数不足 $K$ 个输出 <code>-1</code>。")],
+    sample="输入：\naabc\n0 3\n\n输出：\naab",
     hint=[
-        "t 秒后细胞数是 Sᵗ，要求 m₁^{m₂} 整除 Sᵗ。别真的去算 Sᵗ——2×10⁹ 的 10⁴ 次方，什么类型都装不下。",
-        "把 m₁ 分解质因数：m₁ = Π qⱼ^{eⱼ}，那么 m₁^{m₂} = Π qⱼ^{eⱼ·m₂}。整除这件事只和这些指数有关。",
-        "Sᵗ 里 qⱼ 的指数是 t·vⱼ（vⱼ 是 S 里 qⱼ 的指数），所以每个质因子都要求 t·vⱼ ≥ eⱼ·m₂，取其中最紧的那个下界。",
+        "在 SAM 上，每个状态 u 的点权 val[u] 决定了「停在 u 处的子串权重」：T = 0 时 val[u] = 1（u >= 2）；T = 1 时 val[u] = sz[u]（Parent 树子树和）。",
+        "在转移 DAG 上按 len 从大到小（即同一份 ord[tot..1]！）做 DP：f[u] = val[u] + sum_{c=0..25} f[ch[u][c]]，表示从状态 u 出发还能走出的子串总权重。",
+        "最后从初始状态 1 出发，按 'a'..'z' 贪心试探每个出边 v：若 K <= f[v] 就输出字符并走进 v，否则 K -= f[v]！",
     ],
     idea=[
-        "分解 m₁ = q₁^{e₁}·q₂^{e₂}…q_k^{e_k}，则 M = m₁^{m₂} 的分解是指数各乘 m₂。m₁ 以外的质因子与判断无关。",
-        "整除的质因数判据：M | Sᵗ ⟺ 对每个 qⱼ，Sᵗ 里 qⱼ 的指数 ≥ M 里 qⱼ 的指数。",
-        "Sᵗ 里 qⱼ 的指数正好是 t·vⱼ(S)，所以条件变成 t·vⱼ(S) ≥ eⱼ·m₂。",
-        "若某个 qⱼ 不整除 S（vⱼ = 0），这株细胞永远凑不够这个质因子，直接淘汰。",
-        "否则这一株所需的时间是 max_j ⌈eⱼ·m₂ / vⱼ(S)⌉（向上取整写成 (a + b − 1) / b）。最后在所有可用的细胞里取最小值。",
-        "边界：m₁ = 1 时 M = 1，任何细胞数都能整除，答案是 0；所有细胞都不可用时输出 −1。",
-        "复杂度：分解 m₁ 是 O(√m₁) ≈ 173 次；每个数对每个质因子算一次 vⱼ，质因子个数 ≤ 6（2·3·5·7·11·13 = 30030 > 30000），总运算量约 N×6×6 ≈ 4×10⁵。",
+        "先建 SAM 并按 <code>len[u]</code> 计数排序得到拓扑序 <code>ord[1..tot]</code>。若 $T = 1$，倒序扫 <code>ord</code> 在 Parent 树上累加 <code>sz[link[u]] += sz[u]</code>，令 <code>val[u] = sz[u]</code>；若 $T = 0$，令所有 $u \\ge 2$ 的 <code>val[u] = 1</code>。无论哪种情况，根节点的 <code>val[1] = 0</code>（不计空串）。",
+        "再次倒序扫同一份 <code>ord[tot..1]</code>（因为转移边满足 <code>len[ch[u][c]] &gt; len[u]</code>），在转移 DAG 上递推 <code>f[u] = val[u] + sum(f[ch[u][c]])</code>。若 <code>K &gt; f[1]</code> 直接输出 <code>-1</code>。",
+        "从 <code>u = 1</code> 开始循环：只要 <code>K &gt; val[u]</code>，先扣除当前停驻权重 <code>K -= val[u]</code>，再按字典序从小到大枚举字符 <code>c = 0..25</code>，找到首个满足 <code>K &lt;= f[ch[u][c]]</code> 的转移输出字符并跳过去即可。总时间 $O(26n)$。",
     ],
     code=r'''#include <bits/stdc++.h>
 using namespace std;
 
-int q[20], e[20], k = 0;    // q[j]^e[j] 是 m1 的质因数分解；M = m1^m2 里指数还要再乘 m2
+const int MAXN = 500005;
+int ch[MAXN * 2][26], link[MAXN * 2], len[MAXN * 2];
+long long sz[MAXN * 2], val[MAXN * 2], f[MAXN * 2];
+int cnt[MAXN], ord[MAXN * 2];
+int tot = 1, last = 1;
+
+void extend(int c) {
+    int cur = ++tot, p = last;
+    len[cur] = len[p] + 1;
+    sz[cur] = 1;
+    for (; p && !ch[p][c]; p = link[p]) ch[p][c] = cur;
+    if (!p) {
+        link[cur] = 1;
+    } else {
+        int q = ch[p][c];
+        if (len[q] == len[p] + 1) {
+            link[cur] = q;
+        } else {
+            int nq = ++tot;
+            len[nq] = len[p] + 1;
+            memcpy(ch[nq], ch[q], sizeof(ch[q]));
+            link[nq] = link[q];
+            for (; p && ch[p][c] == q; p = link[p]) ch[p][c] = nq;
+            link[q] = link[cur] = nq;
+        }
+    }
+    last = cur;
+}
 
 int main() {
-    int N, m1, m2;
-    scanf("%d %d %d", &N, &m1, &m2);
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    string s;
+    int T;
+    long long K;
+    cin >> s >> T >> K;
+    int n = (int)s.size();
+    for (char ch_c : s) extend(ch_c - 'a');
 
-    // 只要 m1 的质因数就够：Sᵗ 能被 m1^m2 整除，与 m1 之外的因子无关
-    for (int p = 2; p * p <= m1; ++p)
-        if (m1 % p == 0) {
-            q[k] = p; e[k] = 0;
-            while (m1 % p == 0) { m1 /= p; ++e[k]; }
-            ++k;
-        }
-    if (m1 > 1) { q[k] = m1; e[k] = 1; ++k; }
+    for (int i = 1; i <= tot; i++) cnt[len[i]]++;
+    for (int i = 1; i <= n; i++) cnt[i] += cnt[i - 1];
+    for (int i = 1; i <= tot; i++) ord[cnt[len[i]]--] = i;
 
-    int best = INT_MAX;
-    for (int i = 0; i < N; ++i) {
-        int s;
-        scanf("%d", &s);
-        int need = 0;                    // 这一种细胞需要的秒数
-        bool ok = true;
-        for (int j = 0; j < k; ++j) {    // 逐质因子算：每个都要“凑够”，取最大
-            if (s % q[j]) { ok = false; break; }     // s 里没有这个质因子，永远凑不够
-            int cnt = 0, tmp = s;
-            while (tmp % q[j] == 0) { tmp /= q[j]; ++cnt; }   // v_{q[j]}(s)
-            long long req = 1LL * e[j] * m2;
-            need = max(need, (int)((req + cnt - 1) / cnt));   // 向上取整：cnt 个/秒，至少要 req 个
-        }
-        if (ok) best = min(best, need);
+    for (int i = tot; i >= 1; i--) {
+        int u = ord[i];
+        sz[link[u]] += sz[u];
     }
-    printf("%d\n", best == INT_MAX ? -1 : best);
+    for (int u = 2; u <= tot; u++) val[u] = (T == 0 ? 1 : sz[u]);
+    val[1] = 0;
+
+    for (int i = tot; i >= 1; i--) {
+        int u = ord[i];
+        f[u] = val[u];
+        for (int c = 0; c < 26; c++) {
+            if (ch[u][c]) f[u] += f[ch[u][c]];
+        }
+    }
+
+    if (K > f[1]) {
+        cout << -1 << '\n';
+        return 0;
+    }
+
+    int u = 1;
+    while (K > val[u]) {
+        K -= val[u];
+        for (int c = 0; c < 26; c++) {
+            int v = ch[u][c];
+            if (!v) continue;
+            if (K <= f[v]) {
+                cout << char('a' + c);
+                u = v;
+                break;
+            }
+            K -= f[v];
+        }
+    }
+    cout << '\n';
     return 0;
-}
-''',
+}''',
     explain=[
-        ("for (int p = 2; p * p <= m1; ++p)", "试除法分解。循环里的 m1 会被除小，所以循环会提前结束——剩下的部分单独处理。"),
-        ("while (m1 % p == 0) { m1 /= p; ++e[k]; }", "把 p 除干净，同时数出指数 e。除完的 m1 不再含 p。"),
-        ("if (m1 > 1) { q[k] = m1; e[k] = 1; ++k; }", "试除结束后剩的 m1 一定是素数，指数为 1。漏了它就少一个质因子。"),
-        ("if (s % q[j]) { ok = false; break; }", "S 里没有这个质因子，Sᵗ 里也永远不会有，这株细胞直接淘汰。"),
-        ("while (tmp % q[j] == 0) { tmp /= q[j]; ++cnt; }", "算出 vⱼ(S)，即 S 里 qⱼ 的指数。"),
-        ("long long req = 1LL * e[j] * m2;", "要求的指数 eⱼ·m₂。用 long long 免去估上界。"),
-        ("need = max(need, (int)((req + cnt - 1) / cnt));", "t·cnt ≥ req 的最小 t 是 ⌈req/cnt⌉，必须向上取整。"),
-        ("printf(\"%d\\n\", best == INT_MAX ? -1 : best);", "一株都不行时 best 没被更新，输出 −1。"),
+        ("val[u] = (T == 0 ? 1 : sz[u]); val[1] = 0;", "用统一的点权把 T=0（去重）与 T=1（计重）合并进同一套 DAG 计数 DP"),
+        ("倒序遍历 ord[tot..1] 同时算 sz[] 与 f[]", "利用 len 在 Parent 树边和转移边上均严格递增的性质，一份桶排复用于两张图"),
+        ("while (K > val[u]) { K -= val[u]; ... }", "每次先扣掉停留在当前状态 u 的串，再按字典序选出子串区间包含 K 的出边"),
     ],
     pitfalls=[
-        "真的去算 Sᵗ 再取模：数值早就溢出，必须用质因数的指数判断。",
-        "向上取整写成 req / cnt：req = 3、cnt = 2 时正确答案 2 秒，整除会得 1 秒。",
-        "试除后剩下的 m1 &gt; 1 忘了登记：它是最后一个素因子，漏掉就少一个约束，答案偏小。",
-        "m₁ = 1 时判成无解：M = 1，0 秒即可，答案应为 0。",
+        "T = 1 时子串总数高达 n(n+1)/2 ≈ 1.25×10^11，f[] 必须开 long long 否则溢出判错 -1。",
+        "必须将初始状态 val[1] 设为 0（排除空串），否则会导致输出比第 K 小少 1 位。",
     ],
-    sample="输入：\n2\n24 1\n30 12\n输出：\n2",
 )
 
-CH = CH(
-    "质因数分解", "P1075", "普及-", "https://www.luogu.com.cn/problem/P1075",
-    [P("已知正整数 n 恰好是两个<b>不同</b>质数的乘积，求这两个质数中较大的那个。"),
-     P("输入：一行一个正整数 n（6 ≤ n ≤ 2×10<sup>9</sup>），保证 n 是两个不同质数之积。"),
-     P("输出：一行一个正整数，即较大的那个质数。")],
-    hint=["两个质数 p &lt; q 满足 p·q = n，那么 p 一定不超过 √n。所以从 2 往上试，第一个能整除 n 的数就是 p。",
-          "试到什么时候停？想清楚 p 和 √n 的大小关系，循环的上界就出来了。",
-          "找到 p 之后不用再找了——q 就是 n/p，它一定是质数，因为 n 只有这两个质因子。"],
-    idea=["设 n = p·q，p &lt; q 都是质数。由 p &lt; q 得 p·p &lt; p·q = n，所以 p &lt; √n。",
-          "从 i = 2 开始往上试，第一个满足 n % i == 0 的 i 就是 p：比 p 小的数都不整除 n（n 只有 p、q 两个质因子）；"
-          "而 p 本身是质数，不会漏。",
-          "答案 = n / p。因为 q = n/p，且 q &gt; p。",
-          "循环上界用 i &lt;= n / i（等价 i·i ≤ n）。写成 i·i &lt;= n 而 i 是 int 时，n 接近 2<sup>31</sup> 会溢出；"
-          "写成 i &lt; n 则会 TLE。",
-          "复杂度：最坏情况 p 接近 √n ≈ 44721，循环 4 万多轮，远小于 1 秒。"],
+CH2 = CH(
+    "[SDOI2016] 生成魔咒", "P4070", "省选/NOI-", "https://www.luogu.com.cn/problem/P4070",
+    [P("给定长度为 $n$（$n \\le 10^5$）的正整数序列 $x_1, x_2, \\dots, x_n$（值域 $1 \\le x_i \\le 10^9$）。初始序列为空，依次在末尾追加 $x_1, x_2, \\dots, x_n$，每次追加后即时输出当前序列中本质不同的非空子串总数。")],
+    sample="输入：\n2\n1 2\n\n输出：\n1\n3",
+    hint=[
+        "字符值域高达 10^9，不能用定长数组 ch[u][26]，把每个状态的转移表换成 map<int, int>（或 unordered_map）。",
+        "每调用一次 extend(x)，拆点操作对原有本质不同子串总数的净改变量恰好是 0，总数的增量就是 len[cur] - len[link[cur]]！",
+    ],
+    idea=[
+        "将 SAM 的转移表 <code>ch[MAXN * 2][26]</code> 替换为 <code>map&lt;int, int&gt; ch[MAXN * 2]</code>：判断是否有转移改用 <code>!ch[p].count(c)</code>，克隆转移表直接一句 <code>ch[nq] = ch[q];</code>（因为总边数 $\\le 3n - 4$，克隆复制的总复杂度经势能分析依然可控在 $O(n \\log n)$）。",
+        "维护全局 <code>long long ans = 0</code>：每次插入 <code>x</code> 建完新状态 <code>cur</code>（以及可能出现的克隆点 <code>nq</code>）后，因为拆点 <code>q -> nq</code> 保持 <code>(len[q] - len[nq]) + (len[nq] - len[old_link]) == len[q] - len[old_link]</code> 不变，总子串数的净增量严格等于 <code>len[cur] - len[link[cur]]</code>。",
+        "实时累加并输出 <code>ans</code> 即可；总时间 $O(n \\log n)$，空间 $O(n)$。",
+    ],
     code=r'''#include <bits/stdc++.h>
 using namespace std;
 
-int main() {
-    long long n;
-    cin >> n;
+const int MAXN = 100005;
+map<int, int> ch[MAXN * 2];
+int link[MAXN * 2], len[MAXN * 2];
+int tot = 1, last = 1;
+long long ans = 0;
 
-    // n = p * q 且 p < q 都为质数，则 p < √n，从 2 往上找第一个因子即是 p
-    for (long long i = 2; i <= n / i; ++i) {
-        if (n % i == 0) {              // 第一个因子就是较小的质数 p
-            cout << n / i << "\n";     // 较大的是 q = n / p
-            return 0;                  // 找到即结束，不必再试
+void extend(int c) {
+    int cur = ++tot, p = last;
+    len[cur] = len[p] + 1;
+    for (; p && !ch[p].count(c); p = link[p]) ch[p][c] = cur;
+    if (!p) {
+        link[cur] = 1;
+    } else {
+        int q = ch[p][c];
+        if (len[q] == len[p] + 1) {
+            link[cur] = q;
+        } else {
+            int nq = ++tot;
+            len[nq] = len[p] + 1;
+            ch[nq] = ch[q];
+            link[nq] = link[q];
+            for (; p && ch[p][c] == q; p = link[p]) ch[p][c] = nq;
+            link[q] = link[cur] = nq;
         }
+    }
+    ans += len[cur] - len[link[cur]];
+    last = cur;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    cin >> n;
+    for (int i = 0; i < n; i++) {
+        int x;
+        cin >> x;
+        extend(x);
+        cout << ans << '\n';
     }
     return 0;
 }''',
     explain=[
-        ("long long n;", "n ≤ 2×10<sup>9</sup>，int 装得下，但乘法和上界比较容易出事，统一用 long long 更稳。"),
-        ("for (long long i = 2; i &lt;= n / i; ++i)",
-         "上界是 √n。因为 p &lt; q 推出 p &lt; √n，p 一定落在这个范围内；写成 n/i 而不是 i*i，永远不会溢出。"),
-        ("if (n % i == 0)", "找到因子。第一个找到的 i 必然是最小的质因子 p——比它小的数都不能整除 n。"),
-        ("cout << n / i &lt;&lt; \"\\n\";", "输出较大的那个。注意不是输出 i：题目要的是大的。"),
-        ("return 0;", "写完答案立刻退出，避免继续循环。"),
+        ("map<int, int> ch[MAXN * 2];", "适配 10^9 超大字符集且避免哈希冲突，克隆转移表只需 ch[nq] = ch[q]"),
+        ("for (; p && !ch[p].count(c); p = link[p])", "用 count(c) 判断存在性，避免直接用 ch[p][c] 读取时向 map 意外插入大量值为 0 的垃圾键"),
+        ("ans += len[cur] - len[link[cur]];", "克隆拆点前后原有子串贡献完全抵消，O(1) 实时累加新增本质不同子串数"),
     ],
-    pitfalls=["把 <code>n / i</code> 写成 <code>i</code>：输出的是较小的质数，样例 21 会输出 3 而不是 7。",
-              "循环里改动了 n（比如 <code>n /= i</code>）：后面就要用原来的 n 算 n/i，改了就错。",
-              "i 用 int 且条件写 <code>i * i &lt;= n</code>：n 取 2<sup>31</sup>−1 时 i·i 溢出成负数，循环停不下来。",
-              "把上界写成 <code>i &lt; n</code>：本题因为找到 p 就 return，还能侥幸过关；"
-              "但换成“判断 n 是否质数”，循环就是 2×10<sup>9</sup> 次，TLE。上界必须写 √n。",
-              "忘了 return：虽然本题能找到因子，但换成“n 本身是质数”的版本就没有输出，养成循环兜底的习惯。"],
-    sample="输入：\n21\n输出：\n7",
+    pitfalls=[
+        "千万不能写成 !ch[p][c]：对 std::map 使用下标 [] 访问不存在的键会自动插入值为 0 的键值对，既污染重定向判断又拖慢速度甚至 MLE！必须用 ch[p].count(c) 或 find。",
+        "ans 最大可达 n(n+1)/2 ≈ 5×10^9，必须用 long long 存储。",
+    ],
 )
 
-PORTAL = {
-    "course": "数论入门",
-    "mark": "\u2124",
-    "home": "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/index.html",
-    "intro": "本节用的「唯一分解、埃氏筛 / 线性筛、试除」在《数论入门》里有完整的证明、配图与复杂度推导。"
-             "想真正弄懂为什么线性筛是 O(n)，去那里看两页，比在这里背结论有用。",
-    "links": [
-        ("1.3", "素数与算术基本定理",
-         "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/1-3.html",
-         "素数无穷多的证明、算术基本定理、Euclid 引理"),
-        ("1.4", "筛法、素性判定与分解",
-         "../../\u6570\u5b66\u5206\u533a/\u6570\u8bba/sections/1-4.html",
-         "从埃氏筛到线性筛、Miller\u2013Rabin 与 Pollard\u2013Rho"),
-    ],
-}
-
 LESSONS = [LESSON(
-    36, "质数与整除：筛法与分解",
-    "把整除问题拆成三个动作：判一个数是否质数、一次筛出一整段的质数、把一个数拆成质因数之积。"
-    "掌握埃氏筛的两个优化、线性筛的最小质因子、分解循环的 √n 上界，以及 R 很大而区间很小时的区间筛。",
-    60, ["埃氏筛", "线性筛", "质因数分解"], "普及-",
-    SEC, math=M, portal=PORTAL, check=CHECK, challenge=CH, challenge2=CH2,
-    refs=["《算法竞赛入门笔记》数论章节：质数判定与筛法",
-          "《算法竞赛进阶指南》0x30 数学知识：质数与约数",
-          "《算法竞赛试炼场：洛谷300题精析》P5723、P1075 两题的精析",
-          "《算法竞赛黄金法则：提高算法和思考力的77项技巧》第 22 条：先估规模再选算法"],
+    36, "后缀自动机（SAM）与广义 SAM",
+    "吃透 endpos 等价类、Parent 树与转移 DAG 双结构，掌握线性建 SAM 与离线 Trie+BFS 广义 SAM。",
+    90, ["SAM", "endpos", "Parent树", "广义SAM"], "省选",
+    SEC, math=M, check=CHECK, challenge=CH1, challenge2=CH2,
+    refs=["OI Wiki · 后缀自动机（SAM）", "OI Wiki · 广义后缀自动机", "陈立杰《后缀自动机在字典树上的拓展》"],
 )]
