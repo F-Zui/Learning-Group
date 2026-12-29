@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link-Cut Tree（LCT 动态树） · 算竞教程</title>
+<meta name="description" content="掌握实链剖分与辅助树 Splay 的核心约定，用均摊 O(log n) 处理动态连断边、换根与路径查改。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="80" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 80 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>80 · Link-Cut Tree（LCT 动态树）</h1><div class="sub" id="b0">掌握实链剖分与辅助树 Splay 的核心约定，用均摊 O(log n) 处理动态连断边、换根与路径查改。</div><div class="meta"><span class="badge diff">省选</span><span>预计 90 分钟</span><span>LCT</span><span>实链剖分</span><span>Access</span><span>Makeroot</span></div><p id="b1">树链剖分能用线段树以 O(log<sup>2</sup> n) 处理静态树的路径修改与查询，但一旦题目允许<b>动态删边、加边（森林合并与分裂）以及换根</b>，静态 DFS 序立刻失效。本节介绍动态树的核心结构 <b>Link-Cut Tree（LCT）</b>：它放弃固定的重儿子划分，改用可随时切换的<b>实链剖分</b>，每条实链交给一棵按原树深度排序的 Splay 维护，从而在均摊 O(log n) 时间内同时支持链查询、链修改与动态连断边。（前置说明：本节辅助树依赖 Splay 旋转与区间翻转懒标记，若对双旋细节不熟可先查阅第 105 节《Splay 伸展树与文艺平衡树》。）</p><div class="quote" id="b2">LCT 的全部威力只浓缩在两条结构约定里：实链用按深度排序的 Splay 维护，虚边始终「认父不认子」。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">LCT 的核心结构：实链剖分与辅助树（Splay 森林）</b><span class="icover" id="b4">覆盖：实链剖分 / 辅助树不变量 / 核心接口</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>Link-Cut Tree（LCT）</b> 用于维护动态森林。对原森林中每个非叶子节点，最多选一条连向儿子的边作为<b>实边</b>，其余儿子连边为<b>虚边</b>；连续实边构成一条<b>实链</b>。LCT 为每条实链建立一棵 <b>Splay（辅助树）</b>，其<b>中序遍历顺序严格等于原树中该实链从浅到深的节点顺序</b>。不同 Splay 之间通过原树的虚边相连：若某条实链的顶端节点（该 Splay 中序第一个点）在原树中的父亲是 <code>p</code>，则该 Splay 的根节点的 <code>fa</code> 指向 <code>p</code>，但 <code>p</code> 的左右儿子指针 <code>ch[p][0/1]</code> <b>不指向</b>该根——这就是「认父不认子」。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>动态结构操作</b>：<code>link(x, y)</code> 连边、<code>cut(x, y)</code> 删边、<code>makeRoot(x)</code> 换根、<code>findRoot(x)</code> 判连通，均摊时间 O(log n)；</li><li id="b7"><b>路径信息维护</b>：<code>split(x, y)</code> 把任意两点间路径拉成单棵 Splay，支持路径异或和、路径和、路径最值、链加/链乘等单点或区间维护，均摊 O(log n)；</li><li id="b8"><b>适用边界</b>：必须始终保持为森林（不能形成环，维护边权需把边拆成虚点）；若只做子树求和，需额外维护虚子树信息数组 <code>si[u]</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架与核心接口</div><pre id="b10"><code><span class="c">// LCT 最小核心数组与六大原语签名</span>
+<span class="k">int</span> ch[N][<span class="n">2</span>], fa[N], rev[N];     <span class="c">// 左右儿子、父指针、区间翻转标记</span>
+<span class="k">int</span> val[N], xsum[N];             <span class="c">// 点权、Splay 子树异或和</span>
+
+<span class="k">bool</span> <span class="f">isRoot</span>(<span class="k">int</span> x);              <span class="c">// 判断 x 是否为其所在 Splay 的根</span>
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> x);              <span class="c">// 向上汇总子树信息</span>
+<span class="k">void</span> <span class="f">pushdown</span>(<span class="k">int</span> x);            <span class="c">// 下传翻转标记 rev</span>
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x);              <span class="c">// Splay 单旋（注意先判父是否为根）</span>
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x);               <span class="c">// 先沿根到 x 路径下传标记，再双旋至当前 Splay 根</span>
+<span class="k">void</span> <span class="f">access</span>(<span class="k">int</span> x);              <span class="c">// 打通原树根到 x 的实链</span>
+<span class="k">void</span> <span class="f">makeRoot</span>(<span class="k">int</span> x);            <span class="c">// access(x) + splay(x) + 翻转，使 x 成为原树根</span>
+<span class="k">int</span>  <span class="f">findRoot</span>(<span class="k">int</span> x);            <span class="c">// 找 x 所在原树的根（判连通）</span>
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> x, <span class="k">int</span> y);        <span class="c">// 拉出 x 到 y 的实链，y 为 Splay 根</span>
+<span class="k">void</span> <span class="f">link</span>(<span class="k">int</span> x, <span class="k">int</span> y);         <span class="c">// 若不连通则连一条虚边</span>
+<span class="k">void</span> <span class="f">cut</span>(<span class="k">int</span> x, <span class="k">int</span> y);          <span class="c">// 若直接相邻则断边</span></code></pre><table><thead><tr><th id="b11">核心函数 / 字段</th><th id="b12">职责与不变量</th><th id="b13">均摊复杂度</th></tr></thead><tbody><tr><td id="b14">isRoot(x)</td><td id="b15">ch[fa[x]][0] != x &amp;&amp; ch[fa[x]][1] != x，区分虚边与实边</td><td id="b16">O(1)</td></tr><tr><td id="b17">access(x)</td><td id="b18">把原树根到 x 的边全变实边，x 原有实儿子变虚</td><td id="b19">O(log n)</td></tr><tr><td id="b20">makeRoot(x)</td><td id="b21">access(x) → splay(x) → pushRev(x)，令 x 深度最小</td><td id="b22">O(log n)</td></tr><tr><td id="b23">findRoot(x)</td><td id="b24">access(x) → splay(x) → 沿左儿子走到底并再次 splay</td><td id="b25">O(log n)</td></tr><tr><td id="b26">split(x, y)</td><td id="b27">makeRoot(x) → access(y) → splay(y)，路径信息在 y 处</td><td id="b28">O(log n)</td></tr><tr><td id="b29">link / cut</td><td id="b30">先 makeRoot(x)，用 findRoot 校验后再改 fa 或断实边</td><td id="b31">O(log n)</td></tr></tbody></table><figure class="dia dia-btree"><figcaption id="b32">原树实链剖分与辅助树对应示意（实边在同棵 Splay 内，虚边仅子节点 fa 指向父）</figcaption><svg class="btree" viewBox="0 0 306 326" width="306" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M153.0 48.0 L102.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="73.0" text-anchor="middle">实</text><path class="bt-edge" d="M102.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="85.5" y="165.0" text-anchor="middle">实</text><path class="bt-edge" d="M102.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="165.0" text-anchor="middle">虚fa-&gt;2</text><path class="bt-edge" d="M153.0 48.0 L255.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="213.0" y="73.0" text-anchor="middle">虚fa-&gt;1</text><path class="bt-edge" d="M255.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="264.0" y="165.0" text-anchor="middle">实</text><rect class="bt-box" x="120.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="38.0" text-anchor="middle">1(根)</text><rect class="bt-box" x="69.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="130.0" text-anchor="middle">2(实)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">4(实)</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">5(虚)</text><rect class="bt-box" x="222.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="130.0" text-anchor="middle">3(虚)</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">6(实)</text></svg><div class="dnote">实链 {1,2,4}、{5}、{3,6} 各自构成一棵 Splay；Splay 根 5 的 fa 指向 2，Splay 根 3 的 fa 指向 1，但 2 与 1 的 ch 数组不含 5、3</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b33"><div class="tq">为什么 LCT 中可以用 isRoot(x) 仅凭 ch[fa[x]][0/1] != x 就准确判断 x 是当前 Splay 的根？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为虚边严格维持「认父不认子」的单向指针约定。理由：同一棵 Splay 内部父子之间必定双向互指（ch[p][k]==x 且 fa[x]==p），而跨 Splay 的虚边仅让子 Splay 的根记录 fa[r]=p，绝不写入 ch[p]。因此只要 fa[x] 的两个儿子都不是 x，无论 fa[x] 为 0 还是指向另一棵 Splay 的节点，x 都必然是当前 Splay 的根。常见错路：在 rotate 里忘记用 isRoot(y) 判断，把虚边父节点 z 的儿子误改成了 x。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b34">LCT 核心原语推导：为什么 access 与 makeRoot 能动态提取任意路径</b><span class="dcover" id="b35">覆盖：access 切链 / makeRoot 换根 / 合法性判定与均摊分析</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b36">问题：原树形态随时在变，静态重链剖分维护不了动态加删边。如何在不破坏 Splay 中序按深度递增的前提下，动态把任意两点 x、y 之间的路径合并进同一棵 Splay？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b37">① access(x)：自底向上打通原树根到 x 的实链</span></div><p id="b38">从 <code>y = 0</code>、当前点 <code>x</code> 出发循环直到 <code>x == 0</code>：先 <code>splay(x)</code> 把 <code>x</code> 旋到所在 Splay 的根，然后直接令 <code>ch[x][1] = y</code>，再 <code>pushup(x)</code>，最后令 <code>y = x, x = fa[x]</code> 沿虚边上跳。由于 Splay 按原树深度排序，<code>x</code> 的右子树全部是深度大于 <code>x</code> 的节点，直接把右儿子替换成下方已拼好的实链 <code>y</code>，就顺手切断了 <code>x</code> 原先向下的实边（原右子树节点仍保有 <code>fa == x</code>，自动退化为合法虚边），同时接通了指向目标路径的新实边。</p><div class="dcheck"><b>验证 / 关键</b><p id="b39">验证：在上一张图例中调用 <code>access(6)</code>。先 <code>splay(6)</code> 断其右儿子（空），沿虚边跳到 <code>1</code>；<code>splay(1)</code> 后把 <code>1</code> 的右儿子从 <code>{2,4}</code> 换成 <code>{3,6}</code>。此时 <code>{2,4}</code> 的根仍有 <code>fa=1</code> 变为虚边，而 <code>{1,3,6}</code> 合并为一棵按深度 1&lt;3&lt;6 排序的 Splay。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b40">② makeRoot(x)：翻转整条实链把 x 变成深度最小的原树根</span></div><p id="b41">执行 <code>access(x); splay(x);</code> 后，原树根到 <code>x</code> 的所有节点恰在同一棵 Splay 内，且 <code>x</code> 是该路径最深点（中序最后一个）。把这棵 Splay 整体做一次左右子树翻转（打上 <code>rev</code> 标记），整条链上的父子方向全部倒转，原链深浅顺序完全逆序，<code>x</code> 立刻成为中序第一个节点——即深度最小的新原树根。其余通过虚边挂在这条链上的子树相对挂接点不变，因此整棵原树的拓扑结构丝毫未损。</p><div class="dcheck"><b>验证 / 关键</b><p id="b42">验证：对链 <code>1-3-6</code> 执行 <code>makeRoot(6)</code>，翻转后中序变为 <code>6-3-1</code>，原挂在 <code>1</code> 下的虚子树 <code>{2,4}</code> 仍然通过 <code>fa=1</code> 挂在最深点 <code>1</code> 下方，深度序完全合法。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b43">③ split / findRoot / link / cut 与势能均摊上界</span></div><p id="b44">有了 <code>makeRoot</code>，<code>split(x, y)</code> 只需 <code>makeRoot(x); access(y); splay(y);</code> 就把 <code>x</code> 到 <code>y</code> 的唯一路径孤立成一棵以 <code>y</code> 为根的 Splay。注意 <code>findRoot(x)</code> 沿左儿子找最浅点时，每步都必须先 <code>pushdown(x)</code> 释放翻转标记，找到根后必须 <code>splay(x)</code> 保证 Splay 均摊势能不被链状退化破坏。以原树轻重虚实切换次数为势能函数，Sleator-Tarjan 定理证明单次 <code>access</code> 与 <code>splay</code> 的总均摊时间复杂度为 O(log n)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b45">验证：若 <code>cut(x, y)</code> 时题目不保证边 <code>(x, y)</code> 存在，必须先 <code>makeRoot(x)</code>，再检验 <code>findRoot(y) == x &amp;&amp; fa[y] == x &amp;&amp; !ch[y][0]</code>，三条缺一不可。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b46">结论：仅靠 <code>splay</code>、<code>access</code> 和翻转标记 <code>rev</code> 三个核心操作，LCT 就能在均摊 O(log n) 时间内完成动态加边、删边、换根与任意路径聚合查询。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b47"><div class="tq">为什么 cut(x, y) 判断两点之间是否直接有边时，在 findRoot(y) == x 之后还要检查 fa[y] == x 且 ch[y][0] == 0？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：缺少任一条件都会误删间接相连路径或破坏 Splay 结构。理由：执行 makeRoot(x) 后再调用 findRoot(y)，findRoot 内部会执行 access(y)、splay(y) 并最终把 x 旋到当前 Splay 的根。此时若 x 与 y 之间有直接边，则 x-y 路径上不含第三点，Splay 中恰好只有 x 和 y 两点且 y 是 x 的右儿子，故必须满足 fa[y]==x 且 y 没有左儿子（ch[y][0]==0，否则左子树里的点深度介于 x 与 y 之间，说明两者并非直接相邻）。常见错路：只判 findRoot(y)==x 就直接断开，导致中间存在其他节点时结构崩坏。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b48">LCT 模板落地：动态森林路径异或和与动态连断边</b><span class="cover" id="b49">覆盖：洛谷 P3690 / LCT 标准模板</span></div><div class="walk-req"><b>需求</b><p id="b50">例题 · 【模板】动态树（LCT） · <a href="https://www.luogu.com.cn/problem/P3690" target="_blank" rel="noopener">洛谷 P3690</a> <span class="badge diff">省选-</span> —— 给定 n 个带权点（初始无边）与 m 次操作（n &le; 10<sup>5</sup>, m &le; 3&times;10<sup>5</sup>），支持 4 种操作：0 查询 x 到 y 路径点权异或和；1 若 x, y 不连通则连边；2 若边 (x, y) 存在则删边；3 将点 x 的权值改为 y。</p></div><div class="walk-step"><div class="ws-h" id="b51"><span class="ws-n">1</span> ① 辅助树 Splay 核心维护（标记先下传再旋转）</div><div class="cap" id="b52">辅助树 Splay 旋转与标记下传</div><pre id="b53"><code><span class="k">bool</span> <span class="f">isRoot</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">0</span>] != x &amp;&amp; ch[fa[x]][<span class="n">1</span>] != x; }
+<span class="k">int</span> <span class="f">getDir</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> x) { xsum[x] = xsum[ch[x][<span class="n">0</span>]] ^ xsum[ch[x][<span class="n">1</span>]] ^ val[x]; }
+<span class="k">void</span> <span class="f">pushRev</span>(<span class="k">int</span> x) { <span class="k">if</span> (x) <span class="k">swap</span>(ch[x][<span class="n">0</span>], ch[x][<span class="n">1</span>]), rev[x] ^= <span class="n">1</span>; }
+<span class="k">void</span> <span class="f">pushdown</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (rev[x]) {
+        <span class="f">pushRev</span>(ch[x][<span class="n">0</span>]);
+        <span class="f">pushRev</span>(ch[x][<span class="n">1</span>]);
+        rev[x] = <span class="n">0</span>;
+    }
+}
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">getDir</span>(x);
+    <span class="k">if</span> (!<span class="f">isRoot</span>(y)) ch[z][<span class="f">getDir</span>(y)] = x; <span class="c">// 关键：先改 z 指向，再动 y！</span>
+    fa[x] = z;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    <span class="f">pushup</span>(y);
+    <span class="f">pushup</span>(x);
+}
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> top = <span class="n">0</span>, u = x;
+    stk[++top] = u;
+    <span class="k">while</span> (!<span class="f">isRoot</span>(u)) stk[++top] = u = fa[u];
+    <span class="k">while</span> (top) <span class="f">pushdown</span>(stk[top--]);     <span class="c">// 从当前 Splay 根一路下传到 x</span>
+    <span class="k">while</span> (!<span class="f">isRoot</span>(x)) {
+        <span class="k">int</span> y = fa[x];
+        <span class="k">if</span> (!<span class="f">isRoot</span>(y)) <span class="f">rotate</span>(<span class="f">getDir</span>(x) == <span class="f">getDir</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b54">LCT 一次路径查询 / 动态加删边的执行主流程</figcaption><div class="dflow"><div class="dn">读入操作类型 op 与端点 x, y</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>op == 0（路径异或查询）？</div><div class="darms"><span class="arm ok"><i>是</i>split(x, y) 后直接输出 xsum[y]</span><span class="arm no"><i>否</i>进入结构修改或单点改权</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>makeRoot(x); findRoot(y);</code></div><div class="dt">统一把 x 置为原树根并探测 y 的根</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>op == 1（连边）还是 op == 2（删边）？</div><div class="darms"><span class="arm ok"><i>是</i>若根不同则 fa[x] = y（连虚边）</span><span class="arm no"><i>否</i>若根为 x 且 fa[y]==x 且 !ch[y][0] 则双向断边并 pushup(x)</span></div><div class="dar" aria-hidden="true"></div><div class="dn">单点改权（op == 3）：先 splay(x)，再改 val[x] 并 pushup(x)</div></div></figure><div class="ws-why"><b>为什么</b><p id="b55"><code>rotate</code> 中必须先判断 <code>!isRoot(y)</code> 再修改 <code>ch[z]</code>，否则若先改了 <code>fa[y] = x</code>，<code>isRoot(y)</code> 的语义就会失真；<code>splay</code> 前用栈把路径上的翻转标记自顶向下清空，防止左右儿子方向错位。</p></div></div><div class="walk-step"><div class="ws-h" id="b56"><span class="ws-n">2</span> ② LCT 六大核心原语（access / makeRoot / findRoot / split / link / cut）</div><div class="cap" id="b57">LCT 六大操作</div><pre id="b58"><code><span class="k">void</span> <span class="f">access</span>(<span class="k">int</span> x) {
+    <span class="k">for</span> (<span class="k">int</span> y = <span class="n">0</span>; x; y = x, x = fa[x]) {
+        <span class="f">splay</span>(x);
+        ch[x][<span class="n">1</span>] = y;
+        <span class="f">pushup</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">makeRoot</span>(<span class="k">int</span> x) { <span class="f">access</span>(x); <span class="f">splay</span>(x); <span class="f">pushRev</span>(x); }
+<span class="k">int</span> <span class="f">findRoot</span>(<span class="k">int</span> x) {
+    <span class="f">access</span>(x); <span class="f">splay</span>(x);
+    <span class="k">while</span> (ch[x][<span class="n">0</span>]) { <span class="f">pushdown</span>(x); x = ch[x][<span class="n">0</span>]; }
+    <span class="f">splay</span>(x);
+    <span class="k">return</span> x;
+}
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">makeRoot</span>(x); <span class="f">access</span>(y); <span class="f">splay</span>(y); }
+<span class="k">void</span> <span class="f">link</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="k">if</span> (<span class="f">findRoot</span>(y) != x) fa[x] = y;
+}
+<span class="k">void</span> <span class="f">cut</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="k">if</span> (<span class="f">findRoot</span>(y) == x &amp;&amp; fa[y] == x &amp;&amp; !ch[y][<span class="n">0</span>]) {
+        fa[y] = ch[x][<span class="n">1</span>] = <span class="n">0</span>;
+        <span class="f">pushup</span>(x);
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b59">单点改权必须先 <code>splay(x)</code> 再改 <code>val[x]</code> 并 <code>pushup(x)</code>，因为此时 <code>x</code> 是所在 Splay 的根，没有实祖先需要联动更新，也不会影响任何虚父亲的实链异或和。</p></div></div><div class="walk-step"><div class="ws-h" id="b60"><span class="ws-n">3</span> ③ 完整程序（P3690）</div><div class="cap" id="b61">完整可编译代码（C++17）</div><pre id="b62"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">int</span> ch[N][<span class="n">2</span>], fa[N], rev[N], val[N], xsum[N], stk[N];
+
+<span class="k">bool</span> <span class="f">isRoot</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">0</span>] != x &amp;&amp; ch[fa[x]][<span class="n">1</span>] != x; }
+<span class="k">int</span> <span class="f">getDir</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> x) {
+    xsum[x] = xsum[ch[x][<span class="n">0</span>]] ^ xsum[ch[x][<span class="n">1</span>]] ^ val[x];
+}
+<span class="k">void</span> <span class="f">pushRev</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (!x) <span class="k">return</span>;
+    <span class="k">swap</span>(ch[x][<span class="n">0</span>], ch[x][<span class="n">1</span>]);
+    rev[x] ^= <span class="n">1</span>;
+}
+<span class="k">void</span> <span class="f">pushdown</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (rev[x]) {
+        <span class="f">pushRev</span>(ch[x][<span class="n">0</span>]);
+        <span class="f">pushRev</span>(ch[x][<span class="n">1</span>]);
+        rev[x] = <span class="n">0</span>;
+    }
+}
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">getDir</span>(x);
+    <span class="k">if</span> (!<span class="f">isRoot</span>(y)) ch[z][<span class="f">getDir</span>(y)] = x;
+    fa[x] = z;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    <span class="f">pushup</span>(y);
+    <span class="f">pushup</span>(x);
+}
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> top = <span class="n">0</span>, u = x;
+    stk[++top] = u;
+    <span class="k">while</span> (!<span class="f">isRoot</span>(u)) stk[++top] = u = fa[u];
+    <span class="k">while</span> (top) <span class="f">pushdown</span>(stk[top--]);
+    <span class="k">while</span> (!<span class="f">isRoot</span>(x)) {
+        <span class="k">int</span> y = fa[x];
+        <span class="k">if</span> (!<span class="f">isRoot</span>(y)) <span class="f">rotate</span>(<span class="f">getDir</span>(x) == <span class="f">getDir</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">access</span>(<span class="k">int</span> x) {
+    <span class="k">for</span> (<span class="k">int</span> y = <span class="n">0</span>; x; y = x, x = fa[x]) {
+        <span class="f">splay</span>(x);
+        ch[x][<span class="n">1</span>] = y;
+        <span class="f">pushup</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">makeRoot</span>(<span class="k">int</span> x) {
+    <span class="f">access</span>(x);
+    <span class="f">splay</span>(x);
+    <span class="f">pushRev</span>(x);
+}
+<span class="k">int</span> <span class="f">findRoot</span>(<span class="k">int</span> x) {
+    <span class="f">access</span>(x);
+    <span class="f">splay</span>(x);
+    <span class="k">while</span> (ch[x][<span class="n">0</span>]) {
+        <span class="f">pushdown</span>(x);
+        x = ch[x][<span class="n">0</span>];
+    }
+    <span class="f">splay</span>(x);
+    <span class="k">return</span> x;
+}
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="f">access</span>(y);
+    <span class="f">splay</span>(y);
+}
+<span class="k">void</span> <span class="f">link</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="k">if</span> (<span class="f">findRoot</span>(y) != x) fa[x] = y;
+}
+<span class="k">void</span> <span class="f">cut</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="k">if</span> (<span class="f">findRoot</span>(y) == x &amp;&amp; fa[y] == x &amp;&amp; !ch[y][<span class="n">0</span>]) {
+        fa[y] = ch[x][<span class="n">1</span>] = <span class="n">0</span>;
+        <span class="f">pushup</span>(x);
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; val[i];
+        xsum[i] = val[i];
+    }
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="n">0</span>) {
+            <span class="f">split</span>(x, y);
+            <span class="k">cout</span> &lt;&lt; xsum[y] &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="f">link</span>(x, y);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="f">cut</span>(x, y);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">3</span>) {
+            <span class="f">splay</span>(x);
+            val[x] = y;
+            <span class="f">pushup</span>(x);
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b63">时间复杂度均摊 O((n + m) log n)，空间复杂度 O(n)。读入初值时同步设置 <code>xsum[i] = val[i]</code>，避免未旋转单点直接查询返回 0。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b64">竞赛用法：遇到「在线动态加边、删边 + 路径查询/修改」，或「在线维护动态最小生成树（连边成环删环上最大边）」时直接套 LCT；边权问题把每条边新建为第 n+i 号点，连 (u, n+i) 和 (n+i, v)。</p><div class="tags" id="b65"><span>模型：动态树链查询</span> <span>均摊 O((n+m) log n)</span> <span>坑：findRoot 需 splay 与 pushdown</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b66"><div class="tq">如果在 findRoot(x) 找到最浅节点后省略最后的 splay(x)，会导致什么后果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：正确性不受影响，但时间复杂度会从均摊 O(log n) 退化到最坏 O(n)，引发 TLE。理由：Splay 的势能均摊证明要求「每次沿树走过一条长链后，必须把访问的最深或最浅目标节点旋到根来压扁链长」。若连续多次对同一条退化链调用 findRoot 却不 splay，每次都要 O(n) 重新走一遍左链，均摊分析彻底失效。常见错路：只记得在 while 里 pushdown，却漏写循环外的 splay(x)。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b67">LCT 轻量化应用与树链剖分选型边界</b><span class="icover" id="b68">覆盖：动态连通性 / 树剖与 LCT 选型</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b69">在只维护动态森林连通性（加边、删边、询问两点是否连通）的场景中，不需要维护点权与 <code>pushup</code>，LCT 可以精简为纯拓扑结构，成为在线版的「可撤销/可删除森林并查集」。同时在工程选型上，必须清楚 LCT 与重链剖分各自的主场。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b70"><b>动态树连通性</b>：支持在线强制加边、删边与连通判定，均摊 O(log n)；</li><li id="b71"><b>静态树请勿滥用 LCT</b>：静态树没有连断边需求，重链剖分 + 线段树虽然名义上多一个 log，但常数远小于 LCT，且天然支持子树区间操作。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b72">连通性查询核心片段</div><pre id="b73"><code><span class="c">// 判定 x, y 是否在同一棵树内（无权连通性简化版）</span>
+<span class="k">bool</span> <span class="f">sameTree</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="k">return</span> <span class="f">findRoot</span>(y) == x;
+}</code></pre><figure class="dia dia-compare"><figcaption id="b74">静态树链剖分 vs 动态树 LCT 选型对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">重链剖分 + 线段树</div><ul><li id="b75">仅支持静态树形态，不可动态加删边</li><li id="b76">链查询 O(log^2 n)，但数组连续、常数极小</li><li id="b77">DFS 序天然支持整棵子树区间修改与查询</li><li id="b78">支持线段树上二分、复杂懒标记嵌套</li></ul></div><div class="dcmp r"><div class="dcmp-h">Link-Cut Tree（LCT）</div><ul><li id="b79">在线支持动态 link / cut / 任意换根</li><li id="b80">单次操作均摊 O(log n)，但指针跳转常数大</li><li id="b81">原生只维护实链，维护子树需额外加虚子树数组</li><li id="b82">维护边权需拆边为点，总点数翻倍到 n + m</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b83"><div class="tq">为什么维护动态图的边权最大值（例如动态维护最小生成树）时，不能直接把边权存在深度更深的端点上，而必须把边拆成点？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为 LCT 会反复调用 makeRoot 换根，原本的父子关系随时会彻底颠倒。理由：静态树中根是固定的，每条边唯一对应深度更大的儿子；但 LCT 每次 makeRoot 都会翻转整条实链的父子方向，若把边权寄存在端点上，换根后边权与原边的绑定关系会全部错乱。拆边为独立虚点 e（连 u-e 和 e-v）后，无论怎么换根，点 e 始终夹在 u 与 v 之间，路径最大值只需查询 split(u, v) 后的区间最大值即可。常见错路：套用静态树剖「边权下放给儿子」的习惯导致换根后 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b84">用法 · 动态连通性维护：在线森林加边、删边与连通判定</b><span class="cover" id="b85">覆盖：动态连通性 / 洛谷 P2147</span></div><div class="walk-req"><b>需求</b><p id="b86">对应题目：<a href="https://www.luogu.com.cn/problem/P2147" target="_blank" rel="noopener">洛谷 P2147 [SDOI2008] 洞穴勘测</a> <span class="badge diff">提高+</span> —— 维护 n 个点（n &le; 10<sup>4</sup>）构成的动态森林，执行 m &le; 2&times;10<sup>5</sup> 次操作：Connect u v 连边、Destroy u v 删边（保证操作合法且无环）、Query u v 询问 u, v 是否连通。</p></div><div class="walk-step"><div class="ws-h" id="b87"><span class="ws-n">1</span> ① 精简无权 LCT 与合法断边简化</div><div class="cap" id="b88">无权动态连通性三核心操作</div><pre id="b89"><code><span class="k">void</span> <span class="f">link</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    fa[x] = y;                      <span class="c">// 题目保证连边前不连通，直接挂虚边</span>
+}
+<span class="k">void</span> <span class="f">cut</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">split</span>(x, y);                    <span class="c">// 题目保证 (x, y) 存在，split 后 x 必为 y 的左儿子</span>
+    fa[x] = ch[y][<span class="n">0</span>] = <span class="n">0</span>;
+}
+<span class="k">bool</span> <span class="f">connected</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="k">return</span> <span class="f">findRoot</span>(x) == <span class="f">findRoot</span>(y);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b90">题目保证图始终为森林且删边必然存在时，<code>split(x, y)</code> 后该 Splay 内仅有 <code>x, y</code> 两点且 <code>x</code> 是 <code>y</code> 的左儿子，直接双向清零即可断边；若无此保证，仍应沿用 P3690 的完整校验版。</p></div></div><div class="walk-step"><div class="ws-h" id="b91"><span class="ws-n">2</span> ② 完整程序（P2147）</div><div class="cap" id="b92">完整可编译代码（C++17）</div><pre id="b93"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">10005</span>;
+<span class="k">int</span> ch[N][<span class="n">2</span>], fa[N], rev[N], stk[N];
+
+<span class="k">bool</span> <span class="f">isRoot</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">0</span>] != x &amp;&amp; ch[fa[x]][<span class="n">1</span>] != x; }
+<span class="k">int</span> <span class="f">getDir</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+<span class="k">void</span> <span class="f">pushRev</span>(<span class="k">int</span> x) { <span class="k">if</span> (x) <span class="k">swap</span>(ch[x][<span class="n">0</span>], ch[x][<span class="n">1</span>]), rev[x] ^= <span class="n">1</span>; }
+<span class="k">void</span> <span class="f">pushdown</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (rev[x]) {
+        <span class="f">pushRev</span>(ch[x][<span class="n">0</span>]);
+        <span class="f">pushRev</span>(ch[x][<span class="n">1</span>]);
+        rev[x] = <span class="n">0</span>;
+    }
+}
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">getDir</span>(x);
+    <span class="k">if</span> (!<span class="f">isRoot</span>(y)) ch[z][<span class="f">getDir</span>(y)] = x;
+    fa[x] = z;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+}
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> top = <span class="n">0</span>, u = x;
+    stk[++top] = u;
+    <span class="k">while</span> (!<span class="f">isRoot</span>(u)) stk[++top] = u = fa[u];
+    <span class="k">while</span> (top) <span class="f">pushdown</span>(stk[top--]);
+    <span class="k">while</span> (!<span class="f">isRoot</span>(x)) {
+        <span class="k">int</span> y = fa[x];
+        <span class="k">if</span> (!<span class="f">isRoot</span>(y)) <span class="f">rotate</span>(<span class="f">getDir</span>(x) == <span class="f">getDir</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">access</span>(<span class="k">int</span> x) {
+    <span class="k">for</span> (<span class="k">int</span> y = <span class="n">0</span>; x; y = x, x = fa[x]) {
+        <span class="f">splay</span>(x);
+        ch[x][<span class="n">1</span>] = y;
+    }
+}
+<span class="k">void</span> <span class="f">makeRoot</span>(<span class="k">int</span> x) { <span class="f">access</span>(x); <span class="f">splay</span>(x); <span class="f">pushRev</span>(x); }
+<span class="k">int</span> <span class="f">findRoot</span>(<span class="k">int</span> x) {
+    <span class="f">access</span>(x); <span class="f">splay</span>(x);
+    <span class="k">while</span> (ch[x][<span class="n">0</span>]) { <span class="f">pushdown</span>(x); x = ch[x][<span class="n">0</span>]; }
+    <span class="f">splay</span>(x);
+    <span class="k">return</span> x;
+}
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">makeRoot</span>(x); <span class="f">access</span>(y); <span class="f">splay</span>(y); }
+<span class="k">void</span> <span class="f">link</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="k">if</span> (<span class="f">findRoot</span>(y) != x) fa[x] = y;
+}
+<span class="k">void</span> <span class="f">cut</span>(<span class="k">int</span> x, <span class="k">int</span> y) {
+    <span class="f">makeRoot</span>(x);
+    <span class="k">if</span> (<span class="f">findRoot</span>(y) == x &amp;&amp; fa[y] == x &amp;&amp; !ch[y][<span class="n">0</span>]) {
+        fa[y] = ch[x][<span class="n">1</span>] = <span class="n">0</span>;
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">string</span> op;
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; u &gt;&gt; v;
+        <span class="k">if</span> (op[<span class="n">0</span>] == <span class="s">'C'</span>) <span class="f">link</span>(u, v);
+        <span class="k">else</span> <span class="k">if</span> (op[<span class="n">0</span>] == <span class="s">'D'</span>) <span class="f">cut</span>(u, v);
+        <span class="k">else</span> <span class="k">cout</span> &lt;&lt; (<span class="f">findRoot</span>(u) == <span class="f">findRoot</span>(v) ? <span class="s">"Yes\n"</span> : <span class="s">"No\n"</span>);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b94">单次操作均摊 O(log n)，总时间复杂度 O(m log n)，空间 O(n)。保留安全检查的 <code>link/cut</code> 对合法输入也完全零额外风险。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b95">竞赛用法：若题目允许离线且仅询问连通性，可用「线段树分治 + 可撤销并查集」；若强制在线且保证为森林，直接上无权 LCT。</p><div class="tags" id="b96"><span>模型：动态森林连通性</span> <span>均摊 O(m log n)</span> <span>坑：必须保证无环</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b97"><div class="tq">在 P2147 的连通判定中，写 findRoot(u) == findRoot(v) 为什么比连续调用两次 makeRoot 更好？如果图里允许出现环，LCT 还能直接判连通吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：findRoot 不改变原树形态且只需两次 access，若图含环则 LCT 不能直接连环边。理由：LCT 的每棵辅助树只能维护无环树结构，一旦连出环，access 沿 fa 向上跳会陷入死循环或破坏树结构。处理带环动态连通性需结合删除时间最大生成树思想（用 LCT 维护按边删除时间的最大生成树，成环时弹出最早被删除的旧边），或离线走线段树分治。常见错路：对一般无向图不判环直接 link 导致死循环 TLE。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b98">这一节最容易犯的 4 个错</div><p id="b99"><b>错 1（rotate 顺序写反）：</b>先改了 <code>fa[y] = x</code> 再判断 <code>!isRoot(y)</code>，导致虚边父节点的 <code>ch</code> 被篡改，辅助树立刻错乱。必须先判 <code>!isRoot(y)</code> 并更新 <code>ch[z]</code>。</p><p id="b100"><b>错 2（findRoot 漏 pushdown 或漏 splay）：</b>沿左儿子往下走时漏下传 <code>rev</code> 会走错方向导致 WA；找到根后不 <code>splay(x)</code> 会失去均摊保证导致 TLE。</p><p id="b101"><b>错 3（pushRev 忘记特判空节点 0）：</b>若 <code>pushRev(0)</code> 把 0 号空节点的 <code>rev[0]</code> 翻转成 1，后续所有空儿子都会错误触发下传或影响 <code>sz[0]</code>。</p><p id="b102"><b>错 4（单点改权不先 splay）：</b>直接修改 <code>val[x]</code> 并只 <code>pushup(x)</code>，会导致 <code>x</code> 在当前 Splay 里的祖先聚合值过时，必须先 <code>splay(x)</code> 再改值。</p></div><div class="reproduce"><div class="rt" id="b103">自己动手复现</div><p id="b104">合上代码，凭 6 个原语的依赖链（isRoot/pushdown → rotate/splay → access → makeRoot → findRoot/split → link/cut）从零默写 P3690。</p><p id="b105">写一个暴力 DFS 森林程序，随机生成 5000 组含 link、cut、单点改权与路径异或的操作序列对拍；再故意把 rotate 里的 !isRoot(y) 移到 fa[y]=x 后面，观察对拍在第几步抓出结构崩溃。</p></div><div class="mathcard"><div class="mt" id="b106">数学补给 · 数学补给：LCT 势能分析与空间估算</div><p id="b107"><b>均摊 O(log n) 的势能来源</b>：定义原树每个节点 <code>u</code> 的子树大小为 <code>s(u)</code>，把边 <code>(p, u)</code> 称为重边当且仅当 <code>2s(u) &gt; s(p)</code>，否则为轻边（这与静态重链剖分定义一致，仅用于分析而不需代码维护）。定义势能 &Phi; = Splay 势能（&sum; log<sub>2</sub> sz<sub>Splay</sub>(u)）+ 当前作为「虚重边」的边数。</p><p id="b108">每次 <code>access(x)</code> 沿原树根到 <code>x</code> 走过若干条虚边：其中<b>虚轻边</b>至多 O(log n) 条（每过一条子树规模至少翻倍）；每经过一条<b>虚重边</b>并将其变为实边，势能中的虚重边数减 1，恰好支付这次 <code>splay</code> 的开销。而把原有的实重边切为虚重边，每次 <code>access</code> 至多增加 O(log n) 条。因此单次操作均摊复杂度严格为 O(log n)。</p><p id="b109"><b>内存估算</b>：以 n = 10<sup>5</sup> 为例，基础数组 <code>ch[N][2], fa[N], rev[N], val[N], xsum[N], stk[N]</code> 共 7 个 int 数组，约占 7 &times; 4 &times; 10<sup>5</sup> &asymp; 2.8 MB；若需拆边为点维护边权，数组需开到 <code>N + M</code>（约 3&times;10<sup>5</sup>，仍不足 15 MB）。</p></div><div class="box tip"><div class="t" id="b110">自测：能全部回答再进下一节</div><ul><li id="b111">能清晰说出实链剖分与虚边「认父不认子」的指针表示，并写出正确的 isRoot 与 rotate 顺序。</li><li id="b112">能口述 access、makeRoot、findRoot、split、link、cut 的依赖顺序及每个操作维护的不变量。</li><li id="b113">能说明为什么维护动态边权必须拆边为点，以及什么时候该选树链剖分而非 LCT。</li></ul></div><div class="challenge"><div class="ct" id="b114">挑战题 · [HNOI2010] 弹飞绵羊</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b115">洛谷 P3203</span><span class="badge diff">省选-</span><a href="https://www.luogu.com.cn/problem/P3203" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b116">一条直线上有 n 个弹力装置（编号 0 到 n-1，n &le; 2&times;10<sup>5</sup>），第 i 个装置有弹力系数 k<sub>i</sub>，踩上去会弹到 i + k<sub>i</sub>（若 &ge; n 则弹飞）。支持 m &le; 10<sup>5</sup> 次操作：查询从点 x 出发弹几次会被弹飞，或单点修改 k<sub>x</sub>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b117">把「弹飞」视作一个统一的虚拟终点 n+1，每个装置向落点连一条有向边，整张图构成一棵以 n+1 为根的树。</p><p id="b118">修改 k_x 等价于断开 x 与旧父亲的边，再连向新父亲；查询弹飞次数就是 x 到根 n+1 路径上的点数减一。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b119">把所有装置平移成 1-indexed（1..n），新增虚拟根节点 R = n + 1；每个点 i 初始连向 min(i + k_i, R)。</p><p id="b120">单点修改 k_i 时，先 cut(i, old_nxt)，再 link(i, new_nxt)。由于始终保持以 R 为根的有向树，所有操作后无环。</p><p id="b121">查询点 x 的弹飞步数时，执行 split(x, R)，路径节点数即 sz[R]，步数为 sz[R] - 1。均摊复杂度 O((n + m) log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b122">参考代码</div><pre id="b123"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">200005</span>;
+<span class="k">int</span> ch[N][<span class="n">2</span>], fa[N], rev[N], sz[N], stk[N], nxt[N];
+
+<span class="k">bool</span> <span class="f">isRoot</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">0</span>] != x &amp;&amp; ch[fa[x]][<span class="n">1</span>] != x; }
+<span class="k">int</span> <span class="f">getDir</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> x) { sz[x] = sz[ch[x][<span class="n">0</span>]] + sz[ch[x][<span class="n">1</span>]] + <span class="n">1</span>; }
+<span class="k">void</span> <span class="f">pushRev</span>(<span class="k">int</span> x) { <span class="k">if</span> (x) <span class="k">swap</span>(ch[x][<span class="n">0</span>], ch[x][<span class="n">1</span>]), rev[x] ^= <span class="n">1</span>; }
+<span class="k">void</span> <span class="f">pushdown</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (rev[x]) {
+        <span class="f">pushRev</span>(ch[x][<span class="n">0</span>]);
+        <span class="f">pushRev</span>(ch[x][<span class="n">1</span>]);
+        rev[x] = <span class="n">0</span>;
+    }
+}
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">getDir</span>(x);
+    <span class="k">if</span> (!<span class="f">isRoot</span>(y)) ch[z][<span class="f">getDir</span>(y)] = x;
+    fa[x] = z;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    <span class="f">pushup</span>(y);
+    <span class="f">pushup</span>(x);
+}
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> top = <span class="n">0</span>, u = x;
+    stk[++top] = u;
+    <span class="k">while</span> (!<span class="f">isRoot</span>(u)) stk[++top] = u = fa[u];
+    <span class="k">while</span> (top) <span class="f">pushdown</span>(stk[top--]);
+    <span class="k">while</span> (!<span class="f">isRoot</span>(x)) {
+        <span class="k">int</span> y = fa[x];
+        <span class="k">if</span> (!<span class="f">isRoot</span>(y)) <span class="f">rotate</span>(<span class="f">getDir</span>(x) == <span class="f">getDir</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">access</span>(<span class="k">int</span> x) {
+    <span class="k">for</span> (<span class="k">int</span> y = <span class="n">0</span>; x; y = x, x = fa[x]) {
+        <span class="f">splay</span>(x);
+        ch[x][<span class="n">1</span>] = y;
+        <span class="f">pushup</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">makeRoot</span>(<span class="k">int</span> x) { <span class="f">access</span>(x); <span class="f">splay</span>(x); <span class="f">pushRev</span>(x); }
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">makeRoot</span>(x); <span class="f">access</span>(y); <span class="f">splay</span>(y); }
+<span class="k">void</span> <span class="f">link</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">makeRoot</span>(x); fa[x] = y; }
+<span class="k">void</span> <span class="f">cut</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">split</span>(x, y); fa[x] = ch[y][<span class="n">0</span>] = <span class="n">0</span>; <span class="f">pushup</span>(y); }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> R = n + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= R; ++i) sz[i] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> k;
+        <span class="k">cin</span> &gt;&gt; k;
+        nxt[i] = <span class="k">min</span>(i + k, R);
+        <span class="f">link</span>(i, nxt[i]);
+    }
+    <span class="k">int</span> m;
+    <span class="k">cin</span> &gt;&gt; m;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op, x;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x;
+        ++x; <span class="c">// 题目为 0-indexed，转为 1-indexed</span>
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="f">split</span>(x, R);
+            <span class="k">cout</span> &lt;&lt; sz[R] - <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">int</span> k;
+            <span class="k">cin</span> &gt;&gt; k;
+            <span class="f">cut</span>(x, nxt[x]);
+            nxt[x] = <span class="k">min</span>(x + k, R);
+            <span class="f">link</span>(x, nxt[x]);
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b124">关键片段拆解</div><table class="lines"><thead><tr><th id="b125">片段</th><th id="b126">作用</th></tr></thead><tbody><tr><td id="b127"><code>int R = n + 1</code></td><td id="b128">统一虚拟终点，把「弹飞」转化为到达根节点 R</td></tr><tr><td id="b129"><code>split(x, R); cout &lt;&lt; sz[R] - 1</code></td><td id="b130">提取 x 到 R 的路径实链，链上点数减去虚根 R 即为弹跳次数</td></tr><tr><td id="b131"><code>cut(x, nxt[x]); link(x, new_nxt)</code></td><td id="b132">因为每个点严格只连向编号更大的点，断旧边连新边必然无环</td></tr></tbody></table><div class="box warn"><div class="t" id="b133">这题最容易错的地方</div><ul><li id="b134">题目输入下标从 0 开始，必须整体加 1 避开 LCT 的空节点 0。</li><li id="b135">初始化时必须把 1..n+1 的 sz[i] 都设为 1，否则未旋转的单点查询会少算自己。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b136">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b137">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b138">挑战 2 · [国家集训队] Tree II</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b139">洛谷 P1501</span><span class="badge diff">省选</span><a href="https://www.luogu.com.cn/problem/P1501" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b140">给定一棵 n 个节点的树（n, q &le; 10<sup>5</sup>），初始每个节点点权为 1。支持 q 次操作：路径点权统一加 c（+ u v c）、删旧边加新边保持仍是树（- u1 v1 u2 v2）、路径点权统一乘 c（* u v c）、查询路径点权和（/ u v），所有结果对 51061 取模。</p></div><div class="cap" id="b141">样例</div><div class="csample">输入：
+3 2
+1 2
+2 3
+* 1 3 4
+/ 1 1
+
+输出：
+4</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b142">参考线段树双懒标记（先乘后加），为每个 Splay 节点维护 sz、sum、add、mul 和 rev。</p><p id="b143">打标记和下传标记时一定要用 unsigned int 或 long long 做中间乘法防溢出，再对 51061 取模。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b144">在 LCT 辅助树节点上同时维护子树点数 sz[x]、子树点权和 sum[x]、加法标记 add[x]（初始 0）、乘法标记 mul[x]（初始 1）及翻转标记 rev[x]。</p><p id="b145">定义复合标记应用函数 apply(x, m, a)：先乘后加，即 sum[x] = (sum[x] * m + a * sz[x]) % MOD，val[x] = (val[x] * m + a) % MOD，mul[x] = mul[x] * m % MOD，add[x] = (add[x] * m + a) % MOD。</p><p id="b146">链加执行 split(u, v) 后 apply(v, 1, c)；链乘执行 split(u, v) 后 apply(v, c, 0)；换边依次 cut(u1, v1) 与 link(u2, v2)；查询 split(u, v) 后输出 sum[v]。时间均摊 O((n + q) log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b147">参考代码</div><pre id="b148"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">unsigned</span> <span class="k">int</span> MOD = <span class="n">51061</span>;
+
+<span class="k">int</span> ch[N][<span class="n">2</span>], fa[N], rev[N], stk[N];
+<span class="k">unsigned</span> <span class="k">int</span> val[N], sum[N], sz[N], add[N], mul[N];
+
+<span class="k">bool</span> <span class="f">isRoot</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">0</span>] != x &amp;&amp; ch[fa[x]][<span class="n">1</span>] != x; }
+<span class="k">int</span> <span class="f">getDir</span>(<span class="k">int</span> x) { <span class="k">return</span> ch[fa[x]][<span class="n">1</span>] == x; }
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> x) {
+    sz[x] = sz[ch[x][<span class="n">0</span>]] + sz[ch[x][<span class="n">1</span>]] + <span class="n">1</span>;
+    sum[x] = (sum[ch[x][<span class="n">0</span>]] + sum[ch[x][<span class="n">1</span>]] + val[x]) % MOD;
+}
+<span class="k">void</span> <span class="f">pushRev</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (!x) <span class="k">return</span>;
+    <span class="k">swap</span>(ch[x][<span class="n">0</span>], ch[x][<span class="n">1</span>]);
+    rev[x] ^= <span class="n">1</span>;
+}
+<span class="k">void</span> <span class="f">apply</span>(<span class="k">int</span> x, <span class="k">unsigned</span> <span class="k">int</span> m, <span class="k">unsigned</span> <span class="k">int</span> a) {
+    <span class="k">if</span> (!x) <span class="k">return</span>;
+    sum[x] = (sum[x] * m + a * sz[x]) % MOD;
+    val[x] = (val[x] * m + a) % MOD;
+    mul[x] = (mul[x] * m) % MOD;
+    add[x] = (add[x] * m + a) % MOD;
+}
+<span class="k">void</span> <span class="f">pushdown</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (mul[x] != <span class="n">1</span> || add[x] != <span class="n">0</span>) {
+        <span class="f">apply</span>(ch[x][<span class="n">0</span>], mul[x], add[x]);
+        <span class="f">apply</span>(ch[x][<span class="n">1</span>], mul[x], add[x]);
+        mul[x] = <span class="n">1</span>;
+        add[x] = <span class="n">0</span>;
+    }
+    <span class="k">if</span> (rev[x]) {
+        <span class="f">pushRev</span>(ch[x][<span class="n">0</span>]);
+        <span class="f">pushRev</span>(ch[x][<span class="n">1</span>]);
+        rev[x] = <span class="n">0</span>;
+    }
+}
+<span class="k">void</span> <span class="f">rotate</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> y = fa[x], z = fa[y], k = <span class="f">getDir</span>(x);
+    <span class="k">if</span> (!<span class="f">isRoot</span>(y)) ch[z][<span class="f">getDir</span>(y)] = x;
+    fa[x] = z;
+    ch[y][k] = ch[x][k ^ <span class="n">1</span>];
+    <span class="k">if</span> (ch[x][k ^ <span class="n">1</span>]) fa[ch[x][k ^ <span class="n">1</span>]] = y;
+    ch[x][k ^ <span class="n">1</span>] = y;
+    fa[y] = x;
+    <span class="f">pushup</span>(y);
+    <span class="f">pushup</span>(x);
+}
+<span class="k">void</span> <span class="f">splay</span>(<span class="k">int</span> x) {
+    <span class="k">int</span> top = <span class="n">0</span>, u = x;
+    stk[++top] = u;
+    <span class="k">while</span> (!<span class="f">isRoot</span>(u)) stk[++top] = u = fa[u];
+    <span class="k">while</span> (top) <span class="f">pushdown</span>(stk[top--]);
+    <span class="k">while</span> (!<span class="f">isRoot</span>(x)) {
+        <span class="k">int</span> y = fa[x];
+        <span class="k">if</span> (!<span class="f">isRoot</span>(y)) <span class="f">rotate</span>(<span class="f">getDir</span>(x) == <span class="f">getDir</span>(y) ? y : x);
+        <span class="f">rotate</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">access</span>(<span class="k">int</span> x) {
+    <span class="k">for</span> (<span class="k">int</span> y = <span class="n">0</span>; x; y = x, x = fa[x]) {
+        <span class="f">splay</span>(x);
+        ch[x][<span class="n">1</span>] = y;
+        <span class="f">pushup</span>(x);
+    }
+}
+<span class="k">void</span> <span class="f">makeRoot</span>(<span class="k">int</span> x) { <span class="f">access</span>(x); <span class="f">splay</span>(x); <span class="f">pushRev</span>(x); }
+<span class="k">void</span> <span class="f">split</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">makeRoot</span>(x); <span class="f">access</span>(y); <span class="f">splay</span>(y); }
+<span class="k">void</span> <span class="f">link</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">makeRoot</span>(x); fa[x] = y; }
+<span class="k">void</span> <span class="f">cut</span>(<span class="k">int</span> x, <span class="k">int</span> y) { <span class="f">split</span>(x, y); fa[x] = ch[y][<span class="n">0</span>] = <span class="n">0</span>; <span class="f">pushup</span>(y); }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, q;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; q)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        val[i] = sum[i] = sz[i] = mul[i] = <span class="n">1</span>;
+        add[i] = <span class="n">0</span>;
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="f">link</span>(u, v);
+    }
+    <span class="k">while</span> (q--) {
+        <span class="k">char</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="s">'+'</span>) {
+            <span class="k">int</span> u, v; <span class="k">unsigned</span> <span class="k">int</span> c;
+            <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; c;
+            <span class="f">split</span>(u, v);
+            <span class="f">apply</span>(v, <span class="n">1</span>, c % MOD);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'*'</span>) {
+            <span class="k">int</span> u, v; <span class="k">unsigned</span> <span class="k">int</span> c;
+            <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; c;
+            <span class="f">split</span>(u, v);
+            <span class="f">apply</span>(v, c % MOD, <span class="n">0</span>);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'-'</span>) {
+            <span class="k">int</span> u1, v1, u2, v2;
+            <span class="k">cin</span> &gt;&gt; u1 &gt;&gt; v1 &gt;&gt; u2 &gt;&gt; v2;
+            <span class="f">cut</span>(u1, v1);
+            <span class="f">link</span>(u2, v2);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="s">'/'</span>) {
+            <span class="k">int</span> u, v;
+            <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+            <span class="f">split</span>(u, v);
+            <span class="k">cout</span> &lt;&lt; sum[v] &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b149">关键片段拆解</div><table class="lines"><thead><tr><th id="b150">片段</th><th id="b151">作用</th></tr></thead><tbody><tr><td id="b152"><code>apply(x, m, a)</code></td><td id="b153">先乘后加统一更新 sum、val、mul、add，且特判 !x 避免污染 0 号空节点</td></tr><tr><td id="b154"><code>mul[i] = 1</code></td><td id="b155">乘法单位元必须初始化为 1，下传后也必须重置为 1</td></tr><tr><td id="b156"><code>unsigned int</code></td><td id="b157">模数 51061 下 51061 * 51061 ≈ 2.6e9 超过有符号 int 上限，用 unsigned int 恰好安全不溢出</td></tr></tbody></table><div class="box warn"><div class="t" id="b158">这题最容易错的地方</div><ul><li id="b159">51061^2 超过 32 位有符号 int 最大值 2.14e9，用普通 int 直接相乘必溢出 WA，应使用 unsigned int 或 long long。</li><li id="b160">apply(0, ...) 若未特判空节点，会把 sz[0] 或 sum[0] 改脏，导致整棵树求和错乱。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b161">延伸阅读 / 参考</div><ul><li id="b162">OI Wiki - Link Cut Tree</li><li id="b163">Sleator & Tarjan (1983), A Data Structure for Dynamic Trees</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握实链剖分与辅助树 Splay 的核心约定，用均摊 O(log n) 处理动态连断边、换根与路径查改。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · LCT 的核心结构：实链剖分与辅助树（Splay 森林）</a><a class="rt-i lv1" href="#b34" data-t="b34">推导 · LCT 核心原语推导：为什么 access 与 makeRoot 能动态提取任意路径</a><a class="rt-i lv1" href="#b48" data-t="b48">落地 · LCT 模板落地：动态森林路径异或和与动态连断边</a><a class="rt-i lv1" href="#b67" data-t="b67">说明 · LCT 轻量化应用与树链剖分选型边界</a><a class="rt-i lv1" href="#b84" data-t="b84">落地 · 用法 · 动态连通性维护：在线森林加边、删边与连通判定</a><a class="rt-i lv2" href="#b98" data-t="b98">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b103" data-t="b103">自己动手复现</a><a class="rt-i lv1" href="#b106" data-t="b106">数学补给 · 数学补给：LCT 势能分析与空间估算</a><a class="rt-i lv2" href="#b110" data-t="b110">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b114" data-t="b114">挑战题 · [HNOI2010] 弹飞绵羊</a><a class="rt-i lv1" href="#b138" data-t="b138">挑战 2 · [国家集训队] Tree II</a><a class="rt-i lv2" href="#b161" data-t="b161">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="79.html">← 79 树分治（二）：动态点分治（点分树）</a><a href="81.html">81 Prüfer 序列、树哈希与树分块 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

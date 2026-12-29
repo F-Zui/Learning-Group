@@ -21,7 +21,8 @@ def walk(blocks, out):
             continue
         if b.get("kind") == "diagram":
             out.append(b)
-        for key in ("blocks", "statement", "req", "problem", "end", "oi"):
+        for key in ("blocks", "statement", "req", "problem", "end", "oi",
+                    "what", "can", "frame"):
             if b.get(key):
                 walk(b[key], out)
         for st in b.get("steps") or []:
@@ -31,7 +32,8 @@ def walk(blocks, out):
 
 
 def main():
-    ids = [int(x) for x in sys.argv[1:]] or [i for i in range(31, 61)]
+    import curriculum
+    ids = [int(x) for x in sys.argv[1:]] or [m["id"] for m in curriculum.all_lessons()]
     bad = 0
     for lid in ids:
         try:

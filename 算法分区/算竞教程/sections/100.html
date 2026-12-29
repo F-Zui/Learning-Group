@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>权值线段树、动态开点与线段树合并 · 算竞教程</title>
+<meta name="description" content="把线段树下标从序列切向值域：用动态开点突破 10^9 空间墙，掌握势能 O(m log V) 线段树合并与分裂，并落地树上统计、并查集第 k 小与树上逆序对。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="100" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 100 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>100 · 权值线段树、动态开点与线段树合并</h1><div class="sub" id="b0">把线段树下标从序列切向值域：用动态开点突破 10^9 空间墙，掌握势能 O(m log V) 线段树合并与分裂，并落地树上统计、并查集第 k 小与树上逆序对。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 80 分钟</span><span>权值线段树</span><span>动态开点</span><span>线段树合并</span></div><p id="b1">把第 96 节线段树的下标从「序列位置」换成「元素值域」，节点存该值域内的元素个数，就得到能查排名、第 <code>k</code> 小与前驱后继的<b>权值线段树</b>。本节按三个紧密咬合的主题展开：<b>① 动态开点权值线段树</b>（突破 <code>10⁹</code> 值域墙替代基础平衡树），<b>② 线段树合并</b>（势能 <code>O(m log V)</code> 汇总树上/连通块信息），<b>③ 线段树分裂与节点回收</b>（按值域 <code>O(log V)</code> 拆树）。</p><div class="quote" id="b2">动态开点让每棵树的空间与「实际插入点数」挂钩而非「值域大小」，线段树合并则让多棵稀疏树在总计 O(n log V) 时间内融为一体。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">权值线段树与动态开点：值域维度的 O(log V) 平衡树替代</b><span class="icover" id="b4">覆盖：权值线段树 / 动态开点骨架 / 树上二分示意图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>权值线段树</b>把值域 <code>[L, R]</code> 建成线段树，节点维护落在该值域的元素个数 <code>cnt[u]</code>（插入 <code>x</code> 即单点 +1，删除即 -1）。</p><p id="b6"><b>动态开点</b>放弃 <code>2u / 2u+1</code> 堆式编号，改用 <code>ls[u], rs[u]</code> 显式记儿子（0 表示空子树且 <code>cnt[0] = 0</code>），仅在修改路径访问到空节点时通过引用参数 <code>int &amp;u</code> 执行 <code>u = ++tot</code> 按需建点。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7"><code>O(log V)</code> 插入、删除、查排名（前缀和 +1）、树上二分查第 <code>k</code> 小、组合查前驱/后继；</li><li id="b8">每次单点修改至多新建 <code>ceil(log₂ V) + 1</code> 个节点，轻松承载 <code>10⁹</code> 值域或让 <code>n</code> 个节点各自拥有独立线段树。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">动态开点权值线段树修改骨架</div><pre id="b10"><code><span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> delta) {
+    <span class="k">if</span> (!u) u = ++tot;                           <span class="c">// 修改时才按需开点</span>
+    cnt[u] += delta;
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = l + ((r - l) &gt;&gt; <span class="n">1</span>);                <span class="c">// 向下取整，兼容负数区间</span>
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">update</span>(ls[u], l, mid, pos, delta);
+    <span class="k">else</span>            <span class="f">update</span>(rs[u], mid + <span class="n">1</span>, r, pos, delta);
+}</code></pre><figure class="dia dia-rangebars"><figcaption id="b11">权值线段树在值域 [1, 8] 上统计桶计数，查询第 4 小的路线</figcaption><div class="rangebars" style="--n:8"><div class="rb-head"><span class="rb-name">值域节点</span><span class="rb-idx">1</span><span class="rb-idx">2</span><span class="rb-idx">3</span><span class="rb-idx">4</span><span class="rb-idx">5</span><span class="rb-idx">6</span><span class="rb-idx">7</span><span class="rb-idx">8</span></div><div class="rb-row"><span class="rb-name">根 [1,8]</span><span class="rb-bar" style="grid-column:2/10">cnt=6</span></div><div class="rb-row"><span class="rb-name">左 [1,4]</span><span class="rb-bar" style="grid-column:2/6">cnt=3 (&lt;4, 往右找第1小)</span></div><div class="rb-row"><span class="rb-name">右 [5,8]</span><span class="rb-bar" style="grid-column:6/10">cnt=3</span></div><div class="rb-row"><span class="rb-name">中左 [5,6]</span><span class="rb-bar" style="grid-column:6/8">cnt=2 (&gt;=1, 往左)</span></div><div class="rb-row"><span class="rb-name">叶 [5,5]</span><span class="rb-bar" style="grid-column:6/7">cnt=1 -&gt; 答案=5</span></div></div><div class="dnote">元素集合为 {1, 3, 3, 5, 6, 8}，第 4 小一次自顶向下二分 O(log V) 定位到 5。</div></figure><figure class="dia dia-btree"><figcaption id="b12">动态开点权值线段树（仅插入值 2 与 7，未触及区间不建点）</figcaption><svg class="btree" viewBox="0 0 204 418" width="204" height="418" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M102.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="85.5" y="73.0" text-anchor="middle">L</text><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="165.0" text-anchor="middle">L</text><path class="bt-edge" d="M51.0 232.0 L51.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="257.0" text-anchor="middle">R</text><path class="bt-edge" d="M102.0 48.0 L153.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="136.5" y="73.0" text-anchor="middle">R</text><path class="bt-edge" d="M153.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="162.0" y="165.0" text-anchor="middle">R</text><path class="bt-edge" d="M153.0 232.0 L153.0 276.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="162.0" y="257.0" text-anchor="middle">L</text><rect class="bt-box" x="69.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="102.0" y="38.0" text-anchor="middle">#1 [1,8] c=2</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">#2 [1,4] c=1</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">#3 [1,2] c=1</text><rect class="bt-box" x="18.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="314.0" text-anchor="middle">#4 [2,2] c=1</text><rect class="bt-box" x="120.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="130.0" text-anchor="middle">#5 [5,8] c=1</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">#6 [7,8] c=1</text><rect class="bt-box" x="120.0" y="296.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="314.0" text-anchor="middle">#7 [7,7] c=1</text></svg><div class="dnote">值域 [1,8] 只分配了 7 个节点，空儿子指针为 0，单次插入至多新建 ceil(log2 V) + 1 个节点。</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b13">从值域桶到动态开点权值线段树：如何突破 10^9 值域墙</b><span class="dcover" id="b14">覆盖：树上二分 O(log V) / 动态开点空间界 / 负数中点</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b15">维护值域 <code>[-10⁷, 10⁷]</code> 甚至 <code>[1, 10⁹]</code> 的可重整数集，支持插删与排名/第 <code>k</code> 小查询。直接开静态 <code>4V</code> 线段树立即 MLE，如何在 <code>O(log V)</code> 时间与 <code>O(q log V)</code> 空间内拿下？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b16">第一步：树上二分省掉一个 log，动态开点压缩空间</span></div><p id="b17">查第 <code>k</code> 小时不必二分答案套前缀和（<code>O(log² V)</code>）：直接看左儿子 <code>cnt[ls[u]]</code>，若 <code>&gt;= k</code> 往左走，否则扣掉 <code>cnt[ls[u]]</code> 往右走，一步到位 <code>O(log V)</code>。配合动态开点，<code>q = 10⁵</code> 次插入在 <code>V = 10⁹</code> 下至多开 <code>q × 31 ≈ 3.1 × 10⁶</code> 个节点（约 37 MB），替代原本存不下的 <code>4 × 10⁹</code> 静态数组。</p><div class="dcheck"><b>验证 / 关键</b><p id="b18">验证：未触及的空子树全指向 0 号节点，查询遇 <code>!u</code> 直接返回 0，绝不额外建点。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b19">第二步：负数中点向零取整防死循环</span></div><p id="b20">当值域允许为负时，C++ 中 <code>(-1 + 0) / 2 == 0</code> 会导致 <code>[l, mid] = [-1, 0]</code> 无限递归！解法二选一：① 改用向下取整 <code>mid = l + ((r - l) &gt;&gt; 1)</code>；② 统一加偏移量 <code>OFF</code> 映射到正值域 <code>[1, VMAX]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b21">验证：对 <code>l = -1, r = 0</code>，<code>l + ((r - l) &gt;&gt; 1) = -1</code>，左右切分为 <code>[-1, -1]</code> 与 <code>[0, 0]</code>，严格缩小。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b22">于是得到动态开点权值线段树核心结论：<b>单次修改新建 <code>O(log V)</code> 节点、树上二分 <code>O(log V)</code> 查第 <code>k</code> 小</b>，既抗 <code>10⁹</code> 值域又能支撑森林级多树维护。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b23"><div class="tq">动态开点线段树在执行查询 query(u, l, r, ql, qr) 时，遇到空节点 u == 0 要不要新建节点？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不能新建节点，必须直接返回 0（或幺元）。理由：查询本身不改变任何数据，若查询时调用 ++tot 会白白消耗大量内存导致 MLE，且后续判断空子树短路失效；动态开点只在修改函数（传引用 int &u;）里按需建点，查询函数传值 int u 并在首行写 if (!u) return 0。常见错路：复制修改函数模板改成查询时忘了去掉 if (!u) u = ++tot，结果查询几次就数组越界 RE。</div></details></li><li id="b24"><div class="tq">权值线段树查数值 x 的前驱（严格小于 x 的最大数）怎样用两次查询组合实现？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：先查询值域 [1, x - 1] 内的元素个数 rk，若 rk == 0 则无前驱，否则直接查第 rk 小的数。理由：严格小于 x 的数恰好有 rk 个，排序后其中最大的一个就是全局第 rk 小的数；后继同理，设小于等于 x 的个数为 rk2，则后继就是全局第 rk2 + 1 小的数。常见错路：企图直接手写复杂的左右回溯找前驱，边界情况极多容易漏判全空子树。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b25">用法 · 动态开点权值线段树替代普通平衡树</b><span class="cover" id="b26">覆盖：动态开点权值线段树 / 洛谷 P3369</span></div><div class="walk-req"><b>需求</b><p id="b27">对应题目：<a href="https://www.luogu.com.cn/problem/P3369" target="_blank" rel="noopener">洛谷 P3369 【模板】普通平衡树</a> <span class="badge diff">提高+/省选-</span> —— 对可重整数集（值域 <code>[-10⁷, 10⁷]</code>）执行 <code>n &le; 10⁵</code> 次插、删、查排名、查第 <code>k</code> 小、查前驱/后继，无需旋转 <code>O(n log V)</code> 一把通关。</p><div class="cap" id="b28">样例</div><pre id="b29"><code>输入：
+<span class="n">10</span>
+<span class="n">1</span> <span class="n">106465</span>
+<span class="n">4</span> <span class="n">1</span>
+<span class="n">1</span> <span class="n">317721</span>
+<span class="n">1</span> <span class="n">460929</span>
+<span class="n">1</span> <span class="n">644985</span>
+<span class="n">1</span> <span class="n">84185</span>
+<span class="n">1</span> <span class="n">89851</span>
+<span class="n">6</span> <span class="n">81968</span>
+<span class="n">1</span> <span class="n">492737</span>
+<span class="n">5</span> <span class="n">493598</span>
+输出：<span class="n">106465</span> / <span class="n">84185</span> / <span class="n">492737</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b30"><span class="ws-n">1</span> ① 正值域偏移、区间计数 query_sum 与树上二分 kth</div><div class="cap" id="b31">区间计数与 O(log V) 第 k 小</div><pre id="b32"><code><span class="k">const</span> <span class="k">int</span> OFF = <span class="n">10000001</span>, VMAX = <span class="n">20000001</span>;
+
+<span class="k">int</span> <span class="f">query_sum</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (!u || ql &gt; qr || ql &gt; r || qr &lt; l) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> cnt[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">return</span> <span class="f">query_sum</span>(ls[u], l, mid, ql, qr)
+         + <span class="f">query_sum</span>(rs[u], mid + <span class="n">1</span>, r, ql, qr);
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (cnt[ls[u]] &gt;= k) <span class="k">return</span> <span class="f">kth</span>(ls[u], l, mid, k);
+    <span class="k">return</span> <span class="f">kth</span>(rs[u], mid + <span class="n">1</span>, r, k - cnt[ls[u]]);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b33">入口拦截 <code>ql &gt; qr</code> 确保查极小值前驱（<code>x + OFF - 1 &lt; 1</code>）安全返回 0；前驱 = 查 <code>[1, x-1]</code> 个数 <code>rk</code> 再查 <code>kth(rk)</code>，后继 = 查 <code>[1, x]</code> 个数 <code>rk2</code> 再查 <code>kth(rk2 + 1)</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b34"><span class="ws-n">2</span> ② 完整可编译程序</div><div class="cap" id="b35">洛谷 P3369 动态开点权值线段树完整代码</div><pre id="b36"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> OFF = <span class="n">10000001</span>;
+<span class="k">const</span> <span class="k">int</span> VMAX = <span class="n">20000001</span>;
+<span class="k">const</span> <span class="k">int</span> MAXNODE = <span class="n">3000005</span>;
+
+<span class="k">int</span> ls[MAXNODE], rs[MAXNODE], cnt[MAXNODE], tot = <span class="n">0</span>, root = <span class="n">0</span>;
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> p, <span class="k">int</span> delta) {
+    <span class="k">if</span> (!u) u = ++tot;
+    cnt[u] += delta;
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (p &lt;= mid) <span class="f">update</span>(ls[u], l, mid, p, delta);
+    <span class="k">else</span>          <span class="f">update</span>(rs[u], mid + <span class="n">1</span>, r, p, delta);
+}
+
+<span class="k">int</span> <span class="f">query_sum</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (!u || ql &gt; qr || ql &gt; r || qr &lt; l) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> cnt[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">return</span> <span class="f">query_sum</span>(ls[u], l, mid, ql, qr)
+         + <span class="f">query_sum</span>(rs[u], mid + <span class="n">1</span>, r, ql, qr);
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (cnt[ls[u]] &gt;= k) <span class="k">return</span> <span class="f">kth</span>(ls[u], l, mid, k);
+    <span class="k">return</span> <span class="f">kth</span>(rs[u], mid + <span class="n">1</span>, r, k - cnt[ls[u]]);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (n--) {
+        <span class="k">int</span> op, x;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="f">update</span>(root, <span class="n">1</span>, VMAX, x + OFF, <span class="n">1</span>);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="f">update</span>(root, <span class="n">1</span>, VMAX, x + OFF, -<span class="n">1</span>);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">3</span>) {
+            <span class="k">cout</span> &lt;&lt; <span class="f">query_sum</span>(root, <span class="n">1</span>, VMAX, <span class="n">1</span>, x + OFF - <span class="n">1</span>) + <span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">4</span>) {
+            <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(root, <span class="n">1</span>, VMAX, x) - OFF &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">5</span>) {
+            <span class="k">int</span> rk = <span class="f">query_sum</span>(root, <span class="n">1</span>, VMAX, <span class="n">1</span>, x + OFF - <span class="n">1</span>);
+            <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(root, <span class="n">1</span>, VMAX, rk) - OFF &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">int</span> rk = <span class="f">query_sum</span>(root, <span class="n">1</span>, VMAX, <span class="n">1</span>, x + OFF);
+            <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(root, <span class="n">1</span>, VMAX, rk + <span class="n">1</span>) - OFF &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b37"><code>log₂(2×10⁷) ≈ 25</code>，10⁵ 次操作至多新建约 <code>2.5×10⁶</code> 个节点（约 30 MB），时间 <code>O(n log V)</code>，不到 60 行。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b38">竞赛用法：不涉及序列区间翻转时，值域平衡树基础操作可用动态开点权值线段树零旋转平替；若值域达 <code>10¹⁸</code> 或需按序列下标分裂，仍需用 FHQ-Treap / Splay。</p><div class="tags" id="b39"><span>模型：权值线段树</span> <span>O(n log V)</span> <span>坑：负数偏移与空间</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b40"><div class="tq">如果题目不保证「删除的数一定存在于集合中」，直接调用 update(root, 1, VMAX, x + OFF, -1) 会怎样？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会导致该位置计数变成负数，进而彻底破坏 kth 二分和前缀和的正确性。理由：kth 依赖左右子树计数的非负单调性，一旦出现负计数，cnt[ls[u]] >= k 的判定就会选错分支。正确做法是先查询单点 [x+OFF, x+OFF] 计数是否大于 0，或在 update 到达叶子时判定 cnt[u] > 0 才减 1 并用 pushup 回传。常见错路：照搬保证合法的模板去做带无效删除的题，查第 k 小直接 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b41">线段树合并：多棵稀疏值域树的均摊 O(m log V) 融合</b><span class="icover" id="b42">覆盖：线段树合并骨架 / 原地复用 vs 可持久化对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b43">对两棵值域同为 <code>[1, V]</code> 的动态开点线段树同步递归：只要 <code>!u || !v</code> 就直接返回非空的一侧 <code>u | v</code> 短路；仅当两树同一位置均非空时，才合并叶子或递归左右儿子并 <code>pushup</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b44">任意多棵由 <code>m</code> 次初始单点修改构成的动态开点树，经任意次两两合并，总时间与空间均严格 <code>O(m log V)</code>；</li><li id="b45">配合树上差分（P4556）、并查集（P3224 永无乡）或二叉树换儿子逆序对（P3521），常比启发式合并少一个 <code>log</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b46">原地复用式线段树合并骨架</div><pre id="b47"><code><span class="k">int</span> <span class="f">merge</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!u || !v) <span class="k">return</span> u | v;                  <span class="c">// 一侧为空立刻短路</span>
+    <span class="k">if</span> (l == r) { cnt[u] += cnt[v]; <span class="k">return</span> u; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">merge</span>(ls[u], ls[v], l, mid);
+    rs[u] = <span class="f">merge</span>(rs[u], rs[v], mid + <span class="n">1</span>, r);
+    <span class="f">pushup</span>(u);
+    <span class="k">return</span> u;
+}</code></pre><table><thead><tr><th id="b48">合并策略</th><th id="b49">是否破坏旧版本</th><th id="b50">适用场景</th><th id="b51">空间开销</th></tr></thead><tbody><tr><td id="b52">原地复用（合并到 u）</td><td id="b53">会修改 u 与 v 共享子树</td><td id="b54">树上统计离线汇总（P4556）、并查集合并（P3224）</td><td id="b55">O(m log V)，最省空间</td></tr><tr><td id="b56">新建节点合并（可持久化）</td><td id="b57">完全保留两棵原树独立性</td><td id="b58">合并后还要继续在线查询原历史子树</td><td id="b59">额外增加重合点数，总计仍 O(m log V)</td></tr></tbody></table><figure class="dia dia-compare"><figcaption id="b60">线段树合并的两种策略：原地复用 vs 保留历史版本</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">原地复用（直接修改 u）</div><ul><li id="b61">空间严格不增加，甚至可把 v 压入回收栈</li><li id="b62">会破坏原树 u、v 的历史形态</li><li id="b63">适用于离线树上统计（P4556）、并查集连通块（P3224）</li></ul></div><div class="dcmp r"><div class="dcmp-h">新建节点合并（可持久化）</div><ul><li id="b64">u、v 均非空时新建 w，不修改原节点</li><li id="b65">完全保留合并前的每棵子树原貌</li><li id="b66">适用于合并后仍需在线查询历史子树状态的题目</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b67">线段树合并为什么不是 O(nV)，而是均摊 O(m log V)</b><span class="dcover" id="b68">覆盖：空子树短路 / 势能法证明 O(m log V)</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b69"><code>merge(u, v, l, r)</code> 看起来像同时遍历两棵树，把 <code>n</code> 棵值域 <code>[1, V]</code> 的树全部合并起来，为什么总时间不是 <code>O(nV)</code> 而是严格 <code>O(m log V)</code>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b70">第一步：空子树短路让不相交部分只花 O(1)</span></div><p id="b71">只要一侧节点为空，<code>if (!u || !v) return u | v;</code> 直接把整棵非空子树挂接返回，<b>绝不向下递归</b>。若两棵树值域完全不重叠，合并第一层即 O(1) 结束。</p><div class="dcheck"><b>验证 / 关键</b><p id="b72">验证：真正产生递归开销的只有 <code>u</code> 与 <code>v</code> 同时非空的「重合节点」。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b73">第二步：用活跃节点总数作势能 Φ 封死总递归量</span></div><p id="b74">记森林中当前活跃线段树节点总数为势能 <code>Φ</code>。每进入一次 <code>u, v</code> 均非空的调用，两个重合节点被合二为一（<code>v</code> 被吸收丢弃），导致全局活跃节点数严格减 1（<code>ΔΦ = -1</code>）。而 <code>m</code> 次初始单点插入最多只建了 <code>m · (ceil(log₂ V) + 1)</code> 个节点。</p><div class="dcheck"><b>验证 / 关键</b><p id="b75">验证：每个被消耗的节点永远不会再被合并第二次，因此无论怎么安排合并顺序，全过程总递归次数严格不超过 <code>3 · Φ_init = O(m log V)</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b76">于是得到线段树合并黄金定理：<b><code>m</code> 次单点修改构成的任意多棵动态开点线段树，经任意次两两合并，总时间与总空间均严格 <code>O(m log V)</code></b>。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b77"><div class="tq">如果合并完子树 v 到父节点 u 之后，以后还会再次查询节点 v 对应的原线段树，能用原地复用版 merge 吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能直接原地复用，必须在 u、v 均非空时新建节点（或把所有对 v 的询问都在合并到父节点之前离线答完）。理由：原地复用直接把 v 的未重合子树指针挂给 u、并把重合处叠加到 u 上，后续父节点 u 再被修改或与其他兄弟合并时，会顺着共享指针把 v 原来的子树改花。常见错路：在 DFS 中先把儿子合并到父节点，最后统一回过头查每个节点的原线段树，结果答案全部变成根节点的汇总值。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b78">例题 · 雨天的尾巴 · 树上差分 + 线段树合并</b><span class="cover" id="b79">覆盖：洛谷 P4556 / 树上差分 + 线段树合并</span></div><div class="walk-req"><b>需求</b><p id="b80">对应题目：<a href="https://www.luogu.com.cn/problem/P4556" target="_blank" rel="noopener">洛谷 P4556 [Vani有约会] 雨天的尾巴 /【模板】线段树合并</a> <span class="badge diff">提高+/省选-</span> —— 在 <code>n &le; 10⁵</code> 个点的树上做 <code>m &le; 10⁵</code> 次路径 <code>(x, y)</code> 发放种类 <code>z &le; 10⁵</code> 救济粮，结束后求每个点数量最多（同多取编号最小，无粮输出 0）的救济粮编号。</p><div class="cap" id="b81">样例</div><pre id="b82"><code>输入：
+<span class="n">5</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">2</span>
+<span class="n">3</span> <span class="n">1</span>
+<span class="n">3</span> <span class="n">4</span>
+<span class="n">5</span> <span class="n">3</span>
+<span class="n">2</span> <span class="n">3</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">5</span> <span class="n">2</span>
+<span class="n">3</span> <span class="n">3</span> <span class="n">3</span>
+输出：<span class="n">2</span> / <span class="n">3</span> / <span class="n">3</span> / <span class="n">0</span> / <span class="n">2</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b83"><span class="ws-n">1</span> ① 树上点差分把路径修改转成 4 次单点改</div><div class="cap" id="b84">树上点差分 4 次修改</div><pre id="b85"><code><span class="k">int</span> w = <span class="f">lca</span>(x, y);
+<span class="f">update</span>(rt[x], <span class="n">1</span>, MAXZ, z, <span class="n">1</span>);
+<span class="f">update</span>(rt[y], <span class="n">1</span>, MAXZ, z, <span class="n">1</span>);
+<span class="f">update</span>(rt[w], <span class="n">1</span>, MAXZ, z, -<span class="n">1</span>);
+<span class="k">if</span> (up[w][<span class="n">0</span>]) <span class="f">update</span>(rt[up[w][<span class="n">0</span>]], <span class="n">1</span>, MAXZ, z, -<span class="n">1</span>);</code></pre><figure class="dia dia-flow"><figcaption id="b86">P4556 树上差分与自底向上线段树合并执行流程</figcaption><div class="dflow"><div class="dn">DFS 预处理深度 dep 与倍增表 up[u][k] 用于求 LCA</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>x:+1, y:+1, lca:-1, fa[lca]:-1</code></div><div class="dt">对每条发放路径在 4 棵动态开点权值线段树上单点改</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for v in child(u): rt[u] = merge(rt[u], rt[v], 1, MAXZ)</code></div><div class="dt">后序遍历 DFS，将全部儿子线段树合并入父节点</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>mx[rt[u]] &gt; 0？</div><div class="darms"><span class="arm ok"><i>是</i>ans[u] = pos[rt[u]]（最多且编号最小）</span><span class="arm no"><i>否</i>ans[u] = 0（无救济粮）</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b87">必须在合并完 <code>u</code> 的所有儿子、<b>把 <code>rt[u]</code> 并入父节点之前</b>立刻记录 <code>ans[u]</code>，因为原地合并随后会改写 <code>rt[u]</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b88"><span class="ws-n">2</span> ② 维护最大次数 mx 与最小种类编号 pos</div><div class="cap" id="b89">严格 &gt;= 偏向左儿子保证最小编号</div><pre id="b90"><code><span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (mx[ls[u]] &gt;= mx[rs[u]]) { mx[u] = mx[ls[u]]; pos[u] = pos[ls[u]]; }
+    <span class="k">else</span>                        { mx[u] = mx[rs[u]]; pos[u] = pos[rs[u]]; }
+}</code></pre><table><thead><tr><th id="b91">细节检查</th><th id="b92">正确处理方式</th></tr></thead><tbody><tr><td id="b93">叶节点更新</td><td id="b94"><code>mx[u] += delta; pos[u] = (mx[u] &gt; 0 ? l : 0);</code></td></tr><tr><td id="b95">节点池大小</td><td id="b96">每路径 4 次改，<code>4m × 18 = 7.2 × 10⁶</code>，数组开 <code>7500005</code> 以上</td></tr><tr><td id="b97">全 0 节点处理</td><td id="b98">最终查询若 <code>mx[rt[u]] == 0</code> 则 <code>ans[u] = 0</code></td></tr></tbody></table><div class="ws-why"><b>为什么</b><p id="b99">节点池必须按 <code>4m × (ceil(log₂ Z) + 1)</code> 估算，习惯性开 <code>20 * N</code> 在满数据点直接 RE。</p></div></div><div class="walk-step"><div class="ws-h" id="b100"><span class="ws-n">3</span> ③ 完整可编译程序</div><div class="cap" id="b101">洛谷 P4556 雨天的尾巴 完整代码</div><pre id="b102"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXZ = <span class="n">100000</span>;
+<span class="k">const</span> <span class="k">int</span> MAXNODE = <span class="n">7500005</span>;
+
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; adj[MAXN];
+<span class="k">int</span> dep[MAXN], up[MAXN][<span class="n">18</span>];
+<span class="k">int</span> rt[MAXN], ans[MAXN];
+<span class="k">int</span> ls[MAXNODE], rs[MAXNODE], mx[MAXNODE], pos[MAXNODE], tot = <span class="n">0</span>;
+
+<span class="k">void</span> <span class="f">dfs_lca</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    up[u][<span class="n">0</span>] = p;
+    dep[u] = dep[p] + <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; <span class="n">18</span>; ++k) up[u][k] = up[up[u][k - <span class="n">1</span>]][k - <span class="n">1</span>];
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v != p) <span class="f">dfs_lca</span>(v, u);
+    }
+}
+
+<span class="k">int</span> <span class="f">lca</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">int</span> diff = dep[u] - dep[v];
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">18</span>; ++k) {
+        <span class="k">if</span> (diff &amp; (<span class="n">1</span> &lt;&lt; k)) u = up[u][k];
+    }
+    <span class="k">if</span> (u == v) <span class="k">return</span> u;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">17</span>; k &gt;= <span class="n">0</span>; --k) {
+        <span class="k">if</span> (up[u][k] != up[v][k]) {
+            u = up[u][k];
+            v = up[v][k];
+        }
+    }
+    <span class="k">return</span> up[u][<span class="n">0</span>];
+}
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    <span class="k">if</span> (mx[ls[u]] &gt;= mx[rs[u]]) {
+        mx[u] = mx[ls[u]];
+        pos[u] = pos[ls[u]];
+    } <span class="k">else</span> {
+        mx[u] = mx[rs[u]];
+        pos[u] = pos[rs[u]];
+    }
+}
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> p, <span class="k">int</span> delta) {
+    <span class="k">if</span> (!u) u = ++tot;
+    <span class="k">if</span> (l == r) {
+        mx[u] += delta;
+        pos[u] = mx[u] &gt; <span class="n">0</span> ? l : <span class="n">0</span>;
+        <span class="k">return</span>;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (p &lt;= mid) <span class="f">update</span>(ls[u], l, mid, p, delta);
+    <span class="k">else</span>          <span class="f">update</span>(rs[u], mid + <span class="n">1</span>, r, p, delta);
+    <span class="f">pushup</span>(u);
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!u || !v) <span class="k">return</span> u | v;
+    <span class="k">if</span> (l == r) {
+        mx[u] += mx[v];
+        pos[u] = mx[u] &gt; <span class="n">0</span> ? l : <span class="n">0</span>;
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">merge_tree</span>(ls[u], ls[v], l, mid);
+    rs[u] = <span class="f">merge_tree</span>(rs[u], rs[v], mid + <span class="n">1</span>, r);
+    <span class="f">pushup</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">dfs_merge</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v == p) <span class="k">continue</span>;
+        <span class="f">dfs_merge</span>(v, u);
+        rt[u] = <span class="f">merge_tree</span>(rt[u], rt[v], <span class="n">1</span>, MAXZ);
+    }
+    ans[u] = mx[rt[u]] &gt; <span class="n">0</span> ? pos[rt[u]] : <span class="n">0</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> a, b;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b;
+        adj[a].<span class="k">push_back</span>(b);
+        adj[b].<span class="k">push_back</span>(a);
+    }
+    <span class="f">dfs_lca</span>(<span class="n">1</span>, <span class="n">0</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> x, y, z;
+        <span class="k">cin</span> &gt;&gt; x &gt;&gt; y &gt;&gt; z;
+        <span class="k">int</span> w = <span class="f">lca</span>(x, y);
+        <span class="f">update</span>(rt[x], <span class="n">1</span>, MAXZ, z, <span class="n">1</span>);
+        <span class="f">update</span>(rt[y], <span class="n">1</span>, MAXZ, z, <span class="n">1</span>);
+        <span class="f">update</span>(rt[w], <span class="n">1</span>, MAXZ, z, -<span class="n">1</span>);
+        <span class="k">if</span> (up[w][<span class="n">0</span>]) <span class="f">update</span>(rt[up[w][<span class="n">0</span>]], <span class="n">1</span>, MAXZ, z, -<span class="n">1</span>);
+    }
+    <span class="f">dfs_merge</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cout</span> &lt;&lt; ans[i] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b103">总时间与空间均稳定在 <code>O((n + m) log Z)</code>，峰值约 <code>7.2 × 10⁶</code> 节点（约 120 MB）。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b104">竞赛用法：树上子树信息汇总（众数、出现次数第 <code>k</code> 大、按深度统计）用「动态开点权值线段树 + 自底向上合并」只需单 <code>log</code> 且模板极度规整。</p><div class="tags" id="b105"><span>模型：线段树合并</span> <span>O((n+m) log Z)</span> <span>坑：节点池 4m log Z</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b106"><div class="tq">在 P4556 中，把单点修改的节点池大小按 20 * MAXN 估算（即 2e6）为什么一定会 RE？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：每条路径产生 4 次修改而不是 1 次，且值域 log2(10^5) = 17 层，2e6 远远不够。理由：每次单点修改在最坏情况下沿根到叶新建 ceil(log2(10^5)) + 1 = 18 个节点，m = 10^5 条路径共 4m = 4e5 次修改，上限达 4e5 * 18 = 7.2e6 个节点（如果先对 z 离线离散化，可把层数压低一点，仍需按 4m * (log2(m)+1) 估算）。常见错路：习惯性套用单次修改模板开 20 * N，提交后在满数据点触发段错误 RE。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b107">线段树分裂与节点垃圾回收：O(log V) 按值域拆树</b><span class="icover" id="b108">覆盖：线段树分裂 / 节点垃圾回收栈 / 均摊势能</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b109"><b>线段树分裂</b>是合并的逆操作：按值域区间 <code>[ql, qr]</code> 切分原树 <code>u</code>，完全覆盖的子树直接 <code>v = u; u = 0;</code> 整棵转交新树，仅在区间边界部分重叠处分配新节点并两边 <code>pushup</code>。</p><p id="b110">配合<b>垃圾回收栈 <code>rub[]</code></b>，把 <code>merge</code> 弃用的节点压栈清零并在 <code>new_node()</code> 时优先复用，可大幅压低反复拆并下的峰值内存。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b111">单次 <code>split</code> 仅在边界新建 <code>O(log V)</code> 节点，与 <code>merge</code> 交替执行仍保持势能均摊 <code>O((n + m) log V)</code>；</li><li id="b112">常用于动态可重集拆并及「区间排序」（拆出有序段合并/分裂边界树）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b113">节点池垃圾回收骨架</div><pre id="b114"><code><span class="k">int</span> <span class="f">new_node</span>() {
+    <span class="k">int</span> u = rtop ? rub[rtop--] : ++tot;
+    ls[u] = rs[u] = <span class="n">0</span>; sum[u] = <span class="n">0</span>;
+    <span class="k">return</span> u;
+}
+<span class="k">void</span> <span class="f">del_node</span>(<span class="k">int</span> u) { ls[u] = rs[u] = <span class="n">0</span>; sum[u] = <span class="n">0</span>; rub[++rtop] = u; }</code></pre></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b115">用法 · 线段树分裂（按值域切分）与节点回收</b><span class="cover" id="b116">覆盖：线段树分裂与回收 / 洛谷 P5494</span></div><div class="walk-req"><b>需求</b><p id="b117">对应题目：<a href="https://www.luogu.com.cn/problem/P5494" target="_blank" rel="noopener">洛谷 P5494 【模板】线段树分裂</a> <span class="badge diff">提高+/省选-</span> —— 支持 5 种可重集操作：将 <code>p</code> 中值域 <code>[x, y]</code> 拆入新集、合并 <code>t</code> 入 <code>p</code>、加 <code>x</code> 个 <code>q</code>、查 <code>[x, y]</code> 个数、查第 <code>k</code> 小，均摊 <code>O((n+m) log n)</code>。</p><div class="cap" id="b118">样例</div><pre id="b119"><code>输入：
+<span class="n">5</span> <span class="n">12</span>
+<span class="n">0</span> <span class="n">0</span> <span class="n">0</span> <span class="n">0</span> <span class="n">0</span>
+<span class="n">2</span> <span class="n">1</span> <span class="n">1</span> <span class="n">1</span>
+<span class="n">2</span> <span class="n">1</span> <span class="n">1</span> <span class="n">2</span>
+<span class="n">2</span> <span class="n">1</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">3</span> <span class="n">1</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">4</span> <span class="n">1</span> <span class="n">2</span>
+<span class="n">0</span> <span class="n">1</span> <span class="n">2</span> <span class="n">3</span>
+<span class="n">3</span> <span class="n">1</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">3</span> <span class="n">2</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">1</span> <span class="n">1</span> <span class="n">2</span>
+<span class="n">3</span> <span class="n">1</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">4</span> <span class="n">1</span> <span class="n">3</span>
+<span class="n">4</span> <span class="n">1</span> <span class="n">4</span>
+输出：<span class="n">3</span> / <span class="n">2</span> / <span class="n">1</span> / <span class="n">2</span> / <span class="n">3</span> / <span class="n">3</span> / -<span class="n">1</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b120"><span class="ws-n">1</span> ① 按值域区间 [ql, qr] 切分新树 split_range</div><div class="cap" id="b121">按值域区间 O(log n) 分裂</div><pre id="b122"><code><span class="k">void</span> <span class="f">split_range</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> &amp;v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (!u || ql &gt; r || qr &lt; l) <span class="k">return</span>;
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) { v = u; u = <span class="n">0</span>; <span class="k">return</span>; }   <span class="c">// 整棵子树 O(1) 移交</span>
+    <span class="k">if</span> (!v) v = <span class="f">new_node</span>();
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">split_range</span>(ls[u], ls[v], l, mid, ql, qr);
+    <span class="f">split_range</span>(rs[u], rs[v], mid + <span class="n">1</span>, r, ql, qr);
+    <span class="f">pushup</span>(u);
+    <span class="f">pushup</span>(v);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b123">单次 <code>split</code> 仅在 <code>[ql, qr]</code> 边界新建 <code>O(log n)</code> 个节点，因此分裂与合并交替进行时，总消耗节点数仍受总新建节点数约束，均摊 <code>O((n + m) log n)</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b124"><span class="ws-n">2</span> ② 完整可编译程序（含垃圾回收与 long long 计数）</div><div class="cap" id="b125">洛谷 P5494 线段树分裂完整代码</div><pre id="b126"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">200005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXNODE = <span class="n">5000005</span>;
+
+<span class="k">int</span> rt[MAXN], ls[MAXNODE], rs[MAXNODE], rub[MAXNODE], tot = <span class="n">0</span>, rtop = <span class="n">0</span>, seq_cnt = <span class="n">1</span>;
+<span class="k">long</span> <span class="k">long</span> sum[MAXNODE];
+
+<span class="k">int</span> <span class="f">new_node</span>() {
+    <span class="k">int</span> u = rtop ? rub[rtop--] : ++tot;
+    ls[u] = rs[u] = <span class="n">0</span>;
+    sum[u] = <span class="n">0</span>;
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">del_node</span>(<span class="k">int</span> u) {
+    ls[u] = rs[u] = <span class="n">0</span>;
+    sum[u] = <span class="n">0</span>;
+    rub[++rtop] = u;
+}
+
+<span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    sum[u] = sum[ls[u]] + sum[rs[u]];
+}
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> p, <span class="k">long</span> <span class="k">long</span> delta) {
+    <span class="k">if</span> (!u) u = <span class="f">new_node</span>();
+    sum[u] += delta;
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (p &lt;= mid) <span class="f">update</span>(ls[u], l, mid, p, delta);
+    <span class="k">else</span>          <span class="f">update</span>(rs[u], mid + <span class="n">1</span>, r, p, delta);
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">query_sum</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (!u || ql &gt; r || qr &lt; l) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> sum[u];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">return</span> <span class="f">query_sum</span>(ls[u], l, mid, ql, qr)
+         + <span class="f">query_sum</span>(rs[u], mid + <span class="n">1</span>, r, ql, qr);
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">long</span> <span class="k">long</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (sum[ls[u]] &gt;= k) <span class="k">return</span> <span class="f">kth</span>(ls[u], l, mid, k);
+    <span class="k">return</span> <span class="f">kth</span>(rs[u], mid + <span class="n">1</span>, r, k - sum[ls[u]]);
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!u || !v) <span class="k">return</span> u | v;
+    <span class="k">if</span> (l == r) {
+        sum[u] += sum[v];
+        <span class="f">del_node</span>(v);
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">merge_tree</span>(ls[u], ls[v], l, mid);
+    rs[u] = <span class="f">merge_tree</span>(rs[u], rs[v], mid + <span class="n">1</span>, r);
+    <span class="f">pushup</span>(u);
+    <span class="f">del_node</span>(v);
+    <span class="k">return</span> u;
+}
+
+<span class="k">void</span> <span class="f">split_range</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> &amp;v, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (!u || ql &gt; r || qr &lt; l) <span class="k">return</span>;
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) {
+        v = u;
+        u = <span class="n">0</span>;
+        <span class="k">return</span>;
+    }
+    <span class="k">if</span> (!v) v = <span class="f">new_node</span>();
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">split_range</span>(ls[u], ls[v], l, mid, ql, qr);
+    <span class="f">split_range</span>(rs[u], rs[v], mid + <span class="n">1</span>, r, ql, qr);
+    <span class="f">pushup</span>(u);
+    <span class="f">pushup</span>(v);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> a;
+        <span class="k">cin</span> &gt;&gt; a;
+        <span class="k">if</span> (a) <span class="f">update</span>(rt[<span class="n">1</span>], <span class="n">1</span>, n, i, a);
+    }
+
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="n">0</span>) {
+            <span class="k">int</span> p, x, y;
+            <span class="k">cin</span> &gt;&gt; p &gt;&gt; x &gt;&gt; y;
+            ++seq_cnt;
+            <span class="f">split_range</span>(rt[p], rt[seq_cnt], <span class="n">1</span>, n, x, y);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">int</span> p, t;
+            <span class="k">cin</span> &gt;&gt; p &gt;&gt; t;
+            rt[p] = <span class="f">merge_tree</span>(rt[p], rt[t], <span class="n">1</span>, n);
+            rt[t] = <span class="n">0</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">int</span> p, q;
+            <span class="k">long</span> <span class="k">long</span> x;
+            <span class="k">cin</span> &gt;&gt; p &gt;&gt; x &gt;&gt; q;
+            <span class="f">update</span>(rt[p], <span class="n">1</span>, n, q, x);
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">3</span>) {
+            <span class="k">int</span> p, x, y;
+            <span class="k">cin</span> &gt;&gt; p &gt;&gt; x &gt;&gt; y;
+            <span class="k">cout</span> &lt;&lt; <span class="f">query_sum</span>(rt[p], <span class="n">1</span>, n, x, y) &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="k">int</span> p;
+            <span class="k">long</span> <span class="k">long</span> k;
+            <span class="k">cin</span> &gt;&gt; p &gt;&gt; k;
+            <span class="k">if</span> (sum[rt[p]] &lt; k) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="f">kth</span>(rt[p], <span class="n">1</span>, n, k) &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b127">单点计数经多次追加与合并可能超过 <code>int</code>，<code>sum[]</code> 与 <code>k</code> 均须开 <code>long long</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b128">竞赛用法：线段树分裂与「区间排序」（每段有序区间维护一棵权值树，局部排序即拆边界树并合并区间树）结合，可将区间排序压到均摊 <code>O((n + m) log n)</code>。</p><div class="tags" id="b129"><span>模型：线段树分裂</span> <span>均摊 O((n+m) log n)</span> <span>坑：long long 计数</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b130"><div class="tq">在 P5494 的 split_range 中，如果不小心把 u 全部切空了却没把 u 置 0，会带来什么隐患？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不会立刻算错 sum，但会残留大量 sum == 0 的僵尸节点，既浪费空间又拖慢后续合并。理由：当 ql <= l && r <= qr 时 u 被直接置 0；部分重叠切分后若左右儿子都被切空，u 变成 sum[u] == 0 的空壳节点，后续 merge 碰到空壳不会短路。可以在 pushup(u) 后加一句 if (!ls[u] && !rs[u]) { del_node(u); u = 0; } 顺手回收。常见错路：只回收 merge 节点不清理空壳，反复分裂合并导致内存缓慢泄漏。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b131">权值线段树与线段树合并最容易犯的 4 个错</div><p id="b132"><b>错 1（节点池开太小）：</b>动态开点节点数是「总修改次数 &times; (ceil(log<sub>2</sub> V) + 1)」，树上差分一次路径是 4 次修改，开 <code>20 * N</code> 必 RE。</p><p id="b133"><b>错 2（查询时误开点或未判空）：</b><code>query</code> 与 <code>kth</code> 必须按值传 <code>int u</code> 并在首行判 <code>if (!u) return 0;</code>，且 <code>kth</code> 前要检查 <code>cnt[root] &gt;= k</code>。</p><p id="b134"><b>错 3（负数区间中点向零取整死循环）：</b>值域含负数时用 <code>(l + r) / 2</code> 会在 <code>[-1, 0]</code> 卡死，必须用 <code>l + ((r - l) &gt;&gt; 1)</code> 或整体加偏移量。</p><p id="b135"><b>错 4（合并后回头查已被破坏的旧子树）：</b>原地复用版 <code>merge</code> 会改写共享子树，树上题目务必在将 <code>rt[u]</code> 并入父节点之前立即统计 <code>u</code> 的答案。</p></div><div class="reproduce"><div class="rt" id="b136">自己动手复现</div><p id="b137">关闭本页，独立手写动态开点权值线段树（<code>update / query_sum / kth</code>）与 <code>merge_tree</code>，对比 <code>std::multiset</code> 对拍 1000 组含负数与重复值的随机操作。</p><p id="b138">给 P4556 构造一条 10<sup>5</sup> 长度的链并做 10<sup>5</sup> 次不同 z 的路径发放，实测 <code>tot</code> 峰值并与理论公式 <code>4m * 18</code> 对照。</p></div><div class="mathcard"><div class="mt" id="b139">数学补给 · 动态开点空间界与线段树合并势能证明</div><p id="b140"><b>空间精确上界：</b>对于值域长度为 V 的线段树，树高 h = ceil(log<sub>2</sub> V) + 1。每次单点修改沿着根到叶仅访问 1 条路径，最多新建 h 个节点。若有 K 次单点修改，节点总数严格不超过 K &middot; h。每个节点存 <code>ls, rs, val</code> 3 个 int 共 12 字节；当 K = 4 &times; 10<sup>5</sup>, V = 10<sup>5</sup> 时，峰值约 7.2 &times; 10<sup>6</sup> &times; 12 B &approx; 86 MB（含 <code>pos</code> 则 4 个 int 约 115 MB）。</p><p id="b141"><b>势能证明：</b>设每次合并函数 <code>merge(u, v)</code> 的递归调用分为两类：第一类为终止调用（<code>!u || !v</code> 或到达叶节点），第二类为继续向下分叉的内部调用（u, v 均非空且非叶）。每发生一次 u, v 均非空的调用（含叶节点与内部节点），v 节点就被永久合并进 u，森林中活跃节点数 &Phi; 减少 1；每次终止空短路调用由其父级内部调用产生，数目不超过内部调用数的 2 倍。因此全过程递归总次数不超过 3 &middot; &Phi;<sub>init</sub> = O(K log V)。</p></div><div class="box tip"><div class="t" id="b142">自测：能全部回答再进下一节</div><ul><li id="b143">能独立算出动态开点在不同修改次数与值域下的节点池大小和内存占用（MB）。</li><li id="b144">能不看笔记写出树上二分 kth，并用两次查询组合算出前驱与后继。</li><li id="b145">能用势能法讲清为何线段树合并的总时间复杂度是 O(m log V) 而不是 O(nm)。</li><li id="b146">能写出按值域区间的线段树分裂 split，并说明何时需要节点回收栈。</li></ul></div><div class="challenge"><div class="ct" id="b147">挑战题 · [HNOI2012] 永无乡</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b148">洛谷 P3224</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3224" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b149">有 n 座岛屿（n &lt;= 10<sup>5</sup>），每座岛有互不相同的重要度排名 p<sub>i</sub>（1..n 的排列）。初始有 m 座无向桥。接下来 q（q &lt;= 3 &times; 10<sup>5</sup>）次操作：<code>B x y</code> 在 x 与 y 之间修桥合并连通块；<code>Q x k</code> 询问与 x 连通的所有岛屿中，重要度第 k 小的岛屿原编号（不存在输出 -1）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b150">连通块的动态合并用并查集；连通块内查第 k 小且支持合并，用动态开点权值线段树合并！</p><p id="b151">因为重要度排名 1..n 互不相同，只需记录 id_of_rank[p_i] = i，在权值线段树上二分出第 k 小的排名后查表即可得到原岛编号。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b152">为每座岛 i 建一棵只含 p_i 的动态开点权值线段树 rt[i]，并记录 id_of[p_i] = i，并查集 fa[i] = i。</p><p id="b153">修桥 B x y 时，先找 rx = find_fa(x), ry = find_fa(y)；若 rx != ry，令 fa[ry] = rx 且 rt[rx] = merge_tree(rt[rx], rt[ry], 1, n)。</p><p id="b154">查询 Q x k 时，找 rx = find_fa(x)，若 cnt[rt[rx]] < k 输出 -1，否则在 rt[rx] 上树上二分找到第 k 小重要度 rk，输出 id_of[rk]。</p><p id="b155">总建点数仅 n * log2(n) 约 1.8e6，总时间 O((n + m + q) log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b156">参考代码</div><pre id="b157"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> MAXNODE = <span class="n">2200005</span>;
+
+<span class="k">int</span> fa[MAXN], rt[MAXN], id_of[MAXN];
+<span class="k">int</span> ls[MAXNODE], rs[MAXNODE], cnt[MAXNODE], tot = <span class="n">0</span>;
+
+<span class="k">int</span> <span class="f">find_fa</span>(<span class="k">int</span> x) {
+    <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find_fa</span>(fa[x]);
+}
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> p) {
+    <span class="k">if</span> (!u) u = ++tot;
+    ++cnt[u];
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (p &lt;= mid) <span class="f">update</span>(ls[u], l, mid, p);
+    <span class="k">else</span>          <span class="f">update</span>(rs[u], mid + <span class="n">1</span>, r, p);
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!u || !v) <span class="k">return</span> u | v;
+    <span class="k">if</span> (l == r) {
+        cnt[u] += cnt[v];
+        <span class="k">return</span> u;
+    }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">merge_tree</span>(ls[u], ls[v], l, mid);
+    rs[u] = <span class="f">merge_tree</span>(rs[u], rs[v], mid + <span class="n">1</span>, r);
+    cnt[u] = cnt[ls[u]] + cnt[rs[u]];
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">kth</span>(<span class="k">int</span> u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> k) {
+    <span class="k">if</span> (l == r) <span class="k">return</span> l;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (cnt[ls[u]] &gt;= k) <span class="k">return</span> <span class="f">kth</span>(ls[u], l, mid, k);
+    <span class="k">return</span> <span class="f">kth</span>(rs[u], mid + <span class="n">1</span>, r, k - cnt[ls[u]]);
+}
+
+<span class="k">void</span> <span class="f">unite</span>(<span class="k">int</span> x, <span class="k">int</span> y, <span class="k">int</span> n) {
+    <span class="k">int</span> rx = <span class="f">find_fa</span>(x), ry = <span class="f">find_fa</span>(y);
+    <span class="k">if</span> (rx == ry) <span class="k">return</span>;
+    fa[ry] = rx;
+    rt[rx] = <span class="f">merge_tree</span>(rt[rx], rt[ry], <span class="n">1</span>, n);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> p;
+        <span class="k">cin</span> &gt;&gt; p;
+        fa[i] = i;
+        id_of[p] = i;
+        <span class="f">update</span>(rt[i], <span class="n">1</span>, n, p);
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="f">unite</span>(u, v, n);
+    }
+    <span class="k">int</span> q;
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">while</span> (q--) {
+        <span class="k">char</span> op;
+        <span class="k">int</span> x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="s">'B'</span>) {
+            <span class="f">unite</span>(x, y, n);
+        } <span class="k">else</span> {
+            <span class="k">int</span> rx = <span class="f">find_fa</span>(x);
+            <span class="k">if</span> (cnt[rt[rx]] &lt; y) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">else</span> <span class="k">cout</span> &lt;&lt; id_of[<span class="f">kth</span>(rt[rx], <span class="n">1</span>, n, y)] &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b158">关键片段拆解</div><table class="lines"><thead><tr><th id="b159">片段</th><th id="b160">作用</th></tr></thead><tbody><tr><td id="b161"><code>if (rx == ry) return;</code></td><td id="b162">修桥两端已在同一连通块时绝不能合并，否则自己合并自己会把计数翻倍！</td></tr><tr><td id="b163"><code>id_of[kth(rt[rx], 1, n, y)]</code></td><td id="b164">题目问的是岛屿原编号而非重要度排名，最后必须通过 id_of 反查。</td></tr></tbody></table><div class="box warn"><div class="t" id="b165">这题最容易错的地方</div><ul><li id="b166">漏判 rx == ry 直接调用 merge_tree(rt[rx], rt[rx])，导致连通块内所有元素计数翻倍，kth 彻底错误。</li><li id="b167">输出成了重要度排名 p 而不是岛屿编号 id_of[p]。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b168">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b169">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b170">挑战 2 · [POI 2011] ROT-Tree Rotations</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b171">洛谷 P3521</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3521" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b172">给定一棵有 n（n &lt;= 2 &times; 10<sup>5</sup>）个叶节点的二叉树，叶节点权值为 1..n 的一个排列。按前序递归输入：若读到非零数 x 则是权值为 x 的叶节点，若读到 0 则是非叶节点，紧接着递归输入其左子树和右子树。你可以任意选择若干非叶节点交换其左右子树，求前序遍历叶节点序列的最小逆序对总数。</p></div><div class="cap" id="b173">样例</div><div class="csample">输入：
+3
+0
+0
+3
+1
+2
+
+输出：
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b174">交换某个非叶节点 u 的左右子树，只会影响「一个在 u 左子树、另一个在 u 右子树」的点对的先后顺序，完全不影响各自子树内部，也不影响 u 子树与外部的相对顺序！</p><p id="b175">因此每个非叶节点可以独立贪心决策：在合并 u 的左右两棵权值线段树时，顺手算出「不交换产生的跨子树逆序对 c0」和「交换产生的跨子树逆序对 c1」，直接累加 min(c0, c1)！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b176">考虑权值线段树合并 merge(u, v) 的某层：u 代表原左子树，v 代表原右子树。</p><p id="b177">不交换时，u 的右半值域（较大值）全部排在 v 的左半值域（较小值）前面，贡献逆序对 1LL * cnt[rs[u]] * cnt[ls[v]]。</p><p id="b178">交换后 v 在前 u 在后，v 的右半值域全部排在 u 的左半值域前面，贡献逆序对 1LL * cnt[rs[v]] * cnt[ls[u]]。</p><p id="b179">在一次递归合并中用两个全局变量 c0、c1 累加所有层的跨子树逆序对，合并结束后 ans += min(c0, c1)。全过程仅需 O(n log n) 时间和空间！</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b180">参考代码</div><pre id="b181"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXNODE = <span class="n">4200005</span>;
+<span class="k">int</span> n;
+<span class="k">int</span> ls[MAXNODE], rs[MAXNODE], cnt[MAXNODE], tot = <span class="n">0</span>;
+<span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>, c0 = <span class="n">0</span>, c1 = <span class="n">0</span>;
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> &amp;u, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> p) {
+    <span class="k">if</span> (!u) u = ++tot;
+    ++cnt[u];
+    <span class="k">if</span> (l == r) <span class="k">return</span>;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (p &lt;= mid) <span class="f">update</span>(ls[u], l, mid, p);
+    <span class="k">else</span>          <span class="f">update</span>(rs[u], mid + <span class="n">1</span>, r, p);
+}
+
+<span class="k">int</span> <span class="f">merge_tree</span>(<span class="k">int</span> u, <span class="k">int</span> v, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (!u || !v) <span class="k">return</span> u | v;
+    <span class="k">if</span> (l == r) {
+        cnt[u] += cnt[v];
+        <span class="k">return</span> u;
+    }
+    c0 += <span class="n">1LL</span> * cnt[rs[u]] * cnt[ls[v]];
+    c1 += <span class="n">1LL</span> * cnt[ls[u]] * cnt[rs[v]];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    ls[u] = <span class="f">merge_tree</span>(ls[u], ls[v], l, mid);
+    rs[u] = <span class="f">merge_tree</span>(rs[u], rs[v], mid + <span class="n">1</span>, r);
+    cnt[u] = cnt[ls[u]] + cnt[rs[u]];
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">solve</span>() {
+    <span class="k">int</span> x;
+    <span class="k">cin</span> &gt;&gt; x;
+    <span class="k">if</span> (x != <span class="n">0</span>) {
+        <span class="k">int</span> rt = <span class="n">0</span>;
+        <span class="f">update</span>(rt, <span class="n">1</span>, n, x);
+        <span class="k">return</span> rt;
+    }
+    <span class="k">int</span> left_rt = <span class="f">solve</span>();
+    <span class="k">int</span> right_rt = <span class="f">solve</span>();
+    c0 = c1 = <span class="n">0</span>;
+    <span class="k">int</span> rt = <span class="f">merge_tree</span>(left_rt, right_rt, <span class="n">1</span>, n);
+    ans += <span class="k">min</span>(c0, c1);
+    <span class="k">return</span> rt;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="f">solve</span>();
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b182">关键片段拆解</div><table class="lines"><thead><tr><th id="b183">片段</th><th id="b184">作用</th></tr></thead><tbody><tr><td id="b185"><code>c0 += 1LL * cnt[rs[u]] * cnt[ls[v]];</code></td><td id="b186">必须在递归改写 ls[u]、rs[u] 之前累加跨子树贡献，且强制转 1LL 防溢出。</td></tr><tr><td id="b187"><code>c0 = c1 = 0; ... ans += min(c0, c1);</code></td><td id="b188">因为左右子树交换只影响本层跨子树点对，各非叶节点的决策完全独立，直接取较小值。</td></tr></tbody></table><div class="box warn"><div class="t" id="b189">这题最容易错的地方</div><ul><li id="b190">把 c0/c1 的累加写在了递归 merge 左右儿子之后，此时 ls[u]、rs[u] 已经被合并改写，算出的逆序对完全错乱。</li><li id="b191">忘记开 long long：最坏逆序对数可达 n*(n-1)/2 约 2 * 10^10，远超 int 范围。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b192">延伸阅读 / 参考</div><ul><li id="b193">OI Wiki · 线段树合并 / 分裂</li><li id="b194">《算法竞赛进阶指南》· 线段树进阶</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">把线段树下标从序列切向值域：用动态开点突破 10^9 空间墙，掌握势能 O(m log V) 线段树合并与分裂，并落地树上统计、并查集第 k 小与树上逆序对。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 权值线段树与动态开点：值域维度的 O(log V) 平衡树替代</a><a class="rt-i lv1" href="#b13" data-t="b13">推导 · 从值域桶到动态开点权值线段树：如何突破 10^9 值域墙</a><a class="rt-i lv1" href="#b25" data-t="b25">落地 · 用法 · 动态开点权值线段树替代普通平衡树</a><a class="rt-i lv1" href="#b41" data-t="b41">说明 · 线段树合并：多棵稀疏值域树的均摊 O(m log V) 融合</a><a class="rt-i lv1" href="#b67" data-t="b67">推导 · 线段树合并为什么不是 O(nV)，而是均摊 O(m log V)</a><a class="rt-i lv1" href="#b78" data-t="b78">落地 · 例题 · 雨天的尾巴 · 树上差分 + 线段树合并</a><a class="rt-i lv1" href="#b107" data-t="b107">说明 · 线段树分裂与节点垃圾回收：O(log V) 按值域拆树</a><a class="rt-i lv1" href="#b115" data-t="b115">落地 · 用法 · 线段树分裂（按值域切分）与节点回收</a><a class="rt-i lv2" href="#b131" data-t="b131">权值线段树与线段树合并最容易犯的 4 个错</a><a class="rt-i lv2" href="#b136" data-t="b136">自己动手复现</a><a class="rt-i lv1" href="#b139" data-t="b139">数学补给 · 动态开点空间界与线段树合并势能证明</a><a class="rt-i lv2" href="#b142" data-t="b142">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b147" data-t="b147">挑战题 · [HNOI2012] 永无乡</a><a class="rt-i lv1" href="#b170" data-t="b170">挑战 2 · [POI 2011] ROT-Tree Rotations</a><a class="rt-i lv2" href="#b192" data-t="b192">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="99.html">← 99 可并堆进阶：左偏树、斜堆与配对堆</a><a href="101.html">101 zkw 线段树、李超线段树与扫描线 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

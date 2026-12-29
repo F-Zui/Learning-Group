@@ -11,13 +11,16 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import curriculum  # noqa: E402
 PY = sys.executable
+ALL_IDS = [str(m["id"]) for m in curriculum.all_lessons()]
 
 # (脚本, 额外参数, 判定“通过”的依据)
 STAGES = [
     ("audit.py", [], "问题 0 条"),
     ("check_std.py", [], "不合格 0 /"),
-    ("check_diag.py", [str(i) for i in range(1, 61)], "不达标的节：0 /"),
+    ("check_diag.py", ALL_IDS, "不达标的节：0 /"),
     ("check_think.py", [], "有问题 0 节"),
 ]
 

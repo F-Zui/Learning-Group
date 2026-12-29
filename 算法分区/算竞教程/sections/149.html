@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>几何扫描线：三角形/圆面积并与平面最近点对进阶 · 算竞教程</title>
+<meta name="description" content="掌握斜边三角形面积并的几何扫描线（事件点 + 中位线切片）、不相交圆扫描线建树，以及严格 O(n log n) 边分治边归并的平面最近点对。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="149" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 149 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>149 · 几何扫描线：三角形/圆面积并与平面最近点对进阶</h1><div class="sub" id="b0">掌握斜边三角形面积并的几何扫描线（事件点 + 中位线切片）、不相交圆扫描线建树，以及严格 O(n log n) 边分治边归并的平面最近点对。</div><div class="meta"><span class="badge diff">提高+/省选-</span><span>预计 80 分钟</span><span>几何扫描线</span><span>面积并</span><span>平面最近点对</span></div><p id="b1">本节覆盖计算几何中的两大扫描/分治利器：前半部分把矩形扫描线推广到<b>带斜边的几何扫描线</b>（通过事件点切片与梯形中位线求三角形面积并，并在挑战题拓展到矩形加权扫描线与圆的异或并）；后半部分把<b>平面最近点对</b>推向 <code>n = 4×10⁵</code> 规模，讲清 6 点邻域上界与边分治边归并的严格 <code>O(n log n)</code> 实现。</p><div class="quote" id="b2">几何扫描线靠「事件点切片」把复杂交叠切成彼此无交叉的线性梯形带；平面最近点对靠「中线 6 点上界 + 按 y 归并」把二维距离搜索压到严格 O(n log n)。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">几何扫描线（梯形切片法）：解决斜边多边形面积并</b><span class="icover" id="b4">覆盖：几何扫描线定义 / 中位线切片 / 与矩形扫描线对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">对于边平行于坐标轴的矩形面积并，只需把所有矩形的左右边界横坐标排序，再用线段树维护 <code>y</code> 轴覆盖长度即可。但对于<b>三角形或一般多边形</b>，斜边的纵坐标随 <code>x</code> 连续线性变化，无法把 <code>y</code> 轴做静态离散化。</p><p id="b6"><b>几何扫描线</b>的做法是：把所有多边形的<b>顶点横坐标</b>与<b>所有边对的交点横坐标</b>收集起来并排序去重，记为 <code>x₀ &lt; x₁ &lt; … &lt; xₖ</code>。在任意相邻切片带 <code>[xᵢ, xᵢ₊₁]</code> 内部，没有任何两条边发生交叉，因此并集截面长度随 <code>x</code> 呈纯线性变化。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b7">精确求解 <code>n ≤ 100</code> 个三角形的面积并（无积分近似误差）：交点数 <code>M = O(n²)</code>，总时间 <code>O(M · n log n)</code>；</li><li id="b8">推广到任意简单多边形面积并、梯形面积并；若图形为不相交的圆，则可用 <code>std::set</code> 动态维护扫描线上的弧段偏序做到 <code>O(n log n)</code>；</li><li id="b9">适用边界：若三角形数量 <code>n</code> 达到上千且交点密集（<code>M ~ 10⁶</code>），切片法会超时，此时需改用格林公式分段或第 150 节的自适应辛普森积分。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b10">几何扫描线四步骨架</div><pre id="b11"><code><span class="c">// 1) 收集事件点：全部顶点 x + 全部异三角形边对交点 x，排序去重</span>
+<span class="c">// 2) 对每段 [x[i], x[i+1]] 取中位线 xm = (x[i] + x[i+1]) / 2</span>
+<span class="c">// 3) 求出每个三角形与竖线 x = xm 的纵坐标交区间 [lo, hi]</span>
+<span class="c">// 4) 对区间按左端点排序合并得总覆盖长 L，累加 L * (x[i+1] - x[i])</span></code></pre><table><thead><tr><th id="b12">核心组件</th><th id="b13">作用与复杂度</th></tr></thead><tbody><tr><td id="b14">事件点集 <code>xs</code></td><td id="b15">所有三角形顶点与边对规范交点的横坐标，大小 <code>O(n²)</code></td></tr><tr><td id="b16">中位线截面 <code>x = xm</code></td><td id="b17">避开所有顶点与交点，与每个覆盖它的三角形恰交于两条非竖直边，单带 <code>O(n)</code></td></tr><tr><td id="b18">区间合并 <code>merge</code></td><td id="b19">排序合并全部 <code>[lo, hi]</code> 计算截面并总长 <code>L</code>，单带 <code>O(n log n)</code></td></tr><tr><td id="b20">梯形面积公式</td><td id="b21">单带精确面积 <code>= (xᵢ₊₁ - xᵢ) · L</code>，无需计算左右两端点截面</td></tr></tbody></table><figure class="dia dia-rangebars"><figcaption id="b22">某切片中位线 x = xm 上 3 个三角形截得的 y 区间与合并覆盖（总长 = (6-1) + (8-7) = 6）</figcaption><div class="rangebars" style="--n:8"><div class="rb-head"><span class="rb-name">截断 y 区间</span><span class="rb-idx">1</span><span class="rb-idx">2</span><span class="rb-idx">3</span><span class="rb-idx">4</span><span class="rb-idx">5</span><span class="rb-idx">6</span><span class="rb-idx">7</span><span class="rb-idx">8</span></div><div class="rb-row"><span class="rb-name">△1 截段</span><span class="rb-bar" style="grid-column:2/6">[1, 4]</span></div><div class="rb-row"><span class="rb-name">△2 截段</span><span class="rb-bar" style="grid-column:4/8">[3, 6]</span></div><div class="rb-row"><span class="rb-name">△3 截段</span><span class="rb-bar" style="grid-column:8/10">[7, 8]</span></div><div class="rb-row"><span class="rb-name">并集覆盖</span><span class="rb-bar" style="grid-column:2/8">段1: [1,6] 长5</span></div></div><div class="dnote">实际坐标为连续实数；按左端点升序扫描即可 O(k) 合并所有重叠区间</div></figure><figure class="dia dia-compare"><figcaption id="b23">矩形线段树扫描线 vs 几何梯形扫描线</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">矩形扫描线（轴对齐）</div><ul><li id="b24">事件点只有 2n 条竖边</li><li id="b25">相邻事件间 y 区间恒定不变</li><li id="b26">离散化 + 线段树维护 O(n log n)</li></ul></div><div class="dcmp r"><div class="dcmp-h">几何梯形扫描线（含斜边）</div><ul><li id="b27">事件点含顶点与全部边对交点 O(n²)</li><li id="b28">带内 y 区间端点随 x 线性变化</li><li id="b29">取中位线区间合并，单带精准求梯形面积</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b30"><div class="tq">在几何扫描线里，为什么不能像矩形面积并那样只把三角形顶点的横坐标作为事件点，而必须把「边与边的交点」也放进事件点集？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：漏掉边与边的交点会导致切片内部出现轮廓交叉，截面长度不再是关于 x 的单一线性函数，梯形公式立刻失效。理由：若两条斜边在切片 (xᵢ, xᵢ₊₁) 内部交叉，截面并的上下轮廓在交点处发生斜率折拐，是分段线性而非线性函数，中位线高度乘以宽度不再等于真实面积。常见错路：只加入 3n 个顶点横坐标，在两三角形十字交叉样例上直接 WA。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b31">梯形中位线定理：为什么只需计算中位线截面就能得到精确面积</b><span class="dcover" id="b32">覆盖：无交叉梯形分解 / 中位线精确面积证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b33">问题：在相邻两个事件点 <code>[xL, xR]</code> 之间，多个三角形可能部分重叠形成凹凸不平的并集，为什么直接取中点 <code>xm = (xL + xR) / 2</code> 算一次区间并长度再乘 <code>(xR - xL)</code> 就能保证绝对精确？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b34">① 无交叉保证并集连通块退化为纯梯形</span></div><p id="b35">因为全部顶点与边对交点的横坐标都已经作为事件点切开，所以在开区间 <code>(xL, xR)</code> 内，任何一条三角形边都不会中途开始、结束或与另一条边相交。于是所有穿过该带的边在 <code>(xL, xR)</code> 内保持严格的上下全序关系：并集被分解为若干互不相交的连通带，每一块的上边界与下边界都是<b>单一线段</b>，也就是一个标准直角梯形（含退化为三角形的情形）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">验证：两三角形 △A={(0,0),(4,0),(2,4)} 与 △B={(2,0),(6,0),(4,4)} 的斜边交于 (3,2)。把 x=3 加入事件点后，带 [2,3] 内并集上轮廓为一条直线段，带 [3,4] 内为另一条直线段，各自都是标准梯形。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b37">② 中位线面积恒等式消除左右端点边界特判</span></div><p id="b38">对单个左右平行边长为 <code>hL</code>、<code>hR</code>，宽为 <code>Δx = xR - xL</code> 的梯形，其面积为 <code>S = (hL + hR) / 2 · Δx</code>。因为上、下边界都是 <code>x</code> 的一次函数，中位线 <code>xm = (xL + xR) / 2</code> 处的高度恰好满足 <code>h_mid = (hL + hR) / 2</code>，所以 <code>S = h_mid · Δx</code>。进一步对所有互不相交的梯形求和，<code>∑ Sⱼ = (∑ h_mid,j) · Δx</code>，恰好等于中位线上的区间并总长度乘以带宽！</p><div class="dcheck"><b>验证 / 关键</b><p id="b39">验证：不仅公式更短，而且 <code>xm</code> 严格位于 <code>(xL, xR)</code> 内部，绝不踩在任何顶点或交点上，省去了端点处「一条竖边或一个尖角同时被多条边接触」的全部特判。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b40">结论：收集全部顶点与边交点的横坐标切分平面后，每带仅需在中位线 <code>xm</code> 上做一次 <code>O(n log n)</code> 区间并即可精确求得三角形面积并。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b41"><div class="tq">如果三角形有一条边恰好是竖直的（a.x == b.x），在求中位线 x = xm 与该三角形的交区间时，跳过这条竖直边会漏掉它的面积贡献吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：完全不会漏掉，而且必须跳过竖直边。理由：竖直边所在横坐标已经作为顶点事件点把平面切开，因此任何带的中位线 xm 都严格不等于该竖直边的 x 坐标；若该三角形覆盖 xm，那么竖线 x = xm 必然严格穿过该三角形的另外两条非竖直边，恰得到一上一下两个交点构成完整纵区间。常见错路：没判断 fabs(a.x - b.x) < EPS 就强行套斜率公式，导致除零产生 NaN。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b42">几何扫描线落地：三角形面积并</b><span class="cover" id="b43">覆盖：洛谷 P4406 / 三角形面积并模板</span></div><div class="walk-req"><b>需求</b><p id="b44">例题 · [CQOI2005] 三角形面积并 · <a href="https://www.luogu.com.cn/problem/P4406" target="_blank" rel="noopener">洛谷 P4406</a> <span class="badge diff">省选/NOI-</span> —— 给出 <code>n ≤ 100</code> 个三角形的三个顶点坐标（绝对值 <code>≤ 10⁶</code>），求它们的面积并，保留 2 位小数。</p></div><div class="walk-step"><div class="ws-h" id="b45"><span class="ws-n">1</span> ① 线段求交收集全部事件横坐标</div><div class="cap" id="b46">求两线段交点横坐标</div><pre id="b47"><code><span class="k">bool</span> <span class="f">seg_inter_x</span>(P a, P b, P c, P d, <span class="k">double</span> &amp;ix) {
+    <span class="c">// 快速排斥 + 跨立实验（仅需非平行规范/端点交点）</span>
+    <span class="k">if</span> (<span class="k">max</span>(a.x, b.x) &lt; <span class="k">min</span>(c.x, d.x) - EPS || <span class="k">max</span>(c.x, d.x) &lt; <span class="k">min</span>(a.x, b.x) - EPS) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">if</span> (<span class="k">max</span>(a.y, b.y) &lt; <span class="k">min</span>(c.y, d.y) - EPS || <span class="k">max</span>(c.y, d.y) &lt; <span class="k">min</span>(a.y, b.y) - EPS) <span class="k">return</span> <span class="k">false</span>;
+    P u = b - a, v = d - c;
+    <span class="k">double</span> den = <span class="f">cross</span>(u, v);
+    <span class="k">if</span> (<span class="f">fabs</span>(den) &lt; EPS) <span class="k">return</span> <span class="k">false</span>; <span class="c">// 平行或共线，端点已作为顶点加入 xs</span>
+    <span class="k">double</span> t = <span class="f">cross</span>(c - a, v) / den;
+    <span class="k">double</span> s = <span class="f">cross</span>(c - a, u) / den;
+    <span class="k">if</span> (t &gt;= -EPS &amp;&amp; t &lt;= <span class="n">1.0</span> + EPS &amp;&amp; s &gt;= -EPS &amp;&amp; s &lt;= <span class="n">1.0</span> + EPS) {
+        ix = a.x + u.x * t;
+        <span class="k">return</span> <span class="k">true</span>;
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b48">用参数方程 <code>t, s ∈ [0, 1]</code> 一次性完成相交判定与交点横坐标计算；平行共线时两线段重合端点已在顶点集合里，直接返回 <code>false</code> 避免除零。</p></div></div><div class="walk-step"><div class="ws-h" id="b49"><span class="ws-n">2</span> ② 中位线截面区间并累加面积</div><div class="cap" id="b50">中位线截面并长度计算</div><pre id="b51"><code><span class="k">double</span> <span class="f">slice_len</span>(<span class="k">double</span> xm) {
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">double</span>&gt;&gt; segs;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">if</span> (xm &lt;= tri[i].minx + EPS || xm &gt;= tri[i].maxx - EPS) <span class="k">continue</span>;
+        <span class="k">double</span> lo = <span class="n">1e100</span>, hi = -<span class="n">1e100</span>;
+        <span class="k">for</span> (<span class="k">int</span> e = <span class="n">0</span>; e &lt; <span class="n">3</span>; e++) {
+            P a = tri[i].p[e], b = tri[i].p[(e + <span class="n">1</span>) % <span class="n">3</span>];
+            <span class="k">if</span> (<span class="f">fabs</span>(a.x - b.x) &lt; EPS) <span class="k">continue</span>;
+            <span class="k">if</span> ((a.x &lt;= xm &amp;&amp; xm &lt;= b.x) || (b.x &lt;= xm &amp;&amp; xm &lt;= a.x)) {
+                <span class="k">double</span> y = a.y + (b.y - a.y) * (xm - a.x) / (b.x - a.x);
+                lo = <span class="k">min</span>(lo, y);
+                hi = <span class="k">max</span>(hi, y);
+            }
+        }
+        <span class="k">if</span> (lo &lt; hi - EPS) segs.<span class="k">push_back</span>({lo, hi});
+    }
+    <span class="k">sort</span>(segs.<span class="k">begin</span>(), segs.<span class="k">end</span>());
+    <span class="k">double</span> total = <span class="n">0</span>, curL = -<span class="n">1e100</span>, curR = -<span class="n">1e100</span>;
+    <span class="k">for</span> (<span class="k">auto</span> &amp;[l, r] : segs) {
+        <span class="k">if</span> (l &gt; curR) { total += <span class="k">max</span>(<span class="n">0.0</span>, curR - curL); curL = l; curR = r; }
+        <span class="k">else</span> curR = <span class="k">max</span>(curR, r);
+    }
+    <span class="k">return</span> total + <span class="k">max</span>(<span class="n">0.0</span>, curR - curL);
+}</code></pre><figure class="dia dia-flow"><figcaption id="b52">三角形面积并几何扫描线执行流程</figcaption><div class="dflow"><div class="dn">读入 n 个三角形，记录各自 minx / maxx 并过滤退化三角形</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>收集 3n 个顶点 x 与全部边对交点 x</code></div><div class="dt">构建事件点集并排序去重</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>xm = (xs[i] + xs[i+1]) * 0.5</code></div><div class="dt">遍历每个切片带求中位线</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>slice_len(xm) * (xs[i+1] - xs[i])</code></div><div class="dt">区间合并求并长并累加梯形面积</div></div><div class="dar" aria-hidden="true"></div><div class="dn">输出保留两位小数的总面积</div></div></figure><div class="ws-why"><b>为什么</b><p id="b53">先用 <code>tri[i].minx / maxx</code> 快速过滤不跨过 <code>xm</code> 的三角形，常数极小。</p></div></div><div class="walk-step"><div class="ws-h" id="b54"><span class="ws-n">3</span> ③ 完整程序（C++17）</div><div class="cap" id="b55">完整可编译代码（C++17）</div><pre id="b56"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+
+<span class="k">struct</span> P {
+    <span class="k">double</span> x, y;
+    P <span class="k">operator</span>-(<span class="k">const</span> P &amp;o) <span class="k">const</span> { <span class="k">return</span> {x - o.x, y - o.y}; }
+};
+
+<span class="k">double</span> <span class="f">cross</span>(P a, P b) { <span class="k">return</span> a.x * b.y - a.y * b.x; }
+
+<span class="k">struct</span> Tri {
+    P p[<span class="n">3</span>];
+    <span class="k">double</span> minx, maxx;
+};
+
+<span class="k">bool</span> <span class="f">seg_inter_x</span>(P a, P b, P c, P d, <span class="k">double</span> &amp;ix) {
+    <span class="k">if</span> (<span class="k">max</span>(a.x, b.x) &lt; <span class="k">min</span>(c.x, d.x) - EPS || <span class="k">max</span>(c.x, d.x) &lt; <span class="k">min</span>(a.x, b.x) - EPS) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">if</span> (<span class="k">max</span>(a.y, b.y) &lt; <span class="k">min</span>(c.y, d.y) - EPS || <span class="k">max</span>(c.y, d.y) &lt; <span class="k">min</span>(a.y, b.y) - EPS) <span class="k">return</span> <span class="k">false</span>;
+    P u = b - a, v = d - c;
+    <span class="k">double</span> den = <span class="f">cross</span>(u, v);
+    <span class="k">if</span> (<span class="f">fabs</span>(den) &lt; EPS) <span class="k">return</span> <span class="k">false</span>;
+    <span class="k">double</span> t = <span class="f">cross</span>(c - a, v) / den;
+    <span class="k">double</span> s = <span class="f">cross</span>(c - a, u) / den;
+    <span class="k">if</span> (t &gt;= -EPS &amp;&amp; t &lt;= <span class="n">1.0</span> + EPS &amp;&amp; s &gt;= -EPS &amp;&amp; s &lt;= <span class="n">1.0</span> + EPS) {
+        ix = a.x + u.x * t;
+        <span class="k">return</span> <span class="k">true</span>;
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">vector</span>&lt;Tri&gt; tris;
+    <span class="k">vector</span>&lt;<span class="k">double</span>&gt; xs;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        Tri t;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">3</span>; j++) <span class="k">cin</span> &gt;&gt; t.p[j].x &gt;&gt; t.p[j].y;
+        <span class="k">if</span> (<span class="f">fabs</span>(<span class="f">cross</span>(t.p[<span class="n">1</span>] - t.p[<span class="n">0</span>], t.p[<span class="n">2</span>] - t.p[<span class="n">0</span>])) &lt; EPS) <span class="k">continue</span>;
+        t.minx = <span class="k">min</span>({t.p[<span class="n">0</span>].x, t.p[<span class="n">1</span>].x, t.p[<span class="n">2</span>].x});
+        t.maxx = <span class="k">max</span>({t.p[<span class="n">0</span>].x, t.p[<span class="n">1</span>].x, t.p[<span class="n">2</span>].x});
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">3</span>; j++) xs.<span class="k">push_back</span>(t.p[j].x);
+        tris.<span class="k">push_back</span>(t);
+    }
+    <span class="k">int</span> m = (<span class="k">int</span>)tris.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; i++) {
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; m; j++) {
+            <span class="k">if</span> (tris[i].maxx &lt; tris[j].minx - EPS || tris[j].maxx &lt; tris[i].minx - EPS) <span class="k">continue</span>;
+            <span class="k">for</span> (<span class="k">int</span> e1 = <span class="n">0</span>; e1 &lt; <span class="n">3</span>; e1++) {
+                <span class="k">for</span> (<span class="k">int</span> e2 = <span class="n">0</span>; e2 &lt; <span class="n">3</span>; e2++) {
+                    <span class="k">double</span> ix;
+                    <span class="k">if</span> (<span class="f">seg_inter_x</span>(tris[i].p[e1], tris[i].p[(e1 + <span class="n">1</span>) % <span class="n">3</span>],
+                                    tris[j].p[e2], tris[j].p[(e2 + <span class="n">1</span>) % <span class="n">3</span>], ix)) {
+                        xs.<span class="k">push_back</span>(ix);
+                    }
+                }
+            }
+        }
+    }
+    <span class="k">sort</span>(xs.<span class="k">begin</span>(), xs.<span class="k">end</span>());
+    <span class="k">vector</span>&lt;<span class="k">double</span>&gt; ux;
+    <span class="k">for</span> (<span class="k">double</span> x : xs) {
+        <span class="k">if</span> (ux.<span class="k">empty</span>() || x - ux.<span class="f">back</span>() &gt; EPS) ux.<span class="k">push_back</span>(x);
+    }
+    <span class="k">double</span> ans = <span class="n">0</span>;
+    <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">double</span>&gt;&gt; segs;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k + <span class="n">1</span> &lt; (<span class="k">int</span>)ux.<span class="k">size</span>(); k++) {
+        <span class="k">double</span> dx = ux[k + <span class="n">1</span>] - ux[k];
+        <span class="k">if</span> (dx &lt;= EPS) <span class="k">continue</span>;
+        <span class="k">double</span> xm = (ux[k] + ux[k + <span class="n">1</span>]) * <span class="n">0.5</span>;
+        segs.<span class="f">clear</span>();
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;t : tris) {
+            <span class="k">if</span> (xm &lt;= t.minx + EPS || xm &gt;= t.maxx - EPS) <span class="k">continue</span>;
+            <span class="k">double</span> lo = <span class="n">1e100</span>, hi = -<span class="n">1e100</span>;
+            <span class="k">for</span> (<span class="k">int</span> e = <span class="n">0</span>; e &lt; <span class="n">3</span>; e++) {
+                P a = t.p[e], b = t.p[(e + <span class="n">1</span>) % <span class="n">3</span>];
+                <span class="k">if</span> (<span class="f">fabs</span>(a.x - b.x) &lt; EPS) <span class="k">continue</span>;
+                <span class="k">if</span> ((a.x &lt;= xm &amp;&amp; xm &lt;= b.x) || (b.x &lt;= xm &amp;&amp; xm &lt;= a.x)) {
+                    <span class="k">double</span> y = a.y + (b.y - a.y) * (xm - a.x) / (b.x - a.x);
+                    lo = <span class="k">min</span>(lo, y);
+                    hi = <span class="k">max</span>(hi, y);
+                }
+            }
+            <span class="k">if</span> (lo &lt; hi - EPS) segs.<span class="k">push_back</span>({lo, hi});
+        }
+        <span class="k">sort</span>(segs.<span class="k">begin</span>(), segs.<span class="k">end</span>());
+        <span class="k">double</span> len = <span class="n">0</span>, curL = -<span class="n">1e100</span>, curR = -<span class="n">1e100</span>;
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;s : segs) {
+            <span class="k">if</span> (s.<span class="k">first</span> &gt; curR) {
+                len += <span class="k">max</span>(<span class="n">0.0</span>, curR - curL);
+                curL = s.<span class="k">first</span>;
+                curR = s.<span class="k">second</span>;
+            } <span class="k">else</span> {
+                curR = <span class="k">max</span>(curR, s.<span class="k">second</span>);
+            }
+        }
+        len += <span class="k">max</span>(<span class="n">0.0</span>, curR - curL);
+        ans += len * dx;
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b57">对 <code>n ≤ 100</code>，去重后事件点至多约几万个，但每对三角形交点先用 <code>minx/maxx</code> 外包围盒剪枝，实测几十毫秒内即可精确通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b58">竞赛用法：<code>n ≤ 100~200</code> 的三角形/梯形面积并首选本模板（解析精确，不担心辛普森积分漏尖角）；注意去重 <code>xs</code> 时不能用精确 <code>==</code> 而要用 <code>x - ux.back() &gt; EPS</code>。</p><div class="tags" id="b59"><span>模型：几何扫描线</span> <span>O(n³ log n)</span> <span>坑：事件点浮点去重</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b60"><div class="tq">在排序去重事件点 xs 时，如果直接调用 STL 的 std::unique(xs.begin(), xs.end()) 会有什么隐患？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会产生大量宽度约 1e-15 的伪切片带，既拖慢速度又可能因 xm 落在数值误差区产生错误截断。理由：同一交点由不同浮点运算算出时可能相差 1e-13，std::unique 按严格相等判定不会把它们合并，从而制造极窄缝隙。常见错路：套用整数离散化习惯直接 unique，导致极端重叠数据常数翻倍甚至 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b61">平面最近点对进阶：边分治边按 y 归并达到严格 O(n log n)</b><span class="icover" id="b62">覆盖：平面最近点对 / 边分治边归并骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b63">给定平面上 <code>n ≤ 4×10⁵</code> 个整点，求距离最近的两点距离平方 <code>D²</code>。朴素暴力 <code>O(n²)</code> 无法通过；标准分治法按 <code>x</code> 坐标二分为左右两半递归求解，再合并跨中线带状区域的点对。</p><p id="b64">进阶考点在于：很多教材写法在每层合并时对带内点重新 <code>std::sort</code> 按 <code>y</code> 排序，导致总复杂度变成 <code>O(n log² n)</code>，在 <code>n = 4×10⁵</code> 且全共线/极密数据时容易卡常超时；必须在分治回溯时<b>顺手做线性归并排序（按 y 升序）</b>，把复杂度严格压到 <code>O(n log n)</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b65">求 <code>n ≤ 4×10⁵</code> 个平面整点的最近点对距离平方：严格时间 <code>O(n log n)</code>，空间 <code>O(n)</code>；</li><li id="b66">全程使用 <code>long long</code> 平方距离比较，零浮点精度误差；</li><li id="b67">适用边界：若需要支持动态插点求最近邻或高维空间最近点，需改用第 110 节的 KD-Tree 或网格哈希。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b68">严格 O(n log n) 边分治边归并骨架</div><pre id="b69"><code><span class="c">// 递归契约：solve(l, r) 返回 [l, r] 内最小距离平方，并使 p[l..r] 按 y 升序排列</span>
+<span class="k">long</span> <span class="k">long</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (r - l &lt;= <span class="n">1</span>) { <span class="c">/* 1~2 点直接特判并按 y 排好序 */</span> }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> mid_x = p[mid].x; <span class="c">// 务必在递归打乱顺序前记下中线 x！</span>
+    <span class="k">long</span> <span class="k">long</span> d2 = <span class="k">min</span>(<span class="f">solve</span>(l, mid), <span class="f">solve</span>(mid + <span class="n">1</span>, r));
+    <span class="c">// 1) 双指针线性归并 p[l..mid] 与 p[mid+1..r] 按 y 升序 -&gt; 严格 O(r - l)</span>
+    <span class="c">// 2) 筛出满足 (p[i].x - mid_x)^2 &lt; d2 的带状点集 strip</span>
+    <span class="c">// 3) 对 strip[i] 向后扫描 strip[j]，当 (dy)^2 &gt;= d2 立即 break（至多检查 6 个点）</span>
+}</code></pre><table><thead><tr><th id="b70">关键细节</th><th id="b71">作用与注意事项</th></tr></thead><tbody><tr><td id="b72"><code>mid_x = p[mid].x</code></td><td id="b73">必须在左右递归调用<b>之前</b>保存，因为递归后会把区间改成按 <code>y</code> 排序</td></tr><tr><td id="b74">线性归并 <code>tmp[]</code></td><td id="b75">用全局复用缓冲区按 <code>y</code> 归并，取代 <code>std::sort</code> 消除一个 <code>log n</code></td></tr><tr><td id="b76"><code>dy * dy &gt;= d2</code> 剪枝</td><td id="b77">带内点已按 <code>y</code> 有序，纵距平方一超标立刻 <code>break</code>，内层均摊 <code>O(1)</code></td></tr></tbody></table></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b78">平面最近点对两个核心证明：6 点上界与归并去 log</b><span class="dcover" id="b79">覆盖：抽屉原理 6 点上界 / 严格 O(n log n) 证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b80">问题：合并阶段为什么只看横距小于 <code>d</code> 的带状点、对每个点向后枚举至多 6 个点就必然终止，且为什么把 <code>sort</code> 换成归并能省掉一个 <code>log n</code>？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b81">① 6 点上界（抽屉原理）</span></div><p id="b82">设左右两半求得的最小距离为 <code>d = √d2</code>。跨中线的更优解两端点必满足 <code>|x - mid_x| &lt; d</code> 且 <code>|y₁ - y₂| &lt; d</code>。固定带中一点 <code>P = (x₀, y₀)</code>，只看 <code>y ∈ [y₀, y₀ + d)</code> 且 <code>x ∈ (mid_x - d, mid_x + d)</code> 的 <code>2d × d</code> 矩形区域。将其按列 4 等分（或左右各分 3 格共 6 个 <code>(2d/3) × (d/2)</code> 矩形，更好记的是左右各划为 4 个 <code>(d/2) × (d/2)</code> 正方形共 8 格——其实每侧 3 个 <code>(d/2) × (2d/3)</code> 格对角线长 <code>√((d/2)² + (2d/3)²) = (5/6)d &lt; d</code>）。由于同侧任意两点距离 <code>≥ d</code>，每个小格内至多落入 <b>1 个点</b>！去掉 <code>P</code> 自身，上方满足 <code>dy &lt; d</code> 的点绝对不超过 6 个（宽估也不超过 7 个）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b83">验证：无论总点数 <code>n</code> 是 100 还是 4×10⁵，内层循环对每个 <code>strip[i]</code> 执行次数都被常数 6 死死封顶。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b84">② 主定理收口严格 O(n log n)</span></div><p id="b85">递归前先按 <code>x</code> 排一次序耗时 <code>O(n log n)</code>。进入 <code>solve(l, r)</code> 后，归并排序左右子数组耗时 <code>O(len)</code>，提取带状点集 <code>O(len)</code>，每点向后最多看 6 次仍为 <code>O(len)</code>。递推式满足 <code>T(n) = 2T(n/2) + O(n)</code>，由主定理得严格 <code>T(n) = O(n log n)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b86">验证：对比在每层对 <code>strip</code> 调用 <code>sort</code> 的 <code>T(n) = 2T(n/2) + O(n log n) = O(n log² n)</code>，<code>n = 4×10⁵</code> 时归并版减少约 18 倍比较次数。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b87">结论：先按 <code>x</code> 排序，分治回溯时线性按 <code>y</code> 归并，再在 <code>2d</code> 宽带状区域内利用 <code>dy² &lt; d2</code> 提前 <code>break</code>，严格 <code>O(n log n)</code> 零精度误差。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b88">用法 · 平面最近点对（加强加强版）</b><span class="cover" id="b89">覆盖：平面最近点对 / 洛谷 P7883</span></div><div class="walk-req"><b>需求</b><p id="b90">对应题目：<a href="https://www.luogu.com.cn/problem/P7883" target="_blank" rel="noopener">洛谷 P7883 平面最近点对（加强加强版）</a> <span class="badge diff">提高+/省选-</span> —— 给出平面上 <code>n ≤ 4×10⁵</code> 个整点（<code>|xᵢ|, |yᵢ| ≤ 10⁷</code>），输出最近两点的欧氏距离的平方 <code>D²</code>（精确整数）。</p></div><div class="walk-step"><div class="ws-h" id="b91"><span class="ws-n">1</span> ① 边分治边归并核心函数</div><div class="cap" id="b92">严格 O(n log n) 归并分治</div><pre id="b93"><code><span class="k">long</span> <span class="k">long</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt;= r) <span class="k">return</span> INF;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> mid_x = p[mid].x; <span class="c">// 必须在递归修改 p[l..r] 的顺序前保存！</span>
+    <span class="k">long</span> <span class="k">long</span> d2 = <span class="k">min</span>(<span class="f">solve</span>(l, mid), <span class="f">solve</span>(mid + <span class="n">1</span>, r));
+    <span class="c">// 按 y 线性归并 p[l..mid] 与 p[mid+1..r]</span>
+    <span class="k">int</span> i = l, j = mid + <span class="n">1</span>, k = l;
+    <span class="k">while</span> (i &lt;= mid &amp;&amp; j &lt;= r) tmp[k++] = (p[i].y &lt; p[j].y) ? p[i++] : p[j++];
+    <span class="k">while</span> (i &lt;= mid) tmp[k++] = p[i++];
+    <span class="k">while</span> (j &lt;= r) tmp[k++] = p[j++];
+    <span class="k">for</span> (<span class="k">int</span> t = l; t &lt;= r; t++) p[t] = tmp[t];
+
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> t = l; t &lt;= r; t++) {
+        <span class="k">long</span> <span class="k">long</span> dx = p[t].x - mid_x;
+        <span class="k">if</span> (dx * dx &lt; d2) strip[cnt++] = p[t];
+    }
+    <span class="k">for</span> (<span class="k">int</span> a = <span class="n">0</span>; a &lt; cnt; a++) {
+        <span class="k">for</span> (<span class="k">int</span> b = a + <span class="n">1</span>; b &lt; cnt; b++) {
+            <span class="k">long</span> <span class="k">long</span> dy = strip[b].y - strip[a].y;
+            <span class="k">if</span> (dy * dy &gt;= d2) <span class="k">break</span>;
+            d2 = <span class="k">min</span>(d2, <span class="f">dist2</span>(strip[a], strip[b]));
+        }
+    }
+    <span class="k">return</span> d2;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b94">注意判定 <code>dx * dx &lt; d2</code> 与 <code>dy * dy &gt;= d2</code> 全程用 <code>long long</code> 平方比较，不需要开根号，既快又无精度问题；若出现重合点，<code>d2</code> 变成 0 后所有 <code>dx * dx &lt; 0</code> 恒假，立即秒退。</p></div></div><div class="walk-step"><div class="ws-h" id="b95"><span class="ws-n">2</span> ② 完整程序（C++17）</div><div class="cap" id="b96">完整可编译代码（C++17）</div><pre id="b97"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">62</span>);
+
+<span class="k">struct</span> P { <span class="k">long</span> <span class="k">long</span> x, y; };
+
+<span class="k">inline</span> <span class="k">long</span> <span class="k">long</span> <span class="f">dist2</span>(<span class="k">const</span> P &amp;a, <span class="k">const</span> P &amp;b) {
+    <span class="k">long</span> <span class="k">long</span> dx = a.x - b.x, dy = a.y - b.y;
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+
+<span class="k">vector</span>&lt;P&gt; p, tmp, strip;
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">solve</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt;= r) <span class="k">return</span> INF;
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">long</span> <span class="k">long</span> mid_x = p[mid].x;
+    <span class="k">long</span> <span class="k">long</span> d2 = <span class="k">min</span>(<span class="f">solve</span>(l, mid), <span class="f">solve</span>(mid + <span class="n">1</span>, r));
+
+    <span class="k">int</span> i = l, j = mid + <span class="n">1</span>, k = l;
+    <span class="k">while</span> (i &lt;= mid &amp;&amp; j &lt;= r) tmp[k++] = (p[i].y &lt; p[j].y) ? p[i++] : p[j++];
+    <span class="k">while</span> (i &lt;= mid) tmp[k++] = p[i++];
+    <span class="k">while</span> (j &lt;= r) tmp[k++] = p[j++];
+    <span class="k">for</span> (<span class="k">int</span> t = l; t &lt;= r; t++) p[t] = tmp[t];
+
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> t = l; t &lt;= r; t++) {
+        <span class="k">long</span> <span class="k">long</span> dx = p[t].x - mid_x;
+        <span class="k">if</span> (dx * dx &lt; d2) strip[cnt++] = p[t];
+    }
+    <span class="k">for</span> (<span class="k">int</span> a = <span class="n">0</span>; a &lt; cnt; a++) {
+        <span class="k">for</span> (<span class="k">int</span> b = a + <span class="n">1</span>; b &lt; cnt; b++) {
+            <span class="k">long</span> <span class="k">long</span> dy = strip[b].y - strip[a].y;
+            <span class="k">if</span> (dy * dy &gt;= d2) <span class="k">break</span>;
+            d2 = <span class="k">min</span>(d2, <span class="f">dist2</span>(strip[a], strip[b]));
+        }
+    }
+    <span class="k">return</span> d2;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    p.<span class="f">resize</span>(n);
+    tmp.<span class="f">resize</span>(n);
+    strip.<span class="f">resize</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) <span class="k">cin</span> &gt;&gt; p[i].x &gt;&gt; p[i].y;
+    <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), [](<span class="k">const</span> P &amp;a, <span class="k">const</span> P &amp;b) {
+        <span class="k">return</span> a.x != b.x ? a.x &lt; b.x : a.y &lt; b.y;
+    });
+    <span class="k">cout</span> &lt;&lt; <span class="f">solve</span>(<span class="n">0</span>, n - <span class="n">1</span>) &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b98">全局预分配 <code>tmp</code> 和 <code>strip</code> 避免递归内反复堆内存申请；总时间 <code>O(n log n)</code>，<code>4×10⁵</code> 点约 0.15 秒即可通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b99">竞赛用法：求平面最近点对一律用「归并保 y 有序 + 全局缓冲数组 + 平方距离比较」三件套，抗卡常且避免浮点误差。</p><div class="tags" id="b100"><span>模型：分治最近点对</span> <span>O(n log n)</span> <span>坑：递归前记 mid_x</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b101"><div class="tq">如果把 long long mid_x = p[mid].x 错写到两次递归调用 solve(l, mid) 和 solve(mid + 1, r) 的后面，会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：答案会随机 WA 或在特定数据上漏掉跨中线的最近点对。理由：solve(l, mid) 会把 p[l..mid] 从按 x 升序重排成按 y 升序，递归回来后 p[mid] 已经变成左半区纵坐标最大的点，它的横坐标不再是左右分界线，导致带状区域选错位置。常见错路：只检查合并逻辑没注意到递归已经就地修改了 p[mid]。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b102">几何扫描线与最近点对最容易犯的 4 个错</div><p id="b103"><b>错 1（几何扫描线漏加边交点）：</b>只放顶点横坐标，两斜边在带内交叉导致中位线公式失真；必须枚举所有异三角形边对求规范交点。</p><p id="b104"><b>错 2（最近点对把 mid_x 放在递归之后取）：</b>递归把子数组改成按 <code>y</code> 排序，之后取的 <code>p[mid].x</code> 已不是分界线。</p><p id="b105"><b>错 3（最近点对在每层递归内 new vector 或 sort）：</b><code>n = 4×10⁵</code> 时既增加 <code>log n</code> 复杂度又触发大量堆分配，极易 TLE。</p><p id="b106"><b>错 4（矩形扫描线同 x 事件顺序颠倒）：</b>开区间边界的矩形覆盖（如 P1502 边界不算），同横坐标处必须先处理减量事件（移出）再处理增量事件（进入）。</p></div><div class="reproduce"><div class="rt" id="b107">自己动手复现</div><p id="b108">独立默写三角形面积并（事件点 + 中位线区间合并）与平面最近点对（边分治边归并），分别用 2D 网格采样 / O(n²) 暴力对拍 500 组。</p><p id="b109">在 P7883 中把全部点放在同一竖直线上（x 全相同，y 随机），检验你的分治归并是否依然保持 O(n log n) 不退化。</p></div><div class="mathcard"><div class="mt" id="b110">数学补给 · 数学补给：事件点上界与 6 点抽屉证明细节</div><p id="b111"><b>三角形面积并复杂度</b>：<code>n</code> 个三角形共 <code>3n</code> 条边，两两相交最多产生 <code>C(3n, 2) = O(n²)</code> 个事件点；实际上若任意两个三角形最多产生 6 个交点，<code>n = 100</code> 时交点上限不超过 <code>3×10⁴</code>，配合外包围盒剪枝往往只有数千切片带。</p><p id="b112"><b>最近点对抽屉覆盖验证</b>：矩形 <code>[mid_x - d, mid_x + d] × [y₀, y₀ + d]</code> 沿中线分为左右两块 <code>d × d</code>，每块纵切 2 等分、横切 3 等分得 6 个 <code>(d/2) × (d/3)</code> 小格（或直接 2×2 共 4 格，对角线 <code>(√2/2)d ≈ 0.707d &lt; d</code>）。因此左右两块合计至多容纳 <code>4 + 4 = 8</code> 个点，扣除点 <code>P</code> 本身至多 7 个，更精细的圆堆积界为 6 个。</p></div><div class="box tip"><div class="t" id="b113">自测：能全部回答再进下一节</div><ul><li id="b114">能解释为何几何扫描线要加入全部边对交点，并推导出中位线高度乘带宽等于梯形面积。</li><li id="b115">能独立写出边分治边按 y 归并的严格 O(n log n) 平面最近点对代码，且记得在递归前保存 mid_x。</li><li id="b116">能区分矩形轴对齐扫描线（线段树）、三角形几何扫描线（中位线切片）与圆扫描线（set 维护上下弧偏序）的适用场景。</li></ul></div><div class="challenge"><div class="ct" id="b117">挑战题 · 窗口的星星</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b118">洛谷 P1502</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P1502" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b119">多组数据（<code>T ≤ 10</code>）：平面上有 <code>n ≤ 10⁴</code> 颗星星 <code>(xᵢ, yᵢ)</code> 亮度为 <code>lᵢ</code>。有一个边平行于坐标轴的 <code>W × H</code> 矩形窗口（<b>窗口边界上的星星不算</b>），求窗口内星星亮度总和的最大值。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b120">反过来想：固定一颗星星 (x, y)，把窗口右上角 (X, Y) 放在什么矩形区域内，这颗星星会严格落在窗口内部？</p><p id="b121">把每颗星星转化成一个带权矩形，问题就变成了经典的「矩形加权扫描线 + 线段树求全局最大值」！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b122">若窗口表示为 (X - W, X) × (Y - H, Y)（边界不算），则整点 (x, y) 严格在窗口内等价于 x < X < x + W 且 y < Y < y + H；因为可微调 0.5，对所有整点这等价于闭矩形 [x, x + W - 1] × [y, y + H - 1]（当 W=0 或 H=0 时答案为 0）。</p><p id="b123">对每颗星星生成两条竖直扫描事件：在 x 处对 y 区间 [y, y + H - 1] 加 +l，在 x + W 处减 -l；将所有 y 与 y + H - 1 离散化。</p><p id="b124">按事件 x 升序排序（同 x 时先处理减量 -l 再处理增量 +l），用带懒标记的线段树维护区间加与全局最大值，每处理完一个事件更新答案。总时间 O(n log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b125">参考代码</div><pre id="b126"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Event {
+    <span class="k">long</span> <span class="k">long</span> x, y1, y2, w;
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Event &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (x != o.x) <span class="k">return</span> x &lt; o.x;
+        <span class="k">return</span> w &lt; o.w; <span class="c">// 同 x 先减后加，保证开边界不相交</span>
+    }
+};
+
+<span class="k">struct</span> SegTree {
+    <span class="k">int</span> n;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; mx, tag;
+    <span class="f">SegTree</span>(<span class="k">int</span> n) : <span class="f">n</span>(n), <span class="f">mx</span>(<span class="n">4</span> * n + <span class="n">5</span>, <span class="n">0</span>), <span class="f">tag</span>(<span class="n">4</span> * n + <span class="n">5</span>, <span class="n">0</span>) {}
+    <span class="k">void</span> <span class="f">apply</span>(<span class="k">int</span> p, <span class="k">long</span> <span class="k">long</span> v) { mx[p] += v; tag[p] += v; }
+    <span class="k">void</span> <span class="f">push</span>(<span class="k">int</span> p) {
+        <span class="k">if</span> (tag[p]) {
+            <span class="f">apply</span>(p &lt;&lt; <span class="n">1</span>, tag[p]);
+            <span class="f">apply</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, tag[p]);
+            tag[p] = <span class="n">0</span>;
+        }
+    }
+    <span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> p, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr, <span class="k">long</span> <span class="k">long</span> v) {
+        <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) { <span class="f">apply</span>(p, v); <span class="k">return</span>; }
+        <span class="f">push</span>(p);
+        <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+        <span class="k">if</span> (ql &lt;= mid) <span class="f">update</span>(p &lt;&lt; <span class="n">1</span>, l, mid, ql, qr, v);
+        <span class="k">if</span> (qr &gt; mid) <span class="f">update</span>(p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr, v);
+        mx[p] = <span class="k">max</span>(mx[p &lt;&lt; <span class="n">1</span>], mx[p &lt;&lt; <span class="n">1</span> | <span class="n">1</span>]);
+    }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">long</span> <span class="k">long</span> W, H;
+        <span class="k">cin</span> &gt;&gt; n &gt;&gt; W &gt;&gt; H;
+        <span class="k">vector</span>&lt;Event&gt; ev;
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; ys;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+            <span class="k">long</span> <span class="k">long</span> x, y, l;
+            <span class="k">cin</span> &gt;&gt; x &gt;&gt; y &gt;&gt; l;
+            <span class="k">if</span> (W &lt;= <span class="n">0</span> || H &lt;= <span class="n">0</span>) <span class="k">continue</span>;
+            ev.<span class="k">push_back</span>({x, y, y + H - <span class="n">1</span>, l});
+            ev.<span class="k">push_back</span>({x + W, y, y + H - <span class="n">1</span>, -l});
+            ys.<span class="k">push_back</span>(y);
+            ys.<span class="k">push_back</span>(y + H - <span class="n">1</span>);
+        }
+        <span class="k">if</span> (ev.<span class="k">empty</span>()) { <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">"\n"</span>; <span class="k">continue</span>; }
+        <span class="k">sort</span>(ys.<span class="k">begin</span>(), ys.<span class="k">end</span>());
+        ys.<span class="f">erase</span>(<span class="k">unique</span>(ys.<span class="k">begin</span>(), ys.<span class="k">end</span>()), ys.<span class="k">end</span>());
+        <span class="k">sort</span>(ev.<span class="k">begin</span>(), ev.<span class="k">end</span>());
+        <span class="k">int</span> m = (<span class="k">int</span>)ys.<span class="k">size</span>();
+        SegTree <span class="f">st</span>(m);
+        <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;e : ev) {
+            <span class="k">int</span> l = (<span class="k">int</span>)(<span class="k">lower_bound</span>(ys.<span class="k">begin</span>(), ys.<span class="k">end</span>(), e.y1) - ys.<span class="k">begin</span>()) + <span class="n">1</span>;
+            <span class="k">int</span> r = (<span class="k">int</span>)(<span class="k">lower_bound</span>(ys.<span class="k">begin</span>(), ys.<span class="k">end</span>(), e.y2) - ys.<span class="k">begin</span>()) + <span class="n">1</span>;
+            st.<span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, m, l, r, e.w);
+            ans = <span class="k">max</span>(ans, st.mx[<span class="n">1</span>]);
+        }
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b127">关键片段拆解</div><table class="lines"><thead><tr><th id="b128">片段</th><th id="b129">作用</th></tr></thead><tbody><tr><td id="b130"><code>ev.push_back({x, y, y + H - 1, l});</code></td><td id="b131">整点边界不计入，等价于闭区间 [y, y + H - 1] 与半开区间 [x, x + W)</td></tr><tr><td id="b132"><code>return w &lt; o.w;</code></td><td id="b133">同一横坐标 x 处先执行 -l 再执行 +l，防止相距恰为 W 的两颗星被误算在同一个窗口内</td></tr><tr><td id="b134"><code>st.update(1, 1, m, l, r, e.w);</code></td><td id="b135">线段树维护离散化后的 y 轴区间加与全局最大亮度</td></tr></tbody></table><div class="box warn"><div class="t" id="b136">这题最容易错的地方</div><ul><li id="b137">忘记使用 long long 存坐标（x + W 可能超过 32 位 int 上限）与亮度总和。</li><li id="b138">把区间写成 [y, y + H] 或把同 x 事件排序写成先加后减，导致边界上的星星被错算进去。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b139">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b140">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b141">挑战 2 · [JLOI2016] 圆的异或并</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b142">洛谷 P3268</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3268" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b143">平面上有 <code>n ≤ 2×10⁵</code> 个圆（整点圆心、整半径），保证任意两圆<b>互不相交</b>（只可能相离或严格包含）。定义「异或并」为被奇数个圆覆盖的区域，求异或并总面积除以 <code>π</code> 的精确整数值。</p></div><div class="cap" id="b144">样例</div><div class="csample">输入：
+2
+0 0 2
+0 0 1
+
+输出：
+3</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b145">两圆不相交意味着所有圆按包含关系构成一棵森林：奇数层圆加 +r²，偶数层圆减 -r²！</p><p id="b146">用扫描线从左到右扫描每个圆的左右端点，在 std::set 里动态维护当前被扫描线切到的上下半圆弧，查询新圆紧邻上方的那条弧就能 O(log n) 确定它的嵌套奇偶层！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b147">把每个圆 i 拆成上下两段半圆弧 (i, +1) 与 (i, -1)，分别在左端点 xᵢ - rᵢ 触发插入事件、右端点 xᵢ + rᵢ 触发删除事件。</p><p id="b148">用全局变量 cur_x 记录当前扫描线横坐标，在 std::set 中按当前 y(cur_x) 排序维护所有活跃半圆弧（因为圆两两不相交，任意两段活跃弧的相对上下顺序在共存期间永不反转！）。</p><p id="b149">插入圆 i 时，查找 set 中在 (i, +1) 紧邻上方的弧 it：若 it 不存在则 i 在第 1 层（奇，符号 +1）；若 it 是某圆 p 的上半弧，则 i 直接被 p 包含，sign[i] = -sign[p]；若 it 是某圆 q 的下半弧，则 i 与 q 同父同层，sign[i] = sign[q]。总时间 O(n log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b150">参考代码</div><pre id="b151"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">double</span> EPS = <span class="n">1e</span>-<span class="n">9</span>;
+
+<span class="k">struct</span> Cir { <span class="k">long</span> <span class="k">long</span> x, y, r; };
+<span class="k">vector</span>&lt;Cir&gt; c;
+<span class="k">double</span> cur_x;
+
+<span class="k">struct</span> Arc {
+    <span class="k">int</span> id, dir; <span class="c">// dir = +1 上半弧, -1 下半弧</span>
+    <span class="k">double</span> <span class="f">eval_y</span>() <span class="k">const</span> {
+        <span class="k">double</span> dx = cur_x - (<span class="k">double</span>)c[id].x;
+        <span class="k">double</span> rad = (<span class="k">double</span>)c[id].r;
+        <span class="k">double</span> dy = <span class="k">sqrt</span>(<span class="k">max</span>(<span class="n">0.0</span>, rad * rad - dx * dx));
+        <span class="k">return</span> (<span class="k">double</span>)c[id].y + dir * dy;
+    }
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Arc &amp;o) <span class="k">const</span> {
+        <span class="k">double</span> y1 = <span class="f">eval_y</span>(), y2 = o.<span class="f">eval_y</span>();
+        <span class="k">if</span> (<span class="f">fabs</span>(y1 - y2) &gt; EPS) <span class="k">return</span> y1 &lt; y2;
+        <span class="k">if</span> (id != o.id) <span class="k">return</span> id &lt; o.id;
+        <span class="k">return</span> dir &lt; o.dir;
+    }
+};
+
+<span class="k">struct</span> Event {
+    <span class="k">long</span> <span class="k">long</span> x;
+    <span class="k">int</span> id, type; <span class="c">// +1 插入, -1 删除</span>
+    <span class="k">bool</span> <span class="k">operator</span>&lt;(<span class="k">const</span> Event &amp;o) <span class="k">const</span> {
+        <span class="k">if</span> (x != o.x) <span class="k">return</span> x &lt; o.x;
+        <span class="k">return</span> type &lt; o.type; <span class="c">// 若有极近端点先删后插</span>
+    }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    c.<span class="f">resize</span>(n);
+    <span class="k">vector</span>&lt;Event&gt; ev;
+    ev.<span class="f">reserve</span>(<span class="n">2</span> * n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; i++) {
+        <span class="k">cin</span> &gt;&gt; c[i].x &gt;&gt; c[i].y &gt;&gt; c[i].r;
+        ev.<span class="k">push_back</span>({c[i].x - c[i].r, i, <span class="n">1</span>});
+        ev.<span class="k">push_back</span>({c[i].x + c[i].r, i, -<span class="n">1</span>});
+    }
+    <span class="k">sort</span>(ev.<span class="k">begin</span>(), ev.<span class="k">end</span>());
+
+    <span class="k">set</span>&lt;Arc&gt; s;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">sgn</span>(n, <span class="n">0</span>);
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span> &amp;e : ev) {
+        cur_x = (<span class="k">double</span>)e.x;
+        <span class="k">if</span> (e.type == <span class="n">1</span>) {
+            <span class="k">auto</span> it = s.<span class="k">upper_bound</span>({e.id, <span class="n">1</span>});
+            <span class="k">if</span> (it == s.<span class="k">end</span>()) sgn[e.id] = <span class="n">1</span>;
+            <span class="k">else</span> <span class="k">if</span> (it-&gt;dir == <span class="n">1</span>) sgn[e.id] = -sgn[it-&gt;id]; <span class="c">// 紧邻上方是外层圆的上半弧</span>
+            <span class="k">else</span> sgn[e.id] = sgn[it-&gt;id];                    <span class="c">// 紧邻上方是兄弟圆的下半弧</span>
+            ans += <span class="n">1LL</span> * sgn[e.id] * c[e.id].r * c[e.id].r;
+            s.<span class="f">insert</span>({e.id, -<span class="n">1</span>});
+            s.<span class="f">insert</span>({e.id, <span class="n">1</span>});
+        } <span class="k">else</span> {
+            s.<span class="f">erase</span>({e.id, -<span class="n">1</span>});
+            s.<span class="f">erase</span>({e.id, <span class="n">1</span>});
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">"\n"</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b152">关键片段拆解</div><table class="lines"><thead><tr><th id="b153">片段</th><th id="b154">作用</th></tr></thead><tbody><tr><td id="b155"><code>double dy = sqrt(max(0.0, rad * rad - dx * dx));</code></td><td id="b156">在端点处 rad² - dx² 可能因浮点误差出现 -1e-12，必须与 0 取 max 防止 NaN</td></tr><tr><td id="b157"><code>if (it-&gt;dir == 1) sgn[e.id] = -sgn[it-&gt;id];</code></td><td id="b158">上方紧邻弧为上半弧说明位于该圆内部，奇偶性取反；为下半弧说明是同层兄弟，奇偶性相同</td></tr><tr><td id="b159"><code>ans += 1LL * sgn[e.id] * c[e.id].r * c[e.id].r;</code></td><td id="b160">面积除以 π 恰好等于 ±r²，全程 64 位整数累加零精度误差</td></tr></tbody></table><div class="box warn"><div class="t" id="b161">这题最容易错的地方</div><ul><li id="b162">忘记保证 rad² - dx² >= 0，在圆的左右切点处 sqrt(-0.0) 出现 NaN 导致 std::set 破坏红黑树有序性而 RE/WA。</li><li id="b163">Arc::operator< 在 y1 与 y2 相等时必须继续比较 (id, dir)，否则同一个圆的上下两半弧在左端点重合会被 set 误判为相等元素而插入失败！</li></ul></div></div></details></div><div class="box info"><div class="t" id="b164">延伸阅读 / 参考</div><ul><li id="b165">OI Wiki：扫描线与平面最近点对</li><li id="b166">《算法竞赛进阶指南》扫描线章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握斜边三角形面积并的几何扫描线（事件点 + 中位线切片）、不相交圆扫描线建树，以及严格 O(n log n) 边分治边归并的平面最近点对。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 几何扫描线（梯形切片法）：解决斜边多边形面积并</a><a class="rt-i lv1" href="#b31" data-t="b31">推导 · 梯形中位线定理：为什么只需计算中位线截面就能得到精确面积</a><a class="rt-i lv1" href="#b42" data-t="b42">落地 · 几何扫描线落地：三角形面积并</a><a class="rt-i lv1" href="#b61" data-t="b61">说明 · 平面最近点对进阶：边分治边按 y 归并达到严格 O(n log n)</a><a class="rt-i lv1" href="#b78" data-t="b78">推导 · 平面最近点对两个核心证明：6 点上界与归并去 log</a><a class="rt-i lv1" href="#b88" data-t="b88">落地 · 用法 · 平面最近点对（加强加强版）</a><a class="rt-i lv2" href="#b102" data-t="b102">几何扫描线与最近点对最容易犯的 4 个错</a><a class="rt-i lv2" href="#b107" data-t="b107">自己动手复现</a><a class="rt-i lv1" href="#b110" data-t="b110">数学补给 · 数学补给：事件点上界与 6 点抽屉证明细节</a><a class="rt-i lv2" href="#b113" data-t="b113">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b117" data-t="b117">挑战题 · 窗口的星星</a><a class="rt-i lv1" href="#b141" data-t="b141">挑战 2 · [JLOI2016] 圆的异或并</a><a class="rt-i lv2" href="#b164" data-t="b164">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="148.html">← 148 随机增量法：最小圆覆盖</a><a href="150.html">150 圆与多边形交、三角剖分与自适应辛普森积分 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

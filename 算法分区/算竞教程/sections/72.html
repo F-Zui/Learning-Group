@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>生成树进阶：Prim、最大生成树与（严格）次小生成树 · 算竞教程</title>
+<meta name="description" content="掌握稠密完全图 O(n²) Prim、最大生成树/森林变体，以及基于树上倍增双极值的严格次小生成树模板。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="72" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 72 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>72 · 生成树进阶：Prim、最大生成树与（严格）次小生成树</h1><div class="sub" id="b0">掌握稠密完全图 O(n²) Prim、最大生成树/森林变体，以及基于树上倍增双极值的严格次小生成树模板。</div><div class="meta"><span class="badge diff">提高+</span><span>预计 80 分钟</span><span>Prim</span><span>最大生成树</span><span>严格次小生成树</span></div><p id="b1">第 62 节用 Kruskal 与并查集解决了稀疏无向图的最小生成树（MST）与瓶颈路问题。当题目变成<b>边数高达 n<sup>2</sup> 的稠密/完全图</b>、要求<b>边权和最大的生成树/森林</b>，或进一步要求<b>总权值严格大于最小生成树的次优方案</b>时，仅靠按边排序的 Kruskal 就会遇到内存与建模瓶颈。本节依次展开三个递进主题：按点扩张的 Prim 算法、最大生成树及其 k 边变体、以及基于树上倍增的（严格）次小生成树。</p><div class="quote" id="b2">稀疏图按边贪心用 Kruskal，稠密完全图按点扩张用 O(n<sup>2</sup>) 不存边 Prim；要求严格次小生成树，只需在 MST 上枚举每条非树边，用倍增查路径上的「最大」与「严格次大」边权做单边替换。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">Prim 算法：按点集向外扩张的最小生成树</b><span class="icover" id="b4">覆盖：Prim 定义 / 复杂度 / 稠密图选型对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5"><b>Prim 算法</b>从任意一个起点出发，维护当前已纳入生成树的点集 S，以及每个未纳入点 v 到点集 S 的最短连边权值 <code>dis[v]</code>。每一轮从未纳入点中选出 <code>dis[u]</code> 最小的点 u 并入 S，把 <code>dis[u]</code> 累加进答案，再用 u 的出边更新其余未纳入点的 <code>dis</code>。重复 n 轮后，若每个点都成功并入，则得到整张图的一棵最小生成树。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>朴素版 Prim</b>：每轮 O(n) 扫一遍未访问点找最小值并松弛邻点，总时间 <b>O(n<sup>2</sup>)</b>、空间仅需 <b>O(n)</b>（隐式完全图甚至无需存边），专门克制 n ≤ 5000、m ≈ n<sup>2</sup> 的稠密图；</li><li id="b7"><b>堆优化 Prim</b>：用小根堆取最小 <code>dis[u]</code>，时间 <b>O((n + m) log n)</b>，稀疏图下渐近复杂度与 Kruskal 同阶，但代码略长且常数稍大，竞赛中稀疏图通常优先 Kruskal，稠密图优先朴素 Prim；</li><li id="b8"><b>不连通判定</b>：若某轮找不到 <code>dis[u] &lt; INF</code> 的未访问点，说明图不连通，不存在生成树。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">朴素 Prim 最小骨架</div><pre id="b10"><code><span class="c">// 朴素 O(n^2) Prim 核心骨架（边权通过 w(u, v) 即时读取或计算）</span>
+<span class="k">fill</span>(dis + <span class="n">1</span>, dis + n + <span class="n">1</span>, INF);
+dis[<span class="n">1</span>] = <span class="n">0</span>;
+<span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">int</span> u = -<span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+        <span class="k">if</span> (!vis[v] &amp;&amp; (u == -<span class="n">1</span> || dis[v] &lt; dis[u])) u = v;
+    <span class="k">if</span> (u == -<span class="n">1</span> || dis[u] &gt;= INF) { <span class="c">/* 图不连通 */</span> <span class="k">break</span>; }
+    vis[u] = <span class="k">true</span>;
+    ans += dis[u];
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+        <span class="k">if</span> (!vis[v]) dis[v] = <span class="k">min</span>(dis[v], <span class="f">w</span>(u, v));
+}</code></pre><table><thead><tr><th id="b11">关键数组 / 变量</th><th id="b12">含义与维护要点</th></tr></thead><tbody><tr><td id="b13">vis[v]</td><td id="b14">标记点 v 是否已并入当前生成树点集 S，初始全 false</td></tr><tr><td id="b15">dis[v]</td><td id="b16">未访问点 v 连向点集 S 的最小边权，初值 INF，起点 dis[1] = 0</td></tr><tr><td id="b17">w(u, v)</td><td id="b18">邻接矩阵 g[u][v] 或坐标即时计算函数，隐式完全图下省去 O(n²) 内存</td></tr><tr><td id="b19">ans</td><td id="b20">已选入生成树的边权总和，边权较大时务必用 long long 或 double</td></tr></tbody></table><figure class="dia dia-compare"><figcaption id="b21">稠密图 O(n²) Prim vs 稀疏图 Kruskal 选型对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">朴素 Prim（稠密图首选）</div><ul><li id="b22">时间 O(n²)，与边数 m 无关</li><li id="b23">完全图边权可现算，空间仅 O(n)</li><li id="b24">n = 5000 时约 2.5×10⁷ 次比较，轻松通过</li><li id="b25">无需并查集，代码不足 15 行</li></ul></div><div class="dcmp r"><div class="dcmp-h">Kruskal（稀疏图首选）</div><ul><li id="b26">时间 O(m log m)，受边数主导</li><li id="b27">必须存下全部 m 条边再排序</li><li id="b28">n = 5000 的完全图有 1.25×10⁷ 条边，易 MLE/TLE</li><li id="b29">天然适合按边权排序的各类变体与重构树</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b30"><div class="tq">Prim 算法与 Dijkstra 算法的结构高度相似，它们最核心的区别落在哪一行松弛代码上？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：区别在松弛公式，Prim 写 dis[v] = min(dis[v], w(u, v))，Dijkstra 写 dis[v] = min(dis[v], dis[u] + w(u, v))。理由：Prim 的 dis[v] 表示点 v 到已选点集 S 的单条最小连边，与之前累计路径无关；Dijkstra 的 dis[v] 表示起点到 v 的路径总和，必须加上 dis[u]。常见错路：手写 Prim 时顺手把 dis[u] 加进去，结果算出的既不是最短路也不是最小生成树；此外 Prim 对负边权完全正确，而 Dijkstra 在负边权下会失效。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b31">Prim 为什么每轮只看点集 S 的最短出边就一定最优</b><span class="dcover" id="b32">覆盖：切分性质证明 / 稠密图复杂度拐点</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b33">问题：Kruskal 是在全局所有边里挑最轻的，而 Prim 每轮只看「一端在 S、另一端在 V\S」的割边，会不会因为视角太窄而漏掉更优的全局连接方式？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b34">① 切分性质（Cut Property）保证贪心安全</span></div><p id="b35">把顶点划分为已选集合 S 与未选集合 V\S，设连接 S 与 V\S 的所有边中权值最小的一条为 e = (u, v)。任取一棵不包含 e 的最小生成树 T，把 e 加入 T 会形成唯一环 C。由于 u ∈ S 且 v ∉ S，环 C 上除 e 外必定至少还有另一条横跨 S 与 V\S 的边 e'。由 e 的最小性可知 w(e) ≤ w(e')，用 e 换掉 e' 得到的新生成树 T' 总权值不增，因此必定存在一棵包含 e 的最小生成树。</p><div class="dcheck"><b>验证 / 关键</b><p id="b36">验证：4 点完全图边权 (1,2)=4, (1,3)=1, (2,3)=2, (2,4)=5, (3,4)=3, (1,4)=6。从 S={1} 出发：割边最小 (1,3)=1 纳点 3；S={1,3} 割边最小 (3,2)=2 纳点 2；S={1,2,3} 割边最小 (3,4)=3 纳点 4，总权 1+2+3=6，与全局 MST 一致。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b37">② 稠密完全图下的时间与空间拐点</span></div><p id="b38">若输入给定的是 n × n 距离矩阵或 n 个平面坐标点（构成 n(n−1)/2 条边的完全图），Kruskal 必须先花 O(n<sup>2</sup>) 空间存边、再花 O(n<sup>2</sup> log n) 时间排序；而朴素 Prim 在每一轮只用当前新加入的点 u 去扫描所有未访问点 v 并即时计算 w(u, v)，每对点至多计算一次边权，时间稳定 O(n<sup>2</sup>) 且空间压到 O(n)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b39">验证：n = 5000 时，完全图边数 m ≈ 1.25×10<sup>7</sup>，一条边占 16 字节就要 200 MB 且排序超 1 秒；朴素 Prim 仅需存坐标与 dis/vis 数组，内存不到 1 MB，运行约 50 ms。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b40">结论：切分性质保证 Prim 每一步纳入的割边都属于某棵最小生成树；当 m 接近 n<sup>2</sup> 或边权可按点对即时计算时，朴素 O(n<sup>2</sup>) Prim 在时间与空间上全面优于 Kruskal。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b41">稠密图 Prim 落地：邻接矩阵直接求最小生成树</b><span class="cover" id="b42">覆盖：洛谷 P1546 / 朴素 O(n²) Prim</span></div><div class="walk-req"><b>需求</b><p id="b43">例题 · [USACO3.1] 最短网络 Agri-Net · <a href="https://www.luogu.com.cn/problem/P1546" target="_blank" rel="noopener">洛谷 P1546</a> <span class="badge diff">普及/提高-</span> —— 给定 n (3 ≤ n ≤ 100) 个农场两两之间的邻接矩阵距离（权值 ≤ 10<sup>5</sup>），求连通所有农场的最小光纤总长度。</p></div><div class="walk-step"><div class="ws-h" id="b44"><span class="ws-n">1</span> ① 邻接矩阵上的 O(n²) Prim 选点与松弛</div><div class="cap" id="b45">核心选点与松弛</div><pre id="b46"><code><span class="k">fill</span>(dis + <span class="n">1</span>, dis + n + <span class="n">1</span>, INF);
+dis[<span class="n">1</span>] = <span class="n">0</span>;
+<span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+    <span class="k">int</span> u = -<span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+        <span class="k">if</span> (!vis[v] &amp;&amp; (u == -<span class="n">1</span> || dis[v] &lt; dis[u])) u = v;
+    vis[u] = <span class="k">true</span>;
+    ans += dis[u];
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+        <span class="k">if</span> (!vis[v] &amp;&amp; g[u][v] &lt; dis[v]) dis[v] = g[u][v];
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b47">先标记 <code>vis[u] = true</code> 再用 <code>g[u][v]</code> 更新其余未访问点；虽然矩阵对角线 <code>g[u][u] = 0</code>，因为只松弛 <code>!vis[v]</code>，自环不会干扰结果。</p></div></div><div class="walk-step"><div class="ws-h" id="b48"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b49">完整可编译代码（C++17）</div><pre id="b50"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">105</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+<span class="k">int</span> g[N][N], dis[N];
+<span class="k">bool</span> vis[N];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
+            <span class="k">cin</span> &gt;&gt; g[i][j];
+    <span class="k">fill</span>(dis + <span class="n">1</span>, dis + n + <span class="n">1</span>, INF);
+    dis[<span class="n">1</span>] = <span class="n">0</span>;
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> u = -<span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+            <span class="k">if</span> (!vis[v] &amp;&amp; (u == -<span class="n">1</span> || dis[v] &lt; dis[u])) u = v;
+        vis[u] = <span class="k">true</span>;
+        ans += dis[u];
+        <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+            <span class="k">if</span> (!vis[v] &amp;&amp; g[u][v] &lt; dis[v]) dis[v] = g[u][v];
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b51">时间 O(n<sup>2</sup>)，空间 O(n<sup>2</sup>)（若边权由坐标现算则降至 O(n)）。样例 4 个点直接输出 28。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b52">竞赛用法：凡是题目直接给邻接矩阵、或给 n ≤ 5000 个坐标点要求全连通最小代价，立即上朴素 O(n<sup>2</sup>) Prim，切忌把 n<sup>2</sup> 条边全塞进数组跑 Kruskal。</p><div class="tags" id="b53"><span>模型：稠密图 Prim</span> <span>O(n²)</span> <span>坑：切勿加 dis[u]</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b54">最大生成树与受限边数最大生成森林</b><span class="icover" id="b55">覆盖：最大生成树 / k 边生成森林</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b56">将最小生成树的目标从「边权和最小」改为「边权和最大」，即得<b>最大生成树</b>。若允许图不连通，只要求选出至多 k 条边、不含环且总权值最大，则构成<b>k 边最大生成森林</b>。两者都属于拟阵（图拟阵）上的最大权独立集问题，直接按边权降序贪心即可保证全局最优。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b57"><b>求最大生成树</b>：将边按权值从大到小排序后运行 Kruskal（或将全部边权取相反数后跑标准 MST），时间 <b>O(m log m)</b>；</li><li id="b58"><b>求最大瓶颈路</b>：无向图中两点间所有路径上「最小边权的最大值」一定落在最大生成树路径上（如货车运输、归程等经典题）；</li><li id="b59"><b>至多 k 条边无环最大权和</b>：按权降序枚举边，若两端未连通且边权为正（题目若允许负权则跳过负边）就合并，累计选够 k 条立即停止。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b60">最大生成树 / k 边森林骨架</div><pre id="b61"><code><span class="c">// 按边权降序跑 Kruskal，最多选 k 条无环边</span>
+<span class="k">sort</span>(edges.<span class="k">begin</span>(), edges.<span class="k">end</span>(), [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+    <span class="k">return</span> a.w &gt; b.w;
+});
+<span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+<span class="k">int</span> cnt = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">auto</span>&amp; e : edges) {
+    <span class="k">if</span> (<span class="f">find</span>(e.u) != <span class="f">find</span>(e.v)) {
+        <span class="f">unite</span>(e.u, e.v);
+        ans += e.w;
+        <span class="k">if</span> (++cnt == k) <span class="k">break</span>;
+    }
+}</code></pre><table><thead><tr><th id="b62">变体目标</th><th id="b63">排序方向</th><th id="b64">提前终止条件与注意点</th></tr></thead><tbody><tr><td id="b65">最大生成树</td><td id="b66">w 降序</td><td id="b67">选满 n - 1 条边；若不足 n - 1 条则原图不连通</td></tr><tr><td id="b68">至多 k 条无环最大权和</td><td id="b69">w 降序</td><td id="b70">选满 k 条边或遇到负权边即停（若题面允许负边权）</td></tr><tr><td id="b71">恰好连成 c 个连通块</td><td id="b72">w 升/降序</td><td id="b73">初始 n 块，每成功合并减 1，合并 n - c 条边即停</td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b74"><div class="tq">把所有边权取相反数跑最小生成树，和把边权直接降序排跑 Kruskal，在求「至多 k 条边无环最大权和」时结果是否一致？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：当选满固定条数 k 且边权全正时一致，但遇到非正权边或只要求「至多 k 条」时必须额外判断边权符号。理由：取相反数后原正边变负边、原负边变正边，若不判断直接跑完 n-1 条边会把原负边也选进来拉低答案。常见错路：只把比较函数从 < 改成 >，却忘了在「至多选 k 条」场景下过滤掉 w <= 0 的边。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b75">用法 · 最大生成树落地：至多选 k 条边构成无环最大权和</b><span class="cover" id="b76">覆盖：最大生成树 / 洛谷 P2121</span></div><div class="walk-req"><b>需求</b><p id="b77">对应题目：<a href="https://www.luogu.com.cn/problem/P2121" target="_blank" rel="noopener">洛谷 P2121 拆地毯</a> <span class="badge diff">普及/提高-</span> —— n ≤ 10<sup>5</sup> 个点、m ≤ 10<sup>5</sup> 条正权无向边，选出不超过 k 条边且不构成任何环，最大化所选边权之和。</p></div><div class="walk-step"><div class="ws-h" id="b78"><span class="ws-n">1</span> ① 边权降序排序与并查集计满 k 条截断</div><div class="cap" id="b79">降序 Kruskal 选前 k 条安全边</div><pre id="b80"><code><span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+    <span class="k">return</span> a.w &gt; b.w;
+});
+<span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+<span class="k">int</span> picked = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m &amp;&amp; picked &lt; k; ++i) {
+    <span class="k">int</span> ru = <span class="f">find</span>(e[i].u), rv = <span class="f">find</span>(e[i].v);
+    <span class="k">if</span> (ru != rv) {
+        fa[ru] = rv;
+        ans += e[i].w;
+        ++picked;
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b81">无环等价于每条新选边必须连接两个不同连通块；由于所有边权为正，降序枚举并查集判连通，选满 k 条或扫完所有边即得最大无环权和。</p></div></div><div class="walk-step"><div class="ws-h" id="b82"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b83">完整可编译代码（C++17）</div><pre id="b84"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v, w; };
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">int</span> fa[N];
+Edge e[N];
+
+<span class="k">int</span> <span class="f">find</span>(<span class="k">int</span> x) { <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find</span>(fa[x]); }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, k;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; k;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) fa[i] = i;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) <span class="k">cin</span> &gt;&gt; e[i].u &gt;&gt; e[i].v &gt;&gt; e[i].w;
+    <span class="k">sort</span>(e + <span class="n">1</span>, e + m + <span class="n">1</span>, [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+        <span class="k">return</span> a.w &gt; b.w;
+    });
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">int</span> picked = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m &amp;&amp; picked &lt; k; ++i) {
+        <span class="k">int</span> ru = <span class="f">find</span>(e[i].u), rv = <span class="f">find</span>(e[i].v);
+        <span class="k">if</span> (ru != rv) {
+            fa[ru] = rv;
+            ans += e[i].w;
+            ++picked;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">时间 O(m log m + m α(n))，空间 O(n + m)。若 k = 0 或图边数不足，循环条件 <code>picked &lt; k</code> 自动安全退出。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b86">竞赛用法：见到「不能成环 / 任意两点至多一条路 / 保留最多 k 条边使权和最大」，直接转化为最大生成森林，按权降序 Kruskal 并在 <code>picked == k</code> 处截断。</p><div class="tags" id="b87"><span>模型：最大生成森林</span> <span>O(m log m)</span> <span>坑：k 截断与 long long</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b88">（严格）次小生成树：树上倍增维护最大与严格次大边权</b><span class="icover" id="b89">覆盖：次小/严格次小概念 / 倍增双极值框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b90">在连通无向带权图 G 中，设最小生成树的总权值为 W<sub>0</sub>。<b>非严格次小生成树</b>是所有边集不同于该 MST 的生成树中权和最小者（权和 ≥ W<sub>0</sub>）；<b>严格次小生成树</b>要求总权值<b>严格大于</b> W<sub>0</sub>（权和 &gt; W<sub>0</sub>）且在此前提下最小。两者都可以先求一棵 MST，再枚举每条未入选的非树边 (u, v, w)，将其加入 MST 形成唯一环，并删去环上原本属于 MST 的一条边。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b91"><b>非严格次小生成树</b>：对每条非树边 (u, v, w)，查询 MST 上 u 到 v 路径的最大边权 <code>mx1</code>，用 <code>W0 + w - mx1</code> 更新答案；</li><li id="b92"><b>严格次小生成树</b>：若 <code>w &gt; mx1</code> 则替换 <code>mx1</code>；若 <code>w == mx1</code> 则替换路径上的<b>严格次大边权</b> <code>mx2</code>（要求 <code>mx2 &lt; mx1</code> 且存在），用 <code>W0 + w - mx2</code> 更新答案；</li><li id="b93"><b>时间复杂度</b>：Kruskal 建树 O(m log m)，倍增预处理 O(n log n)，枚举 m − n + 1 条非树边查询 O(m log n)，总时间 <b>O((n + m) log n)</b>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b94">双极值合并骨架</div><pre id="b95"><code><span class="c">// 合并两段路径的 (最大值, 严格次大值)，不存在时记为 -1</span>
+<span class="k">struct</span> Info { <span class="k">long</span> <span class="k">long</span> m1 = -<span class="n">1</span>, m2 = -<span class="n">1</span>; };
+
+Info <span class="f">merge_info</span>(<span class="k">const</span> Info&amp; a, <span class="k">const</span> Info&amp; b) {
+    Info r;
+    <span class="k">long</span> <span class="k">long</span> vals[<span class="n">4</span>] = {a.m1, a.m2, b.m1, b.m2};
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> x : vals) {
+        <span class="k">if</span> (x &gt; r.m1) { r.m2 = r.m1; r.m1 = x; }
+        <span class="k">else</span> <span class="k">if</span> (x &lt; r.m1 &amp;&amp; x &gt; r.m2) { r.m2 = x; }
+    }
+    <span class="k">return</span> r;
+}</code></pre><table><thead><tr><th id="b96">数组 / 结构</th><th id="b97">含义与初值</th></tr></thead><tbody><tr><td id="b98">fa[u][k]</td><td id="b99">点 u 向上跳 2^k 步到达的祖先（第 94 节倍增 LCA 基础）</td></tr><tr><td id="b100">up[u][k]</td><td id="b101">Info{m1, m2}：u 到 fa[u][k] 这段路径上的最大与严格次大边权，初值 {-1, -1}</td></tr><tr><td id="b102">in_mst[i]</td><td id="b103">标记第 i 条边是否已被 Kruskal 选入 MST</td></tr><tr><td id="b104">ans</td><td id="b105">所有合法单边替换后的最小新树权和，初值 INF = 4e18</td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b106">MST 树干加非树边 (4,5)=8 形成环 4-2-1-3-5-4，替换路径最大/严格次大边权</figcaption><svg class="btree" viewBox="0 0 198 326" width="198" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M99.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="84.0" y="73.0" text-anchor="middle">w=6</text><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="60.0" y="165.0" text-anchor="middle">w=8</text><path class="bt-edge" d="M99.0 48.0 L147.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="73.0" text-anchor="middle">w=5</text><path class="bt-edge" d="M147.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="165.0" text-anchor="middle">w=4</text><rect class="bt-box" x="66.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="38.0" text-anchor="middle">1 (根)</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">2</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">4 [非树边连5,w=8]</text><rect class="bt-box" x="114.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="130.0" text-anchor="middle">3</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">5 [环上mx1=8,mx2=6]</text></svg><div class="dnote">非树边 (4,5) 权 8 恰好等于路径最大值 mx1=8：非严格次小可删 (2,4)=8（增量为 0），严格次小必须改删严格次大边 (1,2)=6（增量为 8-6=2）。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b107"><div class="tq">倍增维护路径次大边权时，为什么必须是「严格次大」（m2 < m1），而不是允许相等的「第二大」（m2 <= m1）？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：若允许 m2 == m1，当路径上有多条权值都等于 w 的最大边时，m2 仍然等于 w，导致漏掉真正严格小于 w 的最大可替换边。理由：严格次小要求替换后增量 w - del > 0，即 del 必须严格小于 w；当 w == m1 时，我们唯一需要的是路径上严格小于 m1 的最大边权。常见错路：合并四元组时把 else if (x < r.m1 && x > r.m2) 错写成 else if (x > r.m2)，一旦路径出现两条相等的最大边，m2 就会被覆盖成 m1，直接 WA。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b108">严格次小生成树的单边替换定理与倍增合并正确性</b><span class="dcover" id="b109">覆盖：单边替换证明 / 哨兵值与严格增权判定</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b110">问题：两棵生成树之间可能相差很多条边，为什么只需要尝试把 MST 的「恰好 1 条边」换成 1 条非树边，就一定能找到严格次小生成树？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b111">① 单边替换定理（反证 / 逐步调整）</span></div><p id="b112">设 T<sub>0</sub> 为 Kruskal 求出的最小生成树，T<sup>*</sup> 为一棵严格次小生成树（W(T<sup>*</sup>) &gt; W(T<sub>0</sub>)），且在所有严格次小生成树中，T<sup>*</sup> 与 T<sub>0</sub> 的公共边数最多。假设它们相差至少 2 条边：任取一条属于 T<sup>*</sup> 但不属于 T<sub>0</sub> 的边 e = (u, v)，把 e 加入 T<sub>0</sub> 形成环 C。环 C 上必有某条边 f 属于 T<sub>0</sub> 但不属于 T<sup>*</sup>（否则 T<sup>*</sup> 包含整个环 C）。由 MST 环性质必有 w(e) ≥ w(f)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b113">验证：若 w(e) &gt; w(f)，令 T' = T<sub>0</sub> ∪ {e} \ {f}，则 W(T<sub>0</sub>) &lt; W(T') ≤ W(T<sup>*</sup>)（因把 T<sup>*</sup> 其余差边逐一调整向 T<sub>0</sub> 权值只减不增），且 T' 与 T<sub>0</sub> 只差 1 条边，矛盾！若所有此类 (e, f) 都满足 w(e) == w(f)，则把 T<sup>*</sup> 里的 f 换成 e 权值不变，最终会变成 T<sub>0</sub>，与 W(T<sup>*</sup>) &gt; W(T<sub>0</sub>) 矛盾。因此必存在与 T<sub>0</sub> 仅差 1 条边的严格次小生成树。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b114">② 枚举非树边 (u, v, w) 的严格增权判定</span></div><p id="b115">将非树边 (u, v, w) 加入 T<sub>0</sub>，形成的唯一环恰由该边与 T<sub>0</sub> 上 u 到 v 的树路径组成。因 T<sub>0</sub> 是 MST，路径上任意树边权值都 ≤ w。设路径最大边权为 m<sub>1</sub>、严格次大边权为 m<sub>2</sub>：若 w &gt; m<sub>1</sub>，删去权为 m<sub>1</sub> 的边可使增量 w − m<sub>1</sub> &gt; 0 最小；若 w == m<sub>1</sub>，删去 m<sub>1</sub> 增量为 0（不严格），必须退而删去严格次大边 m<sub>2</sub>（前提 m<sub>2</sub> ≠ −1），增量为 w − m<sub>2</sub> &gt; 0。</p><div class="dcheck"><b>验证 / 关键</b><p id="b116">验证：边权可能为 0，因此「不存在严格次大边」的哨兵值必须设为 <code>-1</code>（或 <code>-INF</code>），绝对不能设为 0，否则无法区分「真有 0 权边」和「不存在次大边」。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b117">结论：枚举全部非树边，用树上倍增在 O(log n) 内查出路径的 (m<sub>1</sub>, m<sub>2</sub>) 并取最小合法增量，即可在 O((n + m) log n) 内精确求出严格次小生成树。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b118"><div class="tq">如果输入图中存在自环 (u, u, w) 或重边，枚举非树边做替换时算法会出错吗？如何处理？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：重边不需要特判，天然正确；但自环必须显式跳过，否则可能产生错误查询。理由：对重边，权值较小者若进入 MST，较大者作为非树边查询 u 到 v 路径（就是那条树边），m1 等于树边权、m2 = -1，若重边权更大会合法更新答案，若相等则因 m2 == -1 被安全忽略；而自环 (u, u) 两端点相同，路径为空，若不跳过且把 m1 初始化为 -1 会误以为 w > m1 而拿 w - (-1) 更新答案。常见错路：只判了 !in_mst[i] 却忘了加 if (e[i].u == e[i].v) continue;。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b119">严格次小生成树落地：Kruskal 建树 + 倍增双极值查询</b><span class="cover" id="b120">覆盖：洛谷 P4180 / 严格次小生成树模板</span></div><div class="walk-req"><b>需求</b><p id="b121">例题 · [BJWC2010] 严格次小生成树 · <a href="https://www.luogu.com.cn/problem/P4180" target="_blank" rel="noopener">洛谷 P4180</a> <span class="badge diff">省选/NOI-</span> —— 给定 n ≤ 10<sup>5</sup> 个点、m ≤ 3×10<sup>5</sup> 条无向边（边权 0 ≤ w ≤ 10<sup>9</sup>，可能有重边与自环，保证存在严格次小生成树），求严格次小生成树的边权之和。</p></div><div class="walk-step"><div class="ws-h" id="b122"><span class="ws-n">1</span> ① 倍增预处理与路径双极值查询</div><div class="cap" id="b123">倍增预处理与路径查询</div><pre id="b124"><code><span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> p, <span class="k">long</span> <span class="k">long</span> w) {
+    dep[u] = dep[p] + <span class="n">1</span>;
+    fa[u][<span class="n">0</span>] = p;
+    up[u][<span class="n">0</span>] = {w, -<span class="n">1</span>};
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; LOG; ++k) {
+        fa[u][k] = fa[fa[u][k - <span class="n">1</span>]][k - <span class="n">1</span>];
+        up[u][k] = <span class="f">merge_info</span>(up[u][k - <span class="n">1</span>], up[fa[u][k - <span class="n">1</span>]][k - <span class="n">1</span>]);
+    }
+    <span class="k">for</span> (<span class="k">auto</span> [v, ew] : adj[u])
+        <span class="k">if</span> (v != p) <span class="f">dfs</span>(v, u, ew);
+}
+
+Info <span class="f">query_path</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    Info res;
+    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">for</span> (<span class="k">int</span> k = LOG - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k)
+        <span class="k">if</span> (dep[fa[u][k]] &gt;= dep[v]) { res = <span class="f">merge_info</span>(res, up[u][k]); u = fa[u][k]; }
+    <span class="k">if</span> (u == v) <span class="k">return</span> res;
+    <span class="k">for</span> (<span class="k">int</span> k = LOG - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k)
+        <span class="k">if</span> (fa[u][k] != fa[v][k]) {
+            res = <span class="f">merge_info</span>(res, up[u][k]);
+            res = <span class="f">merge_info</span>(res, up[v][k]);
+            u = fa[u][k]; v = fa[v][k];
+        }
+    res = <span class="f">merge_info</span>(res, up[u][<span class="n">0</span>]);
+    res = <span class="f">merge_info</span>(res, up[v][<span class="n">0</span>]);
+    <span class="k">return</span> res;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b125">严格次小生成树完整执行流程</figcaption><div class="dflow"><div class="dn">按边权升序跑 Kruskal，记录 MST 总权 mst_sum 与树边标记 in_mst[]</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>dfs(1, 0, -1);</code></div><div class="dt">在 MST 上预处理 dep[u]、fa[u][k] 与路径双极值 up[u][k]</div></div><div class="dar" aria-hidden="true"></div><div class="dn">遍历每条非树边 (u, v, w)，跳过自环 u == v</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>Info q = query_path(u, v);</code></div><div class="dt">O(log n) 查出树路径最大 m1 与严格次大 m2</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>w &gt; q.m1 成立？</div><div class="darms"><span class="arm ok"><i>是</i>用 mst_sum + w - q.m1 更新 ans</span><span class="arm no"><i>否</i>若 q.m2 != -1，用 mst_sum + w - q.m2 更新 ans</span></div><div class="dar" aria-hidden="true"></div><div class="dn">输出最小严格次小生成树权和 ans</div></div></figure><div class="ws-why"><b>为什么</b><p id="b126">根节点调用 <code>dfs(1, 0, -1)</code>，使 <code>up[1][0] = {-1, -1}</code>，且 <code>fa[0][k] = 0</code>、<code>up[0][k] = {-1, -1}</code>，越过根的无效跳跃永远不会污染路径极值。</p></div></div><div class="walk-step"><div class="ws-h" id="b127"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b128">完整可编译代码（C++17）</div><pre id="b129"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">const</span> <span class="k">int</span> M = <span class="n">300005</span>;
+<span class="k">const</span> <span class="k">int</span> LOG = <span class="n">18</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> u, v; <span class="k">long</span> <span class="k">long</span> w; <span class="k">bool</span> used; };
+<span class="k">struct</span> Info { <span class="k">long</span> <span class="k">long</span> m1 = -<span class="n">1</span>, m2 = -<span class="n">1</span>; };
+
+Edge edges[M];
+<span class="k">int</span> dsu[N], dep[N], fa[N][LOG];
+Info up[N][LOG];
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">long</span> <span class="k">long</span>&gt;&gt; adj[N];
+
+<span class="k">int</span> <span class="f">find_set</span>(<span class="k">int</span> x) { <span class="k">return</span> dsu[x] == x ? x : dsu[x] = <span class="f">find_set</span>(dsu[x]); }
+
+Info <span class="f">merge_info</span>(<span class="k">const</span> Info&amp; a, <span class="k">const</span> Info&amp; b) {
+    Info r;
+    <span class="k">long</span> <span class="k">long</span> vals[<span class="n">4</span>] = {a.m1, a.m2, b.m1, b.m2};
+    <span class="k">for</span> (<span class="k">long</span> <span class="k">long</span> x : vals) {
+        <span class="k">if</span> (x &gt; r.m1) { r.m2 = r.m1; r.m1 = x; }
+        <span class="k">else</span> <span class="k">if</span> (x &lt; r.m1 &amp;&amp; x &gt; r.m2) { r.m2 = x; }
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> u, <span class="k">int</span> p, <span class="k">long</span> <span class="k">long</span> w) {
+    dep[u] = dep[p] + <span class="n">1</span>;
+    fa[u][<span class="n">0</span>] = p;
+    up[u][<span class="n">0</span>] = {w, -<span class="n">1</span>};
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt; LOG; ++k) {
+        fa[u][k] = fa[fa[u][k - <span class="n">1</span>]][k - <span class="n">1</span>];
+        up[u][k] = <span class="f">merge_info</span>(up[u][k - <span class="n">1</span>], up[fa[u][k - <span class="n">1</span>]][k - <span class="n">1</span>]);
+    }
+    <span class="k">for</span> (<span class="k">auto</span> [v, ew] : adj[u])
+        <span class="k">if</span> (v != p) <span class="f">dfs</span>(v, u, ew);
+}
+
+Info <span class="f">query_path</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    Info res;
+    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">for</span> (<span class="k">int</span> k = LOG - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k)
+        <span class="k">if</span> (dep[fa[u][k]] &gt;= dep[v]) {
+            res = <span class="f">merge_info</span>(res, up[u][k]);
+            u = fa[u][k];
+        }
+    <span class="k">if</span> (u == v) <span class="k">return</span> res;
+    <span class="k">for</span> (<span class="k">int</span> k = LOG - <span class="n">1</span>; k &gt;= <span class="n">0</span>; --k)
+        <span class="k">if</span> (fa[u][k] != fa[v][k]) {
+            res = <span class="f">merge_info</span>(res, up[u][k]);
+            res = <span class="f">merge_info</span>(res, up[v][k]);
+            u = fa[u][k];
+            v = fa[v][k];
+        }
+    res = <span class="f">merge_info</span>(res, up[u][<span class="n">0</span>]);
+    res = <span class="f">merge_info</span>(res, up[v][<span class="n">0</span>]);
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) dsu[i] = i;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">cin</span> &gt;&gt; edges[i].u &gt;&gt; edges[i].v &gt;&gt; edges[i].w;
+        edges[i].used = <span class="k">false</span>;
+    }
+    <span class="k">sort</span>(edges + <span class="n">1</span>, edges + m + <span class="n">1</span>, [](<span class="k">const</span> Edge&amp; a, <span class="k">const</span> Edge&amp; b) {
+        <span class="k">return</span> a.w &lt; b.w;
+    });
+    <span class="k">long</span> <span class="k">long</span> mst_sum = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> ru = <span class="f">find_set</span>(edges[i].u), rv = <span class="f">find_set</span>(edges[i].v);
+        <span class="k">if</span> (ru != rv) {
+            dsu[ru] = rv;
+            edges[i].used = <span class="k">true</span>;
+            mst_sum += edges[i].w;
+            adj[edges[i].u].<span class="k">push_back</span>({edges[i].v, edges[i].w});
+            adj[edges[i].v].<span class="k">push_back</span>({edges[i].u, edges[i].w});
+        }
+    }
+    <span class="f">dfs</span>(<span class="n">1</span>, <span class="n">0</span>, -<span class="n">1</span>);
+    <span class="k">long</span> <span class="k">long</span> ans = INF;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">if</span> (edges[i].used || edges[i].u == edges[i].v) <span class="k">continue</span>;
+        Info q = <span class="f">query_path</span>(edges[i].u, edges[i].v);
+        <span class="k">if</span> (edges[i].w &gt; q.m1) {
+            <span class="k">if</span> (q.m1 != -<span class="n">1</span>) ans = <span class="k">min</span>(ans, mst_sum + edges[i].w - q.m1);
+        } <span class="k">else</span> <span class="k">if</span> (q.m2 != -<span class="n">1</span>) {
+            ans = <span class="k">min</span>(ans, mst_sum + edges[i].w - q.m2);
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b130">总时间 O((n + m) log n)，空间 O(n log n + m)。对 n = 10<sup>5</sup>, m = 3×10<sup>5</sup>，<code>up[N][18]</code> 约占 28 MB，运行耗时在 200 ms 以内。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b131">竞赛用法：严格次小生成树的标准模板。若题目只需非严格次小，去掉 <code>m2</code> 只保留 <code>m1</code> 即可；若 n ≤ 1000 还可退化为对每个点做一遍 DFS 直接 O(n<sup>2</sup>) 预处理任意两点路径最大/次大边权。</p><div class="tags" id="b132"><span>模型：严格次小生成树</span> <span>O((n+m) log n)</span> <span>坑：m2 哨兵 -1 与自环</span></div></div></div><div class="box warn"><div class="t" id="b133">这一节最容易犯的 4 个错</div><p id="b134"><b>错 1（Prim 与 Dijkstra 松弛混淆）：</b>Prim 更新邻点是 <code>dis[v] = min(dis[v], w(u, v))</code>，不加 <code>dis[u]</code>；且在无边表完全图场景下不要把所有边存进数组导致 MLE。</p><p id="b135"><b>错 2（严格次大边权哨兵错设为 0）：</b>洛谷 P4180 允许边权为 0，若把「不存在次大边」初始化为 0，就会与真实 0 权边混淆，必须设为 <code>-1</code>（或 <code>-INF</code>）。</p><p id="b136"><b>错 3（自环未过滤与合并条件漏严格不等）：</b>枚举非树边时漏掉 <code>u == v</code> 会对空路径返回 <code>m1 = -1</code> 导致误更新；合并双极值时漏写 <code>x &lt; r.m1</code> 会把相同最大值填入 <code>m2</code>。</p><p id="b137"><b>错 4（总权值溢出 int）：</b>n = 10<sup>5</sup>、单边权 10<sup>9</sup> 时 MST 总权值可达 10<sup>14</sup>，<code>mst_sum</code>、<code>ans</code>、<code>INF</code> 必须全用 <code>long long</code>，且 <code>INF</code> 至少取 <code>4e18</code>。</p></div><div class="reproduce"><div class="rt" id="b138">自己动手复现</div><p id="b139">合上页面，分别默写「不存边 O(n²) Prim」与「Kruskal + 倍增严格次小生成树」两份模板，用随机小图（含重边、自环、0 权边、多条等权边）与枚举所有生成树的暴力程序对拍 500 组。</p><p id="b140">尝试把双极值合并里的 <code>x &lt; r.m1</code> 删去，观察对拍在几秒内抓出的最小等权边反例。</p></div><div class="mathcard"><div class="mt" id="b141">数学补给 · 数学补给：Prim / Kruskal 复杂度边界与倍增内存估算</div><p id="b142">设图有 n 个点、m 条边：朴素 Prim 执行 n 轮，每轮 O(n) 寻最小点与 O(n) 松弛，总操作次数严格为 2n<sup>2</sup>，与 m 无关；Kruskal 排序耗时 O(m log m)，并查集按秩合并 + 路径压缩耗时 O(m α(n))。当 m &gt; n<sup>2</sup> / log n（典型如平面坐标完全图 m = n(n−1)/2）时，朴素 Prim 在时间和空间常数上都显著占优。</p><p id="b143">严格次小生成树中，n = 10<sup>5</sup> 时取 <code>LOG = 18</code>（2<sup>17</sup> = 131072 &gt; 10<sup>5</sup>）：<code>fa[N][18]</code> 占 7.2 MB，<code>up[N][18]</code> 每格两个 <code>long long</code>（16 字节）占 28.8 MB，加上边表与邻接表总内存约 50 MB，远低于常规 128 MB / 256 MB 限制。</p></div><div class="box tip"><div class="t" id="b144">自测：能全部回答再进下一节</div><ul><li id="b145">能一眼分辨什么时候用朴素 O(n²) Prim（稠密/完全图）而不用 Kruskal，并能不存边写出 Prim。</li><li id="b146">能快速把「无环最多选 k 条边最大权和」「最大瓶颈路」转化为最大生成树/森林模型。</li><li id="b147">能口述严格次小生成树的单边替换定理，并一次写对 (m1, m2) 双极值合并与 -1 哨兵边界。</li></ul></div><div class="challenge"><div class="ct" id="b148">挑战题 · 公路修建</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b149">洛谷 P1265</span><span class="badge diff">普及+/提高</span><a href="https://www.luogu.com.cn/problem/P1265" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b150">平面上有 n (n ≤ 5000) 座城市，给出每座城市的整数坐标 (x<sub>i</sub>, y<sub>i</sub>)（|x<sub>i</sub>|, |y<sub>i</sub>| ≤ 10<sup>6</sup>），任意两座城市之间均可修路，长度为欧几里得距离。求使所有城市连通的最短公路总长度，保留 2 位小数。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b151">n = 5000 的完全图共有约 1.25×10<sup>7</sup> 条边，存边排序会超时且爆内存。</p><p id="b152">考虑不存边，用朴素 O(n<sup>2</sup>) Prim，每轮选点后再按坐标公式实时算距离平方来松弛。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b153">若建出全部 n(n−1)/2 条边跑 Kruskal，仅存边就需要约 200 MB 内存且排序会 TLE。</p><p id="b154">使用朴素 O(n<sup>2</sup>) Prim：<code>dis[v]</code> 存点 v 到已选点集的最小<b>距离平方</b>（或直接存 <code>double</code> 距离），每次选出最小点 u 后只对 <code>u</code> 与未访问点现算欧几里得距离，避免开二维数组。</p><p id="b155">为了减少 <code>sqrt</code> 调用次数，<code>dis[v]</code> 存 <code>double</code> 距离平方，只在把点 u 纳入点集时累加 <code>sqrt(dis[u])</code>，总时间 O(n<sup>2</sup>)，空间 O(n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b156">参考代码</div><pre id="b157"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">5005</span>;
+<span class="k">long</span> <span class="k">long</span> x[N], y[N];
+<span class="k">double</span> dis[N];
+<span class="k">bool</span> vis[N];
+
+<span class="k">inline</span> <span class="k">double</span> <span class="f">dist2</span>(<span class="k">int</span> i, <span class="k">int</span> j) {
+    <span class="k">double</span> dx = (<span class="k">double</span>)(x[i] - x[j]);
+    <span class="k">double</span> dy = (<span class="k">double</span>)(y[i] - y[j]);
+    <span class="k">return</span> dx * dx + dy * dy;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n;
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; x[i] &gt;&gt; y[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) dis[i] = <span class="n">1e30</span>;
+    dis[<span class="n">1</span>] = <span class="n">0.0</span>;
+    <span class="k">double</span> ans = <span class="n">0.0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> u = -<span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v)
+            <span class="k">if</span> (!vis[v] &amp;&amp; (u == -<span class="n">1</span> || dis[v] &lt; dis[u])) u = v;
+        vis[u] = <span class="k">true</span>;
+        ans += <span class="k">sqrt</span>(dis[u]);
+        <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= n; ++v) {
+            <span class="k">if</span> (!vis[v]) {
+                <span class="k">double</span> d = <span class="f">dist2</span>(u, v);
+                <span class="k">if</span> (d &lt; dis[v]) dis[v] = d;
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; fixed &lt;&lt; <span class="f">setprecision</span>(<span class="n">2</span>) &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b158">关键片段拆解</div><table class="lines"><thead><tr><th id="b159">片段</th><th id="b160">作用</th></tr></thead><tbody><tr><td id="b161"><code>dist2(i, j)</code></td><td id="b162">用 double 算坐标差的平方，既避免 int 溢出（(2×10^6)^2 = 4×10^12），又把 O(n²) 次 sqrt 降为 O(n) 次</td></tr><tr><td id="b163"><code>dis[i] = 1e30</code></td><td id="b164">坐标差平方最大约 8×10^12，初值必须远大于此值</td></tr></tbody></table><div class="box warn"><div class="t" id="b165">这题最容易错的地方</div><ul><li id="b166">dx * dx + dy * dy 若用 int 相乘会溢出，必须先转 long long 或 double。</li><li id="b167">若直接存全部边跑 Kruskal，n = 5000 会因边数 1.25×10^7 触发 MLE/TLE。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b168">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b169">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b170">挑战 2 · [SCOI2012] 滑雪</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b171">洛谷 P2573</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2573" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b172">给定 n ≤ 10<sup>5</sup> 个景点（各有海拔 h<sub>i</sub> ≤ 10<sup>9</sup>）和 m ≤ 10<sup>6</sup> 条无向雪道（长度 k ≤ 10<sup>9</sup>），只能从海拔高处滑向低处或等高处（h<sub>u</sub> ≥ h<sub>v</sub>），且支持在已到过的景点间免费穿梭（即构成以 1 为根的有向生成树）。求从 1 号点出发最多能到达的景点总数，以及到达这些景点的最短雪道总长度。</p></div><div class="cap" id="b173">样例</div><div class="csample">输入：
+3 3
+3 2 1
+1 2 5
+1 3 1
+2 3 2
+
+输出：
+3 6</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b174">先从 1 号点沿合法方向（h<sub>u</sub> ≥ h<sub>v</sub>）BFS/DFS，标出所有可达点与可达边，第一问答案即刻得出。</p><p id="b175">思考为什么把可达边按「终点海拔 h<sub>v</sub> 降序、再按边权 w 升序」排序后直接跑无向 Kruskal 就是最优有向生成树？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b176">第一步：每条无向雪道只按高到低连单向边（等高则连双向边），从 1 号点 BFS 找出所有可达点，计数 <code>reach</code> 即第一问答案，同时收集起点可达的全部有向边。</p><p id="b177">第二步：按海拔从高到低逐层考虑。因为雪道只能由高到低或同层通行，处理到海拔 H 这一层时，所有海拔严格高于 H 的可达点早已与 1 号点连成同一个连通块；而海拔等于 H 的层内边都是双向的，连入这一层的边来自上方连通块或同层点——把上方连通块缩成超级点，连通海拔 H 这一层的最小代价就是一个标准无向 MST！</p><p id="b178">因此把全部可达有向边按「终点海拔 <code>h[v]</code> 降序，同海拔按边权 <code>w</code> 升序」排序，直接用并查集跑 Kruskal，累加合并边权即得第二问答案。时间 O(m log m)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b179">参考代码</div><pre id="b180"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> DirEdge { <span class="k">int</span> u, v; <span class="k">long</span> <span class="k">long</span> w; };
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">100005</span>;
+<span class="k">long</span> <span class="k">long</span> h[N];
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">long</span> <span class="k">long</span>&gt;&gt; g[N];
+<span class="k">bool</span> vis[N];
+<span class="k">int</span> fa[N];
+
+<span class="k">int</span> <span class="f">find_set</span>(<span class="k">int</span> x) { <span class="k">return</span> fa[x] == x ? x : fa[x] = <span class="f">find_set</span>(fa[x]); }
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; h[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        <span class="k">if</span> (h[u] &gt;= h[v]) g[u].<span class="k">push_back</span>({v, w});
+        <span class="k">if</span> (h[v] &gt;= h[u]) g[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    q.<span class="f">push</span>(<span class="n">1</span>);
+    vis[<span class="n">1</span>] = <span class="k">true</span>;
+    <span class="k">int</span> reach = <span class="n">0</span>;
+    <span class="k">vector</span>&lt;DirEdge&gt; edges;
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>();
+        q.<span class="f">pop</span>();
+        ++reach;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+            edges.<span class="k">push_back</span>({u, v, w});
+            <span class="k">if</span> (!vis[v]) {
+                vis[v] = <span class="k">true</span>;
+                q.<span class="f">push</span>(v);
+            }
+        }
+    }
+    <span class="k">sort</span>(edges.<span class="k">begin</span>(), edges.<span class="k">end</span>(), [](<span class="k">const</span> DirEdge&amp; a, <span class="k">const</span> DirEdge&amp; b) {
+        <span class="k">if</span> (h[a.v] != h[b.v]) <span class="k">return</span> h[a.v] &gt; h[b.v];
+        <span class="k">return</span> a.w &lt; b.w;
+    });
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) fa[i] = i;
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; e : edges) {
+        <span class="k">int</span> ru = <span class="f">find_set</span>(e.u), rv = <span class="f">find_set</span>(e.v);
+        <span class="k">if</span> (ru != rv) {
+            fa[ru] = rv;
+            ans += e.w;
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; reach &lt;&lt; <span class="s">' '</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b181">关键片段拆解</div><table class="lines"><thead><tr><th id="b182">片段</th><th id="b183">作用</th></tr></thead><tbody><tr><td id="b184"><code>if (h[u] &gt;= h[v]) g[u].push_back({v, w})</code></td><td id="b185">只保留合法下滑方向，等高点两侧均加入邻接表</td></tr><tr><td id="b186"><code>h[a.v] &gt; h[b.v] 优先于 a.w &lt; b.w</code></td><td id="b187">保证按海拔从高到低逐层做最小生成树，不出现由低指向高的非法反向边</td></tr></tbody></table><div class="box warn"><div class="t" id="b188">这题最容易错的地方</div><ul><li id="b189">不可忽略第一步的 BFS 可达性筛选：若把 1 不可达的高海拔点混进 Kruskal，会错误消耗并查集合并并多算边权。</li><li id="b190">两关键字排序中必须按终点海拔 h[v] 降序，若错写成起点 h[u] 会破坏分层缩点正确性。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b191">延伸阅读 / 参考</div><ul><li id="b192">OI Wiki · 最小生成树 / 次小生成树</li><li id="b193">《算法竞赛进阶指南》第 0x62 节最小生成树</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握稠密完全图 O(n²) Prim、最大生成树/森林变体，以及基于树上倍增双极值的严格次小生成树模板。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · Prim 算法：按点集向外扩张的最小生成树</a><a class="rt-i lv1" href="#b31" data-t="b31">推导 · Prim 为什么每轮只看点集 S 的最短出边就一定最优</a><a class="rt-i lv1" href="#b41" data-t="b41">落地 · 稠密图 Prim 落地：邻接矩阵直接求最小生成树</a><a class="rt-i lv1" href="#b54" data-t="b54">说明 · 最大生成树与受限边数最大生成森林</a><a class="rt-i lv1" href="#b75" data-t="b75">落地 · 用法 · 最大生成树落地：至多选 k 条边构成无环最大权和</a><a class="rt-i lv1" href="#b88" data-t="b88">说明 · （严格）次小生成树：树上倍增维护最大与严格次大边权</a><a class="rt-i lv1" href="#b108" data-t="b108">推导 · 严格次小生成树的单边替换定理与倍增合并正确性</a><a class="rt-i lv1" href="#b119" data-t="b119">落地 · 严格次小生成树落地：Kruskal 建树 + 倍增双极值查询</a><a class="rt-i lv2" href="#b133" data-t="b133">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b138" data-t="b138">自己动手复现</a><a class="rt-i lv1" href="#b141" data-t="b141">数学补给 · 数学补给：Prim / Kruskal 复杂度边界与倍增内存估算</a><a class="rt-i lv2" href="#b144" data-t="b144">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b148" data-t="b148">挑战题 · 公路修建</a><a class="rt-i lv1" href="#b170" data-t="b170">挑战 2 · [SCOI2012] 滑雪</a><a class="rt-i lv2" href="#b191" data-t="b191">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="71.html">← 71 2-SAT 问题</a><a href="73.html">73 特殊生成树与生成树计数（最优比率生成树与 Matrix-Tree） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

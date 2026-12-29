@@ -321,7 +321,7 @@ body.sb-lock{overflow:hidden}
 .sr-sec{font-size:14.5px;font-weight:800;color:#274b8a;margin:18px 0 8px;
   border-left:4px solid var(--brand);padding-left:9px}
 .sr-list{display:flex;flex-direction:column;gap:8px}
-.sr-title{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);
+.sr-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;background:#fff;border:1px solid var(--line);
   border-radius:9px;padding:9px 13px;font-size:15px}
 .sr-title:hover{border-color:#b9cdf0;text-decoration:none;background:#fafcff}
 .sr-title .sr-no{color:#9aa5b5;font-size:12.5px;font-weight:700;min-width:34px}
@@ -819,6 +819,43 @@ body.rtoc-open .rt-tab{display:none}
 [data-theme="dark"] .q-head{color:#8fceac !important}
 [data-theme="dark"] .q-tail{color:#f0a08c !important}
 [data-theme="dark"] .dcell u{color:#f0a08c}
+
+/* ---------------- 基础说明卡 .intro ---------------- */
+:root{--teal:#157a6e;--teal-bg:#eef8f6}
+.intro{margin:24px 0;border:1px solid #bfe3dc;border-radius:12px;background:var(--paper);
+  overflow:hidden}
+.intro-h{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:11px 16px;
+  background:var(--teal-bg);border-bottom:1px solid #d4ece7}
+.intro-h .ik{font-size:10px;letter-spacing:.12em;font-weight:700;color:#fff;
+  background:var(--teal);border-radius:4px;padding:2px 7px;white-space:nowrap}
+.intro-h b{font-size:14.5px;color:var(--ink);font-weight:650}
+.intro-h .icover{margin-left:auto;font-size:11.5px;color:var(--teal);background:#fff;
+  border:1px solid #bfe3dc;border-radius:6px;padding:1px 8px}
+.intro-sec{padding:11px 16px;border-bottom:1px dashed var(--line-2);font-size:14.2px;color:var(--ink-2)}
+.intro-sec:last-of-type{border-bottom:0}
+.intro-sec>b{display:inline-block;color:var(--teal);margin-right:8px;font-size:13.2px}
+.intro-sec p{margin:5px 0 0}
+.intro-sec.frame{background:#fafdfc}
+.intro pre{margin:8px 0 0}
+.ithink{margin:12px 16px 14px;padding:11px 14px;border:1px dashed var(--line);
+  border-radius:10px;background:#f4fbf9}
+.ithink .dtk{font-size:12.8px;font-weight:700;color:var(--teal);margin-bottom:7px;letter-spacing:.02em}
+.ithink ol{margin:0;padding-left:20px}
+.ithink li{margin:7px 0;font-size:14px;color:var(--ink-2);line-height:1.75}
+.ithink .tq{line-height:1.75}
+.ithink details.ta{border:0;background:transparent;margin:6px 0 0;padding:0 0 0 11px;border-left:3px solid #b5e2d8}
+.ithink details.ta>summary{padding:2px 0;font-size:13px;font-weight:600;color:#157a6e}
+.ithink details.ta .dc{padding:3px 0 5px;font-size:14px;line-height:1.9;color:var(--ink-2)}
+[data-theme="dark"]{--teal:#6fd3c4;--teal-bg:#152624}
+[data-theme="dark"] .intro{background:var(--card);border-color:#264540}
+[data-theme="dark"] .intro-h{background:var(--teal-bg);border-color:#264540}
+[data-theme="dark"] .intro-h b,[data-theme="dark"] .itl{color:#8ce0d2}
+[data-theme="dark"] .intro-h .icover{background:#182e2b;border-color:#2d524c;color:#8ce0d2}
+[data-theme="dark"] .intro-sec.frame{background:#172221}
+[data-theme="dark"] .intro-sec p{color:var(--fg)}
+[data-theme="dark"] .ithink{background:#162220;border-color:#284540}
+[data-theme="dark"] .ithink .dtk{color:#6fd3c4}
+[data-theme="dark"] .ithink details.ta>summary{color:#6fd3c4}
 """
 
 JS = r"""
@@ -988,6 +1025,8 @@ def render_blocks(blocks):
             out.append(code_block(b["code"], b.get("caption")))
         elif k == "diagram":
             out.append(diagrams.build(b))
+        elif k == "intro_card":
+            out.append(render_intro(b))
         elif k == "derive":
             out.append(render_derive(b))
         elif k == "walk":
@@ -1110,10 +1149,33 @@ def _think_html(items, kind="derive"):
                        '<div class="dc">%s</div></details></li>' % (q, a))
         else:
             box.append('<li><div class="tq">%s</div></li>' % q)
-    cls = "wthink" if kind == "walk" else "dthink"
-    label = "追问 · 落到代码上再想一遍" if kind == "walk" else "追问 · 把这一步想透"
+    if kind == "walk":
+        cls, label = "wthink", "追问 · 落到代码上再想一遍"
+    elif kind == "intro":
+        cls, label = "ithink", "追问 · 先把概念边界想清楚"
+    else:
+        cls, label = "dthink", "追问 · 把这一步想透"
     return ('<div class="%s"><div class="dtk">%s</div><ol>%s</ol></div>'
             % (cls, label, "".join(box)))
+
+
+def render_intro(b):
+    """基础说明卡：是什么 → 能干什么 → 基本框架。"""
+    head = ('<div class="intro"><div class="intro-h">'
+            '<span class="ik">基础说明</span><b class="itl">%s</b>%s</div>'
+            % (esc(b.get("title", "")),
+               ('<span class="icover">%s</span>' % esc(b["cover"])) if b.get("cover") else ""))
+    parts = []
+    if b.get("what"):
+        parts.append('<div class="intro-sec intro-what"><b>是什么</b>%s</div>'
+                     % render_blocks(b.get("what")))
+    if b.get("can"):
+        parts.append('<div class="intro-sec intro-can"><b>能干什么</b>%s</div>'
+                     % render_blocks(b.get("can")))
+    if b.get("frame"):
+        parts.append('<div class="intro-sec intro-frame frame"><b>基本框架</b>%s</div>'
+                     % render_blocks(b.get("frame")))
+    return head + "".join(parts) + _think_html(b.get("think"), "intro") + "</div>"
 
 
 def render_derive(b):
@@ -1148,12 +1210,12 @@ def render_walk(b):
     for i, item in enumerate(b.get("steps") or [], 1):
         h, body = item[0], item[1]
         why = item[2] if len(item) > 2 else None
-        s = ('<div class="walk-step"><div class="ws-h"><span class="ws-n">%d</span>%s</div>%s'
+        s = ('<div class="walk-step"><div class="ws-h"><span class="ws-n">%d</span> %s</div>%s'
              % (i, esc(h), render_blocks(body)))
         if why:
             s += '<div class="ws-why"><b>为什么</b>%s</div>' % render_blocks(why)
         steps.append(s + "</div>")
-    tags = "".join('<span>%s</span>' % esc(t) for t in (b.get("tags") or []))
+    tags = " ".join('<span>%s</span>' % esc(t) for t in (b.get("tags") or []))
     oi = ('<div class="walk-oi"><b>竞赛用法</b>%s%s</div>'
           % (render_blocks(b.get("oi")), ('<div class="tags">%s</div>' % tags) if tags else ""))
     return (head + req + "".join(steps) + oi + _think_html(b.get("think"), "walk")
@@ -1192,10 +1254,49 @@ def fmt_page(**kw):
     return PAGE.format(**kw)
 
 
-def doc_entry(file, title, level, group, tags, entries):
+_PID_RE = __import__("re").compile(r"\b(?:P\d{4,5}|B\d{4}|CF\d+[A-Z]\d?|SP\d+|UVA\d+|AT_[a-z0-9_]+|ABC\d+[A-Z]|ARC\d+[A-Z]|AGC\d+[A-Z])\b")
+
+
+def _extract_pids(obj, entries=None):
+    """提取本节/题解涉及的全部 OJ 题号，供目录直搜题号。"""
+    seen, out = set(), []
+
+    def add(pid):
+        pid = str(pid or "").strip()
+        if pid and pid not in seen:
+            seen.add(pid)
+            out.append(pid)
+
+    if isinstance(obj, dict):
+        for key in ("challenge", "challenge2"):
+            ch = obj.get(key)
+            if isinstance(ch, dict) and ch.get("id"):
+                add(ch["id"])
+        for ch in obj.get("challenges") or []:
+            if isinstance(ch, dict) and ch.get("id"):
+                add(ch["id"])
+        for ch in obj.get("problems") or []:
+            if isinstance(ch, dict) and ch.get("id"):
+                add(ch["id"])
+        for b in obj.get("sections") or []:
+            if isinstance(b, dict):
+                if b.get("kind") == "example" and isinstance(b.get("problem"), dict):
+                    add(b["problem"].get("id"))
+                elif b.get("kind") == "walk":
+                    for m in _PID_RE.findall(repr(b.get("req", ""))):
+                        add(m)
+    for e in entries or []:
+        cls = set(e.get("cls") or [])
+        if "ochip" in cls or "cover" in cls:
+            for m in _PID_RE.findall(e.get("t", "")):
+                add(m)
+    return out
+
+
+def doc_entry(file, title, level, group, tags, entries, pids=None):
     """一页的检索元数据。"""
     return {"file": file, "t": title, "lv": level, "g": group,
-            "tags": list(tags or []), "b": entries}
+            "tags": list(tags or []), "pids": list(pids or []), "b": entries}
 
 
 def write_assets(outdir, course=None):
@@ -1335,7 +1436,8 @@ def render_lesson(lesson, all_lessons, outdir):
     with open(path, "w", encoding="utf-8") as f:
         f.write(page)
     return doc_entry(lesson["file"], lesson["title"], lesson.get("level", ""),
-                     lesson.get("group", ""), lesson.get("tags"), entries)
+                     lesson.get("group", ""), lesson.get("tags"), entries,
+                     _extract_pids(lesson, entries))
 
 
 # ----------------------------------------------------------------- 挑战题渲染
@@ -1458,7 +1560,8 @@ def render_review(lesson, all_lessons, outdir):
     with open(os.path.join(outdir, lesson["file"]), "w", encoding="utf-8") as f:
         f.write(page)
     return doc_entry(lesson["file"], lesson["title"], lesson.get("level", ""),
-                     lesson.get("group", ""), lesson.get("tags"), entries)
+                     lesson.get("group", ""), lesson.get("tags"), entries,
+                     _extract_pids(lesson, entries))
 
 
 # ----------------------------------------------------------------- 模拟赛
@@ -1523,7 +1626,8 @@ def render_mock(lesson, all_lessons, outdir):
     with open(os.path.join(outdir, lesson["file"]), "w", encoding="utf-8") as f:
         f.write(page)
     return doc_entry(lesson["file"], lesson["title"], lesson.get("level", ""),
-                     lesson.get("group", ""), lesson.get("tags"), entries)
+                     lesson.get("group", ""), lesson.get("tags"), entries,
+                     _extract_pids(lesson, entries))
 
 
 # ----------------------------------------------------------------- 题解页
@@ -1591,5 +1695,6 @@ def render_solution(doc, outdir):
     with open(os.path.join(outdir, doc["file"]), "w", encoding="utf-8") as f:
         f.write(page)
     return doc_entry(doc["file"], doc["title"], doc.get("level", ""), "题解",
-                     [doc.get("source", "")], entries)
+                     [doc.get("source", "")], entries,
+                     _extract_pids(doc, entries))
 

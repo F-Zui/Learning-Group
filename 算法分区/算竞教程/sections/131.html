@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DP 套 DP（自动机状态压缩） · 算竞教程</title>
+<meta name="description" content="掌握将内层 DP 数组通过差分与差值截断压成有限自动机、再由外层做计数 DP 的建模方法，并融通 AC/KMP 自动机与树形 DP 套 DP。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="131" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 131 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>131 · DP 套 DP（自动机状态压缩）</h1><div class="sub" id="b0">掌握将内层 DP 数组通过差分与差值截断压成有限自动机、再由外层做计数 DP 的建模方法，并融通 AC/KMP 自动机与树形 DP 套 DP。</div><div class="meta"><span class="badge diff">省选</span><span>预计 85 分钟</span><span>DP 套 DP</span><span>自动机</span><span>内层状态压缩</span></div><p id="b1">当题目要求「统计有多少个输入序列/树权值方案，使得对它跑一遍某个内层 DP 后得到的最终结果恰好等于 l」时，外层不能暴力枚举所有输入方案，因为方案数是指数级的。<b>DP 套 DP（自动机状态压缩）</b>的核心思路，是把内层 DP 当前层的整个 DP 数组视为一个有限状态节点，通过差分、上界截断或 BFS 可达态压缩，将其建造成一张确定有限自动机（DFA），再在自动机上跑外层计数 DP。本节先通过 LCS 差分压态拆解标准 DP 套 DP，再串联 AC 自动机 / KMP 自动机与树形 DP 套 DP。</p><div class="quote" id="b2">内层 DP 负责判定或求最值，把内层 DP 的一整行状态压缩成自动机节点，外层只需在自动机上数路径。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">DP 套 DP：把内层 DP 的一行数组压缩为自动机状态</b><span class="icover" id="b4">覆盖：DP 套 DP 定义 / 四步骨架 / 阶段图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">DP 套 DP（又称 DFA-DP）处理的是<b>「对输入对象计数，约束条件本身需要另一个 DP 才能算出」</b>的双层问题。设外层正在逐字符构造字符串 S（长度 n），内层 DP 维护一个随着 S 的前缀不断演化的状态向量 f。只要能把所有可能出现的向量 f 编码成数量不大的整数编号 s ∈ [0, M)，就可以预先算好转移表 <code>trans[s][c]</code>（当前内层状态为 s，末尾追加字符 c 后变成哪个内层状态），从而把整道题彻底转化为自动机上的线性计数 DP。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">求解「LCS 恰好为 l 的字符串计数」「LIS 长度为 l 的序列计数」「胡牌/正则匹配判定计数」等问题，将 O(Σⁿ) 暴力压到 <b>O(n · M · Σ)</b>；</li><li id="b7">支持与其他小型自动机（如禁止出现某子串、KMP 状态）做笛卡尔积联合转移；</li><li id="b8">适用前提：内层 DP 的可达状态数 M 必须足够小（常见 10³ ~ 10⁵），通常依赖相邻差分 ∈ {0, 1}、值域剪枝或 BFS 发现最小可达态集合。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架</div><pre id="b10"><code><span class="c">// DP 套 DP 四步标准骨架</span>
+<span class="c">// 1. 预处理自动机转移表 trans[mask][c]</span>
+<span class="k">for</span> (<span class="k">int</span> mask = <span class="n">0</span>; mask &lt; (<span class="n">1</span> &lt;&lt; k); ++mask) {
+    <span class="f">decode</span>(mask, f);                     <span class="c">// 还原内层当前行 f[0..k]</span>
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; SIGMA; ++c) {
+        <span class="f">step_inner_dp</span>(f, g, c);          <span class="c">// 跑一步内层 DP 转移得到下一行 g[0..k]</span>
+        trans[mask][c] = <span class="f">encode</span>(g);      <span class="c">// 差分/哈希重新编码为下一状态</span>
+    }
+}
+<span class="c">// 2. 外层按位置逐字符在自动机上做计数 DP</span>
+dp[<span class="n">0</span>][init_state] = <span class="n">1</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i)
+    <span class="k">for</span> (<span class="k">int</span> s = <span class="n">0</span>; s &lt; M; ++s)
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; SIGMA; ++c)
+            dp[i + <span class="n">1</span>][trans[s][c]] += dp[i][s];</code></pre><table><thead><tr><th id="b11">模块</th><th id="b12">职责与常见实现</th></tr></thead><tbody><tr><td id="b13">encode / decode</td><td id="b14">把内层数组压缩成位掩码（如 LCS 差分 0/1）或哈希编号</td></tr><tr><td id="b15">trans[s][c]</td><td id="b16">预处理自动机有向边，避免外层循环里重复解码</td></tr><tr><td id="b17">外层计数 DP</td><td id="b18">按位滚动数组累加路径数，可与禁串/数位上界状态做乘积</td></tr></tbody></table><figure class="dia dia-steps"><figcaption id="b19">DP 套 DP 的四个标准构建阶段</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>写出判定/最值的内层 DP</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>发现单调差分性质并编码压态</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>预计算自动机转移表 trans[s][c]</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>4</b><span>在外层按位推进计数 DP</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b20"><div class="tq">为什么要把内层 DP 的整行数组都编进状态，只记内层当前最大值 f[k] 行不行？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不行，因为内层 DP 下一行的转移依赖上一行的全部位置。理由：以 LCS 为例，新字符 c 如果与 T[j] 匹配，转移式 g[j] = f[j - 1] + 1 需要用到上一行第 j - 1 列的值；只知道行尾 f[k] 根本推不出下一行，必须把整行 f[0..k] 完整保留在自动机状态里，才能满足无后效性。常见错路：试图省状态只记局部最值，导致转移方程无法闭合。</div></details></li><li id="b21"><div class="tq">如果在某些问题里内层状态编码理论空间很大（例如 4¹⁰），但实际从初始态出发能走到的状态很少，应该怎么建自动机？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：改用 BFS（宽搜）动态发现可达状态，再用 map 或哈希表给每个新状态分配连续编号。理由：DP 套 DP 只需要维护从空串初态出发能到达的状态子集，实际可达态往往远少于理论乘积（例如麻将胡牌自动机仅几千个态）；BFS 边出队边跑内层单步转移并填 trans[id][c]，就能自动剔除所有不可达态。常见错路：盲目开数组枚举全部理论状态导致 MLE 或 TLE。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">LCS 内层 DP 的二进制差分压态与禁串联合推导</b><span class="dcover" id="b23">覆盖：LCS 差分压态 / NOI 禁串自动机联合推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：给定长度 k ≤ 15 的字符集 {N, O, I} 串 T，对每个 l ∈ [0, k] 统计长度为 n ≤ 1000、不含连续子串 "NOI" 且与 T 的最长公共子序列（LCS）长度恰好为 l 的字符串个数。内层 LCS 数组的每个元素最大到 15，直接存需要 16¹⁵ 个状态，怎么压到 2¹⁵？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 利用 LCS 数组的相邻单调差分压缩为 k 位掩码</span></div><p id="b26">记 f[j] 为当前已构造的 S 前缀与 T[1..j] 的 LCS 长度（f[0] = 0）。把 T 的前缀延长 1 位最多只能让 LCS 增加 1，且绝不会减少，因此恒有 <b>0 ≤ f[j] - f[j - 1] ≤ 1</b>！令差分位 d[j] = f[j] - f[j - 1] ∈ {0, 1}，整行 f[1..k] 就与一个 k 位二进制整数 mask 一一对应，且当前整串的 LCS 值 f[k] 恰好等于 <code>__builtin_popcount(mask)</code>！状态数瞬间从 16¹⁵ 骤降为 2¹⁵ = 32768。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：设 T = "NOI"（k = 3），当前 S = "NI"。LCS 行为 f = [0, 1, 1, 2]，差分数组为 [1, 0, 1]，对应掩码 (101)₂ = 5，popcount(5) = 2 恰好是 LCS("NI", "NOI") = 2。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 联合禁止子串 "NOI" 的三态小自动机</span></div><p id="b29">为了禁止 S 中出现连续子串 "NOI"，额外维护一个小状态 st ∈ {0, 1, 2}，表示当前 S 的后缀与 "NOI" 最长匹配了多少位：收到 'N' 时无论原 st 为何都转到 1；收到 'O' 时仅当 st == 1 转到 2，否则回 0；收到 'I' 时若 st == 2 则构成 "NOI" 直接丢弃该转移，否则回 0。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：跟踪 "NNOI"：初态 0 → 'N' 到 1 → 'N' 保持 1 → 'O' 到 2 → 'I' 触发禁串丢弃，不会漏判重叠前缀。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b31">③ 复杂度核算与零态跳过</span></div><p id="b32">预处理 trans[mask][c] 仅需 2ᵏ · k · 3 ≈ 1.5 × 10⁶ 次运算；外层滚动数组 dp[cur][mask][st] 规模仅 32768 × 3，总转移步数 n · 2ᵏ · 3 · 3，配合跳过 dp == 0 的无效态，C++17 轻松跑进时限。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：n = 3, T = "NOI" 时，长度 3 的串共 27 个，去掉唯一禁串 "NOI" 剩 26 个；所有答案之和必为 26，可用作程序自检不变量。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b34">结论：LCS 行的相邻差分落在 {0, 1} 内，可无损压缩为 k 位掩码并预计算转移表 trans[mask][c]，再与 3 态禁串自动机做乘积，即在 <b>O(n · 2ᵏ · 9)</b> 时间内一次性求出所有 l ∈ [0, k] 的答案。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b35">DP 套 DP 落地：LCS 与禁串联合计数</b><span class="cover" id="b36">覆盖：洛谷 P4590 / LCS DP 套 DP 落地</span></div><div class="walk-req"><b>需求</b><p id="b37">例题 · [TJOI2018] 游园会 · <a href="https://www.luogu.com.cn/problem/P4590" target="_blank" rel="noopener">洛谷 P4590</a> <span class="badge diff">省选/NOI-</span> —— 给定 n ≤ 1000 与长度 k ≤ 15 的串 T（字符集仅含 N、O、I），对每个 l = 0..k 求不含连续子串 "NOI" 且 LCS(S, T) = l 的长度 n 串 S 的个数，对 10⁹ + 7 取模。</p></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">1</span> ① 预处理 LCS 差分自动机 trans[mask][c]</div><div class="cap" id="b39">构建内层 LCS 自动机</div><pre id="b40"><code><span class="k">const</span> <span class="k">char</span> ALPHA[<span class="n">3</span>] = {<span class="s">'N'</span>, <span class="s">'O'</span>, <span class="s">'I'</span>};
+<span class="k">int</span> full = <span class="n">1</span> &lt;&lt; k;
+<span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">3</span>&gt;&gt; <span class="f">trans</span>(full);
+<span class="k">for</span> (<span class="k">int</span> mask = <span class="n">0</span>; mask &lt; full; ++mask) {
+    <span class="k">int</span> f[<span class="n">16</span>] = {<span class="n">0</span>}, g[<span class="n">16</span>] = {<span class="n">0</span>};
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= k; ++j)
+        f[j] = f[j - <span class="n">1</span>] + ((mask &gt;&gt; (j - <span class="n">1</span>)) &amp; <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">3</span>; ++c) {
+        <span class="k">int</span> nmask = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= k; ++j) {
+            g[j] = <span class="k">max</span>(g[j - <span class="n">1</span>], f[j]);
+            <span class="k">if</span> (T[j - <span class="n">1</span>] == ALPHA[c]) g[j] = <span class="k">max</span>(g[j], f[j - <span class="n">1</span>] + <span class="n">1</span>);
+            <span class="k">if</span> (g[j] &gt; g[j - <span class="n">1</span>]) nmask |= (<span class="n">1</span> &lt;&lt; (j - <span class="n">1</span>));
+        }
+        trans[mask][c] = nmask;
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b41">P4590 预处理自动机与外层联合计数流程</figcaption><div class="dflow"><div class="dn">枚举 mask ∈ [0, 2ᵏ-1] 解码为前缀和 f[0..k]</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>g[j] = max({g[j-1], f[j], f[j-1]+(T[j-1]==c)})</code></div><div class="dt">枚举追加字符 c ∈ {N,O,I}，重编码得到 trans[mask][c]</div></div><div class="dar" aria-hidden="true"></div><div class="dn">外层滚动枚举位 i = 1..n、状态 (mask, st) 与字符 c</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>st == 2 且 c == 'I' ？</div><div class="darms"><span class="arm ok"><i>是</i>构成禁串 &quot;NOI&quot;，跳过转移</span><span class="arm no"><i>否</i>累加 dp[cur][mask][st] 到 dp[nxt][trans[mask][c]][nst]</span></div><div class="dar" aria-hidden="true"></div><div class="dn">按 __builtin_popcount(mask) 归类汇总输出 l = 0..k 的答案</div></div></figure><div class="ws-why"><b>为什么</b><p id="b42">把 decode → LCS 单行转移 → encode 全部提前离线算成 trans[mask][c]，外层循环只做 O(1) 查表加法，彻底省掉内层 k 倍开销。</p></div></div><div class="walk-step"><div class="ws-h" id="b43"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b44">完整可编译代码（C++17）</div><pre id="b45"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MOD = <span class="n">1000000007</span>;
+<span class="k">const</span> <span class="k">char</span> ALPHA[<span class="n">3</span>] = {<span class="s">'N'</span>, <span class="s">'O'</span>, <span class="s">'I'</span>};
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">addMod</span>(<span class="k">int</span> &amp;a, <span class="k">int</span> b) {
+    a += b;
+    <span class="k">if</span> (a &gt;= MOD) a -= MOD;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, k;
+    <span class="k">string</span> T;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k &gt;&gt; T)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">int</span> full = <span class="n">1</span> &lt;&lt; k;
+    <span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">3</span>&gt;&gt; <span class="f">trans</span>(full);
+    <span class="k">for</span> (<span class="k">int</span> mask = <span class="n">0</span>; mask &lt; full; ++mask) {
+        <span class="k">int</span> f[<span class="n">16</span>] = {<span class="n">0</span>}, g[<span class="n">16</span>] = {<span class="n">0</span>};
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= k; ++j) {
+            f[j] = f[j - <span class="n">1</span>] + ((mask &gt;&gt; (j - <span class="n">1</span>)) &amp; <span class="n">1</span>);
+        }
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">3</span>; ++c) {
+            <span class="k">int</span> nmask = <span class="n">0</span>;
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= k; ++j) {
+                g[j] = <span class="k">max</span>(g[j - <span class="n">1</span>], f[j]);
+                <span class="k">if</span> (T[j - <span class="n">1</span>] == ALPHA[c]) g[j] = <span class="k">max</span>(g[j], f[j - <span class="n">1</span>] + <span class="n">1</span>);
+                <span class="k">if</span> (g[j] &gt; g[j - <span class="n">1</span>]) nmask |= (<span class="n">1</span> &lt;&lt; (j - <span class="n">1</span>));
+            }
+            trans[mask][c] = nmask;
+        }
+    }
+
+    <span class="c">// "NOI" 匹配状态转移表：-1 表示触发禁串</span>
+    <span class="k">const</span> <span class="k">int</span> nxtSt[<span class="n">3</span>][<span class="n">3</span>] = {
+        {<span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>}, <span class="c">// st=0</span>
+        {<span class="n">1</span>, <span class="n">2</span>, <span class="n">0</span>}, <span class="c">// st=1 ("N")</span>
+        {<span class="n">1</span>, <span class="n">0</span>, -<span class="n">1</span>} <span class="c">// st=2 ("NO")</span>
+    };
+
+    <span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">3</span>&gt;&gt; <span class="f">dp</span>(full, {<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>}), <span class="f">ndp</span>(full, {<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>});
+    dp[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> step = <span class="n">0</span>; step &lt; n; ++step) {
+        <span class="k">for</span> (<span class="k">int</span> mask = <span class="n">0</span>; mask &lt; full; ++mask) ndp[mask] = {<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>};
+        <span class="k">for</span> (<span class="k">int</span> mask = <span class="n">0</span>; mask &lt; full; ++mask) {
+            <span class="k">for</span> (<span class="k">int</span> st = <span class="n">0</span>; st &lt; <span class="n">3</span>; ++st) {
+                <span class="k">int</span> v = dp[mask][st];
+                <span class="k">if</span> (!v) <span class="k">continue</span>;
+                <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">3</span>; ++c) {
+                    <span class="k">int</span> ns = nxtSt[st][c];
+                    <span class="k">if</span> (ns == -<span class="n">1</span>) <span class="k">continue</span>;
+                    <span class="f">addMod</span>(ndp[trans[mask][c]][ns], v);
+                }
+            }
+        }
+        dp.<span class="k">swap</span>(ndp);
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">ans</span>(k + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> mask = <span class="n">0</span>; mask &lt; full; ++mask) {
+        <span class="k">int</span> l = <span class="f">__builtin_popcount</span>(mask);
+        <span class="k">for</span> (<span class="k">int</span> st = <span class="n">0</span>; st &lt; <span class="n">3</span>; ++st) <span class="f">addMod</span>(ans[l], dp[mask][st]);
+    }
+    <span class="k">for</span> (<span class="k">int</span> l = <span class="n">0</span>; l &lt;= k; ++l) <span class="k">cout</span> &lt;&lt; ans[l] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b46">用静态数组 nxtSt[3][3] 表驱动禁串转移，内层跳过 v == 0 并用减法取模替代 % 运算，显著降低常数；空间仅需两个 32768 × 3 的 int 数组，不到 1 MB。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b47">竞赛用法：见到「统计与给定短串 LCS 恰好为 l 的串数」或「小值域单调内层 DP 计数」，直接压缩相邻差分为二进制掩码建 DFA。高频坑点：禁串状态转回时遇到 'N' 忘了回到 1 而错回 0。</p><div class="tags" id="b48"><span>模型：DP 套 DP</span> <span>O(n · 2ᵏ · 9)</span> <span>坑：禁串回退与零态剪枝</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b49"><div class="tq">如果把禁串从 "NOI" 换成 "NNO"，nxtSt[2][0]（已匹配 "NN" 再来一个 'N'）应该转移到哪个状态？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：应该保持在状态 2，而不是回到状态 1 或 0。理由：后缀 "NNN" 依然以两个连续的 'N' 结尾，它与 "NNO" 的最长公共前后缀长度仍为 2，若下一位来 'O' 依然会拼出禁串 "NNO"。一般化的多字符禁串不要手写 if-else，直接用 KMP 失配函数建转移表（见挑战 1）最稳妥。常见错路：凭直觉把重复字符回退到 1 导致漏判 "NNNO"。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b50">自动机计数 DP 基础：在 AC 自动机 / KMP 自动机上数路径</b><span class="icover" id="b51">覆盖：AC 自动机计数 DP / 补集转换 / 对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b52">DP 套 DP 的广义母型就是<b>自动机上的计数 DP</b>：当内层判定器本身就是多模式串匹配（AC 自动机）或单模式匹配（KMP）时，不需要自己设计编码，Trie 图的每个节点 u 就是现成的 DFA 状态，边 <code>tr[u][c]</code> 就是现成的转移表。当题目要求「至少出现一次给定模式串」时，正面要记录「是否已出现过」一维，改用<b>补集思维（总串数 Σᵐ - 永远不踩禁点的串数）</b>更简洁。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b53">求解「长度为 m、至少包含/完全不含若干禁止模式串」的字符串计数，复杂度 <b>O(m · S · Σ)</b>（S 为 AC 自动机总节点数）；</li><li id="b54">当 m 高达 10⁹ 且自动机节点数 S ≤ 100 时，可直接把转移边写成 S × S 邻接矩阵做矩阵快速幂，压到 <b>O(S³ log m)</b>（见挑战 1）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b55">基本框架</div><pre id="b56"><code><span class="c">// AC 自动机补集计数 DP 骨架</span>
+<span class="c">// 建 Trie 图并在 BFS 中下传危险标记：bad[u] |= bad[fail[u]]</span>
+dp[<span class="n">0</span>][<span class="n">0</span>] = <span class="n">1</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i)
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt;= tot; ++u)
+        <span class="k">if</span> (!bad[u] &amp;&amp; dp[i][u])
+            <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">26</span>; ++c) {
+                <span class="k">int</span> v = tr[u][c];
+                <span class="k">if</span> (!bad[v]) dp[i + <span class="n">1</span>][v] = (dp[i + <span class="n">1</span>][v] + dp[i][u]) % MOD;
+            }
+<span class="c">// 合法（至少命中一个词）= 26^m - sum_u dp[m][u]</span></code></pre><figure class="dia dia-compare"><figcaption id="b57">字符串计数路径对比：暴力枚举 vs 自动机计数 DP</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">暴力枚举所有串</div><ul><li id="b58">逐个生成 26ᵐ 个字符串再跑匹配</li><li id="b59">指数级复杂度，m = 10 就彻底超时</li><li id="b60">无法利用相同前缀的合并性质</li></ul></div><div class="dcmp r"><div class="dcmp-h">自动机计数 DP</div><ul><li id="b61">所有走到同一自动机节点 u 的前缀完全等价</li><li id="b62">直接把方案数累加在节点 u 上同步向前推进</li><li id="b63">复杂度压至 O(m · S · 26)，轻松应对 m = 100</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b64"><div class="tq">在 AC 自动机上做禁串计数时，如果模式串 A 是模式串 B 的真后缀（如 A = "BC", B = "ABC"），为什么必须写 bad[u] |= bad[fail[u]]？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不写这句会导致走到 B 的前缀或某延伸节点时漏判后缀 A 已经出现。理由：节点 u 只在插入完整串的末尾打上 bad 标记，若某节点表示的串自身不是模式串，但它的某个后缀（沿 fail 链向上）是模式串，那么踩到 u 就已经非法了；按 BFS 序执行 bad[u] |= bad[fail[u]] 能一次性把所有祖先失配链上的禁点标记向下传播干净。常见错路：只在 insert 末尾标 bad[u] = 1 却忘了在 build() 的 BFS 中继承 fail 的 bad 标记。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b65">用法 · AC 自动机计数 DP 落地：文本生成器</b><span class="cover" id="b66">覆盖：AC 自动机计数 DP / 洛谷 P4052</span></div><div class="walk-req"><b>需求</b><p id="b67">对应题目：<a href="https://www.luogu.com.cn/problem/P4052" target="_blank" rel="noopener">洛谷 P4052 [JSOI2007] 文本生成器</a> <span class="badge diff">提高+/省选-</span> —— 给定 n ≤ 60 个仅含大写字母的模式串（单串长 ≤ 100），求长度为 m ≤ 100 且至少包含一个模式串的字符串总数，对 <b>10007</b> 取模。</p></div><div class="walk-step"><div class="ws-h" id="b68"><span class="ws-n">1</span> ① 建 Trie 图并下传禁点标记</div><div class="cap" id="b69">构建 AC 自动机 Trie 图</div><pre id="b70"><code><span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+<span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">26</span>; ++c)
+    <span class="k">if</span> (tr[<span class="n">0</span>][c]) q.<span class="f">push</span>(tr[<span class="n">0</span>][c]);
+<span class="k">while</span> (!q.<span class="k">empty</span>()) {
+    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+    bad[u] |= bad[fail[u]]; <span class="c">// 核心：若真后缀已命中模式串，则当前节点也不可达</span>
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">26</span>; ++c) {
+        <span class="k">if</span> (tr[u][c]) {
+            fail[tr[u][c]] = tr[fail[u]][c];
+            q.<span class="f">push</span>(tr[u][c]);
+        } <span class="k">else</span> {
+            tr[u][c] = tr[fail[u]][c]; <span class="c">// 补全 Trie 图转移边</span>
+        }
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b71">补全不存在的转移边 tr[u][c] = tr[fail[u]][c] 后，每个节点都拥有完整的 26 条确定出边，外层 DP 无需再跳 fail 链。</p></div></div><div class="walk-step"><div class="ws-h" id="b72"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b73">完整可编译代码（C++17）</div><pre id="b74"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MOD = <span class="n">10007</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">26</span>&gt;&gt; <span class="f">tr</span>(<span class="n">1</span>);
+    tr[<span class="n">0</span>].<span class="k">fill</span>(<span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">fail</span>(<span class="n">1</span>, <span class="n">0</span>), <span class="f">bad</span>(<span class="n">1</span>, <span class="n">0</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">string</span> s;
+        <span class="k">cin</span> &gt;&gt; s;
+        <span class="k">int</span> u = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">char</span> ch : s) {
+            <span class="k">int</span> c = ch - <span class="s">'A'</span>;
+            <span class="k">if</span> (!tr[u][c]) {
+                tr[u][c] = (<span class="k">int</span>)tr.<span class="k">size</span>();
+                tr.<span class="k">push_back</span>({});
+                tr.<span class="f">back</span>().<span class="k">fill</span>(<span class="n">0</span>);
+                fail.<span class="k">push_back</span>(<span class="n">0</span>);
+                bad.<span class="k">push_back</span>(<span class="n">0</span>);
+            }
+            u = tr[u][c];
+        }
+        bad[u] = <span class="n">1</span>;
+    }
+
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">26</span>; ++c) {
+        <span class="k">if</span> (tr[<span class="n">0</span>][c]) q.<span class="f">push</span>(tr[<span class="n">0</span>][c]);
+    }
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>();
+        q.<span class="f">pop</span>();
+        bad[u] |= bad[fail[u]];
+        <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">26</span>; ++c) {
+            <span class="k">int</span> v = tr[u][c];
+            <span class="k">if</span> (v) {
+                fail[v] = tr[fail[u]][c];
+                q.<span class="f">push</span>(v);
+            } <span class="k">else</span> {
+                tr[u][c] = tr[fail[u]][c];
+            }
+        }
+    }
+
+    <span class="k">int</span> tot = (<span class="k">int</span>)tr.<span class="k">size</span>();
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">dp</span>(tot, <span class="n">0</span>), <span class="f">ndp</span>(tot, <span class="n">0</span>);
+    dp[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> step = <span class="n">0</span>; step &lt; m; ++step) {
+        <span class="k">fill</span>(ndp.<span class="k">begin</span>(), ndp.<span class="k">end</span>(), <span class="n">0</span>);
+        <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; tot; ++u) {
+            <span class="k">if</span> (!dp[u] || bad[u]) <span class="k">continue</span>;
+            <span class="k">int</span> val = dp[u];
+            <span class="k">for</span> (<span class="k">int</span> c = <span class="n">0</span>; c &lt; <span class="n">26</span>; ++c) {
+                <span class="k">int</span> v = tr[u][c];
+                <span class="k">if</span> (!bad[v]) {
+                    ndp[v] += val;
+                    <span class="k">if</span> (ndp[v] &gt;= MOD) ndp[v] -= MOD;
+                }
+            }
+        }
+        dp.<span class="k">swap</span>(ndp);
+    }
+
+    <span class="k">int</span> all = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) all = all * <span class="n">26</span> % MOD;
+    <span class="k">int</span> illegal = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; tot; ++u) {
+        <span class="k">if</span> (!bad[u]) illegal = (illegal + dp[u]) % MOD;
+    }
+    <span class="k">cout</span> &lt;&lt; (all - illegal + MOD) % MOD &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b75">总节点数 tot ≤ 6001，m ≤ 100，时间复杂度 O(m · tot · 26) ≈ 1.5 × 10⁷ 次加法；最后用 26ᵐ 减去全程避开 bad 点的串数即得至少命中一次的合法串数。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b76">竞赛用法：多模式串禁止/至少出现计数直接套 AC 自动机 + 滚动计数 DP + 补集转换。三大高频坑：忘记 bad[u] |= bad[fail[u]]、看错模数 10007、减法未补 + MOD。</p><div class="tags" id="b77"><span>模型：AC 自动机 DP</span> <span>补集计数</span> <span>坑：fail 下传 bad 与模 10007</span></div></div></div><div class="box warn"><div class="t" id="b78">这一节最容易犯的 4 个错</div><p id="b79"><b>错 1（内层 LCS 差分下标错位）：</b>f[0] = 0 且差分位 d[j] = f[j] - f[j - 1] 对应二进制第 j - 1 位，若误写成第 j 位，会使掩码越界到 1 &lt;&lt; k 且漏掉第 0 位。</p><p id="b80"><b>错 2（外层禁串匹配失配回退写错）：</b>手写禁串自动机时最容易在「连续匹配到新起点字符」时错回到 0（例如 st = 2 遇到 'N' 必须转 1 而非 0），建议统一打表 nxtSt 或用 KMP 自动机生成。</p><p id="b81"><b>错 3（AC 自动机未沿 fail 下传标记）：</b>在 P4052 中，必须在 BFS 建 fail 时写 <code>bad[u] |= bad[fail[u]]</code>，否则当短模式串是长串后缀时会严重多算非法串。</p><p id="b82"><b>错 4（树形 DP 套 DP 忘压差值导致状态爆炸）：</b>如挑战 2 的树上最大权独立集计数，直接记录 (f[u][0], f[u][1]) 两维均达 nk 会爆内存，必须转存 (f[u][0], max(0, f[u][1] - f[u][0])) 把第二维压进 [0, k]。</p></div><div class="reproduce"><div class="rt" id="b83">自己动手复现</div><p id="b84">独立默写 P4590 的 LCS 差分编码/解码与转移预计算，用 n ≤ 7、k ≤ 4 的 3ⁿ 全暴力程序对拍 200 组，核对所有 l = 0..k 的输出以及总和等于无 "NOI" 串数。</p><p id="b85">尝试在 P4052 中故意删去 <code>bad[u] |= bad[fail[u]]</code>，构造输入 n = 2、模式串为 "BC" 与 "ABD"、m = 3 的反例观察结果偏差。</p></div><div class="mathcard"><div class="mt" id="b86">数学补给 · 数学补给：DP 套 DP 状态数估算与树上卷积复杂度</div><p id="b87">LCS 差分压缩为何严格是 2ᵏ？因为对任意 1 ≤ j ≤ k，增加 T 的一个字符最多使匹配边多 1 条，故 f[j] - f[j - 1] ∈ {0, 1}；且在 P4590 中，k ≤ 15 时 2ᵏ = 32768，外层滚动数组占用 2 × 32768 × 3 × 4 B ≈ 0.75 MB，时间约 1000 × 32768 × 9 ≈ 2.9 × 10⁸ 次简单加法（跳过 0 态后实际远少于 10⁸）。</p><p id="b88">在树形 DP 套 DP（见挑战 2）中，记子树大小为 sz[u]，若对每条边 (u, v) 做背包合并耗时 O(sz[u] · sz[v] · k⁴)，由于树上每一对节点只会在它们的 LCA 处各贡献一次乘积，全树所有边的 ∑ sz[u] · sz[v] = C(n, 2) = O(n²)，因此整体时间复杂度并非 O(n³) 而是严格的 <b>O(n² k⁴)</b>。</p></div><div class="box tip"><div class="t" id="b89">自测：能全部回答再进下一节</div><ul><li id="b90">能解释 DP 套 DP 的核心思想：为何能把内层 DP 的一行数组抽象成确定有限自动机的单个节点。</li><li id="b91">能独立证明 LCS 行相邻差分为 0 或 1，并无误写出 encode / decode 与 trans[mask][c] 预处理代码。</li><li id="b92">能说明 KMP/AC 自动机计数 DP 的补集转换方法，以及在树形 DP 套 DP 中如何利用差值上界压状态。</li></ul></div><div class="challenge"><div class="ct" id="b93">挑战题 · [HNOI2008] GT考试（KMP 自动机 + 矩阵加速外层 DP）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b94">洛谷 P3193</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P3193" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b95">给定整数 N, M, K（1 ≤ N ≤ 10⁹，1 ≤ M ≤ 20，2 ≤ K ≤ 1000）以及一个长度为 M 的数字串 X（仅含 '0'..'9'）。求长度为 N、且不包含连续子串 X 的数字串个数，对 K 取模。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b96">N 高达 10⁹ 不能逐位跑外层 DP，但模式串长度 M ≤ 20 极小，KMP 匹配状态只有 0..M-1 共 M 个。</p><p id="b97">枚举每个合法状态 i ∈ [0, M - 1] 与下一位数字 c ∈ '0'..'9'，用 KMP 失配指针算出转移到的状态 j；若 j < M 则把转移矩阵 A[i][j] 加 1，最后求 Aᴺ。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b98">对长度 M 的禁用串 X 预处理 KMP 失配数组 nxt[1..M]（1-indexed）。</p><p id="b99">构建 M × M 转移矩阵 A：枚举当前已匹配长度 i ∈ [0, M - 1] 与追加数字 c ∈ '0'..'9'，沿 nxt 链回跳直到匹配或回到 0，得到新匹配长度 j；若 j < M，则 A[i][j]++（j == M 说明触发禁串，不连边）。</p><p id="b100">外层 DP 等价于初始行向量 [1, 0, …, 0] 右乘 Aᴺ；用矩阵快速幂在 O(M³ log N) 时间内算出 Aᴺ，累加第一行 ∑_{j=0}^{M-1} (Aᴺ)[0][j] mod K 即可。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b101">参考代码</div><pre id="b102"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> M, K;
+
+<span class="k">struct</span> Mat {
+    <span class="k">int</span> a[<span class="n">20</span>][<span class="n">20</span>];
+    <span class="f">Mat</span>(<span class="k">int</span> diag = <span class="n">0</span>) {
+        <span class="k">memset</span>(a, <span class="n">0</span>, <span class="k">sizeof</span>(a));
+        <span class="k">if</span> (diag) <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; M; ++i) a[i][i] = diag % K;
+    }
+};
+
+Mat <span class="k">operator</span>*(<span class="k">const</span> Mat &amp;x, <span class="k">const</span> Mat &amp;y) {
+    Mat r;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; M; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; M; ++k) {
+            <span class="k">if</span> (!x.a[i][k]) <span class="k">continue</span>;
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; M; ++j) {
+                r.a[i][j] = (r.a[i][j] + x.a[i][k] * y.a[k][j]) % K;
+            }
+        }
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">long</span> <span class="k">long</span> N;
+    <span class="k">string</span> s;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; N &gt;&gt; M &gt;&gt; K &gt;&gt; s)) <span class="k">return</span> <span class="n">0</span>;
+    s = <span class="s">" "</span> + s; <span class="c">// 1-indexed</span>
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">nxt</span>(M + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">2</span>, j = <span class="n">0</span>; i &lt;= M; ++i) {
+        <span class="k">while</span> (j &amp;&amp; s[j + <span class="n">1</span>] != s[i]) j = nxt[j];
+        <span class="k">if</span> (s[j + <span class="n">1</span>] == s[i]) ++j;
+        nxt[i] = j;
+    }
+
+    Mat base;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; M; ++i) {
+        <span class="k">for</span> (<span class="k">char</span> c = <span class="s">'0'</span>; c &lt;= <span class="s">'9'</span>; ++c) {
+            <span class="k">int</span> j = i;
+            <span class="k">while</span> (j &amp;&amp; s[j + <span class="n">1</span>] != c) j = nxt[j];
+            <span class="k">if</span> (s[j + <span class="n">1</span>] == c) ++j;
+            <span class="k">if</span> (j &lt; M) base.a[i][j] = (base.a[i][j] + <span class="n">1</span>) % K;
+        }
+    }
+
+    Mat <span class="f">res</span>(<span class="n">1</span>);
+    <span class="k">while</span> (N &gt; <span class="n">0</span>) {
+        <span class="k">if</span> (N &amp; <span class="n">1</span>) res = res * base;
+        base = base * base;
+        N &gt;&gt;= <span class="n">1</span>;
+    }
+
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; M; ++j) ans = (ans + res.a[<span class="n">0</span>][j]) % K;
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b103">关键片段拆解</div><table class="lines"><thead><tr><th id="b104">片段</th><th id="b105">作用</th></tr></thead><tbody><tr><td id="b106"><code>while (j &amp;&amp; s[j + 1] != c) j = nxt[j];</code></td><td id="b107">模拟 KMP 收到新字符 c 后的确定自动机转移目标状态 j</td></tr><tr><td id="b108"><code>if (j &lt; M) base.a[i][j]++</code></td><td id="b109">丢弃进入禁止态 M 的转移边，其余合法边全部记入转移矩阵</td></tr><tr><td id="b110"><code>res = res * base;</code></td><td id="b111">把外层 N 步线性自动机计数压成 O(M³ log N) 矩阵快速幂</td></tr></tbody></table><div class="box warn"><div class="t" id="b112">这题最容易错的地方</div><ul><li id="b113">K 是任意模数（不保证质数且可能很小），初始化单位矩阵时对角线要写成 1 % K，防止极端情况出错。</li><li id="b114">KMP 下标若混用 0-indexed 与 1-indexed 极易写歪，统一在串前补一个空格按 1..M 处理最不容易出错。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b115">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b116">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b117">挑战 2 · [SDOI/SXOI2022] 小 N 的独立集（树形 DP 套 DP）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b118">洛谷 P8352</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P8352" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b119">给定一棵 n 个节点的树（1 ≤ n ≤ 1000）和整数 k（1 ≤ k ≤ 5）。每个节点可独立赋一个 [1, k] 内的整数点权（共 kⁿ 种赋权方案）。对每个 s = 1, 2, …, nk，统计最大权独立集权值恰好为 s 的赋权方案数，对 10⁹ + 7 取模。</p></div><div class="cap" id="b120">样例</div><div class="csample">输入：
+2 2
+1 2
+
+输出：
+1
+3
+0
+0</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b121">内层求树上最大权独立集只需维护 (f[u][0], f[u][1])，令 g[u] = max(f[u][0], f[u][1])，观察差值 d = g[u] - f[u][0] 的取值上界是多少？</p><p id="b122">因为 f[u][1] = w[u] + ∑ f[v][0] ≤ w[u] + ∑ g[v] = w[u] + f[u][0]，所以差值 d 永远落在 [0, k] 内！把外层状态压成 (f[u][0], d) 即可做树上背包合并。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b123">内层最大权独立集 DP 中，令 f₀ = f[u][0]、g = max(f[u][0], f[u][1])、d = g - f₀。由于每个儿子的 g[v] ≥ f[v][0]，恒有 f[u][1] - f[u][0] = w[u] + ∑(f[v][0] - g[v]) ≤ w[u] ≤ k，因此 0 ≤ d ≤ k！</p><p id="b124">核对合并儿子 v（状态 (f0_v, d_v)）到当前 u（状态 (f0_u, d_u)）的转移：新的 f0' = f0_u + (f0_v + d_v)；新的 g' = max(f0_u + f0_v + d_v, f1_u + f0_v) = f0_u + f0_v + max(d_u, d_v)，于是新差值 d' = g' - f0' = max(0, d_u - d_v)！竟然完全不需要保留 f1_u < f0_u 的负差值！</p><p id="b125">设 dp[u][f0][d] 表示在子树 u 中赋权使内层状态为 (f0, d) 的方案数。叶子初值对每个 w ∈ [1, k] 设 dp[u][0][w] = 1；按树上背包逐儿子卷积合并，维护 f0 上界 lim[u] = k · (sz[u] - 1)，整体复杂度 O(n² k⁴)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b126">参考代码</div><pre id="b127"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MOD = <span class="n">1000000007</span>;
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">addMod</span>(<span class="k">int</span> &amp;a, <span class="k">long</span> <span class="k">long</span> b) {
+    a = (<span class="k">int</span>)((a + b) % MOD);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        adj[u].<span class="k">push_back</span>(v);
+        adj[v].<span class="k">push_back</span>(u);
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">sz</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">6</span>&gt;&gt;&gt; <span class="f">dp</span>(n + <span class="n">1</span>);
+
+    function&lt;<span class="k">void</span>(<span class="k">int</span>, <span class="k">int</span>)&gt; dfs = [&amp;](<span class="k">int</span> u, <span class="k">int</span> fa) {
+        sz[u] = <span class="n">1</span>;
+        dp[u].<span class="f">assign</span>(<span class="n">1</span>, {<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>});
+        <span class="k">for</span> (<span class="k">int</span> w = <span class="n">1</span>; w &lt;= k; ++w) dp[u][<span class="n">0</span>][w] = <span class="n">1</span>;
+
+        <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+            <span class="k">if</span> (v == fa) <span class="k">continue</span>;
+            <span class="f">dfs</span>(v, u);
+            <span class="k">int</span> limU = k * (sz[u] - <span class="n">1</span>);
+            <span class="k">int</span> limV = k * (sz[v] - <span class="n">1</span>);
+            <span class="k">int</span> newLim = k * (sz[u] + sz[v] - <span class="n">1</span>);
+            <span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">6</span>&gt;&gt; <span class="f">nxt</span>(newLim + <span class="n">1</span>, {<span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>, <span class="n">0</span>});
+
+            <span class="k">for</span> (<span class="k">int</span> f0u = <span class="n">0</span>; f0u &lt;= limU; ++f0u) {
+                <span class="k">for</span> (<span class="k">int</span> du = <span class="n">0</span>; du &lt;= k; ++du) {
+                    <span class="k">int</span> vu = dp[u][f0u][du];
+                    <span class="k">if</span> (!vu) <span class="k">continue</span>;
+                    <span class="k">for</span> (<span class="k">int</span> f0v = <span class="n">0</span>; f0v &lt;= limV; ++f0v) {
+                        <span class="k">for</span> (<span class="k">int</span> dv = <span class="n">0</span>; dv &lt;= k; ++dv) {
+                            <span class="k">int</span> vv = dp[v][f0v][dv];
+                            <span class="k">if</span> (!vv) <span class="k">continue</span>;
+                            <span class="k">int</span> nf0 = f0u + f0v + dv;
+                            <span class="k">int</span> nd = <span class="k">max</span>(<span class="n">0</span>, du - dv);
+                            <span class="f">addMod</span>(nxt[nf0][nd], <span class="n">1LL</span> * vu * vv);
+                        }
+                    }
+                }
+            }
+            sz[u] += sz[v];
+            dp[u].<span class="k">swap</span>(nxt);
+            <span class="k">vector</span>&lt;array&lt;<span class="k">int</span>, <span class="n">6</span>&gt;&gt;().<span class="k">swap</span>(dp[v]); <span class="c">// 及时释放儿子内存</span>
+        }
+    };
+
+    <span class="f">dfs</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">ans</span>(n * k + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">int</span> lim1 = k * (sz[<span class="n">1</span>] - <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> f0 = <span class="n">0</span>; f0 &lt;= lim1; ++f0) {
+        <span class="k">for</span> (<span class="k">int</span> d = <span class="n">0</span>; d &lt;= k; ++d) {
+            <span class="k">if</span> (dp[<span class="n">1</span>][f0][d]) <span class="f">addMod</span>(ans[f0 + d], dp[<span class="n">1</span>][f0][d]);
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> s = <span class="n">1</span>; s &lt;= n * k; ++s) <span class="k">cout</span> &lt;&lt; ans[s] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b128">关键片段拆解</div><table class="lines"><thead><tr><th id="b129">片段</th><th id="b130">作用</th></tr></thead><tbody><tr><td id="b131"><code>int nf0 = f0u + f0v + dv;</code></td><td id="b132">合并儿子 v 后，u 不选时的最大权加上儿子的 g[v] = f0v + dv</td></tr><tr><td id="b133"><code>int nd = max(0, du - dv);</code></td><td id="b134">差值截断为非负后依然对后续所有合并完全无后效性，把第二维压到 0..k</td></tr><tr><td id="b135"><code>vector&lt;array&lt;int, 6&gt;&gt;().swap(dp[v]);</code></td><td id="b136">合并完立即回收儿子 DP 数组，保证树深较大时空间依然极小</td></tr></tbody></table><div class="box warn"><div class="t" id="b137">这题最容易错的地方</div><ul><li id="b138">最终节点 1 的最大权独立集值是 g[1] = f0 + d，而不是单独的 f0，汇总时务必累加到 ans[f0 + d]。</li><li id="b139">枚举 f0u、f0v 时必须紧贴当前子树大小上界 k * (sz - 1) 并跳过零状态，否则复杂度会从 O(n² k⁴) 退化到 O(n³ k⁴) 导致 TLE。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b140">延伸阅读 / 参考</div><ul><li id="b141">OI Wiki · DP 套 DP / AC 自动机</li><li id="b142">NOI / 省选真题题解（TJOI2018、SDOI2022）</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握将内层 DP 数组通过差分与差值截断压成有限自动机、再由外层做计数 DP 的建模方法，并融通 AC/KMP 自动机与树形 DP 套 DP。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · DP 套 DP：把内层 DP 的一行数组压缩为自动机状态</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · LCS 内层 DP 的二进制差分压态与禁串联合推导</a><a class="rt-i lv1" href="#b35" data-t="b35">落地 · DP 套 DP 落地：LCS 与禁串联合计数</a><a class="rt-i lv1" href="#b50" data-t="b50">说明 · 自动机计数 DP 基础：在 AC 自动机 / KMP 自动机上数路径</a><a class="rt-i lv1" href="#b65" data-t="b65">落地 · 用法 · AC 自动机计数 DP 落地：文本生成器</a><a class="rt-i lv2" href="#b78" data-t="b78">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b83" data-t="b83">自己动手复现</a><a class="rt-i lv1" href="#b86" data-t="b86">数学补给 · 数学补给：DP 套 DP 状态数估算与树上卷积复杂度</a><a class="rt-i lv2" href="#b89" data-t="b89">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b93" data-t="b93">挑战题 · [HNOI2008] GT考试（KMP 自动机 + 矩阵加速外层 DP）</a><a class="rt-i lv1" href="#b117" data-t="b117">挑战 2 · [SDOI/SXOI2022] 小 N 的独立集（树形 DP 套 DP）</a><a class="rt-i lv2" href="#b140" data-t="b140">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="130.html">← 130 最小斯坦纳树</a><a href="132.html">132 动态 DP（DDP）：广义矩阵乘法与树链剖分 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

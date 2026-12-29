@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>最短路进阶：SPFA 判负环、优化与 Johnson 全源最短路 · 算竞教程</title>
+<meta name="description" content="掌握 SPFA 边数法判负环与 SLF/LLL 边界、Johnson 势能重赋权全源最短路，以及一般图最长路与分层图最短路建模。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="64" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 64 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>64 · 最短路进阶：SPFA 判负环、优化与 Johnson 全源最短路</h1><div class="sub" id="b0">掌握 SPFA 边数法判负环与 SLF/LLL 边界、Johnson 势能重赋权全源最短路，以及一般图最长路与分层图最短路建模。</div><div class="meta"><span class="badge diff">提高</span><span>预计 75 分钟</span><span>SPFA</span><span>负环</span><span>Johnson</span><span>最长路</span></div><p id="b1">第 61 节的 Dijkstra 依赖“边权非负”才能保证堆顶距离不再被更新，一旦图中出现负权边，Dijkstra 就会失效，Floyd 又受限于 O(n&sup3;) 无法处理上千个点的稀疏图。本节补齐最短路体系的三块核心拼图：用 SPFA 处理负权边并高效判负环（含 SLF/LLL 优化与防卡意识）、用 Johnson 势能重赋权把负权稀疏图全源最短路降到 O(nm log m)，以及一般有向图最长路与分层图最短路建模。</p><div class="quote" id="b2">负权图的破局关键只有两条：要么用队列松弛并追踪路径边数拦截负环（SPFA），要么借一组满足三角不等式的势能 h[u] 把负权边“抬平”成非负权，再放手交给 Dijkstra（Johnson）。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">SPFA 判负环与 SLF / LLL 优化：队列加速的 Bellman-Ford</b><span class="icover" id="b4">覆盖：SPFA 原理 / SLF·LLL / 判负环骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">SPFA（Shortest Path Faster Algorithm）本质上是 Bellman-Ford 的队列优化：只有上一轮 <code>dist[u]</code> 确实变小的点，才可能让它的出边松弛成功。用 <code>inQ[u]</code> 避免同一点在队列里重复排队，再同步维护当前最短路经过的边数 <code>cnt[v] = cnt[u] + 1</code>，一旦边数达到点数上限就能立刻判定存在负权环。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>负权单源最短路与判负环</b>：随机稀疏图均摊 O(km)（k 为小常数），但最坏（网格图、菊花挂链等构造数据）仍会退化为 O(nm)；</li><li id="b7"><b>常数优化（SLF / LLL）与边界</b>：SLF 用 <code>deque</code>，若新入队点满足 <code>dist[v] &lt; dist[q.front()]</code> 则插入队头优先扩展；LLL 维护队内 <code>dist</code> 均值，若队头大于均值则移到队尾。二者仅改善常数，<b>无法改变 O(nm) 最坏复杂度</b>，正权图必须坚持用 Dijkstra。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">SPFA 最小骨架（边数法判负环）</div><pre id="b9"><code><span class="c">// SPFA 判负环核心骨架（路径边数法）</span>
+<span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+dist[s] = <span class="n">0</span>; inQ[s] = <span class="n">1</span>; q.<span class="f">push</span>(s);
+<span class="k">while</span> (!q.<span class="k">empty</span>()) {
+    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>(); inQ[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+        <span class="k">if</span> (dist[u] + w &lt; dist[v]) {
+            dist[v] = dist[u] + w;
+            cnt[v] = cnt[u] + <span class="n">1</span>;
+            <span class="k">if</span> (cnt[v] &gt;= n) <span class="k">return</span> <span class="k">true</span>; <span class="c">// 存在可达负环</span>
+            <span class="k">if</span> (!inQ[v]) { inQ[v] = <span class="n">1</span>; q.<span class="f">push</span>(v); }
+        }
+    }
+}</code></pre><table><thead><tr><th id="b10">关键量 / 容器</th><th id="b11">含义与注意事项</th></tr></thead><tbody><tr><td id="b12">dist[u]</td><td id="b13">起点到 u 的当前最短距离，初始化为 INF，起点设 0，需防 long long 溢出</td></tr><tr><td id="b14">inQ[u]</td><td id="b15">点 u 当前是否在队列中，出队立刻清 0，避免同一时刻重复入队</td></tr><tr><td id="b16">cnt[u]</td><td id="b17">当前最优路径包含的边数，松弛时写 cnt[v] = cnt[u] + 1，达点数即判负环</td></tr><tr><td id="b18">deque (SLF)</td><td id="b19">若启用 SLF，用双端队列在 dist[v] &lt; dist[q.front()] 时 push_front</td></tr></tbody></table><figure class="dia dia-queue"><figcaption id="b20">SLF 双端队列：新松弛点 5（dist=2）小于队头 3（dist=6），直接从队头插入优先扩展</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>5 (d=2)</b><u class="q-head">SLF 队头</u></div><div class="dcell"><i>1</i><b>3 (d=6)</b></div><div class="dcell"><i>2</i><b>4 (d=9)</b></div><div class="dcell"><i>3</i><b>2 (d=11)</b><u class="q-tail">队尾</u></div></div><div class="dnote">若用普通 queue，点 5 会排到点 2 后面，先白松弛一轮较大的 dist</div></figure><figure class="dia dia-compare"><figcaption id="b21">SPFA 判负环两种计数方式对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">入队次数法 vis[v]++</div><ul><li id="b22">统计点 v 累计入队次数，达 n 次判负环</li><li id="b23">遇到稠密负环前可能把各点来回弹很多轮</li><li id="b24">多点反复松弛时触发较慢，容易 TLE</li></ul></div><div class="dcmp r"><div class="dcmp-h">路径边数法 cnt[v] = cnt[u] + 1</div><ul><li id="b25">直接记录当前最短路经过的边数</li><li id="b26">每绕一圈负环边数严格增加环长，迅速撞到 n</li><li id="b27">逻辑与抽屉原理一一对应，竞赛首选</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b28"><div class="tq">既然加了 SLF 和 LLL 在随机图上跑得很快，遇到正权稀疏图能不能直接全用 SPFA 代替 Dijkstra？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：绝对不能，正权图必须使用堆优化 Dijkstra。理由：SLF 与 LLL 只是启发式调整出队顺序，出题人可以针对队列策略构造网格图、外挂菊花链等卡 SPFA 数据，使松弛次数达到 O(nm) 量级直接 TLE；而堆优化 Dijkstra 在非负权图上有严格最坏 O((n+m) log n) 上界。常见错路：只看模板题随机数据跑得快就误以为 SPFA 永远是线性。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b29">SPFA 判负环的核心推导：边数上限与源点初始化差异</b><span class="dcover" id="b30">覆盖：负环边数判定 / 单源与全图初始化</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b31">问题：图中有 n 个点时，为什么 <code>cnt[v] &gt;= n</code> 一定意味着存在负环？如果题目问“全图是否有负环”而不是“从 1 出发是否能到负环”，只把 1 入队为什么会漏判？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b32">① 抽屉原理锁死无负环最短路的边数上界</span></div><p id="b33">若图中从源点可达的部分不存在负权环，任意两点间的最短路必定可以取成<b>简单路径</b>（若经过某点两次，形成的环权和必 &ge; 0，删去该环不会让路径变长）。n 个点的简单路径最多经过 n 个顶点，因此最多包含 <code>n - 1</code> 条边。一旦某次严格松弛产生 <code>cnt[v] &gt;= n</code>，路径上必有顶点重复出现，且因为松弛是严格变小，这个重复形成的环权和必严格小于 0。</p><div class="dcheck"><b>验证 / 关键</b><p id="b34">验证：3 个点构成负环 1 &rarr; 2(-1) &rarr; 3(-1) &rarr; 1(-1)，从 1 出发依次得 cnt[2]=1、cnt[3]=2、cnt[1]=3 &ge; 3，立刻检出负环；若把 3 &rarr; 1 改成 +2 使环权和为 0，松弛 <code>dist[1]=0</code> 不会小于 0，<code>cnt</code> 停在 2 不会误报。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b35">② 可达负环 vs 全图负环：源点集合决定覆盖范围</span></div><p id="b36">SPFA 只能访问到从初始队列中节点出发能够到达的子图。因此：① 若题目只问“从 1 号点出发能否到达负环”，只能把 <code>dist[1] = 0</code> 单独入队；② 若题目问“整张图任意连通块是否存在负环”，必须建超级源 0 向 1..n 连 0 权边（此时共 n+1 个点，上限为 <code>cnt[v] &gt;= n + 1</code>），或等价地令所有 <code>dist[i] = 0</code> 且全部点初始入队（上限仍为 <code>cnt[v] &gt;= n</code>）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b37">验证：若图由点 1（孤立）与负环 2 &harr; 3(-1) 组成，只从 1 入队时 2、3 永远不入队，返回无可达负环；全点入队时 2、3 立刻互相松弛并在边数达 n 时报告全图存在负环。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b38">结论：严格松弛下 <code>cnt[v] = cnt[u] + 1</code> 达到当前图有效点数（单源为 n，含超级源为 n+1）是存在可达负环的充要条件；做题第一步先看清题面问的是“从 s 可达”还是“全图存在”。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b39"><div class="tq">如果题目要求判断“从 1 号点出发能否到达负环”（如洛谷 P3385），把所有点一开始全塞进队列并设 dist[i]=0 会错在哪？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：会误把 1 号点根本走不到的其他连通块里的负环判成 YES，导致 WA。理由：全点入队等价于引入超级源点连通全图，检测的是“全图是否存在负环”；当 1 号点与负环所在连通块之间没有有向路径时，1 号点实际无法到达负环，按题意应输出 NO。常见错路：背模板时不区分单源可达负环和全图负环，一律全点入队。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b40">SPFA 判负环落地：带条件建边的单源可达负环检测</b><span class="cover" id="b41">覆盖：洛谷 P3385 / SPFA 判负环</span></div><div class="walk-req"><b>需求</b><p id="b42">例题 · 【模板】负环 · <a href="https://www.luogu.com.cn/problem/P3385" target="_blank" rel="noopener">洛谷 P3385</a> <span class="badge diff">普及/提高-</span> —— T &le; 10 组数据，每组给定 n &le; 2000 点、m &le; 3000 条边 (u, v, w)：若 w &ge; 0 连双向边，若 w &lt; 0 只连单向边 u &rarr; v。判断是否存在从 1 号点出发可达的负环，输出 YES 或 NO。</p></div><div class="walk-step"><div class="ws-h" id="b43"><span class="ws-n">1</span> ① 按边权符号分情况建图与多测清空</div><div class="cap" id="b44">分边权建图</div><pre id="b45"><code><span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+    <span class="k">int</span> u, v, w;
+    <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+    adj[u].<span class="k">push_back</span>({v, w});
+    <span class="k">if</span> (w &gt;= <span class="n">0</span>) adj[v].<span class="k">push_back</span>({u, w});
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b46">局部创建 <code>adj(n + 1)</code> 自动完成多测清空；务必注意 <code>w &gt;= 0</code> 才是双向边，漏写反向边或把负权边也建成双向都会直接 WA。</p></div></div><div class="walk-step"><div class="ws-h" id="b47"><span class="ws-n">2</span> ② SLF 队列松弛与边数法拦截负环</div><div class="cap" id="b48">SPFA + SLF 判负环</div><pre id="b49"><code><span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">dist</span>(n + <span class="n">1</span>, INF);
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">inQ</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+deque&lt;<span class="k">int</span>&gt; q;
+dist[<span class="n">1</span>] = <span class="n">0</span>; inQ[<span class="n">1</span>] = <span class="n">1</span>; q.<span class="k">push_back</span>(<span class="n">1</span>);
+<span class="k">bool</span> neg = <span class="k">false</span>;
+<span class="k">while</span> (!q.<span class="k">empty</span>()) {
+    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop_front</span>(); inQ[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+        <span class="k">if</span> (dist[u] + w &lt; dist[v]) {
+            dist[v] = dist[u] + w;
+            cnt[v] = cnt[u] + <span class="n">1</span>;
+            <span class="k">if</span> (cnt[v] &gt;= n) { neg = <span class="k">true</span>; <span class="k">break</span>; }
+            <span class="k">if</span> (!inQ[v]) {
+                inQ[v] = <span class="n">1</span>;
+                <span class="k">if</span> (!q.<span class="k">empty</span>() &amp;&amp; dist[v] &lt; dist[q.<span class="f">front</span>()]) q.<span class="f">push_front</span>(v);
+                <span class="k">else</span> q.<span class="k">push_back</span>(v);
+            }
+        }
+    }
+    <span class="k">if</span> (neg) <span class="k">break</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b50">只将 1 号点入队以保证只检“从 1 可达”的负环；松弛条件严格使用 <code>&lt;</code>，避免 0 权环导致死循环误报。</p></div></div><div class="walk-step"><div class="ws-h" id="b51"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b52">完整可编译代码（C++17）</div><pre id="b53"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">void</span> <span class="f">solve</span>() {
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        adj[u].<span class="k">push_back</span>({v, w});
+        <span class="k">if</span> (w &gt;= <span class="n">0</span>) adj[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">dist</span>(n + <span class="n">1</span>, INF);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">inQ</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    deque&lt;<span class="k">int</span>&gt; q;
+    dist[<span class="n">1</span>] = <span class="n">0</span>;
+    inQ[<span class="n">1</span>] = <span class="n">1</span>;
+    q.<span class="k">push_back</span>(<span class="n">1</span>);
+
+    <span class="k">bool</span> has_neg = <span class="k">false</span>;
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>();
+        q.<span class="f">pop_front</span>();
+        inQ[u] = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+            <span class="k">if</span> (dist[u] + w &lt; dist[v]) {
+                dist[v] = dist[u] + w;
+                cnt[v] = cnt[u] + <span class="n">1</span>;
+                <span class="k">if</span> (cnt[v] &gt;= n) {
+                    has_neg = <span class="k">true</span>;
+                    <span class="k">break</span>;
+                }
+                <span class="k">if</span> (!inQ[v]) {
+                    inQ[v] = <span class="n">1</span>;
+                    <span class="k">if</span> (!q.<span class="k">empty</span>() &amp;&amp; dist[v] &lt; dist[q.<span class="f">front</span>()])
+                        q.<span class="f">push_front</span>(v);
+                    <span class="k">else</span>
+                        q.<span class="k">push_back</span>(v);
+                }
+            }
+        }
+        <span class="k">if</span> (has_neg) <span class="k">break</span>;
+    }
+    <span class="k">cout</span> &lt;&lt; (has_neg ? <span class="s">"YES\n"</span> : <span class="s">"NO\n"</span>);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) <span class="f">solve</span>();
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b54">单组最坏时间 O(nm) &le; 6 &times; 10&sup6;，空间 O(n + m)，10 组数据轻松通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b55">竞赛用法：凡看到“负权边”“判负环”“无限赚钱/无限缩短时间”，先建有向图确认是否要求从指定起点可达，再用边数法 SPFA 判环。</p><div class="tags" id="b56"><span>模型：SPFA 判负环</span> <span>O(nm)</span> <span>坑：单源可达 vs 全图</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b57"><div class="tq">如果把上面松弛条件里的 dist[u] + w &lt; dist[v] 误写成 &lt;=，图中存在 0 权环时会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：0 权环也会不断满足松弛条件并把 cnt[v] 一直加到 n，导致程序错误输出 YES（把 0 权环误判为负环）。理由：0 权环并不会让最短路变短，简单路径长度依然合法有界，只有严格小于才能保证每次触发 cnt 递增确实来自负权总和的环。常见错路：随手写成 &lt;= 或者松弛失败后依然增加 cnt。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b58">Johnson 全源最短路：势能重赋权把负权图转交给 Dijkstra</b><span class="icover" id="b59">覆盖：Johnson 原理 / 势能重赋权 / 流程图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b60">Johnson 算法用于求<b>带负权边的稀疏有向图</b>任意两点间最短路。核心做法是引入超级源点 0 向每个点 1..n 连一条权为 0 的边，先跑一遍 SPFA 算出势能数组 <code>h[u] = dist(0, u)</code>（同时检出全图负环）；再把每条边权改写为 <code>w'(u, v) = w(u, v) + h[u] - h[v]</code>，此时所有新边权必然 &ge; 0，最后以每个点为起点跑 n 遍堆优化 Dijkstra 并还原真实距离。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b61"><b>负权稀疏图全源最短路</b>：时间复杂度 O(nm + nm log m)，当 n = 3000, m = 6000 时操作数约 2 &times; 10&sup8; 以内，远胜 Floyd 的 O(n&sup3;) = 2.7 &times; 10&sup1;&sup0;；</li><li id="b62"><b>思想延续性极强</b>：同一套“势能重赋权消负权”的技巧也是第 85 节 Primal-Dual 原始对偶费用流把 SPFA 升级为 Dijkstra 的核心手段。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b63">Johnson 核心三步</div><pre id="b64"><code><span class="c">// Johnson 三步骨架</span>
+<span class="c">// 1. 建超级源 0 -&gt; i (权 0)，跑 SPFA 求势能 h[] 并判负环</span>
+<span class="c">// 2. 重赋权：对每条边 (u -&gt; v, w) 令 w' = w + h[u] - h[v] &gt;= 0</span>
+<span class="c">// 3. 枚举起点 s = 1..n 跑 Dijkstra 得 d'[t]，真实距离 d[t] = d'[t] - h[s] + h[t]</span></code></pre><table><thead><tr><th id="b65">数组 / 公式</th><th id="b66">含义与边界</th></tr></thead><tbody><tr><td id="b67">h[u]</td><td id="b68">超级源 0 到 u 的最短路（势能），全图共 n + 1 个点，判负环阈值为 cnt[v] &ge; n + 1</td></tr><tr><td id="b69">w'(u, v)</td><td id="b70">w(u, v) + h[u] - h[v]，由三角不等式保证非负</td></tr><tr><td id="b71">real_dist(s, t)</td><td id="b72">仅当 t 可达（d'[t] &lt; INF）时还原为 d'[t] - h[s] + h[t]；不可达必须保留 INF</td></tr></tbody></table><figure class="dia dia-flow"><figcaption id="b73">Johnson 全源最短路完整执行流程</figcaption><div class="dflow"><div class="dn">建超级源 0 向 1..n 连权 0 的有向边</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>spfa(0) -&gt; h[1..n]</code></div><div class="dt">求各点势能，同时检测全图是否存在负环</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>存在 cnt[v] &gt;= n + 1？</div><div class="darms"><span class="arm ok"><i>是</i>全图含负环，直接输出 -1 结束</span><span class="arm no"><i>否</i>无负环，进入重赋权阶段</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>e.w += h[u] - h[v];</code></div><div class="dt">所有边权抬平为非负值</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for s = 1..n: dijkstra(s)</code></div><div class="dt">n 遍堆优化 Dijkstra 求新图最短路 d'</div></div><div class="dar" aria-hidden="true"></div><div class="dn">对可达点还原 real = d'[t] - h[s] + h[t]，不可达点按题面特判</div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b74">Johnson 势能重赋权的正确性推导：非负性与路径不变性</b><span class="dcover" id="b75">覆盖：势能三角不等式 / 望远镜相消证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b76">问题：直接给所有边权统一加一个大常数 C 来消负权为什么是错的？为什么写成 <code>w'(u, v) = w(u, v) + h[u] - h[v]</code> 就既非负又不改变最短路径？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b77">① 为什么统一加常数 C 会错，而势能差能做到精确非负</span></div><p id="b78">若每条边统一加 C，一条包含 k 条边的路径总权会增加 kC，导致算法偏向“边数少”而不是“原权和小”的路径。改用势能差 <code>w'(u, v) = w(u, v) + h[u] - h[v]</code> 后，因为 <code>h[]</code> 是超级源 0 的最短路结果，对任意有向边 (u, v, w) 必满足三角不等式 <code>h[v] &le; h[u] + w(u, v)</code>，移项立得 <code>w'(u, v) &ge; 0</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b79">验证：边 1 &rarr; 2 权 -5，超级源 0 连 1、2 权 0，则 h[1]=0, h[2]=-5，重赋权后 w'(1, 2) = -5 + 0 - (-5) = 0 &ge; 0。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b80">② 望远镜裂项相消：路径相对大小完全守恒</span></div><p id="b81">任取一条从 s 到 t 的路径 p<sub>0</sub> &rarr; p<sub>1</sub> &rarr; ... &rarr; p<sub>k</sub>（p<sub>0</sub>=s, p<sub>k</sub>=t），其新边权总和为 &sum;(w(p<sub>i</sub>, p<sub>i+1</sub>) + h[p<sub>i</sub>] - h[p<sub>i+1</sub>]) = 原路径长 + h[s] - h[t]。中间所有点的势能正负抵消，总偏移量 <code>h[s] - h[t]</code> 只与起终点有关、与经过多少条边无关。因此新图的最短路径与原图完全一致，还原真实距离只需计算 <code>d'(s, t) - h[s] + h[t]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b82">验证：若 s=1 到 t=3 有两条路：1&rarr;3(权 2) 与 1&rarr;2(-5)&rarr;3(权 6，总长 1)。取 h=[0, 0, -5, -5]，新权分别为 2+0-(-5)=7 与 0+(6-5+5)=6，仍然第二条更短且差值恰好保持 1，还原后 6 - 0 + (-5) = 1。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b83">结论：势能函数 h[] 只要满足所有边 <code>h[v] &le; h[u] + w</code> 就能保证重赋权非负且最短路集合不变；用超级源 SPFA 既能一次算出合法 h[] 又能顺带判负环，总时间 O(nm log m)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b84"><div class="tq">既然势能 h[] 只需要满足 h[v] &le; h[u] + w(u, v)，能不能省去超级源 0，直接从 1 号点跑一遍 SPFA 求 h[]？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不行，只要图中存在 1 号点无法到达的点或负环，算法就会立刻出错。理由：若点 u 从 1 不可达，h[u] 仍为 INF，那么 u 的出边 w + h[u] - h[v] 会出现 INF - INF 的未定义结果，且不可达连通块内的负环也无法被检出；加入超级源 0 向所有 1..n 连 0 权边后，保证每个点都从 0 可达且全图任意负环都会被拦截。常见错路：图省事直接从 1 跑 SPFA，遇到非强连通图立刻 WA。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b85">Johnson 全源最短路落地：稀疏带负权图全源最短路</b><span class="cover" id="b86">覆盖：洛谷 P5905 / Johnson 全源最短路</span></div><div class="walk-req"><b>需求</b><p id="b87">例题 · 【模板】全源最短路（Johnson） · <a href="https://www.luogu.com.cn/problem/P5905" target="_blank" rel="noopener">洛谷 P5905</a> <span class="badge diff">提高+/省选-</span> —— 给定 n &le; 3000 点、m &le; 6000 边的有向图（边权 |w| &le; 3 &times; 10&sup5;，可能有重边自环负权）。有负环输出 -1；否则对每个起点 i 输出 &sum;<sub>j=1..n</sub> j &times; dis(i, j)，不可达时按 10&sup9; 计。</p></div><div class="walk-step"><div class="ws-h" id="b88"><span class="ws-n">1</span> ① 建超级源 0 跑 SPFA 求势能并重赋边权</div><div class="cap" id="b89">势能求解与重赋权</div><pre id="b90"><code><span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) adj[<span class="n">0</span>].<span class="k">push_back</span>({i, <span class="n">0</span>});
+<span class="c">// SPFA(0) 判负环阈值必须用 cnt[v] &gt;= n + 1（含点 0 共 n+1 个点）</span>
+<span class="k">if</span> (<span class="f">spfa</span>(<span class="n">0</span>)) { <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>; <span class="k">return</span> <span class="n">0</span>; }
+<span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u)
+    <span class="k">for</span> (<span class="k">auto</span> &amp;e : adj[u])
+        e.w += h[u] - h[e.to];</code></pre><div class="ws-why"><b>为什么</b><p id="b91">加入点 0 后图上有 n + 1 个点，最长简单路径可达 n 条边（如 0 &rarr; 1 &rarr; ... &rarr; n），所以判负环必须写 <code>cnt[v] &gt;= n + 1</code>，写成 <code>&gt;= n</code> 会把长链误判为负环。</p></div></div><div class="walk-step"><div class="ws-h" id="b92"><span class="ws-n">2</span> ② n 遍堆优化 Dijkstra 与不可达特判</div><div class="cap" id="b93">单源 Dijkstra 与还原</div><pre id="b94"><code><span class="k">auto</span> dijkstra = [&amp;](<span class="k">int</span> s) {
+    <span class="k">fill</span>(d.<span class="k">begin</span>(), d.<span class="k">end</span>(), INF);
+    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; pq;
+    d[s] = <span class="n">0</span>; pq.<span class="f">push</span>({<span class="n">0</span>, s});
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [du, u] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+        <span class="k">if</span> (du != d[u]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> &amp;e : adj[u]) {
+            <span class="k">if</span> (d[u] + e.w &lt; d[e.to]) {
+                d[e.to] = d[u] + e.w;
+                pq.<span class="f">push</span>({d[e.to], e.to});
+            }
+        }
+    }
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) {
+        <span class="k">if</span> (d[j] == INF) ans += <span class="n">1LL</span> * j * <span class="n">1000000000LL</span>;
+        <span class="k">else</span> ans += <span class="n">1LL</span> * j * (d[j] - h[s] + h[j]);
+    }
+    <span class="k">return</span> ans;
+};</code></pre><div class="ws-why"><b>为什么</b><p id="b95">不可达点（<code>d[j] == INF</code>）必须直接代入 10&sup9;，绝不能再减 <code>h[s]</code> 加 <code>h[j]</code>；答案累加项达 3000 &times; 3000 &times; 10&sup9; &approx; 10&sup1;&sup6;，必须开 <code>long long</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b96"><span class="ws-n">3</span> ③ 完整程序</div><div class="cap" id="b97">完整可编译代码（C++17）</div><pre id="b98"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Edge { <span class="k">int</span> to; <span class="k">long</span> <span class="k">long</span> w; };
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;Edge&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v; <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        adj[u].<span class="k">push_back</span>({v, w});
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) adj[<span class="n">0</span>].<span class="k">push_back</span>({i, <span class="n">0</span>});
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">h</span>(n + <span class="n">1</span>, INF);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">inQ</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    h[<span class="n">0</span>] = <span class="n">0</span>; inQ[<span class="n">0</span>] = <span class="n">1</span>; q.<span class="f">push</span>(<span class="n">0</span>);
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>(); inQ[u] = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">auto</span> &amp;e : adj[u]) {
+            <span class="k">if</span> (h[u] + e.w &lt; h[e.to]) {
+                h[e.to] = h[u] + e.w;
+                cnt[e.to] = cnt[u] + <span class="n">1</span>;
+                <span class="k">if</span> (cnt[e.to] &gt;= n + <span class="n">1</span>) {
+                    <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+                    <span class="k">return</span> <span class="n">0</span>;
+                }
+                <span class="k">if</span> (!inQ[e.to]) { inQ[e.to] = <span class="n">1</span>; q.<span class="f">push</span>(e.to); }
+            }
+        }
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u)
+        <span class="k">for</span> (<span class="k">auto</span> &amp;e : adj[u])
+            e.w += h[u] - h[e.to];
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">d</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> s = <span class="n">1</span>; s &lt;= n; ++s) {
+        <span class="k">fill</span>(d.<span class="k">begin</span>(), d.<span class="k">end</span>(), INF);
+        <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; pq;
+        d[s] = <span class="n">0</span>; pq.<span class="f">push</span>({<span class="n">0</span>, s});
+        <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+            <span class="k">auto</span> [du, u] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+            <span class="k">if</span> (du != d[u]) <span class="k">continue</span>;
+            <span class="k">for</span> (<span class="k">auto</span> &amp;e : adj[u]) {
+                <span class="k">if</span> (d[u] + e.w &lt; d[e.to]) {
+                    d[e.to] = d[u] + e.w;
+                    pq.<span class="f">push</span>({d[e.to], e.to});
+                }
+            }
+        }
+        <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) {
+            <span class="k">if</span> (d[j] == INF) ans += <span class="n">1LL</span> * j * <span class="n">1000000000LL</span>;
+            <span class="k">else</span> ans += <span class="n">1LL</span> * j * (d[j] - h[s] + h[j]);
+        }
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b99">SPFA 部分最坏 O(nm)，n 遍 Dijkstra 为 O(nm log m)，空间 O(n + m)，轻松在 1 秒内通过 n=3000, m=6000。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b100">竞赛用法：全源最短路选型表——n &le; 400 无脑 Floyd；n &gt; 400 且边权非负直接 n 遍 Dijkstra；n &gt; 400 且有负权边上 Johnson。</p><div class="tags" id="b101"><span>模型：Johnson 全源最短路</span> <span>O(nm log m)</span> <span>坑：n+1 个点判负环</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b102">最长路问题：DAG 拓扑 DP 与 SPFA 最长路的适用分界</b><span class="icover" id="b103">覆盖：最长路模型 / DAG 与一般图选型</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b104">求从 s 到 t 的最大权路径分两种情况：若要求“不能重复经过点（简单最长路）”，一般图是 NP-Hard 问题；若允许重复走点（或图本身无正权环），则等价于把所有边权取相反数求最短路，或直接把松弛方向改为 <code>dist[u] + w &gt; dist[v]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b105"><b>有向无环图（DAG）最长路</b>：按拓扑序线性 DP，严格 O(n + m)，注意只有从起点 s 可达的点才允许向外转移；</li><li id="b106"><b>一般有向图最长路 / 判正环</b>：直接用 SPFA 把 <code>dist</code> 初始化为 <code>-INF</code>，遇到 <code>dist[u] + w &gt; dist[v]</code> 松弛，<code>cnt[v] &gt;= n</code> 判定可达正环。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b107">SPFA 最长路骨架</div><pre id="b108"><code><span class="c">// SPFA 求一般有向图单源最长路骨架</span>
+<span class="k">fill</span>(dist.<span class="k">begin</span>(), dist.<span class="k">end</span>(), -INF);
+dist[s] = <span class="n">0</span>; q.<span class="f">push</span>(s); inQ[s] = <span class="n">1</span>;
+<span class="k">while</span> (!q.<span class="k">empty</span>()) {
+    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>(); inQ[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u])
+        <span class="k">if</span> (dist[u] + w &gt; dist[v]) {
+            dist[v] = dist[u] + w;
+            <span class="k">if</span> (!inQ[v]) { inQ[v] = <span class="n">1</span>; q.<span class="f">push</span>(v); }
+        }
+}</code></pre><table><thead><tr><th id="b109">图类型</th><th id="b110">推荐算法与常见陷阱</th></tr></thead><tbody><tr><td id="b111">DAG（无环）</td><td id="b112">拓扑排序 O(n+m) 或 SPFA；拓扑法切忌把非起点的 0 入度点也设 dist=0</td></tr><tr><td id="b113">有环但无正环</td><td id="b114">SPFA 最长路（或边权取负求最短路），严禁使用 Dijkstra（即便原权全正，取负后也是负权）</td></tr><tr><td id="b115">可能有正环</td><td id="b116">SPFA 同步维护 cnt[v] = cnt[u] + 1 &ge; n 拦截无限增大</td></tr></tbody></table></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b117">用法 · 最长路落地：带负权边的 1 到 n 最长路</b><span class="cover" id="b118">覆盖：最长路 / 洛谷 P1807</span></div><div class="walk-req"><b>需求</b><p id="b119">对应题目：<a href="https://www.luogu.com.cn/problem/P1807" target="_blank" rel="noopener">洛谷 P1807 最长路</a> <span class="badge diff">普及/提高-</span> —— 给定 n &le; 1500 点、m &le; 5 &times; 10&sup4; 边的有向无环图（边权 |w| &le; 10&sup5; 可为负，可能有重边），求 1 到 n 的最长路长度，不可达输出 -1。</p></div><div class="walk-step"><div class="ws-h" id="b120"><span class="ws-n">1</span> ① 避开“非 1 号 0 入度点污染”的两种写法</div><div class="cap" id="b121">仅从 1 扩散的 SPFA 最长路</div><pre id="b122"><code><span class="k">const</span> <span class="k">long</span> <span class="k">long</span> NEG_INF = -<span class="n">4e18</span>;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">dist</span>(n + <span class="n">1</span>, NEG_INF);
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">inQ</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+<span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+dist[<span class="n">1</span>] = <span class="n">0</span>; inQ[<span class="n">1</span>] = <span class="n">1</span>; q.<span class="f">push</span>(<span class="n">1</span>);
+<span class="k">while</span> (!q.<span class="k">empty</span>()) {
+    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>(); inQ[u] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+        <span class="k">if</span> (dist[u] + w &gt; dist[v]) {
+            dist[v] = dist[u] + w;
+            <span class="k">if</span> (!inQ[v]) { inQ[v] = <span class="n">1</span>; q.<span class="f">push</span>(v); }
+        }
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b123">本题边权可为负，所以不可达标记必须设极小值 <code>-4e18</code> 而非 0（因为合法最长路本身可能是负数）；从 1 出发扩散天然不会把其他 0 入度连通块混入答案。</p></div></div><div class="walk-step"><div class="ws-h" id="b124"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b125">完整可编译代码（C++17）</div><pre id="b126"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">long</span> <span class="k">long</span>&gt;&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v; <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        adj[u].<span class="k">push_back</span>({v, w});
+    }
+    <span class="k">const</span> <span class="k">long</span> <span class="k">long</span> NEG_INF = -<span class="n">4e18</span>;
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">dist</span>(n + <span class="n">1</span>, NEG_INF);
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">inQ</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    dist[<span class="n">1</span>] = <span class="n">0</span>; inQ[<span class="n">1</span>] = <span class="n">1</span>; q.<span class="f">push</span>(<span class="n">1</span>);
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>(); inQ[u] = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+            <span class="k">if</span> (dist[u] + w &gt; dist[v]) {
+                dist[v] = dist[u] + w;
+                <span class="k">if</span> (!inQ[v]) { inQ[v] = <span class="n">1</span>; q.<span class="f">push</span>(v); }
+            }
+        }
+    }
+    <span class="k">if</span> (dist[n] == NEG_INF) <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">else</span> <span class="k">cout</span> &lt;&lt; dist[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b127">注意若最终 <code>dist[n] == NEG_INF</code> 输出 -1，即使实际最长路恰好等于 -1 也仍输出 -1；DAG 上该写法同样极稳，若换拓扑排序必须加 <code>if (dist[u] != NEG_INF)</code> 判断。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b128">竞赛用法：求最长路绝对不要用大根堆 Dijkstra！哪怕所有边权都是正数，大根堆也会在存在环或长短边交替时提前锁定次优值。</p><div class="tags" id="b129"><span>模型：最长路</span> <span>O(nm) / DAG O(n+m)</span> <span>坑：不可达不能设 0</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b130"><div class="tq">如果一张全正权无环图求最长路，把堆优化 Dijkstra 的小根堆改成大根堆，能否保证算出正确最长路？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能，即使是无环全正权图，大根堆 Dijkstra 也会算错！理由：设 1&rarr;2 权 10、1&rarr;3 权 1、3&rarr;2 权 100，大根堆先弹出 dist[2]=10 并把 2 标记为已确定，之后才处理 3&rarr;2 使 2 的真实最长路达到 101，但 2 已被锁定或需反复重入队导致失去多项式界。常见错路：把最短路和最长路当成对称问题直接把 priority_queue 反向。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b131">这一节最容易犯的 4 个错</div><p id="b132"><b>错 1（Johnson 判负环阈值差 1）：</b>加入超级源 0 后图上共有 n + 1 个点，最长简单路径可达 n 条边，判负环条件必须写 <code>cnt[v] &gt;= n + 1</code>，写成 <code>&gt;= n</code> 会在长链数据上误报 -1。</p><p id="b133"><b>错 2（不可达点误做势能还原）：</b>Johnson 中对 <code>d[j] == INF</code> 的不可达点若照样计算 <code>d[j] - h[s] + h[j]</code>，不但数值错误，还可能让 <code>INF + h[j]</code> 直接溢出 <code>long long</code>。</p><p id="b134"><b>错 3（最长路把不可达初始化为 0）：</b>当图里存在负权边时，1 到 n 的合法最长路完全可能是负数，若把 <code>dist</code> 初始化为 0，所有负权转移都会被 <code>0</code> 挡住导致 WA，必须初始化为 <code>-4e18</code>。</p><p id="b135"><b>错 4（正权图偷懒用 SPFA）：</b>正权最短路与分层图最短路（如挑战 2）只要边权非负，一律优先堆优化 Dijkstra；SPFA 仅在出现负权边、判负环或差分约束时登场。</p></div><div class="reproduce"><div class="rt" id="b136">自己动手复现</div><p id="b137">合上页面，分别默写“路径边数法 SPFA 判负环”和“Johnson 势能重赋权全源最短路”，造一张 n=8 的含负边有向图，用 Floyd 暴力跑出答案与 Johnson 对拍 500 组。</p><p id="b138">刻意把 Johnson 的 <code>cnt[v] &gt;= n + 1</code> 改成 <code>&gt;= n</code>，构造一条 1 &rarr; 2 &rarr; ... &rarr; n 权全为 -1 的无环链，观察误判负环的触发过程。</p></div><div class="mathcard"><div class="mt" id="b139">数学补给 · 数学补给：势能函数与 SPFA 最坏复杂度构造</div><p id="b140">Johnson 的势能函数 h 实际上是线性规划的对偶可行解：只要存在向量 h 满足对所有边 (u, v) 有 <code>h[v] - h[u] &le; w(u, v)</code>，重赋权 <code>w' = w + h[u] - h[v]</code> 就处处非负；而由第 65 节的差分约束定理可知，这样的势能 h 存在当且仅当原图不含负环。</p><p id="b141">内存与操作量估算：在 P5905 中 n = 3000, m = 6000，邻接表仅占约 200 KB；n 遍堆优化 Dijkstra 总操作量约 n(n + m) log m &approx; 3000 &times; 9000 &times; 13 &approx; 3.5 &times; 10&sup8; 次轻量堆操作（实际常因提前跳过陈旧堆元素更快），而 Floyd 的 n&sup3; = 2.7 &times; 10&sup1;&sup0; 会超时百倍。</p></div><div class="box tip"><div class="t" id="b142">自测：能全部回答再进下一节</div><ul><li id="b143">能口述 SPFA 路径边数法判负环的原理，并准确区分“单源可达负环”与“全图存在负环”的初始化差异。</li><li id="b144">能独立写出 Johnson 的三段流程（超级源 SPFA &rarr; 重赋权 &rarr; n 遍 Dijkstra 还原）并用望远镜相消解释正确性。</li><li id="b145">能识别一般图最长路不能用大根堆 Dijkstra 的反例，并会在正权图上果断切换回 Dijkstra 或分层图 Dijkstra。</li></ul></div><div class="challenge"><div class="ct" id="b146">挑战题 · 拉近距离</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b147">洛谷 P2136</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2136" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b148">给定 n &le; 1000 个点、m &le; 10&sup4; 条有向边 (s, t, w)，经过该边会让总距离减少 w（即等价于有向边权为 -w）。允许从 1 号点走到 n 号点，也允许从 n 号点走到 1 号点，求最小总距离；若能通过负环让距离无限减小，输出 <code>Forever love</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b149">把“距离减少 w”转化为边权 -w 后，本质是带负权边的单源最短路与判负环问题。</p><p id="b150">题目同时允许 1 &rarr; n 和 n &rarr; 1 两个方向，需要分别以 1 和 n 为起点各跑一遍 SPFA。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b151">每条输入 (s, t, w) 建有向边 s &rarr; t，权值为 -w。</p><p id="b152">分别从起点 1 和起点 n 各执行一次边数法 SPFA：若任一次检测到可达负环，直接输出 Forever love；否则输出 min(dist_1[n], dist_n[1])。</p><p id="b153">时间复杂度 O(nm)，空间复杂度 O(n + m)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b154">参考代码</div><pre id="b155"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">long</span> <span class="k">long</span>&gt;&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> s, t; <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">cin</span> &gt;&gt; s &gt;&gt; t &gt;&gt; w;
+        adj[s].<span class="k">push_back</span>({t, -w});
+    }
+
+    <span class="k">auto</span> spfa = [&amp;](<span class="k">int</span> src, <span class="k">int</span> dst, <span class="k">long</span> <span class="k">long</span> &amp;ans) -&gt; <span class="k">bool</span> {
+        <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">dist</span>(n + <span class="n">1</span>, INF);
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">cnt</span>(n + <span class="n">1</span>, <span class="n">0</span>), <span class="f">inQ</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+        <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+        dist[src] = <span class="n">0</span>; inQ[src] = <span class="n">1</span>; q.<span class="f">push</span>(src);
+        <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+            <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>(); inQ[u] = <span class="n">0</span>;
+            <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+                <span class="k">if</span> (dist[u] + w &lt; dist[v]) {
+                    dist[v] = dist[u] + w;
+                    cnt[v] = cnt[u] + <span class="n">1</span>;
+                    <span class="k">if</span> (cnt[v] &gt;= n) <span class="k">return</span> <span class="k">true</span>; <span class="c">// 发现可达负环</span>
+                    <span class="k">if</span> (!inQ[v]) { inQ[v] = <span class="n">1</span>; q.<span class="f">push</span>(v); }
+                }
+            }
+        }
+        ans = dist[dst];
+        <span class="k">return</span> <span class="k">false</span>;
+    };
+
+    <span class="k">long</span> <span class="k">long</span> d1 = INF, d2 = INF;
+    <span class="k">if</span> (<span class="f">spfa</span>(<span class="n">1</span>, n, d1) || <span class="f">spfa</span>(n, <span class="n">1</span>, d2)) {
+        <span class="k">cout</span> &lt;&lt; <span class="s">"Forever love\n"</span>;
+    } <span class="k">else</span> {
+        <span class="k">cout</span> &lt;&lt; <span class="k">min</span>(d1, d2) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b156">关键片段拆解</div><table class="lines"><thead><tr><th id="b157">片段</th><th id="b158">作用</th></tr></thead><tbody><tr><td id="b159"><code>adj[s].push_back({t, -w});</code></td><td id="b160">距离减少 w 即边权取 -w，注意题中 w 本身也可为负数，取反后正负自动翻转</td></tr><tr><td id="b161"><code>spfa(1, n, d1) || spfa(n, 1, d2)</code></td><td id="b162">双向任选其一，两次调用分别检测 1 出发与 n 出发的负环与最短路</td></tr></tbody></table><div class="box warn"><div class="t" id="b163">这题最容易错的地方</div><ul><li id="b164">漏掉从 n 到 1 的方向，只跑了一遍 SPFA(1)。</li><li id="b165">忘记把边权取相反数，或在更严谨的题目中需额外确认负环确实能到达终点（本题数据保证单源可达负环即输出 Forever love）。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b166">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b167">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b168">挑战 2 · [JLOI2011] 飞行路线</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b169">洛谷 P4568</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P4568" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b170">给定 n &le; 10&sup4; 个城市（编号 0 ~ n-1）、m &le; 5 &times; 10&sup4; 条无向航线及花费 c &ge; 0，起点 s、终点 t。最多可将 k &le; 10 次航线花费免费变为 0，求从 s 到 t 的最小总花费。</p></div><div class="cap" id="b171">样例</div><div class="csample">输入：
+5 6 1
+0 4
+0 1 5
+1 2 5
+2 3 5
+3 4 5
+2 3 3
+0 2 100
+
+输出：
+8</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b172">把“当前所在城市 u”和“已经用掉的免费次数 j”合在一起看成一个图上状态 (u, j)。</p><p id="b173">原图边权全非负，在扩展后的分层图上边权依然全非负，应该选哪种最短路算法？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b174">建 k + 1 层图，状态 (u, j)（0 &le; j &le; k）表示到达城市 u 且恰用了 j 次免费机会。</p><p id="b175">对每条无向边 (u, v, w)：同层连权 w 的边 (u, j) &harr; (v, j)；相邻层连权 0 的免费单向边 (u, j) &rarr; (v, j+1) 与 (v, j) &rarr; (u, j+1)。实际编码无需显式复制邻接表，在 Dijkstra 转移时直接讨论“不用免费”和“用一次免费”即可。</p><p id="b176">在总点数 n(k+1) &le; 1.1 &times; 10&sup5; 上跑堆优化 Dijkstra，答案为 min<sub>0 &le; j &le; k</sub> dist[t][j]，复杂度 O(mk log(nk))。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b177">参考代码</div><pre id="b178"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> State {
+    <span class="k">int</span> d, u, used;
+    <span class="k">bool</span> <span class="k">operator</span>&gt;(<span class="k">const</span> State &amp;o) <span class="k">const</span> { <span class="k">return</span> d &gt; o.d; }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, k, s, t;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; k &gt;&gt; s &gt;&gt; t;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">adj</span>(n);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> a, b, c;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; b &gt;&gt; c;
+        adj[a].<span class="k">push_back</span>({b, c});
+        adj[b].<span class="k">push_back</span>({a, c});
+    }
+
+    <span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">dist</span>(n, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(k + <span class="n">1</span>, INF));
+    <span class="k">priority_queue</span>&lt;State, <span class="k">vector</span>&lt;State&gt;, <span class="k">greater</span>&lt;State&gt;&gt; pq;
+    dist[s][<span class="n">0</span>] = <span class="n">0</span>;
+    pq.<span class="f">push</span>({<span class="n">0</span>, s, <span class="n">0</span>});
+
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [d, u, j] = pq.<span class="f">top</span>();
+        pq.<span class="f">pop</span>();
+        <span class="k">if</span> (d != dist[u][j]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+            <span class="k">if</span> (d + w &lt; dist[v][j]) {
+                dist[v][j] = d + w;
+                pq.<span class="f">push</span>({dist[v][j], v, j});
+            }
+            <span class="k">if</span> (j &lt; k &amp;&amp; d &lt; dist[v][j + <span class="n">1</span>]) {
+                dist[v][j + <span class="n">1</span>] = d;
+                pq.<span class="f">push</span>({dist[v][j + <span class="n">1</span>], v, j + <span class="n">1</span>});
+            }
+        }
+    }
+
+    <span class="k">int</span> ans = INF;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt;= k; ++j) ans = <span class="k">min</span>(ans, dist[t][j]);
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b179">关键片段拆解</div><table class="lines"><thead><tr><th id="b180">片段</th><th id="b181">作用</th></tr></thead><tbody><tr><td id="b182"><code>if (j &lt; k &amp;&amp; d &lt; dist[v][j + 1])</code></td><td id="b183">隐式分层转移：使用 1 次免费机会跨入第 j+1 层，边权为 0，省去 k 倍建图内存</td></tr><tr><td id="b184"><code>for (int j = 0; j &lt;= k; ++j) ans = min(ans, dist[t][j]);</code></td><td id="b185">当最短路径边数少于 k 时，答案落在 j &lt; k 的某层，不能只输出 dist[t][k]</td></tr></tbody></table><div class="box warn"><div class="t" id="b186">这题最容易错的地方</div><ul><li id="b187">只输出 dist[t][k]：当 s 到 t 的边数本身小于 k（甚至 s == t）时，dist[t][k] 仍为 INF 会 WA。</li><li id="b188">本题城市编号从 0 到 n - 1，数组初始化或读入边界别按 1-based 写越界。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b189">延伸阅读 / 参考</div><ul><li id="b190">OI Wiki · 最短路 / SPFA / Johnson</li><li id="b191">《算法竞赛进阶指南》图论 · 最短路扩展</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握 SPFA 边数法判负环与 SLF/LLL 边界、Johnson 势能重赋权全源最短路，以及一般图最长路与分层图最短路建模。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · SPFA 判负环与 SLF / LLL 优化：队列加速的 Bellman-Ford</a><a class="rt-i lv1" href="#b29" data-t="b29">推导 · SPFA 判负环的核心推导：边数上限与源点初始化差异</a><a class="rt-i lv1" href="#b40" data-t="b40">落地 · SPFA 判负环落地：带条件建边的单源可达负环检测</a><a class="rt-i lv1" href="#b58" data-t="b58">说明 · Johnson 全源最短路：势能重赋权把负权图转交给 Dijkstra</a><a class="rt-i lv1" href="#b74" data-t="b74">推导 · Johnson 势能重赋权的正确性推导：非负性与路径不变性</a><a class="rt-i lv1" href="#b85" data-t="b85">落地 · Johnson 全源最短路落地：稀疏带负权图全源最短路</a><a class="rt-i lv1" href="#b102" data-t="b102">说明 · 最长路问题：DAG 拓扑 DP 与 SPFA 最长路的适用分界</a><a class="rt-i lv1" href="#b117" data-t="b117">落地 · 用法 · 最长路落地：带负权边的 1 到 n 最长路</a><a class="rt-i lv2" href="#b131" data-t="b131">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b136" data-t="b136">自己动手复现</a><a class="rt-i lv1" href="#b139" data-t="b139">数学补给 · 数学补给：势能函数与 SPFA 最坏复杂度构造</a><a class="rt-i lv2" href="#b142" data-t="b142">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b146" data-t="b146">挑战题 · 拉近距离</a><a class="rt-i lv1" href="#b168" data-t="b168">挑战 2 · [JLOI2011] 飞行路线</a><a class="rt-i lv2" href="#b189" data-t="b189">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="63.html">← 63 二分图与匈牙利算法</a><a href="65.html">65 差分约束系统 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

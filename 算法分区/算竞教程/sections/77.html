@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>虚树 · 算竞教程</title>
+<meta name="description" content="掌握虚树的核心性质（点数 &lt;= 2k - 1），熟练运用单调栈与二次排序两种方法在 O(k log k) 内建树并完成多组关键点树形 DP。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="77" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 77 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>77 · 虚树</h1><div class="sub" id="b0">掌握虚树的核心性质（点数 &lt;= 2k - 1），熟练运用单调栈与二次排序两种方法在 O(k log k) 内建树并完成多组关键点树形 DP。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 80 分钟</span><span>虚树</span><span>DFS序</span><span>单调栈建树</span></div><p id="b1">一类树上多组询问问题会给出总点数很大（<code>n ≤ 5×10<sup>5</sup></code>）的树，每次询问只关心其中 <code>k</code> 个<b>关键点</b>，且保证所有询问的 <code>Σ k ≤ 5×10<sup>5</sup></code>。若每组询问都在整棵原树上跑一次 <code>O(n)</code> 树形 DP，总复杂度会退化为 <code>O(qn)</code> 直接超时。<b>虚树</b>只提取这 <code>k</code> 个关键点以及它们两两之间的最近公共祖先（LCA），把无关的链与分支全部压缩掉，使单次建树与 DP 复杂度降至 <code>O(k log k)</code>。</p><div class="quote" id="b2">核心跃迁：按 DFS 序排序后，所有两两 LCA 全部出现在相邻关键点之间；虚树点数严格不超过 2k - 1，把单次树形 DP 从 O(n) 压缩到 O(k)。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">虚树：仅保留关键点与分叉 LCA 的浓缩骨架</b><span class="icover" id="b4">覆盖：虚树定义 / 能力 / 单调栈框架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">给定原树与关键点集合 <code>S</code>（<code>|S| = k</code>），<b>虚树</b>是由集合 <code>S ∪ {LCA(u, v) | u, v ∈ S}</code> 构成的极小连通树结构：虚树中若 <code>u</code> 是 <code>v</code> 的父亲，则 <code>u</code> 是 <code>v</code> 在虚树点集中的最近原树真祖先，边 <code>(u, v)</code> 代表原树上的整条路径 <code>u → v</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>压缩单次询问规模</b>：点数 <code>≤ 2k - 1</code>，建树耗时 <code>O(k log k)</code>（瓶颈在排序与求 LCA）；</li><li id="b7"><b>支持原树上各类树形 DP / 贪心</b>：将原树路径的边权和、最小边权、路径点数等汇总到虚树边上，在虚树上直接转移；</li><li id="b8"><b>适用前提</b>：题目必须保证所有询问的关键点总数 <code>Σ k</code> 在线性对数范围内，且每组询问结束后只能清空虚树涉及到的点（严禁 <code>memset</code> 整棵树）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">单调栈增量插入建虚树骨架</div><pre id="b10"><code><span class="c">// 单调栈维护当前虚树的最右链（栈底固定放原树根 1）</span>
+<span class="k">void</span> <span class="f">insertNode</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (top == <span class="n">1</span>) { stk[++top] = x; <span class="k">return</span>; }
+    <span class="k">int</span> lca = <span class="f">getLCA</span>(x, stk[top]);
+    <span class="k">if</span> (lca == stk[top]) { stk[++top] = x; <span class="k">return</span>; }
+    <span class="k">while</span> (top &gt; <span class="n">1</span> &amp;&amp; dep[stk[top - <span class="n">1</span>]] &gt;= dep[lca]) {
+        vg[stk[top - <span class="n">1</span>]].<span class="k">push_back</span>(stk[top]);
+        --top;
+    }
+    <span class="k">if</span> (lca != stk[top]) {
+        vg[lca].<span class="k">push_back</span>(stk[top]);
+        stk[top] = lca;
+    }
+    stk[++top] = x;
+}</code></pre><table><thead><tr><th id="b11">关键量 / 数组</th><th id="b12">含义与清空规则</th></tr></thead><tbody><tr><td id="b13"><code>dfn[u], dep[u]</code></td><td id="b14">原树 DFS 序与深度，一次预处理全程复用</td></tr><tr><td id="b15"><code>stk[1..top]</code></td><td id="b16">单调栈，存储当前虚树最右链上的点，按 <code>dep</code> 严格递增</td></tr><tr><td id="b17"><code>isKey[u]</code></td><td id="b18">标记是否为本次询问的关键点，必须在虚树 DFS 回溯时逐点清零</td></tr><tr><td id="b19"><code>vg[u]</code></td><td id="b20">虚树有向邻接表，必须在虚树 DFS 回溯时顺手 <code>vg[u].clear()</code></td></tr></tbody></table><figure class="dia dia-stack"><figcaption id="b21">单调栈维护虚树最右链（准备插入 x=7，其与栈顶 6 的 LCA 为 2）</figcaption><div class="stack"><div class="sk-row"><span class="sk-i">3</span><div class="sk-box hl top">6 (栈顶，先弹出连 5-&gt;6)</div><span class="sk-tag">栈顶</span></div><div class="sk-row"><span class="sk-i">2</span><div class="sk-box hl">5 (将被弹出)</div></div><div class="sk-row"><span class="sk-i">1</span><div class="sk-box">2 (=LCA)</div></div><div class="sk-row"><span class="sk-i">0</span><div class="sk-box">1 (根)</div></div></div><div class="dnote">依次弹出 6、5 并连边 5-&gt;6、2-&gt;5 后，栈顶落回 2，再把新点 7 压栈</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b22"><div class="tq">多组询问反复建虚树时，为什么绝对不能用 memset 清空 isKey 或邻接表 head？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：一旦对大小为 n 的数组执行 memset，每组询问就会付出 O(n) 的固定清空代价，q 组询问总时间直接退化回 O(qn) 导致 TLE。理由：虚树的复杂度优势完全依赖每组询问只碰 O(k) 个点，因此所有在询问中修改过的数组（isKey、vg、dp 等）都必须在本次虚树 DFS 回溯或收集过的节点列表里按点清空。常见错路：只记得清空 vg[u] 却忘了清空 isKey[u]，导致上一组询问的关键点污染下一组询问的答案。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b23">虚树的关键推导：为什么点数至多 2k - 1 且单调栈一定正确</b><span class="dcover" id="b24">覆盖：相邻 LCA 定理 / 单调栈不变量</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b25">问题：<code>k</code> 个点两两组合有 <code>k(k-1)/2</code> 对，为什么它们产生的所有 LCA 不会多达 <code>O(k<sup>2</sup>)</code> 个？单调栈弹栈连边为何不会遗漏任何一条虚树边？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b26">① 相邻 LCA 定理与点数上界</span></div><p id="b27">将 <code>k</code> 个关键点按原树 DFS 序排成 <code>a<sub>1</sub>, a<sub>2</sub>, ..., a<sub>k</sub></code>。对任意 <code>i &lt; j</code>，记 <code>w = LCA(a<sub>i</sub>, a<sub>j</sub>)</code>，则在 DFS 序从 <code>a<sub>i</sub></code> 走到 <code>a<sub>j</sub></code> 的过程中，必然存在某个相邻对 <code>(a<sub>p</sub>, a<sub>p+1</sub>)</code> 恰好跨出 <code>w</code> 的两个不同儿子子树，使得 <code>LCA(a<sub>p</sub>, a<sub>p+1</sub>) = w</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b28">验证：全部不同 LCA 都已包含在仅有的 <code>k - 1</code> 个相邻对的 LCA 中，故虚树总点数不超过 <code>k + (k - 1) = 2k - 1</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b29">② 单调栈的不变量：栈中元素构成当前最右链</span></div><p id="b30">由于按 DFS 序依次插入关键点，新点 <code>x</code> 永远落在已插入部分的最右侧。求出 <code>lca = LCA(stk[top], x)</code> 后，所有深度大于 <code>dep[lca]</code> 的栈顶节点，其整个子树在 DFS 序上都已经完全结束，未来不可能再挂入新点，因此可以在弹栈瞬间确定它们的虚树父边。</p><div class="dcheck"><b>验证 / 关键</b><p id="b31">验证：当 <code>dep[stk[top - 1]] &lt; dep[lca] &lt; dep[stk[top]]</code> 时，说明 <code>lca</code> 原本不在栈中，需把刚留下的 <code>stk[top]</code> 挂在 <code>lca</code> 下，并用 <code>lca</code> 替换栈顶以继续维护最右链。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b32">③ 收尾清栈</span></div><p id="b33">全部关键点插入完毕后，栈中仍剩最后一条最右链，从栈底到栈顶（或从栈顶向下）把 <code>stk[i - 1] → stk[i]</code> 全部连完，虚树即构建完成。</p><div class="dcheck"><b>验证 / 关键</b><p id="b34">验证：若根节点 <code>1</code> 本身就在关键点中，初始化栈底放入 <code>1</code> 后跳过第一个点 <code>a[0] == 1</code>，避免连出 <code>1 → 1</code> 的自环。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b35">结论：按 DFS 序排序后单调栈建虚树，单次点数 <code>≤ 2k</code>（含根），建树时间 <code>O(k log k)</code>，每条边恰好被连出一次。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b36"><div class="tq">单调栈建虚树时，如果原树根节点 1 不是关键点，为什么很多题仍习惯先把 1 压入栈底？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：把 1 放进栈底能保证整棵虚树永远是一棵以 1 为根的连通树，无需处理栈空或记录虚树实际根节点。理由：对于像消耗战这类问题，需要断开 1 到所有关键点的路径，1 本身就是必须保留的起点；对于不需要 1 的题目，只要不把 1 标为 isKey[1] = true，在 DP 汇总时忽略非关键点的自身贡献即可。常见错路：把 1 放进栈底后又把关键点数组里的 1 再插入一次，导致建出 1 -> 1 自环引发 DFS 无限递归爆栈。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b37">虚树落地：单调栈建树与消耗战 DP</b><span class="cover" id="b38">覆盖：洛谷 P2495 / 单调栈虚树 + DP</span></div><div class="walk-req"><b>需求</b><p id="b39">例题 · [SDOI2011] 消耗战 · <a href="https://www.luogu.com.cn/problem/P2495" target="_blank" rel="noopener">洛谷 P2495</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n ≤ 2.5×10<sup>5</sup></code> 点的带权树，<code>m</code> 次询问每次给出 <code>k</code> 个资源岛（<code>Σ k ≤ 5×10<sup>5</sup></code>，且 1 号点非资源岛），求切断若干条边使 1 号点与所有资源岛均不连通的最小总代价。</p></div><div class="walk-step"><div class="ws-h" id="b40"><span class="ws-n">1</span> ① 预处理到根最小边权与单调栈建树流程</div><div class="cap" id="b41">虚树 DP 与零 memset 清理</div><pre id="b42"><code><span class="k">long</span> <span class="k">long</span> <span class="f">dfsDP</span>(<span class="k">int</span> u) {
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) sum += <span class="f">dfsDP</span>(v);
+    vg[u].<span class="f">clear</span>();                      <span class="c">// 边回溯边清空虚树邻接表</span>
+    <span class="k">long</span> <span class="k">long</span> res = isKey[u] ? minW[u] : <span class="k">min</span>(minW[u], sum);
+    isKey[u] = <span class="k">false</span>;                   <span class="c">// 同步清空关键点标记</span>
+    <span class="k">return</span> res;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b43">单调栈建虚树与消耗战 DP 流程</figcaption><div class="dflow"><div class="dn">预处理 dep, dfn, 倍增 LCA 与到根路径最小边权 minW[u]</div><div class="dar" aria-hidden="true"></div><div class="dn">读入 k 个关键点，按 dfn 排序并标记 isKey[x] = true</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>stk[top = 1] = 1; for (int x : h) insertNode(x);</code></div><div class="dt">单调栈增量弹栈连边</div></div><div class="dar" aria-hidden="true"></div><div class="dn">连接栈内残余最右链边，执行 dfsDP(1) 并随手清空 vg 与 isKey</div></div></figure><div class="ws-why"><b>为什么</b><p id="b44">每条虚树边 <code>u → v</code> 对应的原树链只需切其上最便宜的一条边，而 <code>minW[v]</code> 已覆盖从 <code>1</code> 到 <code>v</code> 的最小边权，更进一步地，关键点必切，所以遇到 <code>isKey[u]</code> 直接返回 <code>minW[u]</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b45"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b46">完整可编译代码（C++17 · 洛谷 P2495）</div><pre id="b47"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">250005</span>;
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">1e18</span>;
+
+<span class="k">int</span> n, m;
+<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt; g[MAXN];
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; vg[MAXN];
+<span class="k">int</span> dep[MAXN], dfn[MAXN], timer;
+<span class="k">int</span> anc[<span class="n">19</span>][MAXN];
+<span class="k">long</span> <span class="k">long</span> minW[MAXN];
+<span class="k">int</span> h[MAXN], stk[MAXN], top;
+<span class="k">bool</span> isKey[MAXN];
+
+<span class="k">void</span> <span class="f">dfsInit</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    dfn[u] = ++timer;
+    anc[<span class="n">0</span>][u] = f;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; <span class="n">19</span>; ++j) anc[j][u] = anc[j - <span class="n">1</span>][anc[j - <span class="n">1</span>][u]];
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        dep[v] = dep[u] + <span class="n">1</span>;
+        minW[v] = <span class="k">min</span>(minW[u], (<span class="k">long</span> <span class="k">long</span>)w);
+        <span class="f">dfsInit</span>(v, u);
+    }
+}
+
+<span class="k">int</span> <span class="f">getLCA</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">int</span> diff = dep[u] - dep[v];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">19</span>; ++j)
+        <span class="k">if</span> ((diff &gt;&gt; j) &amp; <span class="n">1</span>) u = anc[j][u];
+    <span class="k">if</span> (u == v) <span class="k">return</span> u;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">18</span>; j &gt;= <span class="n">0</span>; --j)
+        <span class="k">if</span> (anc[j][u] != anc[j][v]) {
+            u = anc[j][u];
+            v = anc[j][v];
+        }
+    <span class="k">return</span> anc[<span class="n">0</span>][u];
+}
+
+<span class="k">void</span> <span class="f">insertNode</span>(<span class="k">int</span> x) {
+    <span class="k">if</span> (top == <span class="n">1</span>) { stk[++top] = x; <span class="k">return</span>; }
+    <span class="k">int</span> lca = <span class="f">getLCA</span>(x, stk[top]);
+    <span class="k">if</span> (lca == stk[top]) { stk[++top] = x; <span class="k">return</span>; }
+    <span class="k">while</span> (top &gt; <span class="n">1</span> &amp;&amp; dep[stk[top - <span class="n">1</span>]] &gt;= dep[lca]) {
+        vg[stk[top - <span class="n">1</span>]].<span class="k">push_back</span>(stk[top]);
+        --top;
+    }
+    <span class="k">if</span> (lca != stk[top]) {
+        vg[lca].<span class="k">push_back</span>(stk[top]);
+        stk[top] = lca;
+    }
+    stk[++top] = x;
+}
+
+<span class="k">long</span> <span class="k">long</span> <span class="f">dfsDP</span>(<span class="k">int</span> u) {
+    <span class="k">long</span> <span class="k">long</span> sum = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) sum += <span class="f">dfsDP</span>(v);
+    vg[u].<span class="f">clear</span>();
+    <span class="k">long</span> <span class="k">long</span> res = isKey[u] ? minW[u] : <span class="k">min</span>(minW[u], sum);
+    isKey[u] = <span class="k">false</span>;
+    <span class="k">return</span> res;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w});
+        g[v].<span class="k">push_back</span>({u, w});
+    }
+    minW[<span class="n">1</span>] = INF;
+    dep[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="f">dfsInit</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">cin</span> &gt;&gt; m;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> k;
+        <span class="k">cin</span> &gt;&gt; k;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= k; ++i) {
+            <span class="k">cin</span> &gt;&gt; h[i];
+            isKey[h[i]] = <span class="k">true</span>;
+        }
+        <span class="k">sort</span>(h + <span class="n">1</span>, h + k + <span class="n">1</span>, [](<span class="k">int</span> a, <span class="k">int</span> b) { <span class="k">return</span> dfn[a] &lt; dfn[b]; });
+        top = <span class="n">0</span>;
+        stk[++top] = <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= k; ++i) <span class="f">insertNode</span>(h[i]);
+        <span class="k">while</span> (top &gt; <span class="n">1</span>) {
+            vg[stk[top - <span class="n">1</span>]].<span class="k">push_back</span>(stk[top]);
+            --top;
+        }
+        <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> v : vg[<span class="n">1</span>]) ans += <span class="f">dfsDP</span>(v);
+        vg[<span class="n">1</span>].<span class="f">clear</span>();
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b48">预处理 <code>O(n log n)</code>，总查询时间 <code>O(Σ k log n)</code>；根 <code>1</code> 的 <code>minW[1]</code> 设为 <code>INF</code>，直接累加 <code>vg[1]</code> 所有儿子的 <code>dfsDP(v)</code> 即可。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b49">竞赛用法：多组询问给出总和受限的关键点集合时，立即考虑虚树；若只需切掉根到关键点的路径，直接维护到根最小边权 <code>minW[u]</code> 即可省去在虚树边上算区间最小值。</p><div class="tags" id="b50"><span>模型：虚树最小割 DP</span> <span>O((n + Σk) log n)</span> <span>坑：边回溯边清空</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b51"><div class="tq">在 P2495 消耗战中，如果关键点 v 是另一个关键点 u 的后代，为什么 dfsDP(u) 直接返回 minW[u] 而无需累加 v 的子树结果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：为了切断 1 到 u 的路径，必须在 1 到 u 的链上至少删一条边，而一旦这条链被切断，u 子树里的所有后代关键点 v 也自动与 1 断开，不再需要额外花费。理由：注意我们在 dfsDP(u) 中依然先循环调用了 dfsDP(v)（用于把 v 子树的 vg 和 isKey 清干净），只是最后取 res 时直接取 minW[u] 忽略 sum。常见错路：遇到 isKey[u] 直接提前 return minW[u] 而跳过了递归子树，导致后代节点的 vg[v] 和 isKey[v] 没有清空，下一组询问立刻 WA。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b52">二次排序法建虚树：10 行零栈逻辑的极简建树模板</b><span class="icover" id="b53">覆盖：二次排序法 / 两种建树对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b54">不想在考场上记单调栈的各种 <code>if/while</code> 分类边界时，可直接采用<b>二次排序建树法</b>：先把关键点按 <code>dfn</code> 排序，把所有相邻两点的 LCA 塞进数组，再按 <code>dfn</code> 排一次序并去重，最后相邻两点直接连 <code>LCA(p[i-1], p[i]) → p[i]</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b55"><b>代码极简不易写挂</b>：核心建树仅约 10 行，无需任何弹栈或栈顶特判，极适合高压考场快速成型；</li><li id="b56"><b>复杂度同阶</b>：仅多一次对 <code>2k</code> 个点的排序与 <code>unique</code>，依然是 <code>O(k log k)</code>。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b57">二次排序法建虚树完整骨架</div><pre id="b58"><code><span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmpDfn);
+<span class="k">int</span> sz0 = p.<span class="k">size</span>();
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; sz0; ++i) p.<span class="k">push_back</span>(<span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i]));
+<span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmpDfn);
+p.<span class="f">erase</span>(<span class="k">unique</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>()), p.<span class="k">end</span>());
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; (<span class="k">int</span>)p.<span class="k">size</span>(); ++i) {
+    <span class="k">int</span> fa = <span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i]);
+    vg[fa].<span class="k">push_back</span>(p[i]);
+}</code></pre><figure class="dia dia-compare"><figcaption id="b59">单调栈建树 vs 二次排序建树</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">单调栈建虚树</div><ul><li id="b60">只需排序 1 次，求 LCA 约 k 次</li><li id="b61">常数略优，点集规模紧贴 2k</li><li id="b62">需仔细处理栈顶替换与残余栈清理</li><li id="b63">若原树根 1 在关键点中需防自环</li></ul></div><div class="dcmp r"><div class="dcmp-h">二次排序建虚树</div><ul><li id="b64">排序 2 次，求 LCA 约 3k 次</li><li id="b65">常数略大但完全在同一复杂度量级</li><li id="b66">无任何分类讨论，10 行零失误</li><li id="b67">去重后天然无自环，p[0] 即虚树根</li></ul></div></div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b68">二次排序法的关键推导：为什么 LCA(p[i-1], p[i]) 恰好就是 p[i] 的虚树父亲</b><span class="dcover" id="b69">覆盖：二次排序法正确性证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b70">问题：去重后得到的虚树点集 <code>p[0..m-1]</code> 已按 <code>dfn</code> 严格递增排列，为什么只看紧邻的前驱 <code>p[i-1]</code> 就能精确找到 <code>p[i]</code> 在虚树中的父亲？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b71">① 封闭性保证父亲一定在点集内</span></div><p id="b72">第一次排序后加入了所有相邻关键点的 LCA，由相邻 LCA 定理知，去重后的点集 <code>p</code> 对 LCA 运算封闭（任意两点 LCA 都在 <code>p</code> 中），且 <code>p[0]</code> 是整个点集的共同祖先（虚树根）。</p><div class="dcheck"><b>验证 / 关键</b><p id="b73">验证：对任意 <code>i ≥ 1</code>，<code>fa = LCA(p[i-1], p[i])</code> 必定属于 <code>p</code>，且 <code>dfn[fa] &lt; dfn[p[i]]</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b74">② 最近真祖先性质（分两种情况）</span></div><p id="b75">若 <code>p[i-1]</code> 是 <code>p[i]</code> 的祖先，则 <code>LCA(p[i-1], p[i]) = p[i-1]</code>，因按 DFS 序紧邻，二者之间不可能夹着更深的祖先，故 <code>p[i-1]</code> 就是父亲。若 <code>p[i-1]</code> 不是 <code>p[i]</code> 的祖先，则 <code>p[i-1]</code> 属于 <code>fa</code> 另一棵刚结束的儿子子树，若 <code>fa</code> 下方还存在 <code>p[i]</code> 的真祖先 <code>z ∈ p</code>，则 <code>z</code> 的 DFS 序一定夹在 <code>p[i-1]</code> 与 <code>p[i]</code> 之间，与二者相邻矛盾！</p><div class="dcheck"><b>验证 / 关键</b><p id="b76">验证：因此在两种情况下，<code>LCA(p[i-1], p[i])</code> 都唯一等于 <code>p[i]</code> 在虚树里的父亲，每个 <code>p[i] (i ≥ 1)</code> 恰好连入一条父边，绝无重边与漏边。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b77">结论：二次排序法利用 DFS 序相邻性与点集对 LCA 的封闭性，只需 <code>fa = LCA(p[i-1], p[i])</code> 即可一次性连出全部 <code>m - 1</code> 条虚树边。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b78"><div class="tq">二次排序法中，如果忘记做 unique 去重直接执行连边循环，会发生什么？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：若不去重，数组中会出现相邻相等元素 p[i-1] == p[i]，进而算出 fa = LCA(x, x) = x 并连出自环边 x -> x，后续 DFS 直接无限递归 RE。理由：第一次加入相邻 LCA 时，多个相邻对可能产生同一个公共祖先，或者 LCA 本身就是已有的关键点，因此第二次排序后必须立刻执行 erase(unique(...)) 消除重复节点。常见错路：只对最初输入的关键点去重，却忘了在加入相邻 LCA 后再去重。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b79">用法 · 二次排序建虚树与三类路径统计（和 / 最短 / 最长）</b><span class="cover" id="b80">覆盖：二次排序虚树 + 路径最值与和 / 洛谷 P4103</span></div><div class="walk-req"><b>需求</b><p id="b81">对应题目：<a href="https://www.luogu.com.cn/problem/P4103" target="_blank" rel="noopener">洛谷 P4103 [HEOI2014] 大工程</a> <span class="badge diff">省选/NOI-</span> —— 给定 <code>n ≤ 10<sup>6</sup></code> 点无权树，<code>q</code> 次询问每次给出 <code>k</code> 个关键点（<code>Σ k ≤ 10<sup>6</sup></code>），求这 <code>k</code> 个点两两之间所有路径的：长度总和、最短路径长度、最长路径长度。</p></div><div class="walk-step"><div class="ws-h" id="b82"><span class="ws-n">1</span> ① 虚树边权与三项同步 DP</div><div class="cap" id="b83">虚树同步求距离和 / 最小值 / 最大值</div><pre id="b84"><code><span class="k">void</span> <span class="f">dfsDP</span>(<span class="k">int</span> u) {
+    subCnt[u] = isKey[u];
+    mn[u] = isKey[u] ? <span class="n">0</span> : INF;
+    mx[u] = isKey[u] ? <span class="n">0</span> : -INF;
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) {
+        <span class="f">dfsDP</span>(v);
+        <span class="k">int</span> w = dep[v] - dep[u];
+        sumAns += <span class="n">1LL</span> * w * subCnt[v] * (curK - subCnt[v]);
+        <span class="k">if</span> (mn[u] &lt; INF &amp;&amp; mn[v] &lt; INF) minAns = <span class="k">min</span>(minAns, mn[u] + mn[v] + w);
+        <span class="k">if</span> (mx[u] &gt; -INF &amp;&amp; mx[v] &gt; -INF) maxAns = <span class="k">max</span>(maxAns, mx[u] + mx[v] + w);
+        mn[u] = <span class="k">min</span>(mn[u], mn[v] + w);
+        mx[u] = <span class="k">max</span>(mx[u], mx[v] + w);
+        subCnt[u] += subCnt[v];
+    }
+    vg[u].<span class="f">clear</span>();
+    isKey[u] = <span class="k">false</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b85">边 <code>(u, v)</code> 被经过的次数恰好是两侧关键点数的乘积 <code>subCnt[v] × (curK - subCnt[v])</code>；最短与最长路径则在合并儿子 <code>v</code> 前用当前已扫描子树极值与 <code>v</code> 拼合。</p></div></div><div class="walk-step"><div class="ws-h" id="b86"><span class="ws-n">2</span> ② 完整程序</div><div class="cap" id="b87">完整可编译代码（C++17 · 洛谷 P4103）</div><pre id="b88"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, q, curK;
+<span class="k">int</span> head[MAXN], to[MAXN &lt;&lt; <span class="n">1</span>], nxt[MAXN &lt;&lt; <span class="n">1</span>], ecnt;
+<span class="k">int</span> fa[MAXN], dep[MAXN], sz[MAXN], son[MAXN], top[MAXN], dfn[MAXN], timer;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; vg[MAXN];
+<span class="k">bool</span> isKey[MAXN];
+<span class="k">int</span> subCnt[MAXN], mn[MAXN], mx[MAXN];
+<span class="k">long</span> <span class="k">long</span> sumAns;
+<span class="k">int</span> minAns, maxAns;
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt;
+}
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f; dep[u] = dep[f] + <span class="n">1</span>; sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (v == f) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t; dfn[u] = ++timer;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (v != fa[u] &amp;&amp; v != son[u]) <span class="f">dfs2</span>(v, v);
+    }
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">getLCA</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="k">void</span> <span class="f">dfsDP</span>(<span class="k">int</span> u) {
+    subCnt[u] = isKey[u];
+    mn[u] = isKey[u] ? <span class="n">0</span> : INF;
+    mx[u] = isKey[u] ? <span class="n">0</span> : -INF;
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) {
+        <span class="f">dfsDP</span>(v);
+        <span class="k">int</span> w = dep[v] - dep[u];
+        sumAns += <span class="n">1LL</span> * w * subCnt[v] * (curK - subCnt[v]);
+        <span class="k">if</span> (mn[u] &lt; INF &amp;&amp; mn[v] &lt; INF) minAns = <span class="k">min</span>(minAns, mn[u] + mn[v] + w);
+        <span class="k">if</span> (mx[u] &gt; -INF &amp;&amp; mx[v] &gt; -INF) maxAns = <span class="k">max</span>(maxAns, mx[u] + mx[v] + w);
+        mn[u] = <span class="k">min</span>(mn[u], mn[v] + w);
+        mx[u] = <span class="k">max</span>(mx[u], mx[v] + w);
+        subCnt[u] += subCnt[v];
+    }
+    vg[u].<span class="f">clear</span>();
+    isKey[u] = <span class="k">false</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        <span class="f">addEdge</span>(u, v); <span class="f">addEdge</span>(v, u);
+    }
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">auto</span> cmp = [](<span class="k">int</span> a, <span class="k">int</span> b) { <span class="k">return</span> dfn[a] &lt; dfn[b]; };
+    <span class="k">while</span> (q--) {
+        <span class="k">cin</span> &gt;&gt; curK;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">p</span>(curK);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; curK; ++i) {
+            <span class="k">cin</span> &gt;&gt; p[i];
+            isKey[p[i]] = <span class="k">true</span>;
+        }
+        <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmp);
+        <span class="k">int</span> sz0 = (<span class="k">int</span>)p.<span class="k">size</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; sz0; ++i) p.<span class="k">push_back</span>(<span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i]));
+        <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmp);
+        p.<span class="f">erase</span>(<span class="k">unique</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>()), p.<span class="k">end</span>());
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; (<span class="k">int</span>)p.<span class="k">size</span>(); ++i) {
+            vg[<span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i])].<span class="k">push_back</span>(p[i]);
+        }
+        sumAns = <span class="n">0</span>;
+        minAns = INF;
+        maxAns = <span class="n">0</span>;
+        <span class="f">dfsDP</span>(p[<span class="n">0</span>]);
+        <span class="k">cout</span> &lt;&lt; sumAns &lt;&lt; <span class="s">' '</span> &lt;&lt; minAns &lt;&lt; <span class="s">' '</span> &lt;&lt; maxAns &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b89"><code>n = 10<sup>6</sup></code> 时用树剖求 LCA 空间仅 <code>O(n)</code>（约 30 MB），比 20 层倍增表节省超过 80 MB 内存。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b90">竞赛用法：<code>n</code> 达到 <code>10<sup>6</sup></code> 级时优先选「树剖 LCA + 二次排序建虚树」，内存安全且常数极小。</p><div class="tags" id="b91"><span>模型：虚树树形 DP</span> <span>O(n + Σk log n)</span> <span>坑：树剖 LCA 省空间</span></div></div></div><div class="box warn"><div class="t" id="b92">这一节最容易犯的 4 个错</div><p id="b93"><b>错 1：每组询问用 memset 清空数组。</b> <code>memset(isKey, 0, sizeof isKey)</code> 会让总时间退化到 <code>O(qn)</code> 直接 TLE，必须随虚树回溯逐点还原。</p><p id="b94"><b>错 2：提前 return 跳过递归清空。</b> 例如消耗战遇到关键点若直接 <code>return minW[u]</code> 而不递归儿子，子树中残留的 <code>vg</code> 和 <code>isKey</code> 会污染后续询问。</p><p id="b95"><b>错 3：虚树根自环或未去重。</b> 单调栈把 <code>1</code> 放栈底时若 <code>1</code> 也在关键点中未跳过，或二次排序法漏写 <code>unique</code>，都会连出 <code>u → u</code> 自环导致爆栈。</p><p id="b96"><b>错 4：n = 10<sup>6</sup> 时用 20 层倍增表爆空间。</b> 此时改用重链剖分求 LCA，空间严格 <code>O(n)</code> 且查询速度更快。</p></div><div class="reproduce"><div class="rt" id="b97">自己动手复现</div><p id="b98">关掉页面独立默写「二次排序建虚树」与「单调栈建虚树」两种写法，在同一批随机树与随机关键点集合上对比它们建出的虚树边集是否完全一致。</p><p id="b99">尝试在单调栈建树中故意放进包含根节点 1 的关键点集合，检查你的代码是否会连出 1 -> 1 自环。</p></div><div class="mathcard"><div class="mt" id="b100">数学补给 · 数学补给：虚树规模上界与复杂度估算</div><p id="b101"><b>1. 虚树边数与点数精确上界</b>：将 <code>k</code> 个关键点按 DFS 序排序为 <code>a<sub>1</sub>..a<sub>k</sub></code>。任意两点 <code>a<sub>i</sub>, a<sub>j</sub> (i &lt; j)</code> 的 LCA 等于欧拉序区间 <code>[first[a<sub>i</sub>], first[a<sub>j</sub>]]</code> 上深度最小的点；该区间是 <code>[first[a<sub>p</sub>], first[a<sub>p+1</sub>]]</code>（<code>i ≤ p &lt; j</code>）的并，故全局最小值必在某相邻小区间中取到，即必等于某个 <code>LCA(a<sub>p</sub>, a<sub>p+1</sub>)</code>。因此新增非关键点数至多 <code>k - 1</code> 个，虚树总点数 <code>≤ 2k - 1</code>（若强行加入根 <code>1</code> 则 <code>≤ 2k</code>）。</p><p id="b102"><b>2. 时空开销估算</b>：当 <code>n = 10<sup>6</sup>, Σ k = 10<sup>6</sup></code> 时，使用树剖 LCA（6 个 <code>int</code> 数组 ≈ 24 MB）+ 链式前向星原图（≈ 16 MB）+ 二次排序向量复用，总内存可控制在 60 MB 以内，总耗时约 <code>0.5~0.8s</code>。</p></div><div class="box tip"><div class="t" id="b103">自测：能全部回答再进下一节</div><ul><li id="b104">能解释相邻 LCA 定理并证明虚树总点数不超过 2k - 1。</li><li id="b105">能不看模板默写出二次排序法建虚树，并清楚为什么必须按点清空而严禁 memset。</li><li id="b106">遇到 Σ k 受限的多组树上询问，能快速判断原树信息如何压缩到虚树边权与点权上。</li></ul></div><div class="challenge"><div class="ct" id="b107">挑战题 · Kingdom and its Cities（虚树贪心）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b108">洛谷 CF613D</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/CF613D" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b109">【英文题简明中文题意】给定一棵 <code>n ≤ 10<sup>5</sup></code> 个节点的无权树，<code>q ≤ 10<sup>5</sup></code> 次询问，每次给出 <code>k</code> 个重要城市（<code>Σ k ≤ 10<sup>5</sup></code>）。你可以选择摧毁若干个<b>非重要</b>城市，使这 <code>k</code> 个重要城市两两互不连通。求最少需要摧毁多少个城市；若无解输出 <code>-1</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b110">无解的充要条件非常简单：存在某个重要城市 u，它的原树父亲 fa[u] 也是重要城市！</p><p id="b111">建出虚树后自底向上贪心：若 u 是重要点，则每个子树还有未隔断重要点的儿子都必须在虚树边上切掉 1 个非重要点；若 u 不是重要点且有 ≥ 2 个儿子传来未隔断重要点，直接在 u 处切 1 次即可全部隔开！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b112">先判断是否存在某关键点 u 满足 isKey[fa[u]] == true，若有则直接输出 -1 并清理标记。</p><p id="b113">用二次排序法建虚树，在虚树上做自底向上贪心，返回 has[u] 表示 u 子树中是否还有尚未被隔断的关键点上传到 u。</p><p id="b114">若 isKey[u] 为真：对每个传来 has[v] == 1 的儿子 v，因 u 与 v 不相邻（已判无解），必然存在虚树边中间的非重要点，花费 +1 切断；最终返回 has[u] = 1。</p><p id="b115">若 isKey[u] 为假：统计传来 has[v] == 1 的儿子数 cnt；若 cnt >= 2 则直接摧毁 u 本身（花费 +1）并返回 0；否则返回 cnt（0 或 1）。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b116">参考代码</div><pre id="b117"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">100005</span>;
+
+<span class="k">int</span> n, q;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN], vg[MAXN];
+<span class="k">int</span> fa[MAXN], dep[MAXN], sz[MAXN], son[MAXN], top[MAXN], dfn[MAXN], timer;
+<span class="k">bool</span> isKey[MAXN];
+<span class="k">int</span> ans;
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    fa[u] = f; dep[u] = dep[f] + <span class="n">1</span>; sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != f) {
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t; dfn[u] = ++timer;
+    <span class="k">if</span> (son[u]) <span class="f">dfs2</span>(son[u], t);
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != fa[u] &amp;&amp; v != son[u]) <span class="f">dfs2</span>(v, v);
+}
+
+<span class="k">int</span> <span class="f">getLCA</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">while</span> (top[u] != top[v]) {
+        <span class="k">if</span> (dep[top[u]] &lt; dep[top[v]]) <span class="k">swap</span>(u, v);
+        u = fa[top[u]];
+    }
+    <span class="k">return</span> dep[u] &lt; dep[v] ? u : v;
+}
+
+<span class="k">int</span> <span class="f">dfsDP</span>(<span class="k">int</span> u) {
+    <span class="k">int</span> cnt = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) cnt += <span class="f">dfsDP</span>(v);
+    vg[u].<span class="f">clear</span>();
+    <span class="k">int</span> ret = <span class="n">0</span>;
+    <span class="k">if</span> (isKey[u]) {
+        ans += cnt;
+        ret = <span class="n">1</span>;
+    } <span class="k">else</span> <span class="k">if</span> (cnt &gt;= <span class="n">2</span>) {
+        ans += <span class="n">1</span>;
+        ret = <span class="n">0</span>;
+    } <span class="k">else</span> {
+        ret = cnt;
+    }
+    isKey[u] = <span class="k">false</span>;
+    <span class="k">return</span> ret;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v); g[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">auto</span> cmp = [](<span class="k">int</span> a, <span class="k">int</span> b) { <span class="k">return</span> dfn[a] &lt; dfn[b]; };
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> k; <span class="k">cin</span> &gt;&gt; k;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">p</span>(k);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) {
+            <span class="k">cin</span> &gt;&gt; p[i];
+            isKey[p[i]] = <span class="k">true</span>;
+        }
+        <span class="k">bool</span> bad = <span class="k">false</span>;
+        <span class="k">for</span> (<span class="k">int</span> x : p) <span class="k">if</span> (isKey[fa[x]]) { bad = <span class="k">true</span>; <span class="k">break</span>; }
+        <span class="k">if</span> (bad) {
+            <span class="k">for</span> (<span class="k">int</span> x : p) isKey[x] = <span class="k">false</span>;
+            <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">continue</span>;
+        }
+        <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmp);
+        <span class="k">int</span> sz0 = (<span class="k">int</span>)p.<span class="k">size</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; sz0; ++i) p.<span class="k">push_back</span>(<span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i]));
+        <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmp);
+        p.<span class="f">erase</span>(<span class="k">unique</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>()), p.<span class="k">end</span>());
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; (<span class="k">int</span>)p.<span class="k">size</span>(); ++i) {
+            vg[<span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i])].<span class="k">push_back</span>(p[i]);
+        }
+        ans = <span class="n">0</span>;
+        <span class="f">dfsDP</span>(p[<span class="n">0</span>]);
+        <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b118">关键片段拆解</div><table class="lines"><thead><tr><th id="b119">片段</th><th id="b120">作用</th></tr></thead><tbody><tr><td id="b121"><code>for (int x : p) if (isKey[fa[x]])</code></td><td id="b122">相邻关键点无法用非关键点隔开，O(k) 判无解且别忘清空 isKey</td></tr><tr><td id="b123"><code>else if (cnt &gt;= 2) { ans += 1; ret = 0; }</code></td><td id="b124">在非关键点 u 处删掉自己可一次性阻断所有子树向上的连通</td></tr></tbody></table><div class="box warn"><div class="t" id="b125">这题最容易错的地方</div><ul><li id="b126">判出无解输出 -1 后直接 continue，却忘了把本次置为 true 的 isKey 还原为 false。</li><li id="b127">isKey[u] 为真时错把 cnt >= 2 合在一起删 1 次（重要城市不能被摧毁，只能拆掉每条下连路径上的非重要城市）。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b128">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b129">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b130">挑战 2 · [HNOI2014] 世界树</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b131">洛谷 P3233</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3233" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b132">给定一棵 <code>n ≤ 3×10<sup>5</sup></code> 个节点的无权树，<code>q ≤ 3×10<sup>5</sup></code> 次询问，每次给出 <code>m</code> 个议事处（<code>Σ m ≤ 3×10<sup>5</sup></code>）。原树中每个城市归属距离它最近的议事处（距离并列取编号较小者）。按输入顺序输出每个议事处管辖的城市数。</p></div><div class="cap" id="b133">样例</div><div class="csample">输入：
+10
+2 1
+3 2
+4 3
+5 4
+6 1
+7 3
+8 3
+9 4
+10 1
+5
+2
+6 1
+5
+2 7 3 6 9
+1
+8
+4
+8 7 10 3
+5
+2 9 3 5 8
+
+输出：
+1 9
+3 1 4 1 1
+10
+1 1 3 5
+4 1 3 1 1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b134">建出包含原树根 1 的虚树后，用两遍 DFS（自底向上 + 自顶向下）求出每个虚树节点 u 归属的最近议事处 (bestDist[u], bestKey[u])。</p><p id="b135">对每条虚树边 u -> v，先倍增找到 u 朝 v 方向的直接儿子 z，扣除 rem[u] -= sz[z]；再倍增二分找到路径 z..v 上归属 bestKey[v] 的最高分界点 mid，即可把 sz[z] - sz[v] 精确拆给两端！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b136">预处理原树子树大小 sz[u]、深度 dep[u]、DFS 序 dfn[u] 与倍增祖先 up[j][u]。</p><p id="b137">每组询问把 1 加入关键点集合并用二次排序建虚树（保留原始关键点顺序），两遍换根式 DFS 算出虚树上每个点 u 的最近议事处 (bestD[u], bestK[u])。</p><p id="b138">每个虚树点先认领全部原树子树 rem[u] = sz[u]；遍历虚树边 u -> v 时，倍增跳到 u 的直接儿子 z（dep[z] = dep[u] + 1），令 rem[u] -= sz[z]。</p><p id="b139">对链 z..v 上夹着的 sz[z] - sz[v] 个点，倍增向上找归属 bestK[v] 的最高点 mid：将 sz[mid] - sz[v] 计入 ans[bestK[v]]，将 sz[z] - sz[mid] 计入 ans[bestK[u]]；最后所有虚树点把剩余 rem[u] 计入 ans[bestK[u]]。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b140">参考代码</div><pre id="b141"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">300005</span>;
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+
+<span class="k">int</span> n, q;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN], vg[MAXN];
+<span class="k">int</span> dep[MAXN], sz[MAXN], dfn[MAXN], timer;
+<span class="k">int</span> up[<span class="n">19</span>][MAXN];
+<span class="k">bool</span> isKey[MAXN];
+<span class="k">int</span> bestD[MAXN], bestK[MAXN], rem[MAXN], ans[MAXN];
+
+<span class="k">void</span> <span class="f">dfsInit</span>(<span class="k">int</span> u, <span class="k">int</span> f) {
+    dfn[u] = ++timer;
+    sz[u] = <span class="n">1</span>;
+    up[<span class="n">0</span>][u] = f;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt; <span class="n">19</span>; ++j) up[j][u] = up[j - <span class="n">1</span>][up[j - <span class="n">1</span>][u]];
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) <span class="k">if</span> (v != f) {
+        dep[v] = dep[u] + <span class="n">1</span>;
+        <span class="f">dfsInit</span>(v, u);
+        sz[u] += sz[v];
+    }
+}
+
+<span class="k">int</span> <span class="f">getLCA</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    <span class="k">if</span> (dep[u] &lt; dep[v]) <span class="k">swap</span>(u, v);
+    <span class="k">int</span> d = dep[u] - dep[v];
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">19</span>; ++j) <span class="k">if</span> ((d &gt;&gt; j) &amp; <span class="n">1</span>) u = up[j][u];
+    <span class="k">if</span> (u == v) <span class="k">return</span> u;
+    <span class="k">for</span> (<span class="k">int</span> j = <span class="n">18</span>; j &gt;= <span class="n">0</span>; --j)
+        <span class="k">if</span> (up[j][u] != up[j][v]) { u = up[j][u]; v = up[j][v]; }
+    <span class="k">return</span> up[<span class="n">0</span>][u];
+}
+
+<span class="k">inline</span> <span class="k">bool</span> <span class="f">better</span>(<span class="k">int</span> d1, <span class="k">int</span> k1, <span class="k">int</span> d2, <span class="k">int</span> k2) {
+    <span class="k">return</span> d1 &lt; d2 || (d1 == d2 &amp;&amp; k1 &lt; k2);
+}
+
+<span class="k">void</span> <span class="f">dfsDown</span>(<span class="k">int</span> u) {
+    bestD[u] = isKey[u] ? <span class="n">0</span> : INF;
+    bestK[u] = isKey[u] ? u : INF;
+    rem[u] = sz[u];
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) {
+        <span class="f">dfsDown</span>(v);
+        <span class="k">int</span> nd = bestD[v] + dep[v] - dep[u];
+        <span class="k">if</span> (<span class="f">better</span>(nd, bestK[v], bestD[u], bestK[u])) {
+            bestD[u] = nd;
+            bestK[u] = bestK[v];
+        }
+    }
+}
+
+<span class="k">void</span> <span class="f">dfsUp</span>(<span class="k">int</span> u) {
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) {
+        <span class="k">int</span> nd = bestD[u] + dep[v] - dep[u];
+        <span class="k">if</span> (<span class="f">better</span>(nd, bestK[u], bestD[v], bestK[v])) {
+            bestD[v] = nd;
+            bestK[v] = bestK[u];
+        }
+        <span class="f">dfsUp</span>(v);
+    }
+}
+
+<span class="k">void</span> <span class="f">dfsCount</span>(<span class="k">int</span> u) {
+    <span class="k">for</span> (<span class="k">int</span> v : vg[u]) {
+        <span class="k">int</span> z = v;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">18</span>; j &gt;= <span class="n">0</span>; --j)
+            <span class="k">if</span> (dep[up[j][z]] &gt; dep[u]) z = up[j][z];
+        rem[u] -= sz[z];
+        <span class="k">if</span> (bestK[u] == bestK[v]) {
+            ans[bestK[u]] += sz[z] - sz[v];
+        } <span class="k">else</span> {
+            <span class="k">int</span> mid = v;
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">18</span>; j &gt;= <span class="n">0</span>; --j) {
+                <span class="k">int</span> x = up[j][mid];
+                <span class="k">if</span> (dep[x] &gt; dep[u]) {
+                    <span class="k">int</span> dv = bestD[v] + dep[v] - dep[x];
+                    <span class="k">int</span> du = bestD[u] + dep[x] - dep[u];
+                    <span class="k">if</span> (<span class="f">better</span>(dv, bestK[v], du, bestK[u])) mid = x;
+                }
+            }
+            ans[bestK[v]] += sz[mid] - sz[v];
+            ans[bestK[u]] += sz[z] - sz[mid];
+        }
+        <span class="f">dfsCount</span>(v);
+    }
+    ans[bestK[u]] += rem[u];
+    vg[u].<span class="f">clear</span>();
+    isKey[u] = <span class="k">false</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">cin</span> &gt;&gt; n;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v; <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        g[u].<span class="k">push_back</span>(v); g[v].<span class="k">push_back</span>(u);
+    }
+    dep[<span class="n">1</span>] = <span class="n">1</span>;
+    <span class="f">dfsInit</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">cin</span> &gt;&gt; q;
+    <span class="k">auto</span> cmp = [](<span class="k">int</span> a, <span class="k">int</span> b) { <span class="k">return</span> dfn[a] &lt; dfn[b]; };
+    <span class="k">while</span> (q--) {
+        <span class="k">int</span> m; <span class="k">cin</span> &gt;&gt; m;
+        <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">orig</span>(m), p;
+        p.<span class="f">reserve</span>(m * <span class="n">2</span> + <span class="n">2</span>);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">cin</span> &gt;&gt; orig[i];
+            isKey[orig[i]] = <span class="k">true</span>;
+            p.<span class="k">push_back</span>(orig[i]);
+        }
+        p.<span class="k">push_back</span>(<span class="n">1</span>);
+        <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmp);
+        p.<span class="f">erase</span>(<span class="k">unique</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>()), p.<span class="k">end</span>());
+        <span class="k">int</span> sz0 = (<span class="k">int</span>)p.<span class="k">size</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; sz0; ++i) p.<span class="k">push_back</span>(<span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i]));
+        <span class="k">sort</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>(), cmp);
+        p.<span class="f">erase</span>(<span class="k">unique</span>(p.<span class="k">begin</span>(), p.<span class="k">end</span>()), p.<span class="k">end</span>());
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; (<span class="k">int</span>)p.<span class="k">size</span>(); ++i) {
+            vg[<span class="f">getLCA</span>(p[i - <span class="n">1</span>], p[i])].<span class="k">push_back</span>(p[i]);
+        }
+        <span class="f">dfsDown</span>(<span class="n">1</span>);
+        <span class="f">dfsUp</span>(<span class="n">1</span>);
+        <span class="f">dfsCount</span>(<span class="n">1</span>);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+            <span class="k">cout</span> &lt;&lt; ans[orig[i]] &lt;&lt; (i + <span class="n">1</span> == m ? <span class="s">'\n'</span> : <span class="s">' '</span>);
+            ans[orig[i]] = <span class="n">0</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b142">关键片段拆解</div><table class="lines"><thead><tr><th id="b143">片段</th><th id="b144">作用</th></tr></thead><tbody><tr><td id="b145"><code>if (dep[up[j][z]] &gt; dep[u]) z = up[j][z];</code></td><td id="b146">找到 u 在原树中朝向 v 方向的直接儿子 z，以精确扣除 sz[z]</td></tr><tr><td id="b147"><code>if (better(dv, bestK[v], du, bestK[u])) mid = x;</code></td><td id="b148">沿链倍增定位归属 bestK[v] 的最高节点 mid，顺带处理距离相等取小编号</td></tr></tbody></table><div class="box warn"><div class="t" id="b149">这题最容易错的地方</div><ul><li id="b150">忘记把 1 放进虚树导致根 1 上方未覆盖的连通块统计遗漏。</li><li id="b151">倍增找 mid 时没处理距离相等比较编号的 tie-breaker，导致边界节点归属错位。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b152">延伸阅读 / 参考</div><ul><li id="b153">OI Wiki：虚树</li><li id="b154">《算法竞赛》图论与树论专题</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握虚树的核心性质（点数 &lt;= 2k - 1），熟练运用单调栈与二次排序两种方法在 O(k log k) 内建树并完成多组关键点树形 DP。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 虚树：仅保留关键点与分叉 LCA 的浓缩骨架</a><a class="rt-i lv1" href="#b23" data-t="b23">推导 · 虚树的关键推导：为什么点数至多 2k - 1 且单调栈一定正确</a><a class="rt-i lv1" href="#b37" data-t="b37">落地 · 虚树落地：单调栈建树与消耗战 DP</a><a class="rt-i lv1" href="#b52" data-t="b52">说明 · 二次排序法建虚树：10 行零栈逻辑的极简建树模板</a><a class="rt-i lv1" href="#b68" data-t="b68">推导 · 二次排序法的关键推导：为什么 LCA(p[i-1], p[i]) 恰好就是 p[i] 的虚树父亲</a><a class="rt-i lv1" href="#b79" data-t="b79">落地 · 用法 · 二次排序建虚树与三类路径统计（和 / 最短 / 最长）</a><a class="rt-i lv2" href="#b92" data-t="b92">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b97" data-t="b97">自己动手复现</a><a class="rt-i lv1" href="#b100" data-t="b100">数学补给 · 数学补给：虚树规模上界与复杂度估算</a><a class="rt-i lv2" href="#b103" data-t="b103">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b107" data-t="b107">挑战题 · Kingdom and its Cities（虚树贪心）</a><a class="rt-i lv1" href="#b130" data-t="b130">挑战 2 · [HNOI2014] 世界树</a><a class="rt-i lv2" href="#b152" data-t="b152">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="76.html">← 76 树链剖分：重链剖分与长链剖分</a><a href="78.html">78 树分治（一）：点分治与边分治 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

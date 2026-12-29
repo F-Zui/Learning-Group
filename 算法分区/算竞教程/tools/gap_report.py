@@ -29,8 +29,9 @@ def collect(blocks, acc):
 
 
 def main():
+    import curriculum
     rows = []
-    ids = [int(x) for x in sys.argv[1:]] or list(range(1, 61))
+    ids = [int(x) for x in sys.argv[1:]] or [m["id"] for m in curriculum.all_lessons()]
     for lid in ids:
         try:
             L = importlib.import_module("lessons.l%02d" % lid).LESSONS[0]

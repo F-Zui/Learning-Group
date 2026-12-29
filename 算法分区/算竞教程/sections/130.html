@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>最小斯坦纳树 · 算竞教程</title>
+<meta name="description" content="掌握边权与点权最小斯坦纳树的子集状压 + 多源最短路双阶段框架，以及方案回溯与斯坦纳森林拓展。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="130" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 130 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>130 · 最小斯坦纳树</h1><div class="sub" id="b0">掌握边权与点权最小斯坦纳树的子集状压 + 多源最短路双阶段框架，以及方案回溯与斯坦纳森林拓展。</div><div class="meta"><span class="badge diff">省选-</span><span>预计 80 分钟</span><span>斯坦纳树</span><span>状压 DP</span><span>最短路</span></div><p id="b1">最小生成树要求把全图所有点连通，而现实和竞赛中更常见的是<b>只需连通指定的 k 个关键点</b>（k 通常不超过 10），其余非关键点可以按需作为中转站选用，这就是经典的<b>最小斯坦纳树（Minimum Steiner Tree）</b>问题。本节先拆解边权斯坦纳树的「状压子集拆分 + 同层最短路换根」双阶段框架，再推进到网格点权斯坦纳树的去重转移与方案路径还原，以及带颜色分组的斯坦纳森林拓展。</p><div class="quote" id="b2">最小斯坦纳树把全局联通问题拆成两步：固定当前根做子集树合并，再固定当前关键点集合跑最短路把根挪遍全图。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">边权最小斯坦纳树：子集状压与最短路的双引擎</b><span class="icover" id="b4">覆盖：边权最小斯坦纳树定义 / 双阶段框架 / 结构图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">给定无向带权图 G = (V, E) 和关键点集合 K ⊆ V（|K| = k ≤ 10），最小斯坦纳树要求找一棵连通子图（最优解必为一棵树，因为删去环上任意非负权边不会变差），使其包含全部 k 个关键点且总边权最小。由于非关键点可选可不选，不能直接对 K 跑最小生成树，需要设 <code>dp[S][u]</code> 表示「以节点 u 为根、且已连通的关键点集合至少包含 S」的最小子图权值。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">求解无向非负权图上包含 k 个指定关键点的最小连通子图，时间复杂度 <b>O(n · 3ᵏ + m log m · 2ᵏ)</b>，空间复杂度 <b>O(n · 2ᵏ)</b>；</li><li id="b7">副产品价值：DP 结束后，对全集 full = (1 &lt;&lt; k) - 1 和任意节点 u，dp[full][u] 直接给出了「连通所有关键点且额外包含 u」的最小代价；</li><li id="b8">适用边界：关键点数 k 必须较小（通常 k ≤ 10 或 12）；若边权存在负权，同层松弛须改用 SPFA 而不能用 Dijkstra。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架</div><pre id="b10"><code><span class="c">// 最小斯坦纳树标准骨架（边权版）</span>
+<span class="c">// 初值：dp[S][u] = INF，dp[1 &lt;&lt; i][key[i]] = 0</span>
+<span class="k">for</span> (<span class="k">int</span> S = <span class="n">1</span>; S &lt; (<span class="n">1</span> &lt;&lt; k); ++S) {
+    <span class="c">// 阶段 1：固定根 u，把 S 拆成非空真子集 T 与 S^T 合并</span>
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u)
+        <span class="k">for</span> (<span class="k">int</span> T = (S - <span class="n">1</span>) &amp; S; T &gt; <span class="n">0</span>; T = (T - <span class="n">1</span>) &amp; S)
+            <span class="k">if</span> (T &lt; (S ^ T))
+                dp[S][u] = <span class="k">min</span>(dp[S][u], dp[T][u] + dp[S ^ T][u]);
+    <span class="c">// 阶段 2：固定集合 S，以当前所有有限 dp[S][u] 为多源起点跑 Dijkstra 换根松弛</span>
+    <span class="f">dijkstra</span>(S);
+}</code></pre><table><thead><tr><th id="b11">核心数组 / 阶段</th><th id="b12">含义与复杂度</th></tr></thead><tbody><tr><td id="b13">dp[S][u]</td><td id="b14">包含关键点子集 S 且当前以 u 为根的最小边权和，规模 2ᵏ × n</td></tr><tr><td id="b15">子集枚举合并</td><td id="b16">枚举 T ⊂ S（对称剪枝 T &lt; S^T），对全图总计 O(n · 3ᵏ / 2)</td></tr><tr><td id="b17">同层 Dijkstra 松弛</td><td id="b18">把同一层 S 的所有合法 u 一起入堆松弛边 (u, v, w)，总计 O(2ᵏ · m log n)</td></tr></tbody></table><figure class="dia dia-mtree"><figcaption id="b19">以根 u 拆分斯坦纳树（左：度 ≥ 2 拆成子集 T 与 S^T；右：度 = 1 沿边换根到 v）</figcaption><svg class="btree" viewBox="0 0 294 326" width="294" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M147.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="108.0" y="73.0" text-anchor="middle">子集合并</text><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M147.0 48.0 L147.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="156.0" y="73.0" text-anchor="middle">子集合并</text><path class="bt-edge" d="M147.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M147.0 48.0 L243.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="204.0" y="73.0" text-anchor="middle">边(v,u)换根</text><path class="bt-edge" d="M243.0 140.0 L243.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="114.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="38.0" text-anchor="middle">dp[S][u]</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">dp[T][u]</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">关键点集 T</text><rect class="bt-box" x="114.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="130.0" text-anchor="middle">dp[S^T][u]</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">关键点集 S^T</text><rect class="bt-box" x="210.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="130.0" text-anchor="middle">dp[S][v]+w</text><rect class="bt-box" x="210.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="222.0" text-anchor="middle">单儿子 v</text></svg><div class="dnote">任何以 u 为根的最优斯坦纳树，根 u 的度数要么 ≥ 2（可拆为两棵共享根 u 的子树），要么 = 1（由邻接点 v 接一条边到达）</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b20"><div class="tq">在阶段 1 合并 dp[T][u] + dp[S ^ T][u] 时，如果两棵子树在除 u 之外的其他节点也相交形成了环，会不会导致答案算大或算错？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不会影响最终最优解的正确性。理由：两棵子树相交后取并集仍是包含 S 且含 u 的连通子图，而两棵树边权相加大于等于它们并集的边权（因为非负边被多算了），所以这种带环状态只会得到一个更大的上界；真正的最优树在根 u 处拆分时两支边集不交，必然会被准确枚举到并取最小值覆盖掉带环状态。常见错路：试图在状态里额外记录已用非关键点防止相交，完全没有必要。</div></details></li><li id="b21"><div class="tq">为什么阶段 2 的多源 Dijkstra 必须放在阶段 1 之后，且按 S 从 1 到 2ᵏ - 1 升序推进？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为阶段 1 依赖所有严格真子集 T ⊂ S 的最终最优值，而阶段 2 依赖本层 S 在合并后的初始根值。理由：按整数 S 递增时，任何真子集 T 都满足 T < S，此时 dp[T][*] 已完成了自己的两阶段松弛；本层先通过子集并算出所有度数 ≥ 2 的根的代价，再用 Dijkstra 沿边向外扩展所有度数为 1 的换根状态，恰好把环状依赖（相邻点互推）一次性按最短路求解完毕。常见错路：先跑 Dijkstra 再合并子集，导致合并出的新根无法向外传播。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b22">最小斯坦纳树的两类转移完备性与复杂度推导</b><span class="dcover" id="b23">覆盖：两类转移完备性 / 最短路化环 / 3ᵏ 复杂度证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b24">问题：同层之间 dp[S][u] 与 dp[S][v] 通过无向边互相依赖（存在转移环），普通按拓扑序的树形 DP 失效，如何保证不重不漏且快速收敛？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b25">① 按根节点度数把最优树划分为两类</span></div><p id="b26">考察以 u 为根、包含关键点集合 S 的任意一棵最优斯坦纳树 τ：若 u 在 τ 中的度数 ≥ 2，可以把连向 u 的子树分为非空两部分，记它们覆盖的关键点集合为 T 与 S \ T（若某部分不含关键点，删去它总权不增且仍合法，故必非空），于是 w(τ) = dp[T][u] + dp[S ^ T][u]；若 u 在 τ 中的度数 = 1，设其唯一邻居为 v，则删去边 (u, v) 后剩下一棵以 v 为根且仍包含全部 S 的最优树（若 u 自身是 S 中关键点，则 S \ {u} 已在之前被处理，且 u 也可看作合并 {u} 与 S \ {u}），故 w(τ) = dp[S][v] + w(u, v)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b27">验证：取 4 点图 1-2(权2), 2-3(权2), 2-4(权2)，关键点 {1, 3, 4}。S = {1,3,4} 时，节点 2 由 T={1,3}(权4) 与 S^T={4}(权2) 合并得 dp[{1,3,4}][2] = 6，再由边 (2,1) 换根得 dp[{1,3,4}][1] = 8。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b28">② 把同层环状转移规约为三角形不等式（最短路）</span></div><p id="b29">观察第二类转移 dp[S][v] ≤ dp[S][u] + w(u, v)：它与单源最短路中的松弛不等式完全同构！在阶段 1 结束后，把当前所有 dp[S][u] &lt; INF 的点看作从虚拟超级源点连出一条权值为 dp[S][u] 的有向边到 u，则整张图在这一层的最优换根结果，等价于从超级源点出发的多源最短路，只需一次 Dijkstra 即可无环收敛。</p><div class="dcheck"><b>验证 / 关键</b><p id="b30">验证：在非负权图中，堆顶弹出的最小 dp[S][u] 不可能再被其他未弹出节点经由非负边变得更小，因此每个点最多松弛出边一次，彻底消除环状等待。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b31">③ 子集枚举的 3ᵏ 上界与对称剪枝</span></div><p id="b32">固定点 u，枚举所有满足 T ⊂ S ⊆ K 的有序对 (S, T)：对每个关键点，它有 3 种归属——不在 S 中、在 T 中、在 S \ T 中，因此总枚举次数恰好是 3ᵏ。又因为 (T, S ^ T) 与 (S ^ T, T) 加法对称，加上 <code>if (T &lt; (S ^ T))</code> 即可把常数直接减半。</p><div class="dcheck"><b>验证 / 关键</b><p id="b33">验证：k = 10 时 3¹⁰ = 59049，折半后不到 3 × 10⁴，乘以 n = 100 仅 3 × 10⁶ 次运算，毫秒级完成。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b34">结论：将最优树按根度数拆分为「子集和转移」与「多源最短路换根」，既完整覆盖所有树形态又自然化解同层转移环，总复杂度 <b>O(n · 3ᵏ + 2ᵏ · m log n)</b>。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b35">边权最小斯坦纳树落地：模板标准实现</b><span class="cover" id="b36">覆盖：洛谷 P6192 / 边权最小斯坦纳树落地</span></div><div class="walk-req"><b>需求</b><p id="b37">例题 · 【模板】最小斯坦纳树 · <a href="https://www.luogu.com.cn/problem/P6192" target="_blank" rel="noopener">洛谷 P6192</a> <span class="badge diff">提高+/省选-</span> —— 给定 n 个点、m 条边的无向正权连通图与 k 个关键点（n ≤ 100，m ≤ 500，k ≤ 10，边权 ≤ 10⁶），求包含全部 k 个关键点的连通子图的最小边权和。</p></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">1</span> ① 状压子集与同层 Dijkstra 双阶段代码</div><div class="cap" id="b39">核心双阶段循环</div><pre id="b40"><code><span class="k">for</span> (<span class="k">int</span> S = <span class="n">1</span>; S &lt; (<span class="n">1</span> &lt;&lt; k); ++S) {
+    <span class="c">// 1. 子集拆分合并（对称剪枝 T &lt; (S ^ T)）</span>
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) {
+        <span class="k">for</span> (<span class="k">int</span> T = (S - <span class="n">1</span>) &amp; S; T &gt; <span class="n">0</span>; T = (T - <span class="n">1</span>) &amp; S) {
+            <span class="k">if</span> (T &lt; (S ^ T))
+                dp[S][u] = <span class="k">min</span>(dp[S][u], dp[T][u] + dp[S ^ T][u]);
+        }
+        <span class="k">if</span> (dp[S][u] &lt; INF) pq.<span class="f">push</span>({dp[S][u], u});
+    }
+    <span class="c">// 2. 同层多源 Dijkstra 换根松弛</span>
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+        <span class="k">if</span> (d != dp[S][u]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+            <span class="k">if</span> (dp[S][v] &gt; d + w) {
+                dp[S][v] = d + w;
+                pq.<span class="f">push</span>({dp[S][v], v});
+            }
+        }
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b41">P6192 最小斯坦纳树主循环执行流程</figcaption><div class="dflow"><div class="dn">读图并初始化 dp[1 &lt;&lt; i][key[i]] = 0，其余为 INF</div><div class="dar" aria-hidden="true"></div><div class="dn">枚举掩码 S = 1 .. (1 &lt;&lt; k) - 1</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>dp[S][u] = min(dp[S][u], dp[T][u] + dp[S^T][u])</code></div><div class="dt">枚举真子集 T（T &lt; S^T）更新每个根 u，将有限值压入小根堆</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>堆非空？</div><div class="darms"><span class="arm ok"><i>是</i>弹出堆顶 u，若 d == dp[S][u] 则松弛邻边 (u, v, w)</span><span class="arm no"><i>否</i>进入下一个掩码 S + 1</span></div><div class="dar" aria-hidden="true"></div><div class="dn">输出 dp[(1 &lt;&lt; k) - 1][key[0]]</div></div></figure><div class="ws-why"><b>为什么</b><p id="b42">把压堆操作直接接在每个 u 的子集循环之后，省去再扫一遍全图；Dijkstra 里用 <code>if (d != dp[S][u]) continue;</code> 跳过过时堆元素，无需额外维护 vis 数组。</p></div></div><div class="walk-step"><div class="ws-h" id="b43"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b44">完整可编译代码（C++17）</div><pre id="b45"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w});
+        g[v].<span class="k">push_back</span>({u, w});
+    }
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">key</span>(k);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) <span class="k">cin</span> &gt;&gt; key[i];
+
+    <span class="k">int</span> full = <span class="n">1</span> &lt;&lt; k;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; <span class="f">dp</span>(full, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n + <span class="n">1</span>, INF));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) dp[<span class="n">1</span> &lt;&lt; i][key[i]] = <span class="n">0</span>;
+
+    <span class="k">using</span> P = <span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;;
+    <span class="k">priority_queue</span>&lt;P, <span class="k">vector</span>&lt;P&gt;, <span class="k">greater</span>&lt;P&gt;&gt; pq;
+
+    <span class="k">for</span> (<span class="k">int</span> S = <span class="n">1</span>; S &lt; full; ++S) {
+        <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) {
+            <span class="k">for</span> (<span class="k">int</span> T = (S - <span class="n">1</span>) &amp; S; T &gt; <span class="n">0</span>; T = (T - <span class="n">1</span>) &amp; S) {
+                <span class="k">if</span> (T &lt; (S ^ T) &amp;&amp; dp[T][u] &lt; INF &amp;&amp; dp[S ^ T][u] &lt; INF) {
+                    dp[S][u] = <span class="k">min</span>(dp[S][u], dp[T][u] + dp[S ^ T][u]);
+                }
+            }
+            <span class="k">if</span> (dp[S][u] &lt; INF) pq.<span class="f">push</span>({dp[S][u], u});
+        }
+        <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+            <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();
+            pq.<span class="f">pop</span>();
+            <span class="k">if</span> (d != dp[S][u]) <span class="k">continue</span>;
+            <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+                <span class="k">if</span> (dp[S][v] &gt; d + w) {
+                    dp[S][v] = d + w;
+                    pq.<span class="f">push</span>({dp[S][v], v});
+                }
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; dp[full - <span class="n">1</span>][key[<span class="n">0</span>]] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b46">当所有关键点连通后，任意一个关键点 key[0] 必定在最优树内，所以 dp[full - 1][key[0]] 就是全局最优值（也可对所有 u 取 min）；用 long long 配合 INF = 1LL << 60 防止加法溢出。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b47">竞赛用法：见到「连通 k ≤ 10 个指定点、最小边权和」，直接上边权最小斯坦纳树模板。时间 O(n · 3ᵏ + 2ᵏ · m log n)，注意判 dp[T][u] < INF 再相加防止 INF + INF 溢出。</p><div class="tags" id="b48"><span>模型：边权斯坦纳树</span> <span>O(n·3ᵏ + 2ᵏ·m log n)</span> <span>坑：INF 加法溢出</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b49"><div class="tq">如果输入里两个关键点编号相同（即关键点集合有重复输入），直接写 dp[1 << i][key[i]] = 0 会不会出问题？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：逻辑上依然能得出正确答案，但建议读入后先去重再跑斯坦纳树。理由：若两个位指向同一个节点 p，合并这两个位时 dp[1<<i][p] + dp[1<<j][p] = 0 + 0 = 0，不会引入额外代价，但白白让 k 多了 1，把 3ᵏ 放大 3 倍。常见错路：在点权版里遇到重复关键点却没去重，如果该点点权非零，还会涉及重复减权细节。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b50">点权斯坦纳树与方案还原：去重扣点权与前驱回溯</b><span class="icover" id="b51">覆盖：点权斯坦纳树去重 / 前驱记录 / 边权点权对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b52">网格建路或节点布站问题中，代价往往定义在<b>顶点（格子）</b>上而非边上：选中顶点 u 需付出代价 a[u]。此时状态 <code>dp[S][u]</code> 定义为包含关键点集 S 且含根 u 的连通点集最小点权和（<b>包含 u 自身点权 a[u]</b>）。此外，若题目要求输出具体选中的点集方案，只需在每次成功更新 dp[S][u] 时记录前驱来源 <code>pre[S][u]</code>，最后递归回溯即可。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b53">处理网格四连通点权最小斯坦纳树及方案输出，复杂度同为 <b>O(V · 3ᵏ + 2ᵏ · E log V)</b>（网格中 V = nm，E ≈ 4nm）；</li><li id="b54">支持无损回溯整棵最优树上的全部节点：区分「子集拆分的双分支前驱」与「换根松弛的单分支前驱」。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b55">基本框架</div><pre id="b56"><code><span class="c">// 点权版两条转移差异 + 前驱记录</span>
+<span class="c">// 1. 子集拆分：u 的点权在 dp[T][u] 和 dp[S^T][u] 里各算了一次，必须减去 a[u]</span>
+<span class="k">if</span> (dp[S][u] &gt; dp[T][u] + dp[S ^ T][u] - a[u]) {
+    dp[S][u] = dp[T][u] + dp[S ^ T][u] - a[u];
+    pre[S][u] = {T, u};           <span class="c">// 同点拆子集，回溯时递归 (T, u) 和 (S^T, u)</span>
+}
+<span class="c">// 2. 同层换根：从 u 走到邻居 v，新增 v 的点权 a[v]</span>
+<span class="k">if</span> (dp[S][v] &gt; dp[S][u] + a[v]) {
+    dp[S][v] = dp[S][u] + a[v];
+    pre[S][v] = {S, u};           <span class="c">// 同层换根，回溯时递归 (S, u)</span>
+}</code></pre><figure class="dia dia-compare"><figcaption id="b57">边权斯坦纳树 vs 点权斯坦纳树核心差异对比</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">边权斯坦纳树</div><ul><li id="b58">初值：dp[1&lt;&lt;i][key[i]] = 0</li><li id="b59">子集并：dp[T][u] + dp[S^T][u]</li><li id="b60">边松弛：dp[S][u] + w(u, v)</li></ul></div><div class="dcmp r"><div class="dcmp-h">点权斯坦纳树</div><ul><li id="b61">初值：dp[1&lt;&lt;i][key[i]] = a[key[i]]</li><li id="b62">子集并：dp[T][u] + dp[S^T][u] - a[u]</li><li id="b63">边松弛：dp[S][u] + a[v]</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b64"><div class="tq">在点权版里，如果阶段 1 子集并忘了减去 a[u]，对景点权值为 0 的点有没有影响？对非景点中转格子有什么后果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：景点权值为 0 时凑巧不报错，但只要最优树在某个权值 > 0 的普通格子处分叉（度数 ≥ 3），漏减 a[u] 就会把该分叉点的代价算重，导致 WA。理由：最优斯坦纳树常常需要在非关键点处汇合（这就是斯坦纳点的核心意义），汇合点 u 在 dp[T][u] 和 dp[S^T][u] 中各被计入一次，必须减一次 a[u]。常见错路：只在景点全为 0 的样例里测试，忽略了非景点分叉时的重复扣费。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b65">用法 · 点权斯坦纳树与方案回溯：网格游览计划</b><span class="cover" id="b66">覆盖：点权斯坦纳树与方案还原 / 洛谷 P4294</span></div><div class="walk-req"><b>需求</b><p id="b67">对应题目：<a href="https://www.luogu.com.cn/problem/P4294" target="_blank" rel="noopener">洛谷 P4294 [WC2008] 游览计划</a> <span class="badge diff">省选/NOI-</span> —— 给定 n × m 网格（n, m ≤ 10），权值为 0 的格子为景点（总数 k ≤ 10），其余格子有非负安排代价。求四连通覆盖全部景点的最小总代价，并输出对应方案图（景点标 x，选中普通格标 o，未选标 _）。</p></div><div class="walk-step"><div class="ws-h" id="b68"><span class="ws-n">1</span> ① 网格展平与前驱 DFS 还原方案</div><div class="cap" id="b69">前驱回溯还原</div><pre id="b70"><code><span class="k">void</span> <span class="f">trace</span>(<span class="k">int</span> S, <span class="k">int</span> u) {
+    <span class="k">if</span> (!S) <span class="k">return</span>;
+    chosen[u] = <span class="n">1</span>;
+    <span class="k">auto</span> [ps, pu] = pre[S][u];
+    <span class="k">if</span> (pu == -<span class="n">1</span>) <span class="k">return</span>;          <span class="c">// 到达单景点叶子起点</span>
+    <span class="k">if</span> (pu == u) {                 <span class="c">// 来自子集拆分：同时还原左右两支</span>
+        <span class="f">trace</span>(ps, u);
+        <span class="f">trace</span>(S ^ ps, u);
+    } <span class="k">else</span> {                       <span class="c">// 来自同层最短路换根：回退到上游节点</span>
+        <span class="f">trace</span>(ps, pu);
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b71">用 pre[S][u] 存 (前驱掩码, 前驱节点)：当 pu == u 时说明是阶段 1 拆子集，必须同时递归 (ps, u) 与 (S ^ ps, u)；当 pu != u 时说明是阶段 2 换根，只需递归 (S, pu)。</p></div></div><div class="walk-step"><div class="ws-h" id="b72"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b73">完整可编译代码（C++17）</div><pre id="b74"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> INF = <span class="n">0x3f3f3f3f</span>;
+<span class="k">const</span> <span class="k">int</span> DX[<span class="n">4</span>] = {-<span class="n">1</span>, <span class="n">1</span>, <span class="n">0</span>, <span class="n">0</span>};
+<span class="k">const</span> <span class="k">int</span> DY[<span class="n">4</span>] = {<span class="n">0</span>, <span class="n">0</span>, -<span class="n">1</span>, <span class="n">1</span>};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">int</span> V = n * m;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">a</span>(V), keys;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+            <span class="k">int</span> id = i * m + j;
+            <span class="k">cin</span> &gt;&gt; a[id];
+            <span class="k">if</span> (a[id] == <span class="n">0</span>) keys.<span class="k">push_back</span>(id);
+        }
+    }
+
+    <span class="k">int</span> k = (<span class="k">int</span>)keys.<span class="k">size</span>();
+    <span class="k">if</span> (k == <span class="n">0</span>) {
+        <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cout</span> &lt;&lt; <span class="k">string</span>(m, <span class="s">'_'</span>) &lt;&lt; <span class="s">'\n'</span>;
+        <span class="k">return</span> <span class="n">0</span>;
+    }
+
+    <span class="k">int</span> full = <span class="n">1</span> &lt;&lt; k;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; <span class="f">dp</span>(full, <span class="k">vector</span>&lt;<span class="k">int</span>&gt;(V, INF));
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">pre</span>(full, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;(V, {<span class="n">0</span>, -<span class="n">1</span>}));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; k; ++i) dp[<span class="n">1</span> &lt;&lt; i][keys[i]] = a[keys[i]];
+
+    <span class="k">using</span> P = <span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;;
+    <span class="k">priority_queue</span>&lt;P, <span class="k">vector</span>&lt;P&gt;, <span class="k">greater</span>&lt;P&gt;&gt; pq;
+
+    <span class="k">for</span> (<span class="k">int</span> S = <span class="n">1</span>; S &lt; full; ++S) {
+        <span class="k">for</span> (<span class="k">int</span> u = <span class="n">0</span>; u &lt; V; ++u) {
+            <span class="k">for</span> (<span class="k">int</span> T = (S - <span class="n">1</span>) &amp; S; T &gt; <span class="n">0</span>; T = (T - <span class="n">1</span>) &amp; S) {
+                <span class="k">if</span> (T &lt; (S ^ T) &amp;&amp; dp[T][u] &lt; INF &amp;&amp; dp[S ^ T][u] &lt; INF) {
+                    <span class="k">int</span> val = dp[T][u] + dp[S ^ T][u] - a[u];
+                    <span class="k">if</span> (val &lt; dp[S][u]) {
+                        dp[S][u] = val;
+                        pre[S][u] = {T, u};
+                    }
+                }
+            }
+            <span class="k">if</span> (dp[S][u] &lt; INF) pq.<span class="f">push</span>({dp[S][u], u});
+        }
+        <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+            <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();
+            pq.<span class="f">pop</span>();
+            <span class="k">if</span> (d != dp[S][u]) <span class="k">continue</span>;
+            <span class="k">int</span> r = u / m, c = u % m;
+            <span class="k">for</span> (<span class="k">int</span> dir = <span class="n">0</span>; dir &lt; <span class="n">4</span>; ++dir) {
+                <span class="k">int</span> nr = r + DX[dir], nc = c + DY[dir];
+                <span class="k">if</span> (nr &lt; <span class="n">0</span> || nr &gt;= n || nc &lt; <span class="n">0</span> || nc &gt;= m) <span class="k">continue</span>;
+                <span class="k">int</span> v = nr * m + nc;
+                <span class="k">if</span> (dp[S][v] &gt; d + a[v]) {
+                    dp[S][v] = d + a[v];
+                    pre[S][v] = {S, u};
+                    pq.<span class="f">push</span>({dp[S][v], v});
+                }
+            }
+        }
+    }
+
+    <span class="k">int</span> root = keys[<span class="n">0</span>];
+    <span class="k">cout</span> &lt;&lt; dp[full - <span class="n">1</span>][root] &lt;&lt; <span class="s">'\n'</span>;
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">chosen</span>(V, <span class="n">0</span>);
+    function&lt;<span class="k">void</span>(<span class="k">int</span>, <span class="k">int</span>)&gt; trace = [&amp;](<span class="k">int</span> S, <span class="k">int</span> u) {
+        <span class="k">if</span> (!S) <span class="k">return</span>;
+        chosen[u] = <span class="n">1</span>;
+        <span class="k">auto</span> [ps, pu] = pre[S][u];
+        <span class="k">if</span> (pu == -<span class="n">1</span>) <span class="k">return</span>;
+        <span class="k">if</span> (pu == u) {
+            <span class="f">trace</span>(ps, u);
+            <span class="f">trace</span>(S ^ ps, u);
+        } <span class="k">else</span> {
+            <span class="f">trace</span>(ps, pu);
+        }
+    };
+    <span class="f">trace</span>(full - <span class="n">1</span>, root);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; m; ++j) {
+            <span class="k">int</span> id = i * m + j;
+            <span class="k">if</span> (a[id] == <span class="n">0</span>) <span class="k">cout</span> &lt;&lt; <span class="s">'x'</span>;
+            <span class="k">else</span> <span class="k">if</span> (chosen[id]) <span class="k">cout</span> &lt;&lt; <span class="s">'o'</span>;
+            <span class="k">else</span> <span class="k">cout</span> &lt;&lt; <span class="s">'_'</span>;
+        }
+        <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b75">网格展平为 0..nm-1 后直接复用斯坦纳树模板，同时特判 k = 0 的边界情形；注意回溯仅从任意景点 keys[0] 出发即可完整标出所有被选节点。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b76">竞赛用法：网格连通关键格子、要求输出方案时，使用点权版最小斯坦纳树 + pre[S][u] 递归回溯。务必牢记子集并减 a[u]、初值设 a[key[i]]、且特判 k = 0。</p><div class="tags" id="b77"><span>模型：点权斯坦纳树</span> <span>方案回溯 pre</span> <span>坑：合并减 a[u] 与 k=0</span></div></div></div><div class="box warn"><div class="t" id="b78">这一节最容易犯的 4 个错</div><p id="b79"><b>错 1（INF 相加溢出）：</b>合并 dp[T][u] + dp[S ^ T][u] 时若未判小于 INF 或 INF 取成 LLONG_MAX，加法会溢出成负数，把合法最优解彻底覆盖。</p><p id="b80"><b>错 2（点权版忘记减去重复根权）：</b>点权模型子集并必须是 dp[T][u] + dp[S ^ T][u] - a[u]，且初值应设为 a[key[i]]（即使本题景点为 0，通用模板也必须这么写）。</p><p id="b81"><b>错 3（阶段顺序颠倒）：</b>必须先对当前掩码 S 完成全图子集并，再把本层所有有限态一次性入堆跑 Dijkstra；若先跑最短路再并子集，新合并出的更优根无法向四周扩散。</p><p id="b82"><b>错 4（方案回溯漏掉单分支判断）：</b>P4294 中 pre[S][u] 若未初始化为 {0, -1}，回溯到初始单景点态时可能无限递归或误把 0 号格子标成选中。</p></div><div class="reproduce"><div class="rt" id="b83">自己动手复现</div><p id="b84">关闭页面独立默写 P6192 边权模板与 P4294 点权回溯模板，编写随机 7 点图 + 枚举边子集的暴力程序验证最小斯坦纳树正确性。</p><p id="b85">给 P4294 构造一张所有非景点权值为正、且最优解必须在某个普通格子处三叉分流的 4 × 4 网格，验证删去「- a[u]」后输出如何偏大。</p></div><div class="mathcard"><div class="mt" id="b86">数学补给 · 数学补给：子集枚举的 3ᵏ 组合推导与多源 Dijkstra 复杂度</div><p id="b87">对于大小为 k 的关键点全集 K，枚举所有掩码 S ⊆ K 及 S 的非空真子集 T ⊂ S。对 K 中的每一个元素而言，它恰好落在以下三个互斥区域之一：① 不在 S 中；② 在 T 中；③ 在 S \ T 中。因此二元组 (S, T) 总数严格等于 3ᵏ，加入对称剪枝 T &lt; (S ^ T) 后，内层有效转移次数上限为 (3ᵏ - 2ᵏ) / 2。</p><p id="b88">按空间估算：n = 1000, k = 10 时，dp[1024][1001] 存 long long 约占 8 MB；若 n = 4000, k = 9（见挑战 1），dp[512][4001] 约占 16 MB，均远小于常见 256 MB 限制。阶段 2 共跑 2ᵏ 次稀疏图 Dijkstra，总复杂度 O(2ᵏ · m log n)。</p></div><div class="box tip"><div class="t" id="b89">自测：能全部回答再进下一节</div><ul><li id="b90">能不看代码说出最小斯坦纳树两个阶段的顺序，并解释为什么第二阶段等价于多源最短路。</li><li id="b91">能准确区分边权版与点权版在初始化、子集并、边松弛三处的不同写法。</li><li id="b92">能独立写出 pre[S][u] 的两种回溯分支，并在遇到多组颜色连通需求时想到二次子集 DP（斯坦纳森林）。</li></ul></div><div class="challenge"><div class="ct" id="b93">挑战题 · Last Major City（全图多终点斯坦纳树查询）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b94">洛谷 AT_abc364_g</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/AT_abc364_g" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b95">给定一张 n 个点、m 条边的无向正权连通图和整数 k（2 ≤ k ≤ 10，k ≤ n ≤ 4000，n - 1 ≤ m ≤ 4000，边权 ≤ 10⁹）。对每个 i = k, k + 1, …, n，分别求出「包含点 1, 2, …, k - 1 以及点 i」的连通子图的最小边权和。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b96">如果对每个 i ∈ [k, n] 都把 {1, …, k - 1, i} 当作 k 个关键点单独跑一次斯坦纳树，时间会 TLE；能否只跑一次？</p><p id="b97">回忆状态定义：dp[S][u] 是「包含关键点集合 S 且根为 u」的最小连通子图权值。只把 {1, …, k - 1} 设为关键点会发生什么？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b98">只将固定不变的 k - 1 个点 {1, 2, …, k - 1} 作为关键点集合（大小仅 k - 1 ≤ 9，状态数至多 2⁹ = 512），在整张图上只运行一次边权最小斯坦纳树。</p><p id="b99">DP 结束后，对于全集 full = (1 << (k - 1)) - 1 和任意节点 i ∈ [k, n]，状态 dp[full][i] 的定义恰好就是「包含 {1, …, k - 1} 且同时包含节点 i 的最小连通子图边权和」，直接 O(1) 输出即可！</p><p id="b100">时间复杂度 O(n · 3ᵏ⁻¹ / 2 + 2ᵏ⁻¹ · m log n)，当 n = m = 4000, k = 10 时约 4 × 10⁷ 次基本运算，轻松通过。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b101">参考代码</div><pre id="b102"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, k;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; k)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w});
+        g[v].<span class="k">push_back</span>({u, w});
+    }
+
+    <span class="k">int</span> t = k - <span class="n">1</span>; <span class="c">// 仅把 1..k-1 设为关键点</span>
+    <span class="k">int</span> full = <span class="n">1</span> &lt;&lt; t;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; <span class="f">dp</span>(full, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n + <span class="n">1</span>, INF));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; t; ++i) dp[<span class="n">1</span> &lt;&lt; i][i + <span class="n">1</span>] = <span class="n">0</span>;
+
+    <span class="k">using</span> P = <span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;;
+    <span class="k">priority_queue</span>&lt;P, <span class="k">vector</span>&lt;P&gt;, <span class="k">greater</span>&lt;P&gt;&gt; pq;
+
+    <span class="k">for</span> (<span class="k">int</span> S = <span class="n">1</span>; S &lt; full; ++S) {
+        <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) {
+            <span class="k">for</span> (<span class="k">int</span> T = (S - <span class="n">1</span>) &amp; S; T &gt; <span class="n">0</span>; T = (T - <span class="n">1</span>) &amp; S) {
+                <span class="k">if</span> (T &lt; (S ^ T) &amp;&amp; dp[T][u] &lt; INF &amp;&amp; dp[S ^ T][u] &lt; INF) {
+                    dp[S][u] = <span class="k">min</span>(dp[S][u], dp[T][u] + dp[S ^ T][u]);
+                }
+            }
+            <span class="k">if</span> (dp[S][u] &lt; INF) pq.<span class="f">push</span>({dp[S][u], u});
+        }
+        <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+            <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();
+            pq.<span class="f">pop</span>();
+            <span class="k">if</span> (d != dp[S][u]) <span class="k">continue</span>;
+            <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+                <span class="k">if</span> (dp[S][v] &gt; d + w) {
+                    dp[S][v] = d + w;
+                    pq.<span class="f">push</span>({dp[S][v], v});
+                }
+            }
+        }
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> i = k; i &lt;= n; ++i) {
+        <span class="k">cout</span> &lt;&lt; dp[full - <span class="n">1</span>][i] &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b103">关键片段拆解</div><table class="lines"><thead><tr><th id="b104">片段</th><th id="b105">作用</th></tr></thead><tbody><tr><td id="b106"><code>int t = k - 1;</code></td><td id="b107">把固定必选的前 k - 1 个点压入状压集合，第 k 个变化点交给根维度 u</td></tr><tr><td id="b108"><code>if (T &lt; (S ^ T) &amp;&amp; ...)</code></td><td id="b109">对称剪枝把 3⁹ · n 的常数减半，是 n = 4000 时跑进时限的关键</td></tr><tr><td id="b110"><code>dp[full - 1][i]</code></td><td id="b111">根维度 u 本身强制包含在子图里，因此一次 DP 同步得到全部 n - k + 1 个答案</td></tr></tbody></table><div class="box warn"><div class="t" id="b112">这题最容易错的地方</div><ul><li id="b113">边权最大 10⁹、总权可达 4 × 10¹²，dp 数组和优先队列距离必须开 long long。</li><li id="b114">若缺少 T < (S ^ T) 对称剪枝或把 pq 放在最内层重复构造，在 n = 4000, k = 10 时常数会翻倍接近卡时。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b115">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b116">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b117">挑战 2 · [JLOI2015] 管道连接（斯坦纳森林与二次子集 DP）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b118">洛谷 P3264</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P3264" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b119">给定 n 个点、m 条边的无向正权图和 p 个重要情报站（n ≤ 1000，m ≤ 3000，p ≤ 10），每个情报站有一个频道编号 cᵢ。要求选出总边权最小的子图，使得<b>同一频道</b>的所有情报站互相连通（不同频道之间不要求连通）。</p></div><div class="cap" id="b120">样例</div><div class="csample">输入：
+5 5 4
+1 2 1
+2 3 1
+3 4 1
+4 5 1
+1 5 10
+1 1
+1 2
+2 4
+2 5
+
+输出：
+2</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b121">不同频道可以合并成同一棵树（共享省钱的公共边），也可以各自独立成树（构成森林）。</p><p id="b122">先不管频道对全部 p 个关键点跑一遍最小斯坦纳树，得到任意子集 S 连通成一棵树的最小代价 f[S]；再在「按完整频道打包」的合法掩码上做一次子集划分 DP。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b123">第一阶段：把 p 个情报站全部作为关键点跑标准边权最小斯坦纳树，对每个掩码 S 记 f[S] = min_u dp[S][u]，表示把 S 中情报站连成一棵树的最小代价。</p><p id="b124">第二阶段（斯坦纳森林合并）：将同一频道包含的所有情报站位打包成一个频道掩码 colMask[c]。称一个掩码 S 是「频道完整的」，当且仅当对每个频道 c，S 要么包含 colMask[c] 的全部位、要么一位都不含。</p><p id="b125">设 g[S] 表示使频道完整掩码 S 内各同频道情报站各自连通的最小总边权（允许拆成多棵树）。初始化 g[S] = f[S]（视作全部连成一棵树），再按 S 升序枚举频道完整的真子集 T ⊂ S，执行 g[S] = min(g[S], g[T] + g[S ^ T])，答案为 g[(1 << p) - 1]。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b126">参考代码</div><pre id="b127"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = (<span class="n">1LL</span> &lt;&lt; <span class="n">60</span>);
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m, p;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; p)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u].<span class="k">push_back</span>({v, w});
+        g[v].<span class="k">push_back</span>({u, w});
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">col</span>(p), <span class="f">pos</span>(p);
+    <span class="k">map</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt; colMask;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; p; ++i) {
+        <span class="k">cin</span> &gt;&gt; col[i] &gt;&gt; pos[i];
+        colMask[col[i]] |= (<span class="n">1</span> &lt;&lt; i);
+    }
+
+    <span class="k">int</span> full = <span class="n">1</span> &lt;&lt; p;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; <span class="f">dp</span>(full, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n + <span class="n">1</span>, INF));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; p; ++i) dp[<span class="n">1</span> &lt;&lt; i][pos[i]] = <span class="n">0</span>;
+
+    <span class="k">using</span> P = <span class="k">pair</span>&lt;<span class="k">long</span> <span class="k">long</span>, <span class="k">int</span>&gt;;
+    <span class="k">priority_queue</span>&lt;P, <span class="k">vector</span>&lt;P&gt;, <span class="k">greater</span>&lt;P&gt;&gt; pq;
+
+    <span class="k">for</span> (<span class="k">int</span> S = <span class="n">1</span>; S &lt; full; ++S) {
+        <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) {
+            <span class="k">for</span> (<span class="k">int</span> T = (S - <span class="n">1</span>) &amp; S; T &gt; <span class="n">0</span>; T = (T - <span class="n">1</span>) &amp; S) {
+                <span class="k">if</span> (T &lt; (S ^ T) &amp;&amp; dp[T][u] &lt; INF &amp;&amp; dp[S ^ T][u] &lt; INF) {
+                    dp[S][u] = <span class="k">min</span>(dp[S][u], dp[T][u] + dp[S ^ T][u]);
+                }
+            }
+            <span class="k">if</span> (dp[S][u] &lt; INF) pq.<span class="f">push</span>({dp[S][u], u});
+        }
+        <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+            <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();
+            pq.<span class="f">pop</span>();
+            <span class="k">if</span> (d != dp[S][u]) <span class="k">continue</span>;
+            <span class="k">for</span> (<span class="k">auto</span> [v, w] : g[u]) {
+                <span class="k">if</span> (dp[S][v] &gt; d + w) {
+                    dp[S][v] = d + w;
+                    pq.<span class="f">push</span>({dp[S][v], v});
+                }
+            }
+        }
+    }
+
+    <span class="c">// 标记所有「频道完整」的合法掩码</span>
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">valid</span>(full, <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> S = <span class="n">0</span>; S &lt; full; ++S) {
+        <span class="k">for</span> (<span class="k">auto</span> &amp;[c, mask] : colMask) {
+            <span class="k">int</span> inter = S &amp; mask;
+            <span class="k">if</span> (inter != <span class="n">0</span> &amp;&amp; inter != mask) {
+                valid[S] = <span class="n">0</span>;
+                <span class="k">break</span>;
+            }
+        }
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; <span class="f">ans</span>(full, INF);
+    <span class="k">for</span> (<span class="k">int</span> S = <span class="n">1</span>; S &lt; full; ++S) {
+        <span class="k">if</span> (!valid[S]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) ans[S] = <span class="k">min</span>(ans[S], dp[S][u]);
+        <span class="k">for</span> (<span class="k">int</span> T = (S - <span class="n">1</span>) &amp; S; T &gt; <span class="n">0</span>; T = (T - <span class="n">1</span>) &amp; S) {
+            <span class="k">if</span> (T &lt; (S ^ T) &amp;&amp; valid[T] &amp;&amp; valid[S ^ T]) {
+                <span class="k">if</span> (ans[T] &lt; INF &amp;&amp; ans[S ^ T] &lt; INF) {
+                    ans[S] = <span class="k">min</span>(ans[S], ans[T] + ans[S ^ T]);
+                }
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans[full - <span class="n">1</span>] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b128">关键片段拆解</div><table class="lines"><thead><tr><th id="b129">片段</th><th id="b130">作用</th></tr></thead><tbody><tr><td id="b131"><code>colMask[col[i]] |= (1 &lt;&lt; i);</code></td><td id="b132">用 map 收集每个频道对应的位掩码，频道编号不必连续</td></tr><tr><td id="b133"><code>if (inter != 0 &amp;&amp; inter != mask) valid[S] = 0;</code></td><td id="b134">只允许整频道打包拆分，保证同一频道的情报站一定落在同一棵树里</td></tr><tr><td id="b135"><code>ans[S] = min(ans[S], ans[T] + ans[S ^ T]);</code></td><td id="b136">二次子集 DP 实现斯坦纳树到斯坦纳森林的无缝拓展</td></tr></tbody></table><div class="box warn"><div class="t" id="b137">这题最容易错的地方</div><ul><li id="b138">不同频道允许共享边合为一棵树，因此不能对每个频道单独跑斯坦纳树再简单相加，必须先整体跑一遍求出跨频道合并的 f[S]。</li><li id="b139">第一阶段求 f[S] 时必须对所有节点 u = 1..n 取 min，不要只看某一个情报站节点（该点可能不在子集 S 内）。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b140">延伸阅读 / 参考</div><ul><li id="b141">OI Wiki · 斯坦纳树</li><li id="b142">《算法竞赛进阶指南》状态压缩动态规划</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握边权与点权最小斯坦纳树的子集状压 + 多源最短路双阶段框架，以及方案回溯与斯坦纳森林拓展。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 边权最小斯坦纳树：子集状压与最短路的双引擎</a><a class="rt-i lv1" href="#b22" data-t="b22">推导 · 最小斯坦纳树的两类转移完备性与复杂度推导</a><a class="rt-i lv1" href="#b35" data-t="b35">落地 · 边权最小斯坦纳树落地：模板标准实现</a><a class="rt-i lv1" href="#b50" data-t="b50">说明 · 点权斯坦纳树与方案还原：去重扣点权与前驱回溯</a><a class="rt-i lv1" href="#b65" data-t="b65">落地 · 用法 · 点权斯坦纳树与方案回溯：网格游览计划</a><a class="rt-i lv2" href="#b78" data-t="b78">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b83" data-t="b83">自己动手复现</a><a class="rt-i lv1" href="#b86" data-t="b86">数学补给 · 数学补给：子集枚举的 3ᵏ 组合推导与多源 Dijkstra 复杂度</a><a class="rt-i lv2" href="#b89" data-t="b89">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b93" data-t="b93">挑战题 · Last Major City（全图多终点斯坦纳树查询）</a><a class="rt-i lv1" href="#b117" data-t="b117">挑战 2 · [JLOI2015] 管道连接（斯坦纳森林与二次子集 DP）</a><a class="rt-i lv2" href="#b140" data-t="b140">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="129.html">← 129 计数类 DP：容斥视角与连续段（插入）DP</a><a href="131.html">131 DP 套 DP（自动机状态压缩） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

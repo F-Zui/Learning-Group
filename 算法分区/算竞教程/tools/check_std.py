@@ -61,7 +61,7 @@ def check(path, num, title):
     if not dias:
         errs.append("缺代码逻辑图 figure.dia")
     for i, d in enumerate(dias, 1):
-        if "<figcaption>" not in d:
+        if not re.search(r"<figcaption\b", d):
             errs.append("图解 %d 缺 figcaption" % i)
         if not re.search(r'class="dflow"|class="dsteps"|class="darr"|class="dmatrix"|class="dcmp-wrap"|class="dtree"|class="btree"|class="stack"|class="rangebars"', d):
             errs.append("图解 %d 无主体" % i)
@@ -120,9 +120,9 @@ def check(path, num, title):
 
 
 def main():
-    ids = [int(x) for x in sys.argv[1:]] or list(range(1, 61))
     import curriculum
     metas = {m["id"]: m for m in curriculum.all_lessons()}
+    ids = [int(x) for x in sys.argv[1:]] or sorted(metas)
     bad = 0
     for lid in ids:
         path = os.path.join(OUT, "sections", "%02d.html" % lid)

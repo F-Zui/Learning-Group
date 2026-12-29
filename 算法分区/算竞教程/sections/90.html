@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STL 关联容器与 bitset · 算竞教程</title>
+<meta name="description" content="掌握红黑树关联容器 set/multiset/map 的有序维护与防坑规范，以及 bitset 的 64 位字级并行加速。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="90" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 90 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>90 · STL 关联容器与 bitset</h1><div class="sub" id="b0">掌握红黑树关联容器 set/multiset/map 的有序维护与防坑规范，以及 bitset 的 64 位字级并行加速。</div><div class="meta"><span class="badge diff">普及/提高-</span><span>预计 65 分钟</span><span>set/multiset</span><span>map</span><span>bitset</span></div><p id="b1">前面学过的 <code>vector</code>、<code>stack</code>、<code>queue</code> 属于序列容器；当题目需要动态增删元素并快速查前驱/后继、把字符串或大整数映射到值，或者批量对布尔状态做集合并/交/平移时，线性结构不再够用。本节按三个主题依次闭环：<b>① 有序集合 <code>set / multiset</code></b>（红黑树 O(log n) 查前驱后继）；<b>② 键值映射 <code>map</code></b>（防隐式插入的安全查删）；<b>③ 压位容器 <code>bitset</code></b>（64 位字级并行加速 0/1 背包）。</p><div class="quote" id="b2">红黑树把动态有序集合操作压到 O(log n)；bitset 把布尔集合运算压到 O(V / 64)。选容器前先问两句：需不需要动态有序？能不能压成 0/1 位运算？</div><figure class="dia dia-steps"><figcaption id="b3">本节容器选型三步决策路径</figcaption><div class="dsteps"><div class="ds"><b>1</b><span>动态维护有序集合、查前驱后继 → set / multiset</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>2</b><span>大值域或字符串键值映射 → map（务必用 find 判存在）</span></div><div class="dsa" aria-hidden="true"></div><div class="ds"><b>3</b><span>布尔可行性 DP 或集合交并 → bitset 64 位字级并行加速</span></div></div></figure><table><thead><tr><th id="b4">容器</th><th id="b5">底层结构</th><th id="b6">元素特点</th><th id="b7">高频操作与复杂度</th><th id="b8">典型用途</th></tr></thead><tbody><tr><td id="b9"><code>set&lt;T&gt;</code></td><td id="b10">红黑树</td><td id="b11">升序、自动去重</td><td id="b12">插入/删除/查找/<code>lower_bound</code> 均 <code>O(log n)</code></td><td id="b13">动态维护有序集合、查前驱后继</td></tr><tr><td id="b14"><code>multiset&lt;T&gt;</code></td><td id="b15">红黑树</td><td id="b16">升序、允许重复</td><td id="b17">同 <code>set</code>；<code>count(x)</code> 为 <code>O(log n + k)</code></td><td id="b18">动态维护可重集合、滑动窗口有序维护</td></tr><tr><td id="b19"><code>map&lt;K, V&gt;</code></td><td id="b20">红黑树</td><td id="b21">按键升序、键唯一</td><td id="b22">按键查找/增删 <code>O(log n)</code></td><td id="b23">大值域映射、字符串统计、离散桶</td></tr><tr><td id="b24"><code>bitset&lt;N&gt;</code></td><td id="b25">定长位数组</td><td id="b26">编译期定长 <code>N</code> 位</td><td id="b27">位运算 <code>| &amp; ^ &lt;&lt; &gt;&gt;</code> 与 <code>count()</code> 为 <code>O(N / 64)</code></td><td id="b28">0/1 背包加速、图传递闭包、集合交并</td></tr></tbody></table><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b29">set / multiset：基于红黑树的动态有序集合</b><span class="icover" id="b30">覆盖：set / multiset 概念、接口与红黑树结构</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b31">底层为自平衡二叉搜索树（红黑树），中序遍历天然严格升序，树高恒不超过 <code>2 log2(n + 1)</code>。<code>set</code> 自动去重，<code>multiset</code> 允许同一值出现多次；两者均提供双向迭代器（仅支持 <code>++ / -- / prev / next</code>，不支持 <code>it + k</code>）。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b32">O(log n) 插入、删除、查找元素，以及通过成员函数 <code>s.lower_bound(x)</code> 查前驱与后继；</li><li id="b33">O(1) 访问全局最小 <code>*s.begin()</code> 与全局最大 <code>*s.rbegin()</code>；</li><li id="b34"><code>set::insert(x).second</code> 一次红黑树查找同时完成判重与插入。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b35">set / multiset 最小操作框架</div><pre id="b36"><code><span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+<span class="k">set</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; s = {-INF, INF};       <span class="c">// 左右哨兵免去 begin/end 判空</span>
+s.<span class="f">insert</span>(x);                          <span class="c">// O(log n) 插入（返回值 .second 判重）</span>
+<span class="k">auto</span> it = s.<span class="k">lower_bound</span>(x);           <span class="c">// 首个 &gt;= x 的迭代器（必须用成员函数！）</span>
+<span class="k">auto</span> pre = <span class="f">prev</span>(it);                  <span class="c">// 严格 &lt; x 的最大元素（前驱）</span>
+<span class="c">// multiset 删单份：</span>
+<span class="k">auto</span> mit = ms.<span class="f">find</span>(x);
+<span class="k">if</span> (mit != ms.<span class="k">end</span>()) ms.<span class="f">erase</span>(mit);   <span class="c">// 传迭代器仅删 1 份，传值会全清</span></code></pre><table><thead><tr><th id="b37">接口</th><th id="b38">作用与避坑要点</th></tr></thead><tbody><tr><td id="b39">s.lower_bound(x) / upper_bound(x)</td><td id="b40">严格 O(log n) 沿树下降；<b>绝不能调全局 <code>std::lower_bound</code></b>（退化为 O(n) TLE）。</td></tr><tr><td id="b41">ms.erase(val) vs ms.erase(it)</td><td id="b42"><code>multiset</code> 传值会清空全部等于 <code>val</code> 的副本；删单份必须先 <code>find</code> 判非 <code>end()</code> 再 <code>erase(it)</code>。</td></tr><tr><td id="b43">s.insert(x).second</td><td id="b44">返回 <code>bool</code>，<code>false</code> 表示元素已存在，免去二次查找。</td></tr></tbody></table><figure class="dia dia-btree"><figcaption id="b45">set 内部红黑树结构：中序遍历即升序 {10, 20, 30, 40, 50, 70}</figcaption><svg class="btree" viewBox="0 0 306 326" width="306" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M153.0 48.0 L51.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M51.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M153.0 48.0 L204.0 92.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M204.0 140.0 L153.0 184.0" marker-end="url(#bt-arrow)"/><path class="bt-edge" d="M204.0 140.0 L255.0 184.0" marker-end="url(#bt-arrow)"/><rect class="bt-box" x="120.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="38.0" text-anchor="middle">30</text><rect class="bt-box" x="18.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="130.0" text-anchor="middle">20</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">10</text><rect class="bt-box" x="171.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="204.0" y="130.0" text-anchor="middle">50</text><rect class="bt-box" x="120.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="153.0" y="222.0" text-anchor="middle">40</text><rect class="bt-box" x="222.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="255.0" y="222.0" text-anchor="middle">70</text></svg><div class="dnote">每次比较只需沿根向下走一条 O(log n) 路径，无需搬移任何其他节点</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b46"><div class="tq">既然 set 是有序的，为什么不能用 s.lower_bound(x) - s.begin() 在 O(log n) 内求 x 的排名？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：编译直接报错，即使改用 std::distance(s.begin(), it) 复杂度也是 O(n) 而非 O(log n)。理由：STL 标准红黑树节点不维护子树大小 sz，无法跳过整棵子树计数，只能通过双向迭代器逐个步进。常见错路：把 vector 的下标减法习惯带到 set 上，或用 distance 导致 TLE；需要动态查排名或第 k 小应使用权值树状数组、平衡树或 pb_ds。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b47">成员二分、哨兵边界与 multiset 删单份的底层原理</b><span class="dcover" id="b48">覆盖：双向迭代器 / 成员二分 / 哨兵与 multiset 删除</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b49">同样是做二分，为何在 <code>set</code> 上调全局 <code>std::lower_bound</code> 会 TLE？查前驱后继如何一次性消灭 <code>begin / end</code> 越界分支？<code>multiset</code> 删单个副本为何必须传迭代器？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b50">第一步：双向迭代器导致全局 std::lower_bound 退化为 O(n)</span></div><p id="b51">红黑树节点在内存中分散存放，只能提供双向迭代器。全局 <code>std::lower_bound(s.begin(), s.end(), x)</code> 每次找中点都会调用 <code>std::advance</code> 逐个 <code>++</code>，单次退化为 O(n)；而成员函数 <code>s.lower_bound(x)</code> 直接从根沿树枝向下二分，严格 O(log n)。</p><div class="cap" id="b52">正确 vs 错误二分</div><pre id="b53"><code><span class="k">auto</span> it = s.<span class="k">lower_bound</span>(x);   <span class="c">// O(log n)，沿红黑树下降</span>
+<span class="c">// 错：lower_bound(s.begin(), s.end(), x) 是 O(n)！</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b54">验证：<code>n = 10^5</code> 做 <code>10^5</code> 次查询，全局版需约 <code>5e9</code> 次步进直接 TLE，成员版仅约 <code>1.7e6</code> 次比较。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b55">第二步：用 ±INF 哨兵统一前驱与后继</span></div><p id="b56"><code>it = s.lower_bound(x)</code> 指向首个 <code>&gt;= x</code> 的元素，<code>prev(it)</code> 为严格小于 <code>x</code> 的最大元素。提前插入足够远的 <code>-INF</code> 与 <code>+INF</code>（如 <code>±4e18</code>），确保非空时 <code>it</code> 与 <code>prev(it)</code> 永不越界，且真实差值恒小于到哨兵的距离。</p><div class="dcheck"><b>验证 / 关键</b><p id="b57">验证：集合 <code>{-INF, 10, 30, 50, +INF}</code> 查 <code>35</code> 得 <code>*it = 50</code>、<code>*prev(it) = 30</code>；判仓库空只需查 <code>s.size() == 2</code>。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b58">第三步：multiset 按值删与按迭代器删的区别</span></div><p id="b59"><code>ms.erase(val)</code> 删除所有等于 <code>val</code> 的副本（复杂度 O(log n + 副本数)），而 <code>ms.erase(it)</code> 仅删 <code>it</code> 指向的单个节点（严格 O(log n)）。</p><figure class="dia dia-compare"><figcaption id="b60">multiset 删单个元素：erase(val) vs erase(it)</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">ms.erase(val)（按值删除）</div><ul><li id="b61">删除全部等于 val 的副本</li><li id="b62">若集合中有 {5, 5, 5}，一次清空全部 3 个 5</li><li id="b63">复杂度 O(log n + 出现次数)</li></ul></div><div class="dcmp r"><div class="dcmp-h">ms.erase(it)（按迭代器删除）</div><ul><li id="b64">先 auto it = ms.find(val)</li><li id="b65">判 it != ms.end() 后执行 ms.erase(it)</li><li id="b66">只删 1 个副本，剩余 {5, 5}，严格 O(log n)</li></ul></div></div></figure><div class="dcheck"><b>验证 / 关键</b><p id="b67">验证：对 <code>ms.end()</code> 调 <code>erase(it)</code> 是未定义行为（RE），因此删前必须判 <code>it != ms.end()</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b68">使用 <code>set / multiset</code> 牢记三条铁律：① 二分必用成员 <code>s.lower_bound(x)</code>；② 哨兵 <code>±4e18</code> 消除前驱后继越界；③ <code>multiset</code> 删单份必先 <code>find</code> 判非空再 <code>erase(it)</code>。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b69">木材仓库：用 set 动态维护有序库存并查最近长度</b><span class="cover" id="b70">覆盖：洛谷 P5250 / set 前驱后继与哨兵写法</span></div><div class="walk-req"><b>需求</b><p id="b71">对应题目：<a href="https://www.luogu.com.cn/problem/P5250" target="_blank" rel="noopener">洛谷 P5250 【深基17.例5】木材仓库</a> <span class="badge diff">普及-</span> —— 支持 <code>m &lt;= 10^5</code> 次操作：<code>1 len</code> 进货（<code>1 &lt;= len &lt;= 10^9</code>，已有则输 <code>Already Exist</code>）；<code>2 len</code> 取出最接近 <code>len</code> 的木材并删除（同距取短，空库输 <code>Empty</code>）。</p><div class="cap" id="b72">样例</div><pre id="b73"><code>输入：<span class="n">7</span> / <span class="n">1</span> <span class="n">1</span> / <span class="n">1</span> <span class="n">5</span> / <span class="n">1</span> <span class="n">3</span> / <span class="n">2</span> <span class="n">3</span> / <span class="n">2</span> <span class="n">3</span> / <span class="n">2</span> <span class="n">3</span> / <span class="n">2</span> <span class="n">3</span>
+输出：<span class="n">3</span> / <span class="n">1</span> / <span class="n">5</span> / Empty</code></pre></div><div class="walk-step"><div class="ws-h" id="b74"><span class="ws-n">1</span> ① 定义 set 与 ±4e18 哨兵</div><div class="cap" id="b75">初始化带哨兵的 set</div><pre id="b76"><code><span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+<span class="k">set</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; s;
+s.<span class="f">insert</span>(-INF);
+s.<span class="f">insert</span>(INF);</code></pre><div class="ws-why"><b>为什么</b><p id="b77">哨兵取 <code>4e18</code> 保证真实差值（≤ 10<sup>9</sup>）永远小于到哨兵的距离；判断空库用 <code>s.size() == 2</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b78"><span class="ws-n">2</span> ② 进货判重与出货查前驱后继</div><div class="cap" id="b79">进货与出货核心逻辑</div><pre id="b80"><code><span class="k">if</span> (op == <span class="n">1</span>) {
+    <span class="k">if</span> (!s.<span class="f">insert</span>(len).<span class="k">second</span>) <span class="k">cout</span> &lt;&lt; <span class="s">"Already Exist\n"</span>;
+} <span class="k">else</span> <span class="k">if</span> (s.<span class="k">size</span>() == <span class="n">2</span>) {
+    <span class="k">cout</span> &lt;&lt; <span class="s">"Empty\n"</span>;
+} <span class="k">else</span> {
+    <span class="k">auto</span> it = s.<span class="k">lower_bound</span>(len), pre = <span class="f">prev</span>(it);
+    <span class="k">if</span> (len - *pre &lt;= *it - len) { <span class="k">cout</span> &lt;&lt; *pre &lt;&lt; <span class="s">'\n'</span>; s.<span class="f">erase</span>(pre); }
+    <span class="k">else</span> { <span class="k">cout</span> &lt;&lt; *it &lt;&lt; <span class="s">'\n'</span>; s.<span class="f">erase</span>(it); }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b81">木材仓库出货查询前驱与后继流程图</figcaption><div class="dflow"><div class="dn">读入 op = 2 与目标长度 len</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>s.size() == 2（仓库无真实木材）？</div><div class="darms"><span class="arm ok"><i>是</i>输出 Empty 并跳过本步</span><span class="arm no"><i>否</i>继续定位</span></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>auto it = s.lower_bound(len); auto pre = prev(it);</code></div><div class="dt">O(log n) 定位不小于 len 的最小者与严格小于 len 的最大者</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>len - *pre &lt;= *it - len？</div><div class="darms"><span class="arm ok"><i>是</i>输出 *pre 并 s.erase(pre)（相等也取较短）</span><span class="arm no"><i>否</i>输出 *it 并 s.erase(it)</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b82">若恰好存在 <code>len</code>，则 <code>*it - len == 0 &lt; len - *pre</code>，自动走 <code>else</code> 分支取出 <code>*it</code>，无需特判；同距取较短故判断用 <code>&lt;=</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b83"><span class="ws-n">3</span> ③ 完整可编译程序（C++17）</div><div class="cap" id="b84">洛谷 P5250 完整代码（C++17）</div><pre id="b85"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+    <span class="k">set</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; s;
+    s.<span class="f">insert</span>(-INF);
+    s.<span class="f">insert</span>(INF);
+
+    <span class="k">int</span> m;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op;
+        <span class="k">long</span> <span class="k">long</span> len;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; len;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">if</span> (!s.<span class="f">insert</span>(len).<span class="k">second</span>) {
+                <span class="k">cout</span> &lt;&lt; <span class="s">"Already Exist\n"</span>;
+            }
+        } <span class="k">else</span> {
+            <span class="k">if</span> (s.<span class="k">size</span>() == <span class="n">2</span>) {
+                <span class="k">cout</span> &lt;&lt; <span class="s">"Empty\n"</span>;
+            } <span class="k">else</span> {
+                <span class="k">auto</span> it = s.<span class="k">lower_bound</span>(len);
+                <span class="k">auto</span> pre = <span class="f">prev</span>(it);
+                <span class="k">if</span> (len - *pre &lt;= *it - len) {
+                    <span class="k">cout</span> &lt;&lt; *pre &lt;&lt; <span class="s">'\n'</span>;
+                    s.<span class="f">erase</span>(pre);
+                } <span class="k">else</span> {
+                    <span class="k">cout</span> &lt;&lt; *it &lt;&lt; <span class="s">'\n'</span>;
+                    s.<span class="f">erase</span>(it);
+                }
+            }
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b86">每次操作均为 O(log m)，总复杂度 O(m log m)，空间 O(m)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b87"><b>看到什么想到它</b>：动态增删 + 查与 x 最接近的值 / 前驱 / 后继 → <code>set / multiset</code> 配 <code>±4e18</code> 哨兵。</p><p id="b88"><b>复杂度</b>：O(m log m)。常见坑：哨兵选太小致差值误判、用全局 <code>std::lower_bound</code> TLE、忘判空库。</p><div class="tags" id="b89"><span>模型：动态前驱后继</span> <span>O(m log m)</span> <span>坑：哨兵距离溢出与判空</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b90"><div class="tq">如果不放 -INF / +INF 哨兵，自己写判空逻辑最容易漏掉哪种情况？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：最容易在 it == s.end() 时直接解引用 *it，或在 it == s.begin() 时执行 prev(it) 导致未定义行为（RE）。理由：当 len 大于集合中所有元素时 lower_bound 返回尾后迭代器 s.end()，不能取 *it；当 len 小于等于最小元素时 it == s.begin()，不能再往前移。常见错路：只判了 it == s.end() 却忘了判 it == s.begin()；加上足够远的 -INF / +INF 哨兵（并用 long long 防相减溢出）可以彻底消灭这两类分支。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b91">map：按键升序的动态键值映射表</b><span class="icover" id="b92">覆盖：map 概念 / find 与 operator[] 规范</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b93"><code>map&lt;K, V&gt;</code> 底层同样是红黑树，存储键唯一的 <code>(key, value)</code> 键值对，并按 <code>key</code> 升序排列。键可以是大整数、<code>string</code> 或 <code>pair</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b94">O(log n)（键为长 L 的字符串时 O(L log n)）完成按键插入、覆盖、查找与删除；</li><li id="b95">配合 C++17 结构化绑定 <code>for (const auto&amp; [k, v] : mp)</code> 按键升序遍历全表。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b96">map 安全读写与遍历框架</div><pre id="b97"><code><span class="k">map</span>&lt;<span class="k">string</span>, <span class="k">int</span>&gt; mp;
+mp[name] = score;                          <span class="c">// 覆盖写入：不存在则新建</span>
+<span class="k">auto</span> it = mp.<span class="f">find</span>(name);                   <span class="c">// 安全查删：绝不产生多余空节点</span>
+<span class="k">if</span> (it != mp.<span class="k">end</span>()) { <span class="k">int</span> v = it-&gt;<span class="k">second</span>; mp.<span class="f">erase</span>(it); }
+<span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; [k, v] : mp) { <span class="c">/* 按键升序遍历 */</span> }</code></pre><table><thead><tr><th id="b98">操作</th><th id="b99">行为与避坑要点</th></tr></thead><tbody><tr><td id="b100">mp[k] = v</td><td id="b101">覆盖或插入；<b>仅用于明确要写入时</b>，切勿用 <code>mp[k] == 0</code> 判键是否存在。</td></tr><tr><td id="b102">mp.find(k)</td><td id="b103">查存在与取值合二为一，返回迭代器；不存在时等于 <code>mp.end()</code>，不污染 <code>mp.size()</code>。</td></tr><tr><td id="b104">mp.erase(it)</td><td id="b105">拿到 <code>find</code> 迭代器后直接 <code>erase(it)</code>，省去二次红黑树查找与字符串比较。</td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b106"><div class="tq">为什么在 map 查询键 k 是否存在时，不要直接写 if (mp[k] == 0)？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：mp[k] 在键 k 不存在时会自动插入一条 (k, 0) 的新记录，既破坏 mp.size() 又可能爆内存或把「不存在」和「值本来就是 0」混为一谈。理由：operator[] 返回值引用，若红黑树里找不到 k 就必须先构造默认节点才能返回引用。常见错路：先用 mp[k] 判存在再输出 mp.size() 导致数量虚增；正确写法是始终用 mp.find(k) != mp.end() 或 mp.count(k)。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b107">用法 · map 键值映射：安全增删查改而不触发隐式插入</b><span class="cover" id="b108">覆盖：map 键值映射 / find 与 erase 规范 / 洛谷 P5266</span></div><div class="walk-req"><b>需求</b><p id="b109">对应题目：<a href="https://www.luogu.com.cn/problem/P5266" target="_blank" rel="noopener">洛谷 P5266 【深基17.例6】学籍管理</a> <span class="badge diff">普及-</span> —— 对学生姓名→成绩表执行 <code>n &lt;= 10^5</code> 次操作：插入/更新、查询、删除、查总人数（<code>mp.size()</code>）。</p><div class="cap" id="b110">样例</div><pre id="b111"><code>输入：<span class="n">5</span> / <span class="n">1</span> lxl <span class="n">10</span> / <span class="n">2</span> lxl / <span class="n">3</span> lxl / <span class="n">2</span> lxl / <span class="n">4</span>
+输出：OK / <span class="n">10</span> / Deleted successfully / Not found / <span class="n">0</span></code></pre></div><div class="walk-step"><div class="ws-h" id="b112"><span class="ws-n">1</span> ① 写入用下标，查删必先 find</div><div class="cap" id="b113">安全查询，不产生多余节点</div><pre id="b114"><code><span class="k">auto</span> it = mp.<span class="f">find</span>(name);
+<span class="k">if</span> (it == mp.<span class="k">end</span>()) <span class="k">cout</span> &lt;&lt; <span class="s">"Not found\n"</span>;
+<span class="k">else</span> <span class="k">cout</span> &lt;&lt; it-&gt;<span class="k">second</span> &lt;&lt; <span class="s">'\n'</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b115">操作 1 直接 <code>mp[name] = score</code> 即可；操作 2、3 必须先 <code>find</code> 定位，操作 3 直接 <code>mp.erase(it)</code> 避免二次查找。</p></div></div><div class="walk-step"><div class="ws-h" id="b116"><span class="ws-n">2</span> ② C++17 结构化绑定按键升序遍历</div><div class="cap" id="b117">C++17 遍历 map 写法</div><pre id="b118"><code><span class="k">for</span> (<span class="k">const</span> <span class="k">auto</span>&amp; [name, score] : mp) {
+    <span class="c">// name 按字典序严格递增</span>
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b119">使用 <code>const auto&amp;</code> 避免循环中反复拷贝 <code>string</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b120"><span class="ws-n">3</span> ③ 完整可编译程序（C++17）</div><div class="cap" id="b121">洛谷 P5266 完整代码（C++17）</div><pre id="b122"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">map</span>&lt;<span class="k">string</span>, <span class="k">int</span>&gt; mp;
+    <span class="k">while</span> (n--) {
+        <span class="k">int</span> op;
+        <span class="k">cin</span> &gt;&gt; op;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">string</span> name;
+            <span class="k">int</span> score;
+            <span class="k">cin</span> &gt;&gt; name &gt;&gt; score;
+            mp[name] = score;
+            <span class="k">cout</span> &lt;&lt; <span class="s">"OK\n"</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">2</span>) {
+            <span class="k">string</span> name;
+            <span class="k">cin</span> &gt;&gt; name;
+            <span class="k">auto</span> it = mp.<span class="f">find</span>(name);
+            <span class="k">if</span> (it == mp.<span class="k">end</span>()) <span class="k">cout</span> &lt;&lt; <span class="s">"Not found\n"</span>;
+            <span class="k">else</span> <span class="k">cout</span> &lt;&lt; it-&gt;<span class="k">second</span> &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> <span class="k">if</span> (op == <span class="n">3</span>) {
+            <span class="k">string</span> name;
+            <span class="k">cin</span> &gt;&gt; name;
+            <span class="k">auto</span> it = mp.<span class="f">find</span>(name);
+            <span class="k">if</span> (it == mp.<span class="k">end</span>()) <span class="k">cout</span> &lt;&lt; <span class="s">"Not found\n"</span>;
+            <span class="k">else</span> {
+                mp.<span class="f">erase</span>(it);
+                <span class="k">cout</span> &lt;&lt; <span class="s">"Deleted successfully\n"</span>;
+            }
+        } <span class="k">else</span> {
+            <span class="k">cout</span> &lt;&lt; mp.<span class="k">size</span>() &lt;&lt; <span class="s">'\n'</span>;
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b123">字符串最大长度 L ≤ 20、n ≤ 10⁵ 时总时间 O(n L log n)，轻松 100 ms 内通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b124"><b>看到什么想到它</b>：字符串/大整数/pair 键值映射且要求有序或防卡哈希 → <code>map</code>；无有序要求且不担心卡哈希可换 <code>unordered_map</code>（第 91 节）。</p><p id="b125"><b>复杂度</b>：O(n L log n)。常见坑：用 <code>mp[k]</code> 判存在污染 <code>size()</code>、忽略字符串比较系数 L。</p><div class="tags" id="b126"><span>模型：键值映射表</span> <span>O(n L log n)</span> <span>坑：mp[k] 隐式插入</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b127"><div class="tq">map 的单次查找真的是 O(log n) 吗？当键是长度为 L 的 string 时复杂度怎么算？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不是纯 O(log n)，而是 O(L log n)。理由：红黑树高度为 O(log n)，每次节点比较都要对两个 string 做字典序对比，最坏需比较 O(L) 个字符（例如大量共享长前缀的字符串）。常见错路：只看 n <= 10^5 却忽略了单个字符串长达 10^4，把大串直接当 map 的键导致 TLE；长串应先做双哈希或建 Trie 再映射。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b128">bitset：编译期定长的 64 位压位数组</b><span class="icover" id="b129">覆盖：bitset 内存布局 / 64 位压位接口</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b130"><code>bitset&lt;N&gt;</code> 底层是长度为 <code>ceil(N / 64)</code> 的 <code>uint64_t</code> 数组，把 64 个 0/1 状态压进一个机器字；模板参数 <code>N</code> 必须是<b>编译期常量</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b131">O(N / 64) 整串执行按位与/或/异或/移位（<code>&amp; | ^ &lt;&lt; &gt;&gt;</code>）与 <code>count()</code> 硬件 popcount；</li><li id="b132">把 0/1 背包可行性 DP、有向图传递闭包（Floyd）、集合交并的时间与空间同时除以常数 64。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b133">bitset 最小背包框架</div><pre id="b134"><code><span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">2005</span>;
+bitset&lt;MAXV&gt; f;
+f[<span class="n">0</span>] = <span class="n">1</span>;                  <span class="c">// 初始仅重量 0 可达</span>
+f |= (f &lt;&lt; w);             <span class="c">// 一行完成整层 0/1 背包转移，O(MAXV / 64)</span>
+<span class="k">int</span> ways = f.<span class="f">count</span>() - <span class="n">1</span>;  <span class="c">// 统计 1 的个数（减去重量 0）</span></code></pre><table><thead><tr><th id="b135">高频操作</th><th id="b136">作用与复杂度</th></tr></thead><tbody><tr><td id="b137">f[i] / f.set(i) / f.reset(i)</td><td id="b138">读写/置 1/清 0 第 i 位，O(1)。</td></tr><tr><td id="b139">f |= (f &lt;&lt; w)</td><td id="b140">整串平移并按位或，O(N / 64) 替代整层 0/1 背包循环。</td></tr><tr><td id="b141">f.count() / f.any() / f.none()</td><td id="b142">统计 1 的个数 / 判非空，O(N / 64)（调用硬件 popcount）。</td></tr><tr><td id="b143">f._Find_first() / _Find_next(p)</td><td id="b144">GCC 扩展：按 64 位整块跳过 0，快速遍历所有为 1 的下标。</td></tr></tbody></table><figure class="dia dia-array"><figcaption id="b145">bitset&lt;256&gt; 底层内存布局：256 位仅占 4 个 64 位字（32 字节）</figcaption><div class="darr"><div class="dcell hl"><i>0</i><b>Word 0 (0..63)</b><u>f |= (f &lt;&lt; w)</u></div><div class="dcell hl"><i>1</i><b>Word 1 (64..127)</b></div><div class="dcell"><i>2</i><b>Word 2 (128..191)</b></div><div class="dcell"><i>3</i><b>Word 3 (192..255)</b><u>单次仅 4 次字运算</u></div></div><div class="dnote">原本需要循环 256 次的 bool 更新，现在 4 条 64 位 CPU 指令即可完成</div></figure></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b146">bitset 为什么能把 0/1 集合与背包 DP 加速 64 倍</b><span class="dcover" id="b147">覆盖：bitset 64 位压位 / 0-1 背包位运算加速</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b148">用 <code>bool f[2005]</code> 做 0/1 背包可行性判定，每件物品都要循环 <code>j = V .. w</code> 逐字节读写 O(V)；外层再叠枚举或大批物品时总操作达 10<sup>9</sup> 级会 TLE，如何利用 CPU 字宽把常数压低 64 倍？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b149">第一步：64 个布尔位打包进一个 uint64_t</span></div><p id="b150">单个 <code>bool</code> 占 1 字节浪费 7/8 空间，而 64 位 CPU 一条位运算指令可同时处理 64 个比特。<code>bitset&lt;N&gt;</code> 令时间操作数除以 64、内存体积缩小 8 倍，极大提升 L1 缓存命中率。</p><div class="dcheck"><b>验证 / 关键</b><p id="b151">验证：<code>N = 64000</code> 时仅占 <code>8 KB</code> 内存，一次整体按位或只需 <code>1000</code> 次字运算。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b152">第二步：左移按位或一行替代整层 0/1 背包循环</span></div><p id="b153">若第 <code>j</code> 位为 1 表示重量 <code>j</code> 可凑出，加入重 <code>w</code> 的物品使每个可达 <code>j</code> 派生出 <code>j + w</code>——在位串上就是整体左移 <code>w</code> 位再与原串按位或：<code>f |= (f &lt;&lt; w);</code>。</p><div class="cap" id="b154">一行完成一层 0/1 背包</div><pre id="b155"><code>bitset&lt;<span class="n">2005</span>&gt; f;
+f[<span class="n">0</span>] = <span class="n">1</span>;
+f |= (f &lt;&lt; w);   <span class="c">// 等价于倒序循环 f[j] |= f[j - w]</span></code></pre><div class="dcheck"><b>验证 / 关键</b><p id="b156">验证：<code>f = 00001</code>（仅 0）放入 <code>w = 2</code> 得 <code>00101</code>（0, 2）；再放 <code>w = 3</code> 得 <code>11101</code>（0, 2, 3, 5），天然避免同一物品被重复使用。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b157">凡状态为布尔可达性且转移为固定偏移平移或集合交并，均可改用 <code>bitset&lt;N&gt;</code> 将时空同时压至 O(N / 64)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b158"><div class="tq">为什么 f |= (f << w) 天然对应 0/1 背包（每个物品只用一次）而不是完全背包？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为 f << w 读取的是转移前的整份快照，产生的新位不会在本条语句内再次被左移。理由：语句 f |= (f << w) 先计算右值临时位串 f << w，再与原 f 逐字按位或，等价于 0/1 背包的倒序更新。常见错路：想用 bitset 做完全背包却只写了一次 f |= (f << w)；若做完全背包或多重背包，需配合二进制拆分把数量拆成 1, 2, 4, ... 次位移。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b159">用法 · bitset 加速 0/1 背包：枚举子集 + 位运算统计可达重量</b><span class="cover" id="b160">覆盖：bitset 位运算背包 / DFS 剪枝 / 洛谷 P1441</span></div><div class="walk-req"><b>需求</b><p id="b161">对应题目：<a href="https://www.luogu.com.cn/problem/P1441" target="_blank" rel="noopener">洛谷 P1441 砝码称重</a> <span class="badge diff">普及/提高-</span> —— 有 <code>n &lt;= 20</code> 个砝码（<code>a[i] &lt;= 100</code>），精确丢弃 <code>m</code> 个（<code>m &lt;= 4, m &lt; n</code>），求剩余砝码放同侧最多能称出多少种不同正整数重量。</p><div class="cap" id="b162">样例</div><pre id="b163"><code>输入：<span class="n">3</span> <span class="n">1</span> / <span class="n">1</span> <span class="n">2</span> <span class="n">2</span>
+输出：<span class="n">3</span>   （去一个 <span class="n">2</span>，剩 <span class="n">1</span>,<span class="n">2</span> 可称出 <span class="n">1</span>,<span class="n">2</span>,<span class="n">3</span>）</code></pre></div><div class="walk-step"><div class="ws-h" id="b164"><span class="ws-n">1</span> ① 估算位长上界并定长声明 bitset&lt;2005&gt;</div><div class="cap" id="b165">编译期定长 bitset</div><pre id="b166"><code><span class="k">const</span> <span class="k">int</span> MAXV = <span class="n">2005</span>;
+bitset&lt;MAXV&gt; init;
+init[<span class="n">0</span>] = <span class="n">1</span>;</code></pre><div class="ws-why"><b>为什么</b><p id="b167">最大总重 <code>20 * 100 = 2000</code>，模板参数必须为编译期常量故开 <code>2005</code> 覆盖 <code>0..2000</code>，不能写 <code>bitset&lt;sum + 1&gt;</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b168"><span class="ws-n">2</span> ② DFS 剪枝枚举丢弃砝码，边递归边滚动传递 bitset</div><div class="cap" id="b169">DFS 剪枝 + bitset 滚动转移</div><pre id="b170"><code><span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> idx, <span class="k">int</span> dropped, <span class="k">const</span> bitset&lt;<span class="n">2005</span>&gt;&amp; cur) {
+    <span class="k">if</span> (n - idx &lt; m - dropped) <span class="k">return</span>; <span class="c">// 剩余不够丢，剪枝</span>
+    <span class="k">if</span> (idx == n) {
+        ans = <span class="k">max</span>(ans, (<span class="k">int</span>)cur.<span class="f">count</span>() - <span class="n">1</span>); <span class="c">// 减去重量 0</span>
+        <span class="k">return</span>;
+    }
+    <span class="k">if</span> (dropped &lt; m) <span class="f">dfs</span>(idx + <span class="n">1</span>, dropped + <span class="n">1</span>, cur);
+    <span class="f">dfs</span>(idx + <span class="n">1</span>, dropped, cur | (cur &lt;&lt; a[idx]));
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b171">保留第 <code>idx</code> 个时直接传递 <code>cur | (cur &lt;&lt; a[idx])</code>，省去叶子处重跑背包循环；答案必须减 1 排除 <code>cur[0]</code>（重量 0）。</p></div></div><div class="walk-step"><div class="ws-h" id="b172"><span class="ws-n">3</span> ③ 完整可编译程序（C++17）</div><div class="cap" id="b173">洛谷 P1441 完整代码（C++17）</div><pre id="b174"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> n, m, ans;
+<span class="k">int</span> a[<span class="n">25</span>];
+
+<span class="k">void</span> <span class="f">dfs</span>(<span class="k">int</span> idx, <span class="k">int</span> dropped, <span class="k">const</span> bitset&lt;<span class="n">2005</span>&gt;&amp; cur) {
+    <span class="k">if</span> (n - idx &lt; m - dropped) <span class="k">return</span>;
+    <span class="k">if</span> (idx == n) {
+        ans = <span class="k">max</span>(ans, (<span class="k">int</span>)cur.<span class="f">count</span>() - <span class="n">1</span>);
+        <span class="k">return</span>;
+    }
+    <span class="k">if</span> (dropped &lt; m) {
+        <span class="f">dfs</span>(idx + <span class="n">1</span>, dropped + <span class="n">1</span>, cur);
+    }
+    <span class="f">dfs</span>(idx + <span class="n">1</span>, dropped, cur | (cur &lt;&lt; a[idx]));
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+
+    bitset&lt;<span class="n">2005</span>&gt; init;
+    init[<span class="n">0</span>] = <span class="n">1</span>;
+    <span class="f">dfs</span>(<span class="n">0</span>, <span class="n">0</span>, init);
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b175">组合数最多 C(20, 4) = 4845，每次操作仅约 32 个 64 位字，总运算量约 10⁶ 级，栈空间不足 6 KB，实测数毫秒通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b176"><b>看到什么想到它</b>：0/1 背包可行性、子集和判定、Floyd 传递闭包（<code>f[i] |= f[k]</code>）、集合交集计数（<code>(a &amp; b).count()</code>）→ <code>bitset</code> 64 倍加速。</p><p id="b177"><b>复杂度</b>：O(C(n, m) · V / 64)。常见坑：位数不够或用运行期变量作模板参数、统计正重量忘减 <code>f[0]</code>。</p><div class="tags" id="b178"><span>模型：bitset 背包加速</span> <span>O(C(n,m) V / 64)</span> <span>坑：忘记减去重量 0</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b179"><div class="tq">如果在 P1441 中题目改成砝码可以放在天平左右任意一侧（即允许做减法），bitset 还能一行转移吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：可以，只需多加一次右移或偏移量，写成 cur |= (cur << w) | (cur >> w)（带偏移量 2000）即可。理由：把重量 0 映射到下标 BASE = 2000，放右侧等价于下标 +w（左移 w），放左侧等价于下标 -w（右移 w），不放保持不变。常见错路：没设偏移量直接写 cur >> w，导致负重量被移出低位丢弃，漏算如「先放 -1 再放 +3 凑出 2」这类中间出现负值的过程。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b180">这一节最容易犯的 4 个错</div><p id="b181"><b>错 1：在 <code>set</code> / <code>multiset</code> 上调用全局 <code>std::lower_bound(s.begin(), s.end(), x)</code>。</b>双向迭代器步进会退化成 <code>O(n)</code> 直接 TLE，必须写成成员函数 <code>s.lower_bound(x)</code>。</p><p id="b182"><b>错 2：对 <code>multiset</code> 用 <code>ms.erase(x)</code> 想删一个元素。</b>按值删除会把所有等于 <code>x</code> 的副本全部清光；删单个副本必须 <code>auto it = ms.find(x); if (it != ms.end()) ms.erase(it);</code>。</p><p id="b183"><b>错 3：用 <code>mp[k]</code> 判断键是否存在。</b>只要 <code>k</code> 不在 <code>map</code> 里就会隐式插入默认值节点，污染 <code>mp.size()</code> 并拖慢后续操作，查询存在性务必用 <code>mp.find(k)</code> 或 <code>mp.count(k)</code>。</p><p id="b184"><b>错 4：<code>bitset</code> 位数不够或用变量定义长度。</b>模板参数 <code>N</code> 必须编译期确定，且要覆盖最大可能值域 <code>+ 1</code>（0 下标别漏）；统计正重量时别忘记排除 <code>f[0]</code>。</p></div><div class="reproduce"><div class="rt" id="b185">自己动手复现</div><p id="b186">关掉页面独立默写 P5250（带哨兵 <code>set</code> 查前驱后继）与 P1441（<code>bitset</code> 背包），对照编译运行通过样例。</p><p id="b187">刻意把 P5250 的 <code>s.lower_bound(len)</code> 改成全局 <code>lower_bound(s.begin(), s.end(), len)</code>，在 <code>m = 10^5</code> 随机数据上测时间差，直观感受 <code>O(log n)</code> 与 <code>O(n)</code> 的差距。</p></div><div class="mathcard"><div class="mt" id="b188">数学补给 · 红黑树高度上界与 bitset 的时空折算</div><p id="b189">红黑树满足「任意节点到其所有空叶子路径上的黑节点数相同（黑高 <code>bh</code>），且红节点不能连续」。因此一棵黑高为 <code>bh</code> 的红黑树至少包含 <code>2^bh - 1</code> 个内部节点，由此推出 <code>bh &lt;= log2(n + 1)</code>；又因为路径上红节点至多占一半，整棵树最大高度严格满足 <code>h &lt;= 2 log2(n + 1)</code>。当 <code>n = 10^6</code> 时，树高不超过 <code>40</code>，保证了最坏情况下的严格 <code>O(log n)</code>，不会出现普通 BST 退化成链的问题。</p><p id="b190">空间估算方面，64 位系统下 GCC 的 <code>std::set&lt;int&gt;</code> 每个节点含 1 个颜色字、3 个指针（父/左/右）与 1 个数据字段，加上堆分配器对齐约占 <b>40~48 字节</b>；插入 <code>10^6</code> 个元素约占 <code>48 MB</code>，因此在内存紧张的题目中要留意节点常数。相比之下，<code>bitset&lt;N&gt;</code> 仅占 <code>ceil(N / 64) * 8</code> 字节：<code>N = 10^6</code> 仅需 <code>125 KB</code>，空间开销不到 <code>set</code> 的千分之三。</p></div><div class="box tip"><div class="t" id="b191">自测：能全部回答再进下一节</div><ul><li id="b192">能不看代码写出带哨兵的 set 前驱/后继查询，并解释为什么哨兵要取 4e18。</li><li id="b193">能分清 set::lower_bound 与 std::lower_bound、multiset::erase(val) 与 erase(it)、map[k] 与 map.find(k) 三组高频坑。</li><li id="b194">能判断哪些 DP 或集合问题可以用 bitset 压缩，并正确估算其时间 O(操作数 * V / 64) 与空间占用。</li></ul></div><div class="challenge"><div class="ct" id="b195">挑战题 · [HNOI2002] 营业额统计</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b196">洛谷 P2234</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P2234" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b197">记录某公司连续 <code>n</code> 天（<code>n &lt;= 32767</code>）的营业额 <code>a[1..n]</code>（<code>|a[i]| &lt;= 10^6</code>）。第 1 天的最小波动值为 <code>a[1]</code>；第 <code>i</code> 天（<code>i &gt;= 2</code>）的最小波动值定义为 <code>min_{1 &lt;= j &lt; i} |a[i] - a[j]|</code>。求这 <code>n</code> 天最小波动值之和。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b198">第 i 天要找的其实就是前面所有营业额中，最接近 a[i] 的那个数。</p><p id="b199">如果前面已经出现过相同的营业额，最小波动值直接为 0，所以用 set（自动去重）就完全足够，无需 multiset。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b200">维护一个 <code>set&lt;long long&gt;</code> 保存前 <code>i - 1</code> 天出现过的所有营业额，预先插入 <code>-INF</code> 和 <code>+INF</code> 哨兵。</p><p id="b201">第 1 天直接把 <code>a[1]</code> 加入答案并插入集合；从第 2 天起，用 <code>it = s.lower_bound(x)</code> 定位首个 <code>&gt;= x</code> 的值，前驱为 <code>prev(it)</code>。</p><p id="b202">当日波动值为 <code>min(*it - x, x - *pre)</code>，累加进答案后把 <code>x</code> 插入集合。总时间复杂度 <code>O(n log n)</code>。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b203">参考代码</div><pre id="b204"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+
+    <span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">4e18</span>;
+    <span class="k">set</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; s;
+    s.<span class="f">insert</span>(-INF);
+    s.<span class="f">insert</span>(INF);
+
+    <span class="k">long</span> <span class="k">long</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">long</span> <span class="k">long</span> x;
+        <span class="k">cin</span> &gt;&gt; x;
+        <span class="k">if</span> (i == <span class="n">1</span>) {
+            ans += x;
+        } <span class="k">else</span> {
+            <span class="k">auto</span> it = s.<span class="k">lower_bound</span>(x);
+            <span class="k">auto</span> pre = <span class="f">prev</span>(it);
+            ans += <span class="k">min</span>(*it - x, x - *pre);
+        }
+        s.<span class="f">insert</span>(x);
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b205">关键片段拆解</div><table class="lines"><thead><tr><th id="b206">片段</th><th id="b207">作用</th></tr></thead><tbody><tr><td id="b208"><code>set&lt;long long&gt; s; s.insert(-INF); s.insert(INF);</code></td><td id="b209">加入极大极小哨兵，使每次 lower_bound 与 prev(it) 都免判空。</td></tr><tr><td id="b210"><code>if (i == 1) ans += x;</code></td><td id="b211">按题意第 1 天波动值直接是 a[1] 本身（注意题面未取绝对值，但首日一般非负）。</td></tr><tr><td id="b212"><code>ans += min(*it - x, x - *pre);</code></td><td id="b213">若 x 已存在，则 *it == x，差值自然为 0，无需特判。</td></tr></tbody></table><div class="box warn"><div class="t" id="b214">这题最容易错的地方</div><ul><li id="b215">部分评测数据存在负营业额，若哨兵选 0 或太小的正数会出错，必须用 long long 哨兵 ±4e18。</li><li id="b216">累加和 ans 虽在 int 边缘，但加上差值运算建议统一使用 long long 防溢出。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b217">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b218">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b219">挑战 2 · [TJOI2010] 阅读理解</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b220">洛谷 P3879</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P3879" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b221">给定 <code>N</code> 篇短文（<code>N &lt;= 1000</code>），第 <code>i</code> 篇包含 <code>L[i]</code> 个仅由小写字母组成的单词（单词长度不超过 20）。随后有 <code>M</code> 次查询（<code>M &lt;= 10^4</code>），每次给出一个单词，请按升序输出该单词在哪些短文中出现过（同一篇短文出现多次只输出一次编号），若所有短文都未出现该单词，则输出一个空行。</p></div><div class="cap" id="b222">样例</div><div class="csample">输入：
+3
+9 you are a good boy ha ha o yeah
+13 o my god you like bleach naruto one piece and so do i
+11 but i do not think you will get all the points
+5
+you
+i
+Intro
+all
+ha
+
+输出：
+1 2 3
+2 3
+
+3
+1</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b223">每个单词对应的是一组不超过 1000 的短文编号集合，且要求自动去重、按升序输出。</p><p id="b224">把 map 与 bitset 结合起来：键是单词 string，值是 bitset<1005>，第 i 位为 1 就代表该词在第 i 篇短文出现过。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b225">定义 <code>map&lt;string, bitset&lt;1005&gt;&gt; mp</code>（或 <code>unordered_map</code> 更快）。读入第 <code>i</code> 篇短文的每个单词 <code>w</code> 时，直接令 <code>mp[w].set(i)</code>，同一篇内重复出现自动幂等去重。</p><p id="b226">回答查询单词 <code>q</code> 时，先用 <code>mp.find(q)</code> 确认存在，避免给不存在的查询词凭空分配 128 字节的 <code>bitset</code>。</p><p id="b227">存在则从小到大扫 <code>i = 1 .. N</code>，输出所有满足 <code>b[i] == 1</code> 的编号，行末不留多余空格。单次查询仅扫 1000 位，总操作约 <code>10^7</code>，轻松通过。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b228">参考代码</div><pre id="b229"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+
+    <span class="k">int</span> n;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n)) <span class="k">return</span> <span class="n">0</span>;
+    unordered_map&lt;<span class="k">string</span>, bitset&lt;<span class="n">1005</span>&gt;&gt; mp;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">int</span> l;
+        <span class="k">cin</span> &gt;&gt; l;
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; l; ++j) {
+            <span class="k">string</span> w;
+            <span class="k">cin</span> &gt;&gt; w;
+            mp[w].<span class="k">set</span>(i);
+        }
+    }
+
+    <span class="k">int</span> m;
+    <span class="k">cin</span> &gt;&gt; m;
+    <span class="k">while</span> (m--) {
+        <span class="k">string</span> q;
+        <span class="k">cin</span> &gt;&gt; q;
+        <span class="k">auto</span> it = mp.<span class="f">find</span>(q);
+        <span class="k">if</span> (it == mp.<span class="k">end</span>()) {
+            <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">continue</span>;
+        }
+        <span class="k">const</span> <span class="k">auto</span>&amp; b = it-&gt;<span class="k">second</span>;
+        <span class="k">bool</span> <span class="k">first</span> = <span class="k">true</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+            <span class="k">if</span> (b.<span class="f">test</span>(i)) {
+                <span class="k">if</span> (!<span class="k">first</span>) <span class="k">cout</span> &lt;&lt; <span class="s">' '</span>;
+                <span class="k">cout</span> &lt;&lt; i;
+                <span class="k">first</span> = <span class="k">false</span>;
+            }
+        }
+        <span class="k">cout</span> &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b230">关键片段拆解</div><table class="lines"><thead><tr><th id="b231">片段</th><th id="b232">作用</th></tr></thead><tbody><tr><td id="b233"><code>unordered_map&lt;string, bitset&lt;1005&gt;&gt; mp;</code></td><td id="b234">每个不同单词仅需约 128 字节存储其全部 1000 篇短文的出现掩码。</td></tr><tr><td id="b235"><code>mp[w].set(i);</code></td><td id="b236">将第 i 位置 1，天然完成单篇短文内的去重与升序存储。</td></tr><tr><td id="b237"><code>auto it = mp.find(q);</code></td><td id="b238">不存在的查询直接输出空行，不会触发隐式插入浪费内存。</td></tr></tbody></table><div class="box warn"><div class="t" id="b239">这题最容易错的地方</div><ul><li id="b240">若用 vector<int> 存编号却忘了在单篇短文内去重，同一篇短文编号会输出多次；用 bitset 天然免疫此问题。</li><li id="b241">查询不存在的单词必须输出一个空行，不能直接 continue 什么都不输出，否则后续所有行号错位。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b242">延伸阅读 / 参考</div><ul><li id="b243">OI Wiki · C++ 标准库关联容器与 bitset</li><li id="b244">《算法竞赛进阶指南》0x71 STL 章节</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握红黑树关联容器 set/multiset/map 的有序维护与防坑规范，以及 bitset 的 64 位字级并行加速。</div><nav class="rt-body"><a class="rt-i lv1" href="#b29" data-t="b29">说明 · set / multiset：基于红黑树的动态有序集合</a><a class="rt-i lv1" href="#b47" data-t="b47">推导 · 成员二分、哨兵边界与 multiset 删单份的底层原理</a><a class="rt-i lv1" href="#b69" data-t="b69">落地 · 木材仓库：用 set 动态维护有序库存并查最近长度</a><a class="rt-i lv1" href="#b91" data-t="b91">说明 · map：按键升序的动态键值映射表</a><a class="rt-i lv1" href="#b107" data-t="b107">落地 · 用法 · map 键值映射：安全增删查改而不触发隐式插入</a><a class="rt-i lv1" href="#b128" data-t="b128">说明 · bitset：编译期定长的 64 位压位数组</a><a class="rt-i lv1" href="#b146" data-t="b146">推导 · bitset 为什么能把 0/1 集合与背包 DP 加速 64 倍</a><a class="rt-i lv1" href="#b159" data-t="b159">落地 · 用法 · bitset 加速 0/1 背包：枚举子集 + 位运算统计可达重量</a><a class="rt-i lv2" href="#b180" data-t="b180">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b185" data-t="b185">自己动手复现</a><a class="rt-i lv1" href="#b188" data-t="b188">数学补给 · 红黑树高度上界与 bitset 的时空折算</a><a class="rt-i lv2" href="#b191" data-t="b191">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b195" data-t="b195">挑战题 · [HNOI2002] 营业额统计</a><a class="rt-i lv1" href="#b219" data-t="b219">挑战 2 · [TJOI2010] 阅读理解</a><a class="rt-i lv2" href="#b242" data-t="b242">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="89.html">← 89 双端队列与优先队列</a><a href="91.html">91 手写哈希表、链表与跳表 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

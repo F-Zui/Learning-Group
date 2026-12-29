@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成比赛用的纸质板子：从 60 节的落地卡里抽「场景 + 完整代码 + 易错自查」。
+"""生成比赛用的纸质板子：从全书 162 节（150 节正课）的落地卡里抽「场景 + 完整代码 + 易错自查」。
 
 用法：
     python tools/cheatsheet.py                 # 生成 板子.html（目录不带页码）
@@ -146,8 +146,13 @@ pre { margin: 1.2mm 0 1.5mm; padding: 2mm 2.6mm; background: #f5f6f8;
 
 
 def collect():
+    import curriculum
     lessons = []
-    for lid in range(1, 61):
+    for m in curriculum.all_lessons():
+        lid = m["id"]
+        path = os.path.join(HERE, "lessons", "l%02d.py" % lid)
+        if not os.path.exists(path):
+            continue
         L = importlib.import_module("lessons.l%02d" % lid).LESSONS[0]
         if is_review(lid):
             continue
@@ -228,7 +233,7 @@ def render(pages=None, only=None, upto=None):
     total_cards = sum(len(w) for _, _, w in lessons)
     doc = [head,
            "<h1>算法竞赛板子 · 速查</h1>",
-           '<div class="sub">从 60 节课程的全部算法落地卡里抽出「场景 / 完整代码 / 易错自查」，'
+           '<div class="sub">从全部课程的算法落地卡里抽出「场景 / 完整代码 / 易错自查」，'
            "顺序与课程一致。共 %d 节、%d 张板子；左侧是页码范围，比赛时按节号或标题直接翻。</div>"
            % (len(lessons), total_cards),
            toc_html(lessons, pages)]

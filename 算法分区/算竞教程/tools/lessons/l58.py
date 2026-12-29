@@ -1,879 +1,870 @@
 # -*- coding: utf-8 -*-
-"""第 58 节 · 博弈论：SG 函数与公平组合游戏"""
-import sys, os
+"""第 58 节 · 多项式进阶与线性规划（多项式求逆 / ln·exp 与单纯形法）"""
+import sys
+import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from dsl import *  # noqa
 
 SEC = []
 
-SEC.append(P("这一类游戏可以用三句话定义清楚：<b>两个人轮流走</b>；<b>每一步能走哪些只取决于当前局面</b>"
-             "（不看历史、不分身份，两人面对的选项完全相同）；<b>走不动的人输</b>。"
-             "满足这三条的叫「公平组合游戏」（Impartial Combinatorial Game，下文写 ICG）。"
-             "这一节只做一件事：给每个局面算出一个整数，用它一眼判断谁赢。"))
+# ================================================================ 0. 本节概述
+SEC.append(P("本节覆盖代数与最优化的两大省选核心专题：第一部分以 NTT 为底座，借助<b>倍增牛顿迭代</b>构建<b>多项式求逆、多项式 ln 与多项式 exp</b> 三大基础算子，将生成函数的分式与超越运算全部压到 O(n log n)；第二部分讲解<b>线性规划标准型、强对偶定理与单纯形法（Simplex）</b>，展示如何用转轴消元求解大规模线性不等式最优化问题，并与网络流建模相互印证。"))
+SEC.append(Q("多项式进阶靠「倍增把模 x^{n/2} 的解平方拉到模 x^n」维持 O(n log n)；线性规划靠「强对偶化负右端项为非负 + 稀疏转轴沿顶点爬坡」直达全局最优。"))
 
-SEC.append(P("为什么算得出来？因为「必败」本身是递归定义的：走不动的局面必败；"
-             "能一步走到必败局的局面必胜；所有后继都必胜的局面必败。"
-             "这三句话从终点往前把整个局面图推了一遍，所以每个局面的胜负唯一确定，且只依赖它的后继。"))
-
-SEC.append(Q("Nim 的判据是「所有堆的异或和是否为 0」；SG 定理说任何公平组合游戏的和都不是新东西，它就是一个 Nim。"))
-
-SEC.append(T(["局面", "条件", "结论", "记号"], [
-    ["无路可走（空局）", "没有合法步", "必败", "P 态"],
-    ["存在一个后继是必败", "至少一条路通向 P 态", "必胜", "N 态"],
-    ["所有后继都是必胜", "怎么走都把 N 态送给对方", "必败", "P 态"],
-]))
-
-SEC.append(P("先手推一个能一眼看穿的例子：<b>一堆 n 个石子，每人每次取 1~3 个，取完者胜</b>。"
-             "n = 0 必败；n = 1、2、3 可以一次取完，必胜；n = 4 时无论取几个，都留给对方 3、2、1 个（全是必胜态），"
-             "所以必败。照此推下去，胜负按 4 循环：<b>必败 ⟺ n 是 4 的倍数</b>。"
-             "这个「先手的所有选择都把人送进必胜态，所以自己必败」的推理，就是整节的地基。"))
-
-SEC.append(DIAG("array", cap="取 1~3 个：n = 0 到 8 的胜负，每 4 个循环一次",
-                cells=["败", "胜", "胜", "胜", "败", "胜", "胜", "胜", "败"], idx=True,
-                hl=[0, 4, 8], marks={0: "n=0", 4: "n=4", 8: "n=8"},
-                note="下标就是石子数 n。n = 4 时能走到 3、2、1 三个局面，全是必胜态，"
-                     "把必胜态送给对方等于自己必败；n = 5 时取 1 个就走到 n = 4，所以必胜。"
-                     "必败 ⟺ n 是 4 的倍数，9 个格子里正好三个。"))
-
-# ---------------------------------------------------------------- 新函数
-SEC.append(DERIVE(
-    "为什么判据是「异或和是否为 0」",
-    [P("Nim 游戏：n 堆石子，每次从任意一堆取走任意多枚，取完者胜。"
-       "要判断先手胜负，最直接的做法是建状态图——可 n = 10<sup>4</sup> 时局面数是指数级的，根本建不出来。"),
-     P("每走一步只会让某一堆变<b>小</b>，这个偏序关系提示：胜负一定存在一个 O(n) 的封闭判据。"
-       "问题是，这个量该是什么？")],
-    [("第一步：先看一堆，再看两堆",
-      [P("一堆：先手一次取完就赢，除了 0 个石子之外全是必胜态——没有信息量。"),
-       P("两堆 (a, b)：a = b 时必败，先手从一堆取走多少，后手就在另一堆取走同样多，"
-         "局面永远回到“两堆相等”，最后一手一定属于后手。a ≠ b 时先手把多的那堆减到和少的相等，"
-         "把必败态直接递过去。<b>所以两堆的判据是“是否相等”</b>。")],
-      [P("验证：对称策略是完整的证明——后手总能模仿，所以 a = b 是先手的坟墓；"
-         "反过来 a ≠ b 时存在“一次取到 a = b”的合法走法。")]),
-     ("第二步：把「相等」翻译成二进制",
-      [P("a = b ⟺ a ^ b = 0。于是猜：<b>所有堆异或和为 0 时先手必败</b>。"
-         "这不是巧合——异或的每一条性质都正好对上 Nim 需要的东西。"),
-       C("long long s = 0;\nfor (int i = 1; i <= n; ++i) s ^= a[i];   // s == 0 表示必败", "签名"),
-       T(["性质 / 写法", "含义与格式"], [
-           ["a ^ b", "逐位异或：同一位上两数相同得 0，不同得 1。<code>5 ^ 3</code> = 101₂ ^ 011₂ = 110₂ = 6。"],
-           ["s ^= x", "把 x 异或进累积量，等价于 <code>s = s ^ x</code>。求全部堆的异或和只要这一个循环。"],
-           ["x ^ x = 0", "自反：任何数异或自己得 0。所以“同一个数出现两次就抵消”，这是异或能表达“配对”的根源。"],
-           ["x ^ 0 = x", "0 是单位元。空局的异或和是 0，正好对上“走不动必败”。"],
-           ["交换律、结合律", "异或和与堆的顺序无关，可以边读边算，不需要存数组。"],
-           ["没有进位", "1 + 1 = 2，但 1 ^ 1 = 0。异或就是“不进位的加法”，各二进制位互不影响，所以证明可以逐位讨论。"],
-       ]),
-       C(r'''#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    cout << (5 ^ 3) << "\n";            // 6
-    cout << (2 ^ 2) << "\n";            // 0：自己异或自己
-    cout << (1 ^ 1 ^ 1) << "\n";        // 1：奇数个 1 留下 1
-
-    int a[] = {1, 2, 3};
-    int s = 0;
-    for (int x : a) s ^= x;
-    cout << s << "\n";                  // 0 → 这个局面先手必败
-    return 0;
-}''', "示例：异或的几个性质")],
-      [P("验证：<code>5 ^ 3 = 6</code>、<code>2 ^ 2 = 0</code>、<code>1 ^ 1 ^ 1 = 1</code>；"
-         "而 <code>1 ^ 2 ^ 3 = 0</code>，说明这个局面先手必败。")]),
-     ("第三步：两个方向各证一条",
-      [P("<b>① 异或和 s = 0 时，任何一步都会把 s 变成非 0。</b>设把 aᵢ 取成 aᵢ′ &lt; aᵢ，"
-         "新异或和 = s ^ aᵢ ^ aᵢ′ = aᵢ ^ aᵢ′。若它为 0 则 aᵢ = aᵢ′，与“必须取走至少一枚”矛盾。"
-         "所以所有后继都是必胜态 → 本局面必败。"),
-       P("<b>② 异或和 s ≠ 0 时，一定存在一步把它变成 0。</b>设 s 的最高位是第 k 位，那么至少有一堆 aᵢ 的第 k 位是 1"
-         "（否则 s 的第 k 位不可能是 1）。令 aᵢ′ = aᵢ ^ s：aᵢ 与 s 的最高位都是 k，异或后第 k 位变 0、更高位不变，"
-         "所以 <b>aᵢ′ &lt; aᵢ</b>，这一步合法；取完后的异或和 = s ^ aᵢ ^ aᵢ′ = s ^ s = 0。")],
-      [P("验证：两条正好对应必败态递归定义的两个方向——“所有后继都必胜”与“存在一个必败后继”。"
-         "再加上空局 s = 0 必败，闭环成立，判据对任意局面成立。")]),
-     ("第四步：写下来时注意优先级",
-      [P("<code>^</code> 的优先级<b>低于</b> <code>==</code>。写 <code>if (s ^ a[i] == 0)</code> 会被解析成 "
-         "<code>s ^ (a[i] == 0)</code>——编译通过、含义全错 → WA。想判 <code>s ^ a[i]</code> 是否为 0，必须打括号。"),
-       P("另外，异或能做的只有“判奇偶 / 配对 / 抵消”这一类事。看到“出现两次”“抵消”“按位独立”就要想起它。")],
-      [P("验证：把样例 (1,1)、(1,2,3)、(1,2) 代进去，异或和分别是 0、0、3，判据给出 No / No / Yes，与答案一致。")]),
+# ================================================================ 主题 1：多项式求逆与牛顿迭代
+SEC.append(INTRO(
+    "多项式求逆与牛顿迭代：多项式全家桶的统一底座",
+    what=[
+        P("在形式幂级数环 F<sub>p</sub>[[x]] / (x<sup>n</sup>) 中，给定多项式 A(x)，若存在 B(x) 使得 A(x) · B(x) &equiv; 1 (mod x<sup>n</sup>)，则称 B(x) 为 A(x) 模 x<sup>n</sup> 的<b>乘法逆元</b>。多项式存在逆元的充要条件是常数项 a<sub>0</sub> &ne; 0。"),
+        P("更一般地，若目标多项式 F(x) 满足形式方程 G(F(x)) &equiv; 0 (mod x<sup>n</sup>)，已知模 x<sup>&lceil;n/2&rceil;</sup> 的解 F<sub>0</sub>(x)，将其在 F<sub>0</sub> 处泰勒展开即得<b>多项式牛顿迭代</b>：F(x) &equiv; F<sub>0</sub>(x) - G(F<sub>0</sub>(x)) / G'(F<sub>0</sub>(x)) (mod x<sup>n</sup>)，单步精度直接翻倍。"),
     ],
-    [P("于是我们得到：<b>Nim 判据——所有堆的异或和为 0 时先手必败，非 0 时先手必胜</b>。"
-       "复杂度 O(n)，一个循环边读边异或，空间 O(1)。"),
-     P("它的本质是异或的三条性质：<code>x ^ x = 0</code>（配对抵消）、<code>x ^ 0 = x</code>（空局为单位元）、"
-       "无进位（逐位独立）。")],
-    cover="覆盖：按位异或 / Nim 判据 / 两条证明",
+    can=[L([
+        "<b>多项式乘法逆</b>：在 O(n log n) 时间、O(n) 空间内求出 A(x)<sup>-1</sup> mod x<sup>n</sup>；",
+        "<b>解锁整套多项式运算</b>：多项式带余除法、ln、exp、开根、快速幂与常系数线性递推全部直接依赖求逆与牛顿迭代。",
+    ])],
+    frame=[
+        DIAG("steps", cap="多项式全家桶 O(n log n) 算子依赖链",
+             items=["NTT 卷积", "倍增求逆 B = B0(2 - AB0)", "求导 + 求逆 + 积分 → ln A", "牛顿迭代 B = B0(1 - ln B0 + A) → exp A"]),
+        T(["多项式算子", "核心递推 / 构造公式", "常数项前提", "时间复杂度"], [
+            ["求逆 A<sup>-1</sup>", "B &equiv; B<sub>0</sub>(2 - A · B<sub>0</sub>) (mod x<sup>n</sup>)", "a<sub>0</sub> &ne; 0", "O(n log n)"],
+            ["对数 ln A", "ln A = &int; (A' · A<sup>-1</sup>) dx (mod x<sup>n</sup>)", "a<sub>0</sub> = 1", "O(n log n)"],
+            ["指数 exp A", "B &equiv; B<sub>0</sub>(1 - ln B<sub>0</sub> + A) (mod x<sup>n</sup>)", "a<sub>0</sub> = 0", "O(n log n)"],
+            ["开根 &radic;A", "B &equiv; (B<sub>0</sub> + A · B<sub>0</sub><sup>-1</sup>) · 2<sup>-1</sup> (mod x<sup>n</sup>)", "a<sub>0</sub> 是二次剩余", "O(n log n)"],
+        ]),
+        C(r'''using Poly = vector<int>;
+Poly poly_inv(const Poly& a, int n); // 求 a(x)^(-1) mod x^n，要求 a[0] != 0''', "多项式求逆标准接口"),
+    ],
+    cover="覆盖：多项式求逆 / 牛顿迭代 / 依赖链",
     think=[
-        ("如果规则改成「每次可以从<b>至多 k 堆</b>中各取若干」，Nim 的异或判据还成立吗？"
-        "（提示：一个二进制位上如果有 3 堆是 1，一次最多动 k 堆时这 3 个 1 消得干净吗？按位统计试试）", "不成立（k = 1 除外）。反例最干净：3 堆各 1 个、k = 2，异或和是 1 ^ 1 ^ 1 = 1 ≠ 0，按 Nim 判据是必胜；"
-        "可实际上先手一次最多动 2 堆，无论取 1 堆还是 2 堆，剩下的都归对手一次取完，<b>先手必败</b>。"
-        "正确的判据是 Moore 的 Nim<sub>k</sub>：把每堆写成二进制，<b>按位统计“这一位上有多少个 1”，逐位对 (k+1) 取模，全为 0 才必败</b>；"
-        "上例第 0 位的 1 有 3 个，3 mod 3 = 0，判必败，对上了；k = 1 时 mod 2 恰好就是异或和，所以普通 Nim 是它的特例。"
-        "为什么不能再用异或：一次能动 k 堆，某一位上就能同时把 k 个 1 变成 0，"
-        "“奇数个 1 一定能消成偶数个”这句话失效了——3 个 1 在 k = 2 时怎么都消不干净。"
-        "常见错路是直接套 <code>s ^= a[i]</code>，小数据（k ≥ 堆数）时碰巧对，一般数据全错。"),
-        ("反尼姆里 (1) 先手必败，(1,1) 先手必胜。用这两个例子解释："
-        "为什么「所有堆都不超过 1」时判据只看堆数的奇偶，而「存在大堆」时又能回到异或判据？", "因为“全是 1”时每步只能取走一整堆（一堆只有 1 个，取完就消失），游戏退化成“有 k 个 1，轮流拿一个，拿最后一个的输”，"
-        "这是纯奇偶问题：k 为奇数时先手被迫拿最后一个 → 必败；k 为偶数时先手拿一个，后手陷入奇数 → 先手胜。"
-        "所以 (1) 败、(1,1) 胜、(1,1,1) 败——注意异或和恰好是 k mod 2，但胜负规则<b>刚好反过来</b>"
-        "（正常 Nim 里异或 0 才败，这里 k 偶、异或 0 反而胜），所以不能用异或判据。"
-        "只要场上还有一堆 ≥ 2，你就有腾挪空间：一次取法既能把异或和清零，又能把局面送到“还有大堆”或“全是 1 且个数为偶”的安全形态，"
-        "于是“最后一手的负担”始终由对手承担，判据回到异或。"
-        "常见错路是用 <code>s &lt;= 1</code> 判断“全是 1”——(2,3) 的异或和是 1，会被误判；必须显式扫一遍看有没有 <code>a[i] &gt;= 2</code>。"),
-    ]
+        ("为什么多项式求逆要求常数项 a_0 != 0？如果 A(x) = x + x^2（常数项为 0），在模 x^n 意义下能找到逆元吗？",
+         "结论：绝对找不到，a_0 != 0 是存在模 x^n 逆元的充要条件。理由：任意两个多项式相乘，结果的常数项必等于两者常数项之积 [x^0](AB) = a_0 * b_0。若 a_0 = 0，无论 B(x) 取什么，a_0 * b_0 恒为 0，永远不可能等于 1 (mod p)。常见错路：遇到需要算 A(x) / C(x) 且 C(x) 常数项为 0 时直接调 poly_inv(C) 导致 0 的逆元变成 0 全盘 WA；正确做法是先提取 A(x) 与 C(x) 的最低公共 x^k 因子约分，再对常数项非零的新分母求逆。"),
+    ],
 ))
 
 SEC.append(DERIVE(
-    "「一步能走到哪些状态」，怎么压成一个数",
-    [P("SG 值的定义要回答一个问题：这个局面一步能走到哪些 SG 值？能走到的那些构成一个集合 S，"
-       "可我们最终只想要<b>一个整数</b>来代表整个局面。"),
-     P("随便挑一个数不行——不同的局面可能挑到同一个数，胜负就分不开了。要找一个<b>由 S 唯一决定、"
-       "又能反过来区分局面</b>的数。")],
-    [("第一步：定义“最小的缺口”",
-      [P("mex(S) = 最小的不属于 S 的非负整数。{0,1,3} → 2；{1,2} → 0；空集 → 0；{0,1,2} → 3。"),
-       P("选它的理由：它<b>不在</b> S 里（所以走不到），而所有比它小的数<b>都在</b> S 里（所以走到得到）。"
-         "一个数同时编码了“哪些走得到”和“哪些走不到”。")],
-      [P("验证：mex 一定不超过集合大小——k 个不同元素最多占住 0..k−1，第 k 个位置必然空着。"
-         "所以标记数组开“后继个数 + 1”就够。")]),
-     ("第二步：怎么写这个函数",
-      [P("最省事的实现：排序、去重，然后从 0 开始扫，遇到第一个断档就停。重复元素不影响结果，"
-         "所以先 <code>unique</code> 再扫，逻辑最简单。"),
-       C("int mex(vector<int> s);   // 返回最小的、不在 s 里的非负整数", "签名"),
-       T(["要点", "含义与格式"], [
-           ["定义", "mex(S) = 最小的不属于 S 的非负整数。{0,1,3} → 2；{1,2} → 0；{} → 0；{0,1,2} → 3。"],
-           ["为什么需要它", "SG 值要回答“这个局面一步能走到哪些 SG 值”。能走到的集合是 S，最小的走不到的值就是当前局面的 SG——于是“能不能走到”被编码进了一个数。"],
-           ["实现思路", "排序去重，然后从 0 开始扫：遇到第一个“断档”就停，那个缺口就是答案。"],
-           ["容量", "mex 一定不超过集合大小：k 个不同元素最多占住 0..k−1，第 k 个位置必然空着。所以标记数组开“后继个数 + 1”就够。"],
-           ["必须去重", "重复元素不影响 mex，先 <code>unique</code> 再扫，逻辑最简单。"],
-           ["多组数据要清空", "共用一个标记数组却忘记清零，上一组的标记会污染这一组 → WA，且只在大数据上错。"],
-       ]),
-       C(r'''#include <bits/stdc++.h>
+    "多项式求逆推导：倍增平方公式与 O(n log n) 主定理",
+    [P("问题：逐项递推 b<sub>k</sub> = -a<sub>0</sub><sup>-1</sup> &Sigma;<sub>i=1..k</sub> a<sub>i</sub>b<sub>k-i</sub> 需要 O(n<sup>2</sup>) 时间。如何借助 NTT 倍增出模 x<sup>n</sup> 的逆元，并保证总复杂度不是 O(n log<sup>2</sup> n)？")],
+    [("① 差值平方推导出倍增公式",
+      [P("设已求出 B<sub>0</sub>(x) 满足 A · B<sub>0</sub> &equiv; 1 (mod x<sup>m</sup>)，其中 m = &lceil;n / 2&rceil;；真实逆元 B(x) 满足 A · B &equiv; 1 (mod x<sup>n</sup>)，自然也在模 x<sup>m</sup> 下成立。两式相减得 A(B - B<sub>0</sub>) &equiv; 0 (mod x<sup>m</sup>)，因 a<sub>0</sub> &ne; 0 可消去 A，得 B - B<sub>0</sub> &equiv; 0 (mod x<sup>m</sup>)。"),
+       P("将同余式两边平方：由于 B - B<sub>0</sub> 的前 m 项全为 0，其平方的前 2m &ge; n 项必全为 0，即 B<sup>2</sup> - 2BB<sub>0</sub> + B<sub>0</sub><sup>2</sup> &equiv; 0 (mod x<sup>n</sup>)。两边同乘 A 并代入 AB &equiv; 1 (mod x<sup>n</sup>)，立得："),
+       P("<b>B(x) &equiv; B<sub>0</sub>(x) · (2 - A(x) · B<sub>0</sub>(x)) (mod x<sup>n</sup>)</b>。")],
+      [P("验证（A(x) = 1 - x）：初始 m = 1，B<sub>0</sub> = 1；m = 2 时 B<sub>1</sub> = 1·(2 - (1-x)·1) = 1 + x；m = 4 时 B<sub>2</sub> = (1+x)(2 - (1-x)(1+x)) = (1+x)(1+x<sup>2</sup>) = 1 + x + x<sup>2</sup> + x<sup>3</sup>，与 1/(1-x) = &Sigma; x<sup>k</sup> 完全吻合。")]),
+     ("② 等比收敛总复杂度与 NTT 长度控制",
+      [P("迭代时令长度 len 从 1 每次翻倍：len = 2, 4, 8, … 直到覆盖 n。第 k 轮耗时 O(len · log len)，总复杂度 T(n) = &Sigma;<sub>2^k &le; 2n</sub> O(2<sup>k</sup> · k) = O(n log n)（等比级数之和由最大项主导，不会多出一个 log）。"),
+       P("进一步优化：将 A 截断到 len 项、B<sub>0</sub> 长度 len/2，开长度 <code>lim = 2 * len</code> 的 NTT 数组，只需做 2 次正 NTT（A 和 B<sub>0</sub>），在点值上直接算 <code>B[i] = B0[i] * (2 - A[i]*B0[i]) % MOD</code>，再做 1 次逆 NTT 截断到 len 项即可。")],
+      [P("验证（为何 lim = 2 * len 不混叠）：A(len - 1 次) 与 B<sub>0</sub>(len/2 - 1 次) 的乘积 B<sub>0</sub>(2 - A B<sub>0</sub>) 最高次数为 (len - 1) + 2(len/2 - 1) = 2·len - 3 &lt; 2·len，点值数量恰好严格覆盖乘积次数，不会发生循环卷积高位折叠。")])],
+    [P("结论：倍增公式 B &equiv; B<sub>0</sub>(2 - A B<sub>0</sub>) 每轮精度翻倍、仅需 3 次长度为 2·len 的 NTT，总时间严格 O(n log n)。")],
+    cover="覆盖：差值平方倍增 / 等比复杂度 / lim=2*len 边界",
+    think=[
+        ("在倍增求逆的每一轮中，如果把 B_0 的长度设为 len（不把高位清空），直接开 lim = 2 * len 算 B_0(2 - A B_0) 会发生什么？",
+         "结论：会发生循环卷积高位溢出混叠，导致结果完全错误（WA）。理由：如果 B_0 在 [len/2, len - 1] 区间内含有非零残留项，则 A * B_0^2 的最高次数会高达 3 * len - 3，超过 NTT 长度 lim = 2 * len，超出的 [2*len, 3*len - 3] 次项会以 mod (x^{2*len} - 1) 的方式折叠回低位 [0, len - 3]，直接污染本轮要提取的前 len 项！常见错路：复用全局临时数组时忘记清空高位或忘记截断 B_0 的有效长度。"),
+    ],
+))
+
+SEC.append(WALK(
+    "多项式求逆落地：倍增迭代模板",
+    [P('例题 · 【模板】多项式乘法逆 · <a href="https://www.luogu.com.cn/problem/P4238" target="_blank" rel="noopener">洛谷 P4238</a> <span class="badge diff">省选/NOI-</span> —— 给定 n - 1 次多项式 A(x)（n &le; 10<sup>5</sup>，系数在 [0, 998244353) 且 a<sub>0</sub> &ne; 0），求模 x<sup>n</sup> 意义下的乘法逆元 B(x)。')],
+    [("① 倍增迭代求逆核心实现",
+      [C(r'''Poly poly_inv(const Poly& a, int n) {
+    Poly b(1, (int)qpow(a[0], MOD - 2));
+    for (int len = 2; len < (n << 1); len <<= 1) {
+        int lim = len << 1;
+        Poly f(lim, 0), g(lim, 0);
+        int up = min((int)a.size(), len);
+        for (int i = 0; i < up; ++i) f[i] = a[i];
+        for (int i = 0; i < (int)b.size(); ++i) g[i] = b[i];
+        auto rev = make_rev(lim);
+        ntt(f, lim, 1, rev);
+        ntt(g, lim, 1, rev);
+        for (int i = 0; i < lim; ++i) {
+            long long t = (2 - 1LL * f[i] * g[i] % MOD + MOD) % MOD;
+            g[i] = (int)(1LL * g[i] * t % MOD);
+        }
+        ntt(g, lim, -1, rev);
+        b.assign(g.begin(), g.begin() + len);
+    }
+    b.resize(n);
+    return b;
+}''', "迭代版多项式求逆"),
+       DIAG("flow", cap="多项式求逆倍增迭代主循环", items=[
+           "初值 b = [inv(a[0])]（模 x^1 精确解）",
+           {"c": "for (len = 2; len < 2*n; len <<= 1)", "t": "目标精度翻倍至 mod x^len"},
+           {"c": "lim = len << 1; ntt(f, 1); ntt(g, 1);", "t": "取 a 前 len 项与 b 前 len/2 项做正 NTT"},
+           {"c": "g[i] = g[i] * (2 - f[i] * g[i]) % MOD;", "t": "点值下完成一次牛顿更新"},
+           {"c": "ntt(g, -1); b = g[0..len-1];", "t": "逆变换并截断至前 len 项，循环结束截断至 n 项"},
+       ])],
+      [P("每轮把 <code>f</code> 截到前 <code>len</code> 项、<code>g</code> 只拷入 <code>b</code> 的前 <code>len / 2</code> 项（其余补 0），然后用 <code>lim = 2 * len</code> 做 3 次 NTT，严密避免循环卷积折叠。")]),
+     ("② 完整可编译程序（洛谷 P4238）",
+      [C(r'''#include <bits/stdc++.h>
 using namespace std;
 
-int mex(vector<int> s) {
-    sort(s.begin(), s.end());
-    s.erase(unique(s.begin(), s.end()), s.end());   // 去重，顺序无关
-    int m = 0;
-    for (int x : s) {
-        if (x == m) ++m;        // 0、1、2…… 连续被占住
-        else break;             // 断档了，缺口就是答案
+const int MOD = 998244353;
+const int G = 3;
+const int Gi = 332748118;
+using Poly = vector<int>;
+
+long long qpow(long long a, long long b) {
+    long long r = 1;
+    for (; b; b >>= 1, a = a * a % MOD)
+        if (b & 1) r = r * a % MOD;
+    return r;
+}
+
+vector<int> make_rev(int lim) {
+    vector<int> rev(lim);
+    for (int i = 0; i < lim; ++i)
+        rev[i] = (rev[i >> 1] >> 1) | ((i & 1) ? (lim >> 1) : 0);
+    return rev;
+}
+
+void ntt(Poly& a, int lim, int type, const vector<int>& rev) {
+    for (int i = 0; i < lim; ++i)
+        if (i < rev[i]) swap(a[i], a[rev[i]]);
+    for (int mid = 1; mid < lim; mid <<= 1) {
+        long long wn = qpow(type == 1 ? G : Gi, (MOD - 1) / (mid << 1));
+        for (int j = 0; j < lim; j += (mid << 1)) {
+            long long w = 1;
+            for (int k = 0; k < mid; ++k, w = w * wn % MOD) {
+                int x = a[j + k];
+                int y = (int)(w * a[j + k + mid] % MOD);
+                a[j + k] = x + y >= MOD ? x + y - MOD : x + y;
+                a[j + k + mid] = x - y < 0 ? x - y + MOD : x - y;
+            }
+        }
     }
-    return m;
+    if (type == -1) {
+        long long inv_lim = qpow(lim, MOD - 2);
+        for (int i = 0; i < lim; ++i) a[i] = (int)(a[i] * inv_lim % MOD);
+    }
+}
+
+Poly poly_inv(const Poly& a, int n) {
+    Poly b(1, (int)qpow(a[0], MOD - 2));
+    for (int len = 2; len < (n << 1); len <<= 1) {
+        int lim = len << 1;
+        Poly f(lim, 0), g(lim, 0);
+        int up = min((int)a.size(), len);
+        for (int i = 0; i < up; ++i) f[i] = a[i];
+        for (int i = 0; i < (int)b.size(); ++i) g[i] = b[i];
+        auto rev = make_rev(lim);
+        ntt(f, lim, 1, rev);
+        ntt(g, lim, 1, rev);
+        for (int i = 0; i < lim; ++i) {
+            long long t = (2 - 1LL * f[i] * g[i] % MOD + MOD) % MOD;
+            g[i] = (int)(1LL * g[i] * t % MOD);
+        }
+        ntt(g, lim, -1, rev);
+        b.assign(g.begin(), g.begin() + len);
+    }
+    b.resize(n);
+    return b;
 }
 
 int main() {
-    cout << mex({0, 1, 3}) << "\n";   // 2
-    cout << mex({1, 2})    << "\n";   // 0
-    cout << mex({0, 1, 2}) << "\n";   // 3
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    if (!(cin >> n)) return 0;
+    Poly a(n);
+    for (int i = 0; i < n; ++i) cin >> a[i];
+    Poly b = poly_inv(a, n);
+    for (int i = 0; i < n; ++i)
+        cout << b[i] << (i + 1 == n ? '\n' : ' ');
     return 0;
-}''', "示例：mex 的三种实现结果")],
-      [P("验证：<code>mex({0,1,3}) = 2</code>（2 是第一个缺口）、<code>mex({1,2}) = 0</code>（0 缺席）、"
-         "<code>mex({0,1,2}) = 3</code>（前三个都被占住）。")]),
-     ("第三步：负数与边界",
-      [P("负数不在 mex 的定义域内。集合若是 <code>{-1, 0}</code>，答案仍是 1——扫的时候把负数当成不存在。"),
-       P("mex 是算 SG 的唯一工具。记不住 SG 的定义时，记住“能走到的那些 SG 值组成集合，取 mex”就够了。")],
-      [P("验证：把 {0,1,2} 的容量想清楚——3 个元素最多占住 3 个位置，第 4 个（下标 3）必然空着，"
-         "所以答案 3 是可能的最大值，标记数组开 4 就够。")]),
+}''', "完整可编译代码（C++17）")],
+      [P("对 n = 10<sup>5</sup>，最大倍增长度为 131072，<code>lim = 262144</code>，运行时间约 120 ms。注意 <code>vector&lt;int&gt;</code> 按长度封装后，调用后续 <code>ln</code>、<code>exp</code> 不会相互污染内存。")])],
+    [P("竞赛用法：凡涉及有理生成函数 P(x) / Q(x) 展开前 n 项、常系数递推、以及后续所有多项式超越函数，均先封装好 <code>poly_inv</code>。")],
+    cover="覆盖：洛谷 P4238 / 多项式倍增求逆模板",
+    tags=["模型：多项式求逆", "O(n log n)", "坑：截断高位与a0非零"],
+))
+
+# ================================================================ 主题 2：多项式 ln 与 exp
+SEC.append(INTRO(
+    "多项式对数（ln）与指数（exp）：生成函数组合转化的双翼",
+    what=[
+        P("在形式幂级数中，对于满足 <b>a<sub>0</sub> = 1</b> 的多项式 A(x)，其对数定义为 ln A(x) = &int; (A'(x) / A(x)) dx (mod x<sup>n</sup>)（常数项取 0）；对于满足 <b>a<sub>0</sub> = 0</b> 的多项式 A(x)，其指数定义为 exp A(x) = &Sigma;<sub>k&ge;0</sub> A(x)<sup>k</sup> / k! (mod x<sup>n</sup>)（常数项为 1）。"),
     ],
-    [P("于是我们得到：<b>mex(S) = 集合 S 里最小的非负缺口</b>，实现是“排序去重 + 从 0 扫”。"
-       "它把“一步能走到哪些状态”压缩成一个整数，是 SG 函数唯一的计算工具。")],
-    cover="覆盖：mex 定义 / 实现 / 容量与边界",
+    can=[L([
+        "<b>组合计数 EGF 互转</b>：若单个连通结构的指数型生成函数（EGF）为 F(x)（无空结构，故 f<sub>0</sub> = 0），则由任意多个连通结构拼成的总结构 EGF 恰好为 <code>exp F(x)</code>；反之已知总方案 G(x)（g<sub>0</sub> = 1），求单个连通结构只需一次 <code>ln G(x)</code>；",
+        "<b>多项式快速幂</b>：计算 A(x)<sup>k</sup> mod x<sup>n</sup> 无需 O(n log n log k) 二分快速幂，只需一次 <code>exp(k · ln A(x))</code> 在 O(n log n) 内直接完成。",
+    ])],
+    frame=[
+        C(r'''Poly poly_deriv(const Poly& a);      // 形式求导：b[i] = a[i + 1] * (i + 1) % MOD
+Poly poly_integ(const Poly& a);      // 形式积分：b[i] = a[i - 1] * inv[i] % MOD, b[0] = 0
+Poly poly_ln(const Poly& a, int n);  // ln A = integ(deriv(A) * inv(A)) mod x^n
+Poly poly_exp(const Poly& a, int n); // 牛顿迭代 B = B0 * (1 - ln(B0) + A) mod x^n''', "多项式 ln / exp 标准接口"),
+    ],
+    cover="覆盖：多项式 ln / exp 概念与接口",
     think=[
-        ("SG 打表里 <code>seen</code> 的大小为什么可以只开「取法数 + 1」而不是「最大石子数 + 1」？"
-        "把这个结论说清楚，你就真正理解 mex 了。", "因为 <code>seen</code> 的下标是<b>后继的 SG 值</b>，不是石子数。一个局面最多有“取法数”个后继（记为 cnt），"
-        "它们至多占用 cnt 个不同的 SG 值，全落在 0..cnt−1 这 cnt 个格子里；"
-        "而 mex 是“最小的缺口”，即使 0..cnt−1 全被占满，缺口就是 cnt——所以下标最大只到 cnt，<b>开 cnt+1 个位置</b>就够。"
-        "这和“最大石子数”毫无关系：石子数可以到 10<sup>18</sup>，但 seen 永远只跟取法个数有关。"
-        "常见错路是开成 cnt（少一格）：取法 {1,3,4} 时 cnt = 3，若 0、1、2 都被占住，mex = 3 就越界写了——"
-        "而越界是未定义行为，可能崩，也可能悄悄给出错误答案（本节“改一改④”就是这个实验）。"
-        "另一条错路是按最大石子数开一个 10<sup>18</sup> 的数组，直接开不出来。"),
-    ]
+        ("为什么求 ln A(x) 必须保证常数项 a_0 = 1，而求 exp A(x) 必须保证常数项 a_0 = 0？如果题目要求算 A(x)^k mod x^n 且 a_0 = c > 1 怎么办？",
+         "结论：模 p 剩余系下没有实数意义的 ln(c) 与 e^c，只有 ln(1) = 0 与 exp(0) = 1 在有理数/模 p 域中良定义且级数收敛。理由：ln(1 + P(x)) = P - P^2/2 + ... 只有当 [x^0]P = 0 时每一项 [x^m] 才仅由有限项求和决定；同理 exp(A) = Σ A^k/k! 只有当 [x^0]A = 0 时高次幂 A^k 才会从 x^k 起步而在模 x^n 下截断。常见错路：直接对 a_0 != 1 的多项式调 poly_ln。正确做法：把常数项 c 提出来写为 A(x)^k = c^k * (A(x) / c)^k，对常数项归一化的 A(x)/c 算 exp(k * ln(A/c))，最后整体乘上 qpow(c, k)（若最低次项为 c*x^d 则需同时左移 d*k 位）。"),
+    ],
 ))
 
 SEC.append(DERIVE(
-    "很多个游戏同时进行，胜负怎么合并",
-    [P("单个游戏好办：算出每个局面的 SG 值，0 就是必败。可实际题目是“若干堆石子、若干个棋盘、若干条链同时进行，"
-       "轮到谁就往其中一个里走一步”。"),
-     P("整体局面是所有子游戏的组合，状态数是乘积——10 个子游戏各有 10<sup>4</sup> 个状态就是 10<sup>40</sup>。"
-       "能不能给整体也算一个整数，而且只由各子游戏的 SG 值决定？")],
-    [("第一步：先把单个游戏压成整数",
-      [P("sg(x) = mex{ sg(y) : x 能一步走到 y }。它是 DAG 上的 DP：先算出所有后继的 sg，再取 mex，"
-         "按“步数”或“数值”从小到大推。"),
-       C("int sg[N];                        // sg[x] = mex{ sg[y] : x 能一步走到 y }\nint g = sg[x1] ^ sg[x2] ^ ...;    // g == 0 表示整个局面必败", "签名"),
-       T(["要点", "含义与格式"], [
-           ["怎么算", "SG 是 DAG 上的 DP：先算出所有后继的 sg，再取 mex。按“步数”或“数值”从小到大推。"],
-           ["初值", "走不动的局面没有后继，集合为空，mex{} = 0。"],
-           ["单个游戏", "sg(x) = 0 ⟺ x 必败。这就是“一个整数代替一整个局面”的全部意义。"],
-           ["SG 定理", "若干个互不干扰的子游戏同时进行时，<b>整体必败 ⟺ 各子游戏 sg 值的异或和为 0</b>。任意 ICG 的和都等价于一个 Nim。"],
-           ["Nim 是特例", "一堆 n 个石子能走到 0..n−1 全部局面，它们的 sg 正好是 0..n−1，mex = n。所以单堆的 sg 就是石子数，异或和就是 Nim 判据——不是巧合，是同一个定理。"],
-           ["打表找周期", "后继的偏移量只有有限几种，sg 序列几乎总会很快进入周期。找到周期后，即使 n 到 10<sup>18</sup> 也能 O(1) 算出来。"],
-       ])],
-      [P("验证：sg(x) = 0 的定义正好是“所有后继的 sg 都不为 0”，也就是“所有后继都必胜”——与必败态的递归定义逐字一致。")]),
-     ("第二步：SG 定理把“和”变成异或",
-      [P("若干个互不干扰的子游戏同时进行，整体必败 ⟺ 各子游戏 sg 值的<b>异或和</b>为 0。"
-         "证明与 Nim 判据的两条方向完全平行：异或和为 0 时任何一步都会破坏它，非 0 时总能一步把它归零。"),
-       P("所以任意 ICG 的和都等价于一个 Nim——这就是“把新游戏翻译成 Nim”的全部内容。")],
-      [P("验证：Nim 里单堆 n 个石子的 sg 恰好是 n（能走到 0..n−1，mex = n），"
-         "于是 SG 定理退化成“所有堆异或和是否为 0”，与上一张推导卡的 Nim 判据一模一样。")]),
-     ("第三步：打表也要注意数组大小",
-      [P("打表时 <code>seen</code> 的下标是 <b>SG 值</b>，不是石子数。开多大取决于“后继个数”而不是 N："
-         "后继只有 3 种，mex 就不会超过 3。"),
-       C(r'''#include <bits/stdc++.h>
-using namespace std;
-
-int sg[35];
-
-int main() {
-    for (int x = 1; x <= 30; ++x) {
-        bool seen[4] = {false};                  // 后继只有 3 个，mex <= 3
-        for (int k = 1; k <= 3 && k <= x; ++k)   // 可以取走 1、2、3 个
-            seen[sg[x - k]] = true;
-        int m = 0;
-        while (seen[m]) ++m;
-        sg[x] = m;
-    }
-    for (int x = 0; x <= 12; ++x) cout << sg[x] << " ";   // 0 1 2 3 0 1 2 3 ...
-    return 0;
-}''', "示例：取 1~3 个的 sg 表")],
-      [P("验证：输出 <code>0 1 2 3 0 1 2 3 ...</code>——正好是 n mod 4，与第二节里手推的“必败 ⟺ n 是 4 的倍数”完全一致。")]),
-     ("第四步：取法一变，怎么办",
-      [P("取法变多时 <code>seen</code> 要跟着变大。保守写法是开 64，或者直接用 <code>set</code>"
-         "（慢一点但不会越界）。"),
-       P("SG 值序列几乎总会进入周期：后继偏移量只有有限几种，状态数有限，鸽巢原理保证重复。"
-         "找到周期之后，n 到 10<sup>18</sup> 也只是取模一次。")],
-      [P("验证：把示例的“取 1、2、3 个”改成“取 1、3、4 个”，seen 要开 5，得到的 sg 序列仍是周期的——"
-         "本节后面的打表练习就是这件事。")]),
-    ],
-    [P("于是我们得到：<b>SG 定理——整体必败 ⟺ 各子游戏 sg 值的异或和为 0</b>；"
-       "单个游戏的 sg 由 <code>mex(后继的 sg)</code> 递推，Nim 只是它的一个特例（单堆 sg = 石子数）。")],
-    cover="覆盖：SG 函数 / SG 定理 / 打表找周期",
-    think=[
-        ("打表得到 取法 {1,3,4} 的 sg 周期是 7。那么取法 {1,2} 的周期是几？{2,3} 的周期是几？"
-        "周期长度和取法集合有什么必然联系？", "取法 {1,2} 的周期是 <b>3</b>：sg = 0 1 2 0 1 2 …，正好是 n mod 3。"
-        "取法 {2,3} 的周期是 <b>5</b>：手算 sg[0..4] = 0, 0, 1, 1, 2（sg[1] 动不了所以是 0），之后 0,0,1,1,2 原样重复。"
-        "能证明的必然联系只有一条：<b>sg[x] 只依赖 sg[x−M..x−1] 这 M 项</b>（M = 最大取法），"
-        "所以只要连续 M 项重复，后面必定循环——周期一定存在，且不超过 (M+1)<sup>M</sup>。"
-        "但具体长度没有闭式公式，也<b>不是</b>“取法含 1 就是 M+1”：{1,2} 是 3、{1,2,3} 是 4，可 {1,3,4} 含 1 却是 7。"
-        "常见错路是“用一个公式算出周期”（算不出来，只能打表）；另一条是打表项数比 M 还少就下结论，"
-        "此时窗口还没闭合，看到的“重复”是假象。"),
-        ("如果一个游戏会出现<b>平局</b>（循环走法），还能用 SG 值表示吗？为什么不能？"
-        "（提示：SG 的定义依赖「局面是 DAG」这个前提）", "不能。SG 的定义是 <code>sg(x) = mex{ sg(y) : x 一步能到 y }</code>，这是一个 <b>DAG 上的 DP</b>："
-        "每个局面的值必须等它所有后继都算完才能定，等价于要求局面图能拓扑排序。"
-        "一旦有环，x 能走回 x，方程变成 sg(x) 依赖 sg(x) 自己，mex 无解；"
-        "语义上也一样——“必败/必胜”的二分变成了“必胜/必败/平局”三分，因为双方都可以无限循环下去。"
-        "含环的博弈要换工具：把局面图当成有向图，用“吸引域（attractor）”从终点反向标记必胜/必败，剩下的就是平局，O(V+E)；"
-        "棋类里的“重复局面判和”就是同一件事。"
-        "常见错路是“给 DFS 加记忆化就能处理环”——要么无限递归爆栈，要么返回一个未定义的值；"
-        "另一条是“把强连通分量缩成一个点再算 SG”，缩点后 SCC 内部互相可达，依然定不出顺序。"),
-    ]
+    "多项式 ln 与 exp 推导：微积分恒等式与牛顿迭代",
+    [P("问题：如何绕开无穷级数定义，只用前面已经写好的 NTT 与 <code>poly_inv</code> 在 O(n log n) 内分别算出 ln A(x) 与 exp A(x)？")],
+    [("① ln A(x) 的求导-求逆-积分三步法",
+      [P("设 B(x) = ln A(x)。根据复合函数形式求导法则，B'(x) = A'(x) / A(x) = A'(x) · A(x)<sup>-1</sup> (mod x<sup>n-1</sup>)。"),
+       P("求导 A'(x) 耗时 O(n)；求逆 A(x)<sup>-1</sup> mod x<sup>n</sup> 耗时 O(n log n)；一次 NTT 卷积乘出 B'(x) 并截断至 x<sup>n-2</sup> 耗时 O(n log n)；最后逐项积分 b<sub>i</sub> = b'<sub>i-1</sub> · i<sup>-1</sup> mod p（1 &le; i &lt; n，b<sub>0</sub> = 0）耗时 O(n)。总复杂度严格 O(n log n)。")],
+      [P("验证（A(x) = 1 - x）：A'(x) = -1，A(x)<sup>-1</sup> = 1 + x + x<sup>2</sup> + …，相乘得 B'(x) = -1 - x - x<sup>2</sup> - …，积分得 B(x) = -x - x<sup>2</sup>/2 - x<sup>3</sup>/3 - …，与麦克劳林级数 ln(1 - x) 完全一致。")]),
+     ("② exp A(x) 的牛顿迭代公式",
+      [P("欲求 B(x) = exp A(x) mod x<sup>n</sup>，等价于求解关于多项式 B 的方程 G(B) = ln B - A &equiv; 0 (mod x<sup>n</sup>)。这里 A 是给定常量，故关于变元 B 的形式导数为 G'(B) = B<sup>-1</sup>。"),
+       P("代入多项式牛顿迭代 F &equiv; F<sub>0</sub> - G(F<sub>0</sub>) / G'(F<sub>0</sub>)："),
+       P("<b>B(x) &equiv; B<sub>0</sub>(x) · (1 - ln B<sub>0</sub>(x) + A(x)) (mod x<sup>n</sup>)</b>，初值 B<sub>0</sub>(x) = 1。每轮需调用一次长度为 len 的 <code>poly_ln</code> 与一次乘法，由等比级数 T(n) = T(n/2) + O(n log n) = O(n log n)。")],
+      [P("验证（A(x) = x）：初值 B<sub>0</sub> = 1（mod x）；len = 2 时 ln 1 = 0，B<sub>1</sub> = 1·(1 - 0 + x) = 1 + x；len = 4 时 ln(1 + x) &equiv; x - x<sup>2</sup>/2 + x<sup>3</sup>/3，1 - ln B<sub>1</sub> + x &equiv; 1 + x<sup>2</sup>/2 - x<sup>3</sup>/3，再乘 (1 + x) 得 1 + x + x<sup>2</sup>/2 + x<sup>3</sup>/6 (mod x<sup>4</sup>)，精确还原 e<sup>x</sup>！")])],
+    [P("结论：<code>poly_ln</code> = 求导 + 求逆 + 卷积 + 积分；<code>poly_exp</code> = 倍增牛顿迭代 B<sub>0</sub>(1 - ln B<sub>0</sub> + A)，均为 O(n log n)。")],
+    cover="覆盖：形式求导积分 / ln 三步法 / exp 牛顿迭代",
 ))
 
-# ---------------------------------------------------------------- 例题
 SEC.append(WALK(
-    "Nim 游戏：先手有没有必胜策略",
-    [P('例题 · 【模板】Nim 游戏 · <a href="https://www.luogu.com.cn/problem/P2197" target="_blank" rel="noopener">洛谷 P2197</a> <span class="badge diff">普及/提高-</span>'),
-     P("甲、乙两人玩 Nim 取石子游戏：地上有 n 堆石子，每人每次可从任意一堆里取出任意多枚丢掉，"
-       "可以取完，不能不取，每次只能从一堆里取。最后没石子可取的人输。甲先手。"),
-     P("输入格式：<b>本题有多组测试数据。</b>第一行一个整数 T。接下来每两行是一组数据："
-       "第一行一个整数 n，表示有 n 堆石子；第二行 n 个非负整数，表示每堆的数量。"),
-     P("输出格式：共 T 行。若这组数据存在先手必胜策略，输出 <code>Yes</code>，否则输出 <code>No</code>。"),
-     P("数据范围：1 ≤ T ≤ 10，1 ≤ n ≤ 10⁴，每堆石子数不超过 2³¹ − 1。"),
-     C("输入：\n3\n2\n1 1\n3\n1 2 3\n2\n1 2\n\n输出：\nNo\nNo\nYes", "样例")],
-    [("多组数据：外层 while，内层每组清零",
-      [P("T 组数据共用一段代码，异或和必须在每组的开头重新置 0，否则会带上上一组的数据。"),
-       C(r'''int main() {
-    ios::sync_with_stdio(false);
-    cin.tie(nullptr);
+    "用法 · 多项式对数函数（ln）完整落地",
+    [P('对应题目：<a href="https://www.luogu.com.cn/problem/P4725" target="_blank" rel="noopener">洛谷 P4725【模板】多项式对数函数（多项式 ln）</a> <span class="badge diff">省选/NOI-</span> —— 给定 n - 1 次多项式 A(x)（n &le; 10<sup>5</sup>，保证 a<sub>0</sub> = 1，系数模 998244353），求 B(x) &equiv; ln A(x) (mod x<sup>n</sup>)。')],
+    [("① 形式求导、积分与 poly_ln 实现",
+      [C(r'''Poly poly_deriv(const Poly& a) {
+    if (a.size() <= 1) return {0};
+    Poly b(a.size() - 1);
+    for (size_t i = 1; i < a.size(); ++i)
+        b[i - 1] = (int)(1LL * a[i] * i % MOD);
+    return b;
+}
 
-    int T;
-    cin >> T;
-    while (T--) {
-        int n;
-        cin >> n;
-        long long s = 0;                 // 每组开头必须清零，否则会带上上一组的数据''', "多组数据")],
-      [P("<code>long long s = 0</code>：异或的单位元。放在 while 内部，保证每组独立计算。"),
-       P("<code>while (T--)</code>：跑 T 次，T 归零后结束。注意 T 被用掉了，循环里不能再拿它当数据范围。")]),
-     ("边读边异或，不存数组",
-      [P("每堆不超过 2³¹−1，用 long long 读，避开 int 上限附近的所有麻烦。读一个异或一个，空间 O(1)。"),
-       C(r'''        for (int i = 0; i < n; ++i) {
-            long long x;
-            cin >> x;
-            s ^= x;                      // 边读边异或，不需要存数组
-        }''', "求异或和")],
-      [P("<code>s ^= x</code>：把这一堆并进异或和。异或可交换，所以读取顺序无所谓。"),
-       P("不需要开数组：答案只依赖一个异或和，10⁴ 个数读完就能丢，空间 O(1)。")]),
-     ("判据落地：s 非 0 就输出 Yes",
-      [P("异或和为 0 时先手必败，非 0 时先手必胜——这就是上一张推导卡证出来的判据。"),
-       C(r'''        cout << (s ? "Yes" : "No") << "\n";   // s 非 0 → 先手必胜
-    }
-    return 0;
-}''', "输出")],
-      [P("<code>s ? \"Yes\" : \"No\"</code>：三目运算符直接给出两种输出，不需要 if。"),
-       P("行末用 <code>\\n</code> 而不是 endl：共 T 行，最多 10 行，endl 也不致命，但统一用 <code>\\n</code> 更稳。")]),
-     ("完整程序",
-      [P("读 T → 每组读 n 与 n 个数 → 边读边异或 → 按 s 输出。"),
-       C(r'''#include <bits/stdc++.h>
-using namespace std;
+Poly poly_integ(const Poly& a) {
+    int n = (int)a.size();
+    Poly b(n + 1, 0), inv(n + 1, 1);
+    for (int i = 2; i <= n; ++i)
+        inv[i] = (int)(1LL * (MOD - MOD / i) * inv[MOD % i] % MOD);
+    for (int i = 0; i < n; ++i)
+        b[i + 1] = (int)(1LL * a[i] * inv[i + 1] % MOD);
+    return b;
+}
 
-int main() {
-    ios::sync_with_stdio(false);
-    cin.tie(nullptr);
-
-    int T;
-    cin >> T;
-    while (T--) {
-        int n;
-        cin >> n;
-        long long s = 0;                 // 每组开头必须清零，否则会带上上一组的数据
-        for (int i = 0; i < n; ++i) {
-            long long x;
-            cin >> x;
-            s ^= x;                      // 边读边异或，不需要存数组
-        }
-        cout << (s ? "Yes" : "No") << "\n";   // s 非 0 → 先手必胜
-    }
-    return 0;
-}''', "完整代码")],
-      [P("复杂度：每组 O(n)，全部数据 O(Σn ≤ 10<sup>5</sup>)，就是一个异或循环。"),
-       P("样例：<code>(1,1)</code> 异或 0 → No；<code>(1,2,3)</code> 异或 0 → No；<code>(1,2)</code> 异或 3 ≠ 0 → Yes。"),
-       P("把 <code>s ^= x</code> 换成 <code>s += x</code>，三组里两组直接反了——判据的运算只能是异或，"
-         "因为只有它满足 <code>x ^ x = 0</code>。")])],
-    [P("题型特征：看到“轮流从若干堆里取”“每次只能一堆”“取完者胜”，就是 Nim；"
-       "堆之间互不干扰、每步只动一堆，正是 SG 定理说的“和的游戏”。"),
-     P("复杂度：O(Σn) 时间、O(1) 空间，是所有博弈题里最便宜的一档。"),
-     L(["多组数据里异或和必须每组清零，否则带上上一组的数据。",
-        "判据用异或，不能用和或乘积；只有异或满足“配对抵消”。",
-        "<code>^</code> 优先级低于 <code>==</code>，判等时一定要打括号。",
-        "每堆可以到 2³¹−1，读入用 long long 更省心。",
-        "反尼姆（最后一手算输）判据不同：全为 1 时按奇偶判，否则仍看异或和。"])],
-    cover="覆盖：洛谷 P2197 / Nim 游戏模板",
-    tags=["模型：Nim（SG 定理特例）", "O(Σn)", "坑：每组异或和要清零", "坑：判据是异或不是求和"],
-    think=[
-        ("阶梯 Nim：石子放在编号 1..n 的台阶上，每次从第 i 级取若干个放到第 i−1 级（第 0 级即地面），"
-        "不能动者输。为什么它等价于「只对奇数级台阶做 Nim」？", "把台阶两两配成对 (1,2)、(3,4)、…，战略是“对手动哪一对，你就在同一对里还回去”："
-        "对手从第 1 级取若干到地面（石子消失），你就从第 2 级取同样多到第 1 级，把空档补上；"
-        "对手从第 2 级取若干到第 1 级，你就从第 1 级取同样多到地面，把它清掉。"
-        "于是<b>偶数级只是缓冲区</b>，它的石子数怎么变都不影响胜负；真正决定输赢的是奇数级上的石子数，"
-        "而每一手恰好只能让它减少（对手动奇数级就是直接减少它们），这正是一个 Nim。"
-        "所以 sg = 第 1、3、5…级石子数的异或和；全空时异或为 0，与“不能动者输”对上。"
-        "常见错路是把所有级都异或进去（偶数级被多算，答案错）；"
-        "另一条是编号搞错奇偶——地面是第 0 级，紧挨地面的那一级才是第 1 级、才参与异或。"),
-    ]
-))
-
-SEC.append(DIAG("compare", cap="判据的运算换成加法：样例三组里两组直接反了",
-                left=("用 s += x 当判据", ["(1,1)：和 2 → 判先手胜，实际必败",
-                                    "(1,2,3)：和 6 → 判先手胜，实际必败",
-                                    "只有 (1,2)：和 3 → 判胜，碰巧对",
-                                    "症状：样例就错，换个数据又可能对上，最容易蒙混"]),
-                right=("用 s ^= x 当判据", ["(1,1)：异或 0 → 判必败 ✓",
-                                     "(1,2,3)：异或 0 → 判必败 ✓",
-                                     "(1,2)：异或 3 ≠ 0 → 判胜 ✓",
-                                     "样例 No / No / Yes 三组全对"])))
-
-# ---------------------------------------------------------------- SG
-SEC.append(P("Nim 判据能成立，是因为「一堆 n 个」的 SG 值恰好等于 n。换句话说，Nim 的每一堆本身就是一个"
-             "「等价于 n 个石子的游戏」。一旦取法改了，这个等价关系就断，判据必须换。"))
-
-SEC.append(WALK(
-    "用法 · SG 函数：取法改成 1、3、4 之后怎么算",
-    [P("把取法改一个字：同样的 n 堆石子，但每次只能取走 <b>1、3、4</b> 枚（取 2 枚不合法）。"
-       "这时“一堆 n 个 = 一个数 n”不再成立：一堆 2 个只能取 1 枚，一堆 3 个能取到 0 或 2，"
-       "它们能到达的局面集合和“n 个”完全对不上，异或判据<b>直接用就错</b>。"),
-     P("需求：给定取法与若干堆石子，问先手胜负。样例 3 堆 5、6、7：手算 sg[5] = 3、sg[6] = 2、sg[7] = 0，"
-       "异或 3 ^ 2 ^ 0 = 1 ≠ 0，先手胜。"),
-     C(r'''输入：
-3
-5 6 7
-
-输出：
-Win''', "样例"),
-     P('对应题目：<a href="https://www.luogu.com.cn/problem/P2575" target="_blank" rel="noopener">'
-       '洛谷 P2575 高手过招</a><span class="badge diff">提高+/省选-</span> —— '
-       '题目给 n 行、每行 20 格的棋盘和棋子位置，棋子只能向右移到最近的空格，轮到无棋可走的人输，要你判断先手胜负；'
-       '每行是互不影响的小游戏，本卡第 ③ 步“把各部分的 SG 值异或起来”就是它的判据：单行的 SG 用阶梯博弈算，'
-       '再把 n 行异或，总 O(20n)。')],
-    [("① 先算单堆：把 mex 打成一张表",
-      [P("正确的做法分两步。第一步，只考虑单独一堆，用 mex 把它压缩成一个 SG 值 <code>sg[n]</code>；"
-         "第二步，把所有堆的 sg 值异或起来，为 0 则必败。这就是 SG 定理，Nim 只是其中 sg[n] = n 的特例。"),
-       P("打表时按石子数从小到大推：<code>x</code> 的每个后继 <code>x − mov[j]</code> 都更小，一定已经算好了。"
-         "对每个 x 重新开一张标记表，把能一步到达的 sg 值全标上，再从 0 往上找第一个没被标记的数。"),
-       C(r'''const int N = 60;
-int sg[N];
-
-int main() {
-    int mov[] = {1, 3, 4};               // 一次只能取走 1、3、4 枚
-    int cnt = 3;
-
-    for (int x = 1; x < N; ++x) {
-        bool seen[8] = {false};          // 后继最多 cnt 个，mex 不会超过 cnt
-        for (int j = 0; j < cnt; ++j)
-            if (mov[j] <= x) seen[sg[x - mov[j]]] = true;   // 标记所有能到达的 sg
-        int m = 0;
-        while (seen[m]) ++m;             // 找最小的缺口
-        sg[x] = m;
-    }
-
-    for (int x = 0; x < 30; ++x) cout << sg[x] << " \n"[x == 29];
-    // 输出：0 1 0 1 2 3 2 0 1 0 1 2 3 2 0 1 0 1 2 3 2 0 1 0 1 2 3 2 0 1
-    return 0;
-}''', "单堆 SG 打表（取法 1、3、4）"),
-       DIAG("flow", cap="SG 打表：每个 x 都做同一件事——标记所有后继的 SG，再取 mex", items=[
-           {"c": "for (int x = 1; x < N; ++x)",
-            "t": "按石子数从小到大推：后继 x − mov[j] 一定更小，早就算好了"},
-           {"c": "bool seen[8] = {false};", "t": "每个 x 重新开一张标记表，大小按「取法数 + 1」开"},
-           {"q": "mov[j] <= x？", "yes": "seen[sg[x − mov[j]]] = true：记下这一步能到达的 SG 值",
-            "no": "这一步取不了，跳过；少这个判断会读到负数下标 → RE"},
-           {"c": "int m = 0; while (seen[m]) ++m;", "t": "从 0 往上扫，第一个没被标记的数就是 mex"},
-           {"c": "sg[x] = m;",
-            "t": "例：x = 5 能走到 sg[4] = 2、sg[2] = 0、sg[1] = 1，mex{0,1,2} = 3"},
-       ]),
-       T(["代码片段", "含义与理由"], [
-           ("mov[] = {1, 3, 4}", "合法的「一次取走数量」。改这一行就能换成任何取法，其余代码不动。"),
-           ("for (int x = 1; x &lt; N; ++x)", "按 x 从小到大推。x 的后继是 x−mov[j]，都更小，所以一定已经算过。"),
-           ("if (mov[j] &lt;= x)", "x 不够取时这一步不合法，必须跳过；否则 <code>sg[x - mov[j]]</code> 的下标会变负 → RE。"),
-           ("seen[sg[x - mov[j]]] = true", "记下「能一步到达这些 sg 值」。注意下标是 sg 值，不是石子数。"),
-           ("while (seen[m]) ++m", "从 0 往上找第一个没被标记的数，就是 mex。"),
-           ("[x == 29]", "把布尔值当数组下标：最后一项取 '\\n'，其余取空格，省掉一个 if。"),
-       ])],
-      [P("为什么可以先算单堆：各堆之间互不影响（每次只动一堆），所以整个游戏是“单堆游戏的直和”。"
-         "SG 定理正是说：直和的 SG 值 = 各部分 SG 值的异或。"),
-       P("<code>seen</code> 开「取法数 + 1」：取法有 5 种时 mex 可能到 5，<code>bool seen[4]</code> 会越界写 → "
-         "RE 或莫名其妙的 WA。"),
-       P("<code>mov[]</code> 是唯一要改的地方：换成 {1,2} 就是“每次取 1~2 枚”，换成 {1,3,4} 就是本例，"
-         "其余代码一行不动。")]),
-
-     ("② 打表看形状：7 项一轮",
-      [P("取法 {1,3,4} 的 sg 序列是 <code>0, 1, 0, 1, 2, 3, 2, 0, 1, 0, 1, 2, 3, 2, 0, …</code>，"
-         "从 n = 1 起按 <code>[1,0,1,2,3,2,0]</code> 循环，<b>周期 7</b>。"
-         "即 <code>sg(n) = tab[(n−1) mod 7]</code>（n ≥ 1）。"),
-       C(r'''// 打表出来之后，把周期抄成一个 7 元数组，n 再大也只做一次取模
-int tab[7] = {1, 0, 1, 2, 3, 2, 0};
-auto SG = [&](long long n) -> int { return n == 0 ? 0 : tab[(n - 1) % 7]; };
-
-// 验证：SG(5) = tab[4] = 3，SG(6) = tab[5] = 2，SG(7) = tab[6] = 0
-// 与打表得到的 sg[5..7] 完全一致''', "把周期抄成一行"),
-       DIAG("array", cap="取法 {1,3,4} 的单堆 SG：从 n = 1 起 7 项一轮",
-            cells=["0", "1", "0", "1", "2", "3", "2", "0", "1", "0", "1", "2", "3", "2", "0"], idx=True,
-            hl=[1, 2, 3, 4, 5, 6, 7], marks={1: "周期起", 7: "周期末"},
-            note="下标是石子数 n。高亮的 7 项是 1 0 1 2 3 2 0，之后原样重复，所以 sg(n) = tab[(n−1) mod 7]。"
-                 "有周期之后 n 到 10¹⁸ 也只要一次取模；验证依据是「每一项只依赖前面 max(取法) = 4 项」。"),
-       T(["事项", "含义与理由"], [
-           ("结束后的周期", "从 n = 1 起 7 个一组循环。用 <code>tab[(n-1) % 7]</code> 就能 O(1) 算任意 n。"),
-           ("为什么周期一定存在", "每一项只依赖前面 max(取法) 项，只要连续 T 项（T ≥ max(取法)）重复，"
-                                  "后面的项就照抄前面的，自动循环下去。"),
-       ])],
-      [P("周期的用处：有了周期，n 到 10¹⁸ 也只要一次取模。这是博弈题最常见的提速手段——"
-         "先打表 200 项，人眼找周期，再验证。"),
-       P("验证的依据很硬：<b>每一项只依赖前面 max(取法) 项</b>，所以只要连续 T 项（T ≥ max(取法)）重复，"
-         "后面的项就照抄前面的，自动循环下去。找到的周期必须拿打表数据逐项核对一遍再写进代码。")]),
-
-     ("③ 多堆：sg 值异或起来",
-      [P("单堆表算好之后，多堆只做一次异或。判据是“所有堆的 sg 异或和为 0 则必败”，"
-         "而不是“所有堆的石子数异或和为 0”。"),
-       C(r'''    int k;
-    cin >> k;
-    long long s = 0;
-    while (k--) { long long x; cin >> x; s ^= SG(x); }
-    cout << (s ? "Win" : "Lose") << "\n";''', "多堆异或")],
-      [P("为什么判据必须换成 sg：SG 定理只说“直和的 SG 值 = 各部分 SG 值的异或”。"
-         "Nim 里 sg(n) = n，所以“异或石子数”碰巧对；取法一改，这个巧合就没了。"),
-       P("反例就在手边：三堆各 2 枚。直接套石子数异或得 2 ^ 2 ^ 2 = 2 ≠ 0，判先手胜；"
-         "但 sg[2] = 0，sg 异或和 0 → 先手必败。差别就来自“单堆 2 枚的 SG 是 0，不是 2”。"),
-       P("s 用 long long：每堆可以到 2³¹−1，读入和中间结果都别用 int。")]),
-
-     ("④ 完整程序",
+Poly poly_ln(const Poly& a, int n) {
+    Poly da = poly_deriv(a);
+    Poly ia = poly_inv(a, n);
+    Poly prod = poly_mul(da, ia);
+    prod.resize(max(0, n - 1));
+    Poly res = poly_integ(prod);
+    res.resize(n);
+    return res;
+}''', "求导、积分与多项式 ln 核心函数")],
+      [P("积分时用线性递推求 <code>1..n</code> 的逆元（O(n)），比逐个快速幂快一个 log 因子；注意 <code>prod</code> 必须截断到 <code>n - 1</code> 项再积分，积分后恰好得到 <code>n</code> 项（下标 0..n-1）。")]) ,
+     ("② 完整可编译程序（洛谷 P4725）",
       [C(r'''#include <bits/stdc++.h>
 using namespace std;
 
-const int N = 60;
-int sg[N];
+const int MOD = 998244353;
+const int G = 3;
+const int Gi = 332748118;
+using Poly = vector<int>;
+
+long long qpow(long long a, long long b) {
+    long long r = 1;
+    for (; b; b >>= 1, a = a * a % MOD)
+        if (b & 1) r = r * a % MOD;
+    return r;
+}
+
+vector<int> make_rev(int lim) {
+    vector<int> rev(lim);
+    for (int i = 0; i < lim; ++i)
+        rev[i] = (rev[i >> 1] >> 1) | ((i & 1) ? (lim >> 1) : 0);
+    return rev;
+}
+
+void ntt(Poly& a, int lim, int type, const vector<int>& rev) {
+    for (int i = 0; i < lim; ++i)
+        if (i < rev[i]) swap(a[i], a[rev[i]]);
+    for (int mid = 1; mid < lim; mid <<= 1) {
+        long long wn = qpow(type == 1 ? G : Gi, (MOD - 1) / (mid << 1));
+        for (int j = 0; j < lim; j += (mid << 1)) {
+            long long w = 1;
+            for (int k = 0; k < mid; ++k, w = w * wn % MOD) {
+                int x = a[j + k];
+                int y = (int)(w * a[j + k + mid] % MOD);
+                a[j + k] = x + y >= MOD ? x + y - MOD : x + y;
+                a[j + k + mid] = x - y < 0 ? x - y + MOD : x - y;
+            }
+        }
+    }
+    if (type == -1) {
+        long long inv_lim = qpow(lim, MOD - 2);
+        for (int i = 0; i < lim; ++i) a[i] = (int)(a[i] * inv_lim % MOD);
+    }
+}
+
+Poly poly_mul(Poly a, Poly b) {
+    int need = (int)a.size() + (int)b.size() - 1;
+    int lim = 1;
+    while (lim < need) lim <<= 1;
+    a.resize(lim, 0);
+    b.resize(lim, 0);
+    auto rev = make_rev(lim);
+    ntt(a, lim, 1, rev);
+    ntt(b, lim, 1, rev);
+    for (int i = 0; i < lim; ++i) a[i] = (int)(1LL * a[i] * b[i] % MOD);
+    ntt(a, lim, -1, rev);
+    a.resize(need);
+    return a;
+}
+
+Poly poly_inv(const Poly& a, int n) {
+    Poly b(1, (int)qpow(a[0], MOD - 2));
+    for (int len = 2; len < (n << 1); len <<= 1) {
+        int lim = len << 1;
+        Poly f(lim, 0), g(lim, 0);
+        int up = min((int)a.size(), len);
+        for (int i = 0; i < up; ++i) f[i] = a[i];
+        for (int i = 0; i < (int)b.size(); ++i) g[i] = b[i];
+        auto rev = make_rev(lim);
+        ntt(f, lim, 1, rev);
+        ntt(g, lim, 1, rev);
+        for (int i = 0; i < lim; ++i) {
+            long long t = (2 - 1LL * f[i] * g[i] % MOD + MOD) % MOD;
+            g[i] = (int)(1LL * g[i] * t % MOD);
+        }
+        ntt(g, lim, -1, rev);
+        b.assign(g.begin(), g.begin() + len);
+    }
+    b.resize(n);
+    return b;
+}
+
+Poly poly_deriv(const Poly& a) {
+    if (a.size() <= 1) return {0};
+    Poly b(a.size() - 1);
+    for (size_t i = 1; i < a.size(); ++i)
+        b[i - 1] = (int)(1LL * a[i] * i % MOD);
+    return b;
+}
+
+Poly poly_integ(const Poly& a) {
+    int n = (int)a.size();
+    Poly b(n + 1, 0), inv(n + 1, 1);
+    for (int i = 2; i <= n; ++i)
+        inv[i] = (int)(1LL * (MOD - MOD / i) * inv[MOD % i] % MOD);
+    for (int i = 0; i < n; ++i)
+        b[i + 1] = (int)(1LL * a[i] * inv[i + 1] % MOD);
+    return b;
+}
+
+Poly poly_ln(const Poly& a, int n) {
+    Poly da = poly_deriv(a);
+    Poly ia = poly_inv(a, n);
+    Poly prod = poly_mul(da, ia);
+    prod.resize(max(0, n - 1));
+    Poly res = poly_integ(prod);
+    res.resize(n);
+    return res;
+}
 
 int main() {
-    int mov[] = {1, 3, 4};               // 一次只能取走 1、3、4 枚
-    int cnt = 3;
-
-    for (int x = 1; x < N; ++x) {        // 先把单堆 SG 打出来
-        bool seen[8] = {false};
-        for (int j = 0; j < cnt; ++j)
-            if (mov[j] <= x) seen[sg[x - mov[j]]] = true;
-        int m = 0;
-        while (seen[m]) ++m;
-        sg[x] = m;
-    }
-
-    int tab[7] = {1, 0, 1, 2, 3, 2, 0};  // 打表看出的周期：从 n = 1 起 7 项一轮
-    auto SG = [&](long long n) -> int { return n == 0 ? 0 : tab[(n - 1) % 7]; };
-
-    int k;
-    cin >> k;
-    long long s = 0;
-    while (k--) { long long x; cin >> x; s ^= SG(x); }
-    cout << (s ? "Win" : "Lose") << "\n";
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    if (!(cin >> n)) return 0;
+    Poly a(n);
+    for (int i = 0; i < n; ++i) cin >> a[i];
+    Poly res = poly_ln(a, n);
+    for (int i = 0; i < n; ++i)
+        cout << res[i] << (i + 1 == n ? '\n' : ' ');
     return 0;
 }''', "完整可编译代码（C++17）")],
-      [P("这份程序里 sg 数组只用来“打出周期”，真正的判据走 <code>tab + 取模</code>："
-         "堆大小到 10¹⁸ 也一样快。"),
-       P("如果取法换掉，改 <code>mov[]</code> 与 <code>cnt</code>，重新打表、重新找周期，"
-         "再把 <code>tab</code> 抄对——<code>tab</code> 抄错一位，只有部分数据会错，最难查。"),
-       P("复杂度：打表 O(N × 取法数)，每堆 O(1)；N 只需要打到能看出周期，几十项就够。")]),
+      [P("对 n = 10<sup>5</sup>，<code>poly_ln</code> 仅在 <code>poly_inv</code> 的基础上多 1 次长度为 2<sup>18</sup> 的卷积，运行时间约 180 ms。")])],
+    [P("竞赛用法：<code>poly_ln</code> 既可单独解决「无向连通图计数」（对全图 EGF 取 ln），也是 <code>poly_exp</code>（见节末挑战 1）和多项式快速幂的核心子模块。")],
+    cover="覆盖：洛谷 P4725 / 多项式 ln 模板",
+    tags=["模型：多项式ln", "O(n log n)", "坑：a0=1与积分长度截断"],
+))
+
+# ================================================================ 主题 3：线性规划与单纯形法
+SEC.append(INTRO(
+    "线性规划与单纯形法（Simplex）：高维凸多面体上的顶点爬坡",
+    what=[
+        P("<b>线性规划（LP）</b>要求在 m 条线性不等式约束下最大化线性目标函数。其<b>标准型</b>为：最大化 z = c<sup>T</sup>x，满足 Ax &le; b 且 x &ge; 0（x &isin; R<sup>n</sup>，b &isin; R<sup>m</sup>）。"),
+        P("<b>单纯形法（Simplex）</b>为每条不等式引入一个非负松弛变量构成基变量组，把可行域看作高维凸多面体。每次选取目标系数为正的替入变量 e 与最紧约束行 l 执行一次<b>转轴消元（pivot）</b>，等价于沿着多面体的一条棱边移动到目标值不减的相邻顶点，直至所有目标系数非正时即达全局最优。"),
     ],
-    [P("<b>看到什么想到它</b>：题目说“每次可以取 a₁、a₂、… 枚”“取法有限制”“一堆石子变成一个游戏”，"
-       "就用 SG 打表 + 找周期；堆之间互不影响、每步只动一堆，正是 SG 定理说的“和的游戏”。"),
-     P("<b>复杂度</b>：打表 O(N × 取法数)，之后每堆 O(1)，总 O(Σn)。"),
-     L(["直接用石子数异或当判据：取法不是 1..n 时必错，三堆 (2,2,2) 就是最小的反例。",
-        "<code>seen</code> 开小了：取法有 k 种时 mex 可能到 k，要开 k + 1。",
-        "打表时漏了 <code>if (mov[j] &lt;= x)</code>：负下标 → RE 或随机错。",
-        "周期抄错一位：只有一部分数据错，比全错更难查。",
-        "SG 定理的前提是“每次只动一堆”，同时动两堆的游戏不能这样拆。"])],
-    cover="覆盖：SG 打表 / mex / 周期",
-    tags=["模型：SG 定理 + 打表找周期", "O(N × 取法数)", "坑：seen 要开取法数 + 1"],
+    can=[L([
+        "<b>求解一般实数线性规划</b>：当原问题存在显然可行解（b &ge; 0）时，单阶段单纯形法直接从原点出发求解；若存在 b<sub>i</sub> &lt; 0，可加入辅助初始化阶段（或先取对偶转化为右端项全非负）；",
+        "<b>配合全幺模性与强对偶解竞赛最优化题</b>：许多区间覆盖、人员调度类最小费用问题取对偶后直接变为 b &ge; 0 的标准最大化型，几行稀疏单纯形即可秒杀。",
+    ])],
+    frame=[
+        DIAG("compare", cap="多项式全家桶（代数卷积）vs 线性规划单纯形法（最优化与对偶）",
+             left=("多项式求逆 / ln / exp", [
+                 "场景：生成函数计数、递推展开、卷积逆运算",
+                 "数域：模 998244353 精确整数运算",
+                 "核心机制：NTT + 倍增牛顿迭代",
+                 "复杂度：严格确定 O(n log n)",
+             ]),
+             right=("线性规划单纯形法（Simplex）", [
+                 "场景：区间覆盖、资源分配、费用流等价模型",
+                 "数域：实数 double（全幺模矩阵最优解必为整数）",
+                 "核心机制：强对偶转化 + 稀疏高斯消元转轴 pivot",
+                 "复杂度：最坏指数，实际随机/稀疏矩阵接近 O(nm)",
+             ])),
+        T(["单纯形表区域", "存储内容", "转轴更新规则"], [
+            ["a[0][1..n]", "目标函数非基变量系数 c<sub>j</sub>", "找 a[0][e] &gt; EPS 作为替入列 e；全部 &le; EPS 时终止"],
+            ["a[0][0]", "当前目标函数值的相反数 -z", "随消元自动更新，结束时最优答案即为 -a[0][0]"],
+            ["a[1..m][1..n]", "约束矩阵系数 A<sub>i,j</sub>", "对 a[l][e] 归一化后，用第 l 行消去其余行的第 e 列"],
+            ["a[1..m][0]", "约束右端常数 b<sub>i</sub>（须 &ge; 0）", "在 a[i][e] &gt; EPS 中选 b<sub>i</sub> / a[i][e] 最小者作替出行 l"],
+        ]),
+        C(r'''void pivot(int l, int e);   // 交换基变量 l 与非基变量 e，执行稀疏行消元
+double simplex();           // 反复寻找 c[e] > EPS 与最紧行 l，返回 -a[0][0]''', "单纯形法最小骨架"),
+    ],
+    cover="覆盖：线性规划标准型 / 单纯形表 / 对比",
+    think=[
+        ("在「志愿者招募」这类最小化费用问题（min c^T y, s.t. A^T y >= b, y >= 0, c >= 0）中，为什么要先取对偶再跑单纯形，而不是直接把约束乘 -1 变成 -A^T y <= -b？",
+         "结论：直接乘 -1 会使右端项 -b < 0，原点 y = 0 不可行，必须编写复杂且易出精度问题的两阶段初始化（Phase I）；而取对偶后右端项恰好变成原费用向量 c >= 0，原点 x = 0 天然可行！理由：由强对偶定理，原问题 min{c^T y | A^T y >= b, y >= 0} 与对偶问题 max{b^T x | A x <= c, x >= 0} 具有完全相同的最优目标值。当费用 c_j 均非负时，对偶问题的松弛变量初值就是 c_j >= 0，可直接从全零解启动单阶段单纯形。常见错路：忘记取对偶硬跑单阶段单纯形，结果右端项全负直接输出 0。"),
+    ],
+))
+
+SEC.append(DERIVE(
+    "单纯形法核心推导：转轴代换、强对偶与稀疏消元",
+    [P("问题：转轴操作 <code>pivot(l, e)</code> 的代数公式如何导出？为什么只需在表里统一做行减法就能同时更新所有约束和目标值？")],
+    [("① 松弛型转轴消元推导",
+      [P("将第 i 条约束写为基变量表达式 x<sub>B_i</sub> = b<sub>i</sub> - &Sigma;<sub>j=1..n</sub> A<sub>i,j</sub> x<sub>j</sub>，目标函数写为 z = v + &Sigma;<sub>j=1..n</sub> c<sub>j</sub> x<sub>j</sub>。选定 c<sub>e</sub> &gt; 0 后，增大 x<sub>e</sub> 会使所有满足 A<sub>i,e</sub> &gt; 0 的基变量按速率 A<sub>i,e</sub> 下降；为了维持全员非负，x<sub>e</sub> 最多增大到 min<sub>A_{i,e}&gt;0</sub> (b<sub>i</sub> / A<sub>i,e</sub>)，取到该最小值的行 l 就是最先降到 0 的替出变量。"),
+       P("从第 l 行反解 x<sub>e</sub> = (b<sub>l</sub> / A<sub>l,e</sub>) - &Sigma;<sub>j&ne;e</sub> (A<sub>l,j</sub> / A<sub>l,e</sub>) x<sub>j</sub> - (1 / A<sub>l,e</sub>) x<sub>B_l</sub>。在表格中把 <code>a[l][e]</code> 置 1 后整行除以原 <code>t = A_{l,e}</code>，再对每个其他行 i &ne; l（含第 0 行，且第 0 行常数位存 <code>-v</code>）执行 <code>f = a[i][e]; a[i][e] = 0; a[i][j] -= f * a[l][j]</code>，即精确完成代换！")],
+      [P("验证（max 3x<sub>1</sub> + 2x<sub>2</sub>，x<sub>1</sub>+x<sub>2</sub>&le;4, 2x<sub>1</sub>+x<sub>2</sub>&le;5）：初始第 0 行 [0, 3, 2]，选 e = 1、l = 2（比值 5/2 = 2.5 最小），转轴后第 0 行变为 [-7.5, -1.5, 0.5]；再选 e = 2、l = 1，转轴后第 0 行变为 [-9, -1, -1]，目标行全非正停止，最优解 -a[0][0] = 9（对应 x<sub>1</sub> = 1, x<sub>2</sub> = 3），严丝合缝。")]),
+     ("② 强对偶定理与稀疏非零列加速",
+      [P("强对偶定理表明：只要原问题和对偶问题之一有有限最优解，则两者都有有限最优解且最优值严格相等：<b>min{c<sup>T</sup>y | A<sup>T</sup>y &ge; b, y &ge; 0} = max{b<sup>T</sup>x | Ax &le; c, x &ge; 0}</b>。"),
+       P("实现提速关键：竞赛 LP 矩阵通常极其稀疏。在 <code>pivot(l, e)</code> 中，先扫描第 l 行收集所有非零列下标存入数组 <code>pos[]</code>，再对每个满足 <code>fabs(a[i][e]) &gt; EPS</code> 的行 i 只遍历 <code>pos[]</code> 中的列执行减法，单次转轴从 O(nm) 降为与非零元个数成正比。")],
+      [P("验证（区间覆盖矩阵的全幺模性）：若约束矩阵每行/每列的 1 均连续出现（称为连续 1 性质），该矩阵必为全幺模矩阵（任意子方阵行列式 &isin; {-1, 0, 1}），因此线性规划松弛后的最优实数解天然就是整数解，无需整数规划分支定界！")])],
+    [P("结论：将最小费用区间覆盖取对偶转为非负右端项标准型，再用带非零列收集的稀疏 <code>pivot</code> 求解，代码不到 40 行即可高效解决省选级线性规划题。")],
+    cover="覆盖：转轴代数公式 / 强对偶 / 稀疏消元与全幺模性",
 ))
 
 SEC.append(WALK(
-    "用法 · 反尼姆：最后一手算输",
-    [P("上面所有结论都建立在 <b>normal play</b>（取走最后一枚的人赢）上。改成 <b>misère play</b>"
-       "（取走最后一枚的人输，也就是反尼姆），Nim 判据整体失效：<code>(1,1)</code> 从必败变必胜，"
-       "<code>(1)</code> 从必胜变必败。原因很直白——步数不再能任意拖长，最后一步成了负担。"),
-     P("需求：给定若干堆石子，按“取走最后一枚的人输”的规则，问先手胜负。四组数据可以手算："
-       "<code>(1,1)</code> 胜、<code>(1,1,1)</code> 败、<code>(2,2)</code> 败、<code>(1,2)</code> 胜。"),
-     C(r'''输入：
-4
-2 1 1
-3 1 1 1
-2 2 2
-2 1 2
-
-输出：
-Win
-Lose
-Lose
-Win''', "样例"),
-     P('对应题目：<a href="https://www.luogu.com.cn/problem/P1247" target="_blank" rel="noopener">'
-       '洛谷 P1247 取火柴游戏</a><span class="badge diff">普及/提高-</span> —— '
-       '题目给 k 堆火柴，每次从一堆取走若干根、取走最后一根者胜，要你先手判断胜负，必胜时还要输出第一步取哪一堆多少根'
-       '以及取完后的局面；'
-       '它是正常 Nim，本卡第 ① 步的对照表指出反尼姆与它在“所有堆都不超过 1 枚”的收尾阶段才分岔：'
-       '把题面的胜负条件改成“最后一根算输”，就要换成第 ② 步的 SJ 判据；扫描 O(k)，k ≤ 5×10⁵。')],
-    [("① 两类局面：全是 0/1，还是有大堆",
-      [P("“最后一手输”只影响收尾阶段。只要场上还有一堆 ≥ 2，胜负手仍由异或和决定；"
-         "等场上全是 1，就变成纯粹的奇偶问题，谁被迫拿走最后一枚谁输。"),
-       C(r'''// 同一批局面，两个判据的结论并不一样
-bool normalLose(long long s) { return s == 0; }   // 正常 Nim：异或和为 0 → 先手败
-// (1,1)   ：s = 0 → 正常判败，反尼姆判胜
-// (1,1,1) ：s = 1 → 正常判胜，反尼姆判败
-// (2,2)   ：s = 0 → 两个判据都判败（有大堆时结论一致）''', "两个判据的差别"),
-       T(["局面", "正常 Nim（最后一手赢）", "反尼姆（最后一手输）"], [
-           ["所有堆都不超过 1 枚", "异或和 = 0 → 败", "堆数为奇数 → 败"],
-           ["存在某堆至少 2 枚", "异或和 = 0 → 败", "异或和 = 0 → 败"],
-           ["(1, 1)", "败", "胜"],
-           ["(1, 1, 1)", "胜", "败"],
-           ["(2, 2)", "败", "败"],
-           ["(1, 2)", "胜", "胜"],
-       ])],
-      [P("为什么必须分开讨论：正常规则下最后一枚是“可以拿”的战利品，反尼姆里它是“烫手”的负担。"
-         "所以决定胜负的不再是“能不能把异或和变成 0”，而是“最后会不会只剩下一堆 1 轮到你”。"),
-       P("表里只有前两行是判据、后四行是例子：<code>(1,1)</code> 与 <code>(1,1,1)</code> 正好说明"
-         "“全是 1”时按个数奇偶判；<code>(2,2)</code> 与 <code>(1,2)</code> 说明“有大堆”时与正常 Nim 同答案。")]),
-
-     ("② SJ 判据：两句话",
-      [P("修正后的判据（SJ 定理）只有一句：<b>先手必胜 ⟺（所有堆都不超过 1 枚 且 异或和 = 0）"
-         "或（存在某堆 ≥ 2 枚 且 异或和 ≠ 0）</b>。"),
-       C(r'''// s = 所有堆的异或和，big = 是否存在某堆 >= 2 枚
-bool antiWin(long long s, bool big) {
-    if (!big) return s == 0;      // 全是 0/1：偶数个 1 先手胜，奇数个 1 先手败
-    return s != 0;                // 有大堆时，与正常 Nim 完全一致
-}''', "反尼姆判据")],
-      [P("为什么“全是 1”时判据是 <code>s == 0</code>：全是 1 时异或和就等于“1 的个数 mod 2”，"
-         "<code>s == 0</code> 就是偶数个 1 —— 偶数个时先手拿一个、后手拿一个，最后是被后手拿走的，先手胜。"),
-       P("为什么“有大堆”时判据与正常 Nim 一样：只要还有一堆 ≥ 2，就可以用正常 Nim 的走法把局面控制住，"
-         "直到把最后那步留给对手。这条结论的严格证明是反尼姆理论的核心，但用法只有上面一行。"),
-       P("<code>big</code> 必须显式扫一遍：用 <code>s &lt;= 1</code> 代替是错的。反例 <code>(2,3)</code>："
-         "异或和是 1，但它显然不是“全是 1”的局面。")]),
-
-     ("③ 全零边界",
-      [P("全零局面要按题目约定处理。反尼姆的递推把“无子可取”理解成上一手取走了最后一枚，"
-         "所以函数对全零返回 true。若题目规定“初始为空则先手直接输”，就单独加一句判断。"),
-       C(r'''    // 若题目规定「初始全零 → 先手直接输」，在最前面补这一句：
-    // if (allZero) { cout << "Lose\n"; return 0; }
-
-    long long s = 0;
-    bool big = false;
-    for (int i = 1; i <= n; ++i) {
-        s ^= a[i];
-        if (a[i] >= 2) big = true;       // ★ 必须真的扫一遍
+    "用法 · 单纯形法与对偶建模实战（志愿者招募）",
+    [P('对应题目：<a href="https://www.luogu.com.cn/problem/P3980" target="_blank" rel="noopener">洛谷 P3980 [NOI2008] 志愿者招募</a> <span class="badge diff">省选/NOI-</span> —— 共 n 天（n &le; 1000），第 i 天至少需要 a<sub>i</sub> 名志愿者；有 m 类志愿者（m &le; 10000），第 j 类从第 s<sub>j</sub> 天连续工作到第 t<sub>j</sub> 天、每人费用 c<sub>j</sub>，人数不限，求最小总费用。')],
+    [("① 对偶建表与稀疏转轴 pivot",
+      [C(r'''// 原问题：min sum(c_j * y_j), s.t. 第 i 天 sum_{s_j<=i<=t_j} y_j >= a_i, y_j >= 0
+// 取对偶：max sum(a_i * x_i), s.t. 第 j 类 sum_{i=s_j..t_j} x_i <= c_j, x_i >= 0
+// 对应单纯形表：n 个变量（列 1..n），m 条约束（行 1..m），右端项 c_j >= 0 天然可行！
+void pivot(int l, int e) {
+    double inv = 1.0 / a[l][e];
+    a[l][e] = 1.0;
+    int cnt = 0;
+    for (int j = 0; j <= n; ++j) {
+        a[l][j] *= inv;
+        if (fabs(a[l][j]) > EPS) pos[cnt++] = j;
     }
-    cout << (antiWin(s, big) ? "Win" : "Lose") << "\n";''', "扫描与边界")],
-      [P("这类边界值不值得花时间争论，读题时看清约定即可；但“函数对全零返回什么”必须在注释里写清楚，"
-         "否则换个人接手就会把它当成 bug 改掉。"),
-       P("<code>big</code> 的扫描和异或可以在同一个循环里做，不增加复杂度。")]),
-
-     ("④ 完整程序",
+    for (int i = 0; i <= m; ++i) {
+        if (i == l || fabs(a[i][e]) <= EPS) continue;
+        double f = a[i][e];
+        a[i][e] = 0.0;
+        for (int k = 0; k < cnt; ++k) {
+            int j = pos[k];
+            a[i][j] -= f * a[l][j];
+        }
+    }
+}''', "稀疏加速版 pivot 函数"),
+       DIAG("flow", cap="单阶段单纯形法转轴主循环", items=[
+           "按对偶问题建表：a[0][1..n] = a_i, a[j][s_j..t_j] = 1, a[j][0] = c_j",
+           {"q": "存在列 e 满足 a[0][e] > EPS？", "yes": "选定替入变量列 e", "no": "所有非基变量系数非正，结束并输出 -a[0][0]"},
+           {"c": "找 a[i][e] > EPS 且 a[i][0] / a[i][e] 最小的行 l", "t": "确定最紧约束行（替出变量）"},
+           {"c": "pivot(l, e);", "t": "收集第 l 行非零列，稀疏消元更新整张单纯形表"},
+           "返回循环继续寻找下一个正目标系数列",
+       ])],
+      [P("注意这里把 <code>m</code> 类志愿者作为行（1..m）、<code>n</code> 天作为列（1..n），每次 <code>pivot</code> 只遍历第 <code>l</code> 行的非零列 <code>pos[0..cnt-1]</code> 且跳过 <code>a[i][e] == 0</code> 的行，即使 10000 × 1000 的大表也只需几十毫秒。")]),
+     ("② 完整可编译程序（洛谷 P3980）",
       [C(r'''#include <bits/stdc++.h>
 using namespace std;
 
-int main() {
-    int T;
-    scanf("%d", &T);
-    while (T--) {
-        int n;
-        scanf("%d", &n);
-        long long s = 0;
-        bool big = false;
-        for (int i = 1; i <= n; ++i) {
-            long long x;
-            scanf("%lld", &x);
-            s ^= x;
-            if (x >= 2) big = true;
-        }
-        bool win = big ? (s != 0) : (s == 0);
-        printf("%s\n", win ? "Win" : "Lose");
+const double EPS = 1e-8;
+const double INF = 1e18;
+
+static double a[10005][1005];
+static int pos[1005];
+int n, m; // n 列（天数），m 行（志愿者类别）
+
+void pivot(int l, int e) {
+    double inv = 1.0 / a[l][e];
+    a[l][e] = 1.0;
+    int cnt = 0;
+    for (int j = 0; j <= n; ++j) {
+        a[l][j] *= inv;
+        if (fabs(a[l][j]) > EPS) pos[cnt++] = j;
     }
+    for (int i = 0; i <= m; ++i) {
+        if (i == l || fabs(a[i][e]) <= EPS) continue;
+        double f = a[i][e];
+        a[i][e] = 0.0;
+        for (int k = 0; k < cnt; ++k) {
+            int j = pos[k];
+            a[i][j] -= f * a[l][j];
+        }
+    }
+}
+
+double simplex() {
+    while (true) {
+        int e = 0, l = 0;
+        double mn = INF;
+        for (int j = 1; j <= n; ++j) {
+            if (a[0][j] > EPS) {
+                e = j;
+                break;
+            }
+        }
+        if (!e) break;
+        for (int i = 1; i <= m; ++i) {
+            if (a[i][e] > EPS && a[i][0] / a[i][e] < mn - EPS) {
+                mn = a[i][0] / a[i][e];
+                l = i;
+            }
+        }
+        if (!l) return INF; // 无界
+        pivot(l, e);
+    }
+    return -a[0][0];
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    if (!(cin >> n >> m)) return 0;
+    for (int i = 1; i <= n; ++i) cin >> a[0][i];
+    for (int j = 1; j <= m; ++j) {
+        int s, t;
+        double c;
+        cin >> s >> t >> c;
+        for (int i = s; i <= t; ++i) a[j][i] = 1.0;
+        a[j][0] = c;
+    }
+    double ans = simplex();
+    cout << (long long)(ans + 0.5) << '\n';
     return 0;
 }''', "完整可编译代码（C++17）")],
-      [P("每组的 s 与 big 都必须在组内重新初始化：<code>long long s = 0;</code> 写在 <code>while (T--)</code> 里面。"
-         "写在外面会带上上一组的数据，症状是第一组对、后面全错。"),
-       P("每堆可以到 2³¹−1，读入用 long long（<code>%lld</code>）；用 int 存时边界值刚好踩线。"),
-       P("复杂度 O(Σn)，空间 O(1)——判据只有一次扫描，没有任何预处理。")]),
-    ],
-    [P("<b>看到什么想到它</b>：题目写“取走最后一个的人输”“不能操作者赢”“反尼姆”，"
-       "就是这一套；判据只有两句，但要先确认“有没有大堆”。"),
-     P("<b>复杂度</b>：O(Σn) 时间、O(1) 空间，与正常 Nim 同阶。"),
-     L(["判据里用 <code>s &lt;= 1</code> 代替 <code>big</code>：反例 (2,3) 立刻挂。",
-        "忘记把 <code>s</code>、<code>big</code> 放在每组内部清零。",
-        "输出大小写不符（Yes/No 与 Win/Lose 按题目要求写）。",
-        "全零局面的返回值与题目约定不符：读题时先确认“空局面”算谁赢。"])],
-    cover="覆盖：反尼姆 / SJ 判据 / 全零边界",
-    tags=["模型：反尼姆（SJ 定理）", "O(Σn)", "坑：big 必须真的扫一遍"],
+      [P("静态数组 <code>a[10005][1005]</code> 占约 80 MB；采用最小下标优先选择替入列 <code>e</code> 与替出行 <code>l</code>（Bland 规则）有效避免退化环，由于本题区间连续 1 矩阵具有全幺模性，最优值必为精确整数，加 0.5 强转即可。")])],
+    [P("竞赛用法：遇到「变量连续区间覆盖 + 最小费用」问题，除可建流量平衡最小费用最大流（第 85/87 节）外，直接列线性规划并取对偶跑单纯形法往往代码更短、建模最直接；同时要注意判断是否存在负右端项决定是否需要两阶段初始化。")],
+    cover="覆盖：洛谷 P3980 / 强对偶与稀疏单纯形法",
+    tags=["模型：线性规划与对偶", "稀疏单纯形", "坑：EPS精度与取对偶"],
 ))
 
-SEC.append(DIAG("flow", cap="反尼姆判据只看两件事：有没有大堆、异或和是否为 0", items=[
-    {"c": "bool antiWin(long long s, bool big)",
-     "t": "s = 所有堆的异或和，big = 是否存在某堆 ≥ 2 枚。例：(1,1) → s = 0、big = false"},
-    {"q": "big 为假（全是 0/1）？", "yes": "return s == 0：偶数个 1 先手胜，奇数个 1 先手败",
-     "no": "return s != 0：与正常 Nim 完全一致"},
-    "两个例子：(1,2) 有 2 ≥ 2、s = 3 ≠ 0 → 先手胜；(2,2) 的 s = 0 → 先手败，和正常 Nim 同答案。",
+# ================================================================ 收尾：易错 / 复现 / 数学补给 / 小结 / 挑战题
+SEC.append(WARN("多项式进阶与单纯形法最容易犯的 4 个错", [
+    "<b>错 1（多项式倍增未截断高位）：</b>在 <code>poly_inv</code> 与 <code>poly_exp</code> 每轮倍增后忘记 <code>resize(len)</code> 或未把超出 <code>len/2</code> 的旧系数清零，导致 NTT 发生循环卷积高位污染。",
+    "<b>错 2（ln / exp 常数项不满足前提）：</b>未检验 <code>a[0] == 1</code> 就调 <code>poly_ln</code>，或未检验 <code>a[0] == 0</code> 就调 <code>poly_exp</code>；若遇到一般多项式快速幂，必须先提出最低次项和常数项归一化。",
+    "<b>错 3（单纯形法浮点 EPS 设错）：</b>将 <code>EPS</code> 设得过小（如 <code>1e-15</code>）会导致本应为 0 的误差项被当成正数引发死循环，设得过大（如 <code>1e-4</code>）又会漏选正列导致次优解，一般取 <code>1e-8 ~ 1e-9</code> 最稳妥。",
+    "<b>错 4（单纯形数组维度写反或爆栈）：</b>对偶后变量数与约束数互换（n 与 m 交换行列），把 10000×1000 矩阵定义在 <code>main</code> 局部变量里会瞬间栈溢出（RE），必须声明为全局或 <code>static</code> 数组。",
 ]))
 
-SEC.append(WARN("这一节的 7 个坑，按症状记", [
-    "用 <code>sum</code> 代替异或当判据 → <b>WA</b>。样例 (1,2,3) 的和是 6、异或和是 0，两种算法结论相反；"
-    "小数据有可能碰巧对，大数据全错。",
-    "写成 <code>if (s ^ a[i] == 0)</code>：<code>==</code> 优先级高于 <code>^</code>，编译通过但含义变成 "
-    "<code>s ^ (a[i] == 0)</code> → <b>WA</b>。加括号，或者先存中间变量。",
-    "把 <code>long long s = 0;</code> 写在 <code>while (T--)</code> 外面 → 第二组起异或和混进了上一组的数据 → "
-    "<b>WA</b>。症状非常典型：第 1 组对，后面全错。",
-    "用 <code>int</code> 存每堆石子。题目写「不超过 2³¹−1」，那就是 int 的上限 2147483647，边界值刚好踩在线上，"
-    "换一道范围稍大的题立刻溢出。统一 long long，代价只是多 4 字节。",
-    "反尼姆里用 <code>s &lt;= 1</code> 代替「所有堆都不超过 1」→ <b>WA</b>。反例：(2,3) 的异或和是 1，"
-    "但它显然不是「全是 1」的局面。必须显式扫一遍看有没有 <code>a[i] &gt;= 2</code>。",
-    "输出大小写不符。本题要 <code>Yes</code>／<code>No</code>，写成 <code>YES</code> 或 <code>yes</code> 一律 <b>WA</b>——"
-    "评测是逐字节比对，不做智能匹配。",
-    "SG 打表时 <code>seen</code> 开小了。取法有 5 种时 mex 可能到 5，<code>bool seen[4]</code> 会越界写 → "
-    "<b>RE</b> 或莫名其妙的 <b>WA</b>。开「取法数 + 1」。",
-]))
+SEC.append(REPRO(
+    "独立默写 <code>poly_inv</code>、<code>poly_ln</code>、<code>poly_exp</code> 三个函数，生成随机多项式验证 <code>A * poly_inv(A) == 1 (mod x^n)</code> 与 <code>poly_ln(poly_exp(A)) == A (mod x^n)</code>。",
+    "使用单纯形法手算并编写对拍程序验证 n &le; 15 的小规模志愿者招募数据，与最小费用最大流的输出逐组比对。",
+))
 
-SEC.append(REPRO("关掉页面，把 P2197 那 20 行从零敲出来，提交确认样例输出 No / No / Yes。",
-                "改一改①：把 <code>s ^= x</code> 换成 <code>s += x</code>，只跑第 3 组 (1 2)："
-                "和是 3、异或和也是 3，两种算法都给 Yes，看不出区别。再跑 (1,1)：和是 2、异或和是 0，"
-                "加法的答案变成 Yes，而正确是 No —— 亲手看到「判据必须是异或」。",
-                "改一改②：把 <code>long long s = 0;</code> 提到 <code>while (T--)</code> 上面再提交，"
-                "观察第 2 组开始出错。这就是「多组数据没清零」的样子。",
-                "改一改③：把打表程序的 <code>mov[]</code> 改成 <code>{1, 2}</code>，重新跑，"
-                "你会得到 <code>0 1 2 0 1 2 …</code>（周期 3），正好等于 <code>n mod 3</code>，"
-                "和「一堆取 1~2 个必败 ⟺ n 是 3 的倍数」对上。",
-                "改一改④：在打表程序里把 <code>seen</code> 改成 <code>bool seen[3]</code>，mov 保持 {1,3,4}，"
-                "观察结果是否开始出错。越界访问是未定义行为——它可能崩，也可能悄悄给出一个错误答案，"
-                "而后者更危险。"))
-
-# ---------------------------------------------------------------- 数学补给
-M = MATH("为什么「最高位是 1 的那堆」一定存在", [
-    P("异或的核心性质是<b>逐位独立</b>：第 k 位的结果只取决于所有数第 k 位上有多少个 1。"
-      "偶数个 → 0，奇数个 → 1。所以「异或和 = 0」等价于「每一位上 1 的个数都是偶数」。"),
-    P("这条性质直接给出证明里的存在性：若 s = a₁ ^ … ^ aₙ ≠ 0，取 s 最高的那个 1，设它在第 k 位。"
-      "第 k 位为 1 意味着「第 k 位上是 1 的堆有奇数个」，奇数 ≥ 1，所以<b>至少有一堆的第 k 位是 1</b>。"),
-    P("再看为什么 <code>aᵢ ^ s &lt; aᵢ</code>。比较两个数的大小是从高位往下比的。"
-      "s 的最高位是 k，所以高于 k 的位 s 全是 0，异或后不变；第 k 位上 aᵢ 和 s 都是 1，异或得 0。"
-      "于是新数在最高的「有差异的位」上比原数小，整体就小。<b>这一步是整个证明的枢纽</b>：它保证取走 "
-      "<code>aᵢ − (aᵢ ^ s) &gt; 0</code> 枚，走法是合法的。"),
-    P("用代数的说法：所有非负整数在「异或」下构成一个 GF(2) 上的向量空间，"
-      "每个数的每个二进制位是一个坐标，异或就是逐坐标相加。"
-      "「异或和为 0」= 这 n 个向量线性相关到零向量，与顺序无关，这就是为什么堆可以任意排列。"),
-    P("<b>SG 定理为什么成立。</b>设两个子游戏 G₁、G₂ 的 SG 值为 g₁、g₂，要证 SG(G₁+G₂) = g₁ ^ g₂。分两步："),
-    L(["<b>任何后继都拿不到 g₁ ^ g₂。</b>一步只能动一个子游戏，若动的是 G₁，"
-       "它的新 SG 值 g₁′ ≠ g₁（SG 的定义保证「能走到的值里没有自己」），"
-       "由归纳假设新局面的值为 g₁′ ^ g₂ ≠ g₁ ^ g₂。",
-       "<b>比 g₁ ^ g₂ 小的每个值都拿得到。</b>记 v = g₁ ^ g₂，设 v 的最高位是 k。"
-       "若 g₁ 的第 k 位是 1，则由 SG 的定义存在 G₁ 的后继使 g₁′ = g₁ ^ v &lt; g₁，"
-       "于是新局面值 = g₁′ ^ g₂ = v；若 g₁ 第 k 位是 0，则 g₂ 的第 k 位必是 1，改去动 G₂ 即可。"
-       "所以 v 的每个更小值都能到达。"]),
-    P("两条合起来：v 的后继都 ≠ v，而 0..v−1 全都可达，所以 mex 恰为 v。多个子游戏由归纳法合并即可。"
-      "Nim 就是 gᵢ = 石子数的情形。"),
-    P("<b>复杂度。</b>Nim 判定 O(n)、空间 O(1)；SG 打表 O(N × 取法数)，N 为最大石子数。"
-      "两者都是「一次线性扫描」的量级，真正的成本在于想清楚取法与周期。"),
+M = MATH("数学补给：牛顿迭代二次收敛与全幺模矩阵", [
+    P("<b>牛顿迭代二次收敛与复杂度：</b>若 F(x) &equiv; F<sub>0</sub>(x) (mod x<sup>m</sup>)，将 G(F) 在 F<sub>0</sub> 处泰勒展开：0 &equiv; G(F) = G(F<sub>0</sub>) + G'(F<sub>0</sub>)(F - F<sub>0</sub>) + G''(F<sub>0</sub>)(F - F<sub>0</sub>)<sup>2</sup> / 2! + …。由于 (F - F<sub>0</sub>)<sup>2</sup> &equiv; 0 (mod x<sup>2m</sup>)，二次及以上高阶余项在模 x<sup>2m</sup> 下全部消失！故单步迭代直接把有效项数从 m 翻倍至 2m。复杂度递推 T(n) = T(n/2) + c · n log n 解得 T(n) &le; 2c · n log n = O(n log n)，但不同算子常数差异明显：若记 1 次长度为 n 的 NTT 耗时为 1 单位，则 <code>poly_mul</code> 约 3 单位、<code>poly_inv</code> 约 6 单位、<code>poly_ln</code> 约 9 单位、<code>poly_exp</code> 约 24 单位。"),
+    P("<b>单纯形法与全幺模性：</b>单纯形法在 Klee-Minty 构造立方体上最坏访问所有 2<sup>n</sup> 个顶点，但在实际稀疏问题中期望迭代次数为 O(m) ~ O(n + m)。若约束矩阵 A 满足<b>全幺模性</b>（每个子方阵行列式为 0 或 &plusmn;1，例如二分图关联矩阵、有向图网络流关联矩阵、以及每行/每列 1 连续出现的区间覆盖矩阵），则对任意整数右端项 b，可行多面体的所有顶点坐标均为整数，线性规划最优解自动满足整数约束。"),
 ])
 
 CHECK = [
-    "能默写必败态的三条递归定义，并用它们手推出「一堆取 1~3 个，必败 ⟺ n 是 4 的倍数」。",
-    "能不看书讲清 Nim 判据的两步证明，特别是「为什么 aᵢ ^ s 一定比 aᵢ 小」。",
-    "能说出 <code>if (s ^ a[i] == 0)</code> 错在哪，并写出正确写法。",
-    "能解释 SG 值为什么能代替一整个局面，以及 SG 定理里的异或从哪来。",
-    "给定一套取法，能用 15 行代码打出 sg 表并人眼找出周期。",
-    "能说出反尼姆判据，并解释为什么要分「所有堆 ≤ 1」和「存在大堆」两类。",
+    "能独立推导多项式求逆 B = B_0(2 - A B_0) 与多项式 exp 的牛顿迭代公式，并说明为何总复杂度是 O(n log n)。",
+    "能写出完整的 poly_inv、poly_ln、poly_exp 模板，并清楚每个算子对常数项 a_0 的前提要求。",
+    "能将最小化线性规划取对偶化为标准最大化型，写出带稀疏非零列优化的单纯形法转轴代码。",
 ]
 
-# ---------------------------------------------------------------- 挑战 2
-# 比挑战题难一档：本节给了 SG 定理和 Nim 判据，本题要先把「棋子右移」换成「空格左移」，
-# 再看出一行就是一个阶梯博弈——换视角这一步才是难点。
-CH2 = CH(
-    "高手过招", "P2575", "提高-/提高", "https://www.luogu.com.cn/problem/P2575",
-    [P("棋盘有 n 行、每行 20 个格子，某些格子里放了棋子。两人轮流操作，AKN 先手。"
-       "一次操作：选一个位于 (i, j) 的棋子，若存在列号 l &gt; j 使 (i, l) 上没有棋子，"
-       "就把它移动到满足条件的<b>最小</b> l 处（可以越过中间的其他棋子）；找不到这样的 l 时这个棋子不能动。"
-       "轮到某人时若没有任何棋子能移动，他就输了。两人都采用最优策略，问先手胜负。"),
-     P("输入：第一行一个整数 T（T ≤ 100），表示数据组数。每组第一行一个整数 n（n ≤ 1000）；"
-       "接下来 n 行，每行第一个数 m 表示该行的棋子数，随后 m 个数是该行棋子所在的列号"
-       "（1 ≤ 列号 ≤ 20，同一行内互不相同，m ≤ 20）。"),
-     P("输出：每组数据输出一行，<code>YES</code> 表示先手必胜，<code>NO</code> 表示必败。"),
-     P("样例：第一组只有一行、只有一个棋子压在第 20 列，它右边没有空格，先手无棋可走 → NO；"
-       "第二组第一行有一颗棋子在第 1 列（能一路走到 20），第二行有一颗在第 20 列（走不动），"
-       "异或和不为 0 → YES。")],
-    hint=["行与行之间完全互不影响：每次操作只动一行的棋子。所以整局是 n 个独立小游戏的「和」，"
-          "第 58 节的 SG 定理说最后只要把每行的值异或起来。",
-          "一行里真正在移动的其实不是棋子，而是<b>空格</b>：棋子右移一格到最近的空格，等于把那个空格挪到棋子的原位。"
-          "空格能越过别的空格吗？",
-          "把空格从左到右编号，相邻两个空格（把左边界 0 也当成一个空格）之间夹着多少个格子？"
-          "一次操作会把「夹着的格子数」从哪里搬到哪里？这像不像一级一级往上搬石子的游戏？"],
-    idea=["每行独立，整局的 SG 值 = 各行 SG 值的异或和，非 0 先手胜。所以只需算一行。",
-          "换视角：把「棋子右移进最近空格」看成「空格左移到那个棋子的位置」。规则变成：选一个空格，"
-          "把它往左挪，但不能越过它左边最近的那个空格。空格的数量和左右顺序始终不变。",
-          "于是每一行是一个阶梯游戏：把空格位置升序记为 c<sub>1</sub> &lt; … &lt; c<sub>t</sub>，"
-          "并令 c<sub>0</sub> = 0，则 g<sub>s</sub> = c<sub>s</sub> − c<sub>s−1</sub> − 1 是第 s 级台阶上的石子数。"
-          "一次操作把若干石子从第 s 级搬到第 s+1 级（c<sub>s</sub> 左移 d 格 → g<sub>s</sub> 减 d、g<sub>s+1</sub> 加 d），"
-          "最右边一级搬出去的石子直接消失。",
-          "阶梯博弈的结论：只有与「最后一级」奇偶性相同的那些台阶有用，SG = 这些台阶石子数的异或。"
-          "这里最后一级是第 t 级，所以取 s = t、t−2、t−4、… 的 g<sub>s</sub> 异或起来。",
-          "为什么：把 (t, t−1)、(t−2, t−3)、… 两两配成一对。对手若把某一对里后一级的石子搬进前一级，"
-          "你就在同一对里把同样多的石子往外搬一级，pair 内部永远能「还回去」；"
-          "于是只有落在 s ≡ t (mod 2) 的那些台阶上的数量能真正改变胜负，它们恰好构成一个 Nim。",
-          "实现：读一行，先标出哪些列是空的；把空格位置升序存进 c[1..t]；"
-          "对 s = t, t−2, … 累异或 c[s] − c[s−1] − 1。",
-          "边界：一行 20 个格子全空时 t = 20，所有间距都是 1，异或为 0，符合「没有棋子可走 → 必败」；"
-          "一行 20 个格子全满时 t = 0，循环一次都不进，同样异或 0。",
-          "复杂度：每组 O(20n) ≤ 2×10<sup>4</sup>，全部数据 2×10<sup>6</sup>，只是一个读入。"],
-    code=r'''#include <bits/stdc++.h>
-using namespace std;
-
-int main() {
-    int T;
-    scanf("%d", &T);
-    while (T--) {
-        int n;
-        scanf("%d", &n);
-        int xr = 0;
-        for (int i = 0; i < n; ++i) {
-            int m;
-            scanf("%d", &m);
-            bool occ[21] = {false};
-            for (int k = 0; k < m; ++k) { int p; scanf("%d", &p); occ[p] = true; }
-            int c[22], t = 0;
-            c[0] = 0;                                    // 左边界当成第 0 个空格
-            for (int p = 1; p <= 20; ++p) if (!occ[p]) c[++t] = p;   // 统计的是空格
-            for (int s = t; s >= 1; s -= 2) xr ^= (c[s] - c[s - 1] - 1);  // 只取与 t 同奇偶的台阶
-        }
-        puts(xr ? "YES" : "NO");                         // 异或和非 0 → 先手必胜
-    }
-    return 0;
-}''',
-    explain=[
-        ("for (int s = t; s >= 1; s -= 2) xr ^= (c[s] - c[s-1] - 1);", "★ 只取与 t 同奇偶的台阶："
-                                                                    "它们才是阶梯博弈里真正起作用的堆。"),
-        ("c[0] = 0;", "左边界当第 0 个空格，否则最左边那个空格的间距会多算 1。"),
-        ("for (int p = 1; p <= 20; ++p) if (!occ[p]) c[++t] = p;", "数的是空格不是棋子。"
-                                                                  "occ 只是用来判断哪些位置被占。"),
-        ("bool occ[21] = {false};", "每行都要重新初始化：上一行的棋子位置不能留到这一行。"),
-        ("puts(xr ? \"YES\" : \"NO\");", "SG 定理最直接的用法：各子游戏 SG 值异或，非 0 先手胜。"),
-        ("while (T--) { ... }", "多组数据：xr 在每组开头重新置 0，别累加到下一组。"),
+CH1 = CH(
+    "【模板】多项式指数函数（多项式 exp）", "P4726", "省选/NOI-",
+    "https://www.luogu.com.cn/problem/P4726",
+    [P("给定 n - 1 次多项式 A(x)（n &le; 10<sup>5</sup>，保证常数项 a<sub>0</sub> = 0，系数在 [0, 998244353) 内），求 B(x) &equiv; e<sup>A(x)</sup> (mod x<sup>n</sup>) 的各项系数。")],
+    sample="输入：\n6\n0 1 2 3 4 5\n\n输出：\n1 1 5 499122191 166374082 291154629",
+    hint=[
+        "设 G(B) = ln B - A &equiv; 0 (mod x<sup>n</sup>)，套用牛顿迭代公式写出已知 B<sub>0</sub>（模 x<sup>len/2</sup>）推 B（模 x<sup>len</sup>）的递推式。",
+        "每轮迭代中，需要计算 <code>ln B<sub>0</sub></code> 到 <code>len</code> 项，再算 <code>B<sub>0</sub> * (1 - ln B<sub>0</sub> + A)</code> 并截断到 <code>len</code> 项。",
     ],
-    pitfalls=["把棋子当主体去算：这个游戏里移动的等价物是空格，数错对象整份公式都错。",
-              "忘掉 c[0] = 0：最左边那个空格的间距会算成 c<sub>1</sub> 而不是 c<sub>1</sub>−1。",
-              "occ 数组没有每行重新初始化：上一行的棋子会被当成这一行的。",
-              "一行 20 格全满（t = 0）时还去访问 c[1]：循环条件写成 s &gt;= 0 就会越界，必须停在 s &gt;= 1。"],
-    sample="输入：\n2\n1\n1 20\n2\n1 1\n1 20\n输出：\nNO\nYES",
-)
-
-CH = CH(
-    "取火柴游戏", "P1247", "提高-", "https://www.luogu.com.cn/problem/P1247",
-    [P("有 k 堆火柴，第 i 堆 nᵢ 根。两人轮流取，每次从某一堆取走若干根（可以取完整堆，不能不取，不能跨堆），"
-       "谁取走最后一根谁获胜。你先手。"),
-     P("给定初始局面，判断先手是否必胜；若必胜，还要给出第一步该怎么取。"),
-     P("输入格式：第一行一个整数 k（k ≤ 5×10⁵）；第二行 k 个整数 n₁ … n_k（nᵢ ≤ 10⁹）。"),
-     P("输出格式：先手必败时输出一行 <code>lose</code>；必胜时第一行输出两个整数 a、b，"
-       "表示从第 b 堆取出 a 根，第二行输出取完之后的 k 个整数（空格隔开）。"
-       "有多种答案时输出 b 最小的（b 相同时 a 最小）。")],
-    sample="输入：\n2\n3 5\n\n输出：\n2 2\n3 3",
-    hint=["胜负判据和例题完全一样，先把异或和算出来；为 0 就是 lose。",
-          "必胜时，第一步必须把局面送到「异或和为 0」。想让第 i 堆变成多少？只可能是一个唯一的值。",
-          "从第 1 堆开始往后扫，第一个「能被改小」的堆就是答案要求的 b——因为 b 要最小。"
-          "别忘了输出取完之后的整副牌。"],
-    idea=["设 s = n₁ ^ n₂ ^ … ^ n_k。<b>s = 0 时先手必败</b>，直接输出 <code>lose</code>。",
-          "<b>s ≠ 0 时</b>，由 Nim 的证明，一定存在堆 i 满足 <code>nᵢ ^ s &lt; nᵢ</code>。"
-          "把第 i 堆改成 <code>nᵢ ^ s</code>，新的异或和就是 s ^ nᵢ ^ (nᵢ ^ s) = 0，把必败态送给了对方。",
-          "<b>要取多少根</b>：取走 <code>nᵢ − (nᵢ ^ s)</code> 根。这个数一定为正，因为 nᵢ ^ s &lt; nᵢ。",
-          "<b>为什么最小的 b 就够</b>：要让异或和归零，其余 k−1 堆不动时，第 i 堆的新值被唯一确定为 nᵢ ^ s。"
-          "所以「b 固定」时取法只有一个，题目要求的「b 最小优先、a 其次」就退化成「找第一个合法的 i」。",
-          "<b>复杂度</b>：找 i 是 O(k)，输出是 O(k)，总 O(k)，k = 5×10⁵ 完全够。"
-          "数组要开到 5×10⁵ 以上。nᵢ ≤ 10⁹ 用 int 也装得下，但统一 long long 能省掉「这里要不要转换」的思考成本。"],
+    idea=[
+        "初值取 B<sub>0</sub>(x) = 1（满足模 x<sup>1</sup> 意义下 exp(0) = 1）。",
+        "倍增目标长度 len = 2, 4, 8, … 直到覆盖 n：先将 B<sub>0</sub> 补零至长度 len 后调用 <code>poly_ln(B<sub>0</sub>, len)</code> 得到 L(x)。",
+        "构造 D(x) = (1 - L(x) + A(x)) mod x<sup>len</sup>，利用 NTT 计算 <code>B = poly_mul(B<sub>0</sub>, D)</code> 并截断至前 len 项作为新一轮 B<sub>0</sub>。全部结束后截断至 n 项输出，总时间复杂度 O(n log n)。",
+    ],
     code=r'''#include <bits/stdc++.h>
 using namespace std;
 
-const int N = 500005;
-int k;
-long long a[N];
+const int MOD = 998244353;
+const int G = 3;
+const int Gi = 332748118;
+using Poly = vector<int>;
+
+long long qpow(long long a, long long b) {
+    long long r = 1;
+    for (; b; b >>= 1, a = a * a % MOD)
+        if (b & 1) r = r * a % MOD;
+    return r;
+}
+
+vector<int> make_rev(int lim) {
+    vector<int> rev(lim);
+    for (int i = 0; i < lim; ++i)
+        rev[i] = (rev[i >> 1] >> 1) | ((i & 1) ? (lim >> 1) : 0);
+    return rev;
+}
+
+void ntt(Poly& a, int lim, int type, const vector<int>& rev) {
+    for (int i = 0; i < lim; ++i)
+        if (i < rev[i]) swap(a[i], a[rev[i]]);
+    for (int mid = 1; mid < lim; mid <<= 1) {
+        long long wn = qpow(type == 1 ? G : Gi, (MOD - 1) / (mid << 1));
+        for (int j = 0; j < lim; j += (mid << 1)) {
+            long long w = 1;
+            for (int k = 0; k < mid; ++k, w = w * wn % MOD) {
+                int x = a[j + k];
+                int y = (int)(w * a[j + k + mid] % MOD);
+                a[j + k] = x + y >= MOD ? x + y - MOD : x + y;
+                a[j + k + mid] = x - y < 0 ? x - y + MOD : x - y;
+            }
+        }
+    }
+    if (type == -1) {
+        long long inv_lim = qpow(lim, MOD - 2);
+        for (int i = 0; i < lim; ++i) a[i] = (int)(a[i] * inv_lim % MOD);
+    }
+}
+
+Poly poly_mul(Poly a, Poly b) {
+    int need = (int)a.size() + (int)b.size() - 1;
+    int lim = 1;
+    while (lim < need) lim <<= 1;
+    a.resize(lim, 0);
+    b.resize(lim, 0);
+    auto rev = make_rev(lim);
+    ntt(a, lim, 1, rev);
+    ntt(b, lim, 1, rev);
+    for (int i = 0; i < lim; ++i) a[i] = (int)(1LL * a[i] * b[i] % MOD);
+    ntt(a, lim, -1, rev);
+    a.resize(need);
+    return a;
+}
+
+Poly poly_inv(const Poly& a, int n) {
+    Poly b(1, (int)qpow(a[0], MOD - 2));
+    for (int len = 2; len < (n << 1); len <<= 1) {
+        int lim = len << 1;
+        Poly f(lim, 0), g(lim, 0);
+        int up = min((int)a.size(), len);
+        for (int i = 0; i < up; ++i) f[i] = a[i];
+        for (int i = 0; i < (int)b.size(); ++i) g[i] = b[i];
+        auto rev = make_rev(lim);
+        ntt(f, lim, 1, rev);
+        ntt(g, lim, 1, rev);
+        for (int i = 0; i < lim; ++i) {
+            long long t = (2 - 1LL * f[i] * g[i] % MOD + MOD) % MOD;
+            g[i] = (int)(1LL * g[i] * t % MOD);
+        }
+        ntt(g, lim, -1, rev);
+        b.assign(g.begin(), g.begin() + len);
+    }
+    b.resize(n);
+    return b;
+}
+
+Poly poly_deriv(const Poly& a) {
+    if (a.size() <= 1) return {0};
+    Poly b(a.size() - 1);
+    for (size_t i = 1; i < a.size(); ++i)
+        b[i - 1] = (int)(1LL * a[i] * i % MOD);
+    return b;
+}
+
+Poly poly_integ(const Poly& a) {
+    int n = (int)a.size();
+    Poly b(n + 1, 0), inv(n + 1, 1);
+    for (int i = 2; i <= n; ++i)
+        inv[i] = (int)(1LL * (MOD - MOD / i) * inv[MOD % i] % MOD);
+    for (int i = 0; i < n; ++i)
+        b[i + 1] = (int)(1LL * a[i] * inv[i + 1] % MOD);
+    return b;
+}
+
+Poly poly_ln(const Poly& a, int n) {
+    Poly da = poly_deriv(a);
+    Poly ia = poly_inv(a, n);
+    Poly prod = poly_mul(da, ia);
+    prod.resize(max(0, n - 1));
+    Poly res = poly_integ(prod);
+    res.resize(n);
+    return res;
+}
+
+Poly poly_exp(const Poly& a, int n) {
+    Poly b(1, 1);
+    for (int len = 2; len < (n << 1); len <<= 1) {
+        Poly ln_b = poly_ln(b, len);
+        Poly d(len, 0);
+        int up = min((int)a.size(), len);
+        for (int i = 0; i < len; ++i) {
+            int ai = (i < up) ? a[i] : 0;
+            d[i] = (ai - ln_b[i] + MOD) % MOD;
+        }
+        d[0] = (d[0] + 1) % MOD;
+        b = poly_mul(b, d);
+        b.resize(len);
+    }
+    b.resize(n);
+    return b;
+}
 
 int main() {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
-
-    cin >> k;
-    long long s = 0;
-    for (int i = 1; i <= k; ++i) { cin >> a[i]; s ^= a[i]; }
-
-    if (s == 0) {                          // 异或和为 0：先手没有必胜走法
-        cout << "lose\n";
-        return 0;
-    }
-
-    for (int i = 1; i <= k; ++i) {
-        if ((a[i] ^ s) < a[i]) {           // 第 i 堆能变到 a[i]^s，并且确实变小了
-            long long take = a[i] - (a[i] ^ s);
-            a[i] ^= s;                     // 改完后全局异或和变 0
-            cout << take << " " << i << "\n";
-            for (int j = 1; j <= k; ++j) cout << a[j] << " \n"[j == k];
-            return 0;
-        }
-    }
+    int n;
+    if (!(cin >> n)) return 0;
+    Poly a(n);
+    for (int i = 0; i < n; ++i) cin >> a[i];
+    Poly res = poly_exp(a, n);
+    for (int i = 0; i < n; ++i)
+        cout << res[i] << (i + 1 == n ? '\n' : ' ');
     return 0;
 }''',
     explain=[
-        ("s ^= a[i]", "边读边算异或和。判据只需要这一个量。"),
-        ("if (s == 0) { cout << \"lose\"; return 0; }", "必败局没有第一步可输出，直接结束。注意不是输出 0。"),
-        ("(a[i] ^ s) < a[i]", "同时完成两件事：检查这一堆能不能改小（合法性），以及保证找到的是最小的 i。"
-                              "a[i] = 0 时右边是 s > 0，条件不成立，自动跳过空堆。"),
-        ("take = a[i] - (a[i] ^ s)", "取走的根数。因为 a[i]^s 严格小于 a[i]，这个数一定为正。"),
-        ("a[i] ^= s", "先改再输出，否则打印的是原始局面。这一步就是把异或和清零。"),
-        ("cout << take << \" \" << i", "题目要的是「数量 堆号」，顺序反了就 WA。"),
-        ("\" \\n\"[j == k]", "最后一项输出换行、其余输出空格，避免行末多一个空格。"),
+        ("Poly ln_b = poly_ln(b, len)", "把上一轮长度为 len/2 的 b 视作高次项为 0 的多项式，求模 x^len 的对数。"),
+        ("d[0] = (d[0] + 1) % MOD", "对应牛顿迭代公式中的常数项 1 - ln B_0 + A。"),
+        ("b = poly_mul(b, d); b.resize(len)", "一次卷积完成更新并立刻截断至 len 项，防止高位增长导致下一轮变慢或越界。"),
     ],
-    pitfalls=["判据写成了 <code>sum</code> 或者干脆只比大小：样例恰好能过，提交全 WA。",
-              "找到堆之后忘记 <code>a[i] ^= s</code>，把<b>原始</b>局面输出了 → WA，而且第一行是对的，很难发现。",
-              "输出顺序写成「堆号 数量」→ WA。题目第一行要的是 <code>a b</code>，a 是取走的根数。",
-              "数组开到 10⁵（题目 k 到 5×10⁵）→ 越界 <b>RE</b>。",
-              "把 <code>(a[i] ^ s) &lt; a[i]</code> 写成 <code>a[i] &gt; s</code>：两者完全不等价，"
-              "会挑到不合法的堆，改完异或和不为 0 → WA。",
-              "必败时输出 <code>Lose</code> 或 <code>lose </code>（多了空格）→ WA，逐字节比对。"],
+    pitfalls=[
+        "忘记在 <code>d[0]</code> 上加 1，会导致整轮 <code>b</code> 全部乘成 0。",
+        "<code>poly_exp</code> 的常数是单次 NTT 的 20 倍以上，若题目时限严格（1 秒以内 n = 10<sup>5</sup>），可在 NTT 中预处理单位根数组进一步压缩一半运行时间。",
+    ],
+)
+
+CH2 = CH(
+    "【模板】多项式开根", "P5205", "省选/NOI-",
+    "https://www.luogu.com.cn/problem/P5205",
+    [P("给定 n - 1 次多项式 A(x)（n &le; 10<sup>5</sup>，保证常数项 a<sub>0</sub> = 1，系数模 998244353），求模 x<sup>n</sup> 意义下的多项式 B(x) 满足 B(x)<sup>2</sup> &equiv; A(x) (mod x<sup>n</sup>) 且常数项 b<sub>0</sub> = 1。")],
+    sample="输入：\n3\n1 2 1\n\n输出：\n1 1 0",
+    hint=[
+        "令方程 G(B) = B<sup>2</sup> - A &equiv; 0 (mod x<sup>n</sup>)，对 B 求导得 G'(B) = 2B，套用牛顿迭代公式化简一下！",
+        "也可以写成 exp(2<sup>-1</sup> · ln A)，但直接用牛顿迭代 B &equiv; (B<sub>0</sub> + A · B<sub>0</sub><sup>-1</sup>) · 2<sup>-1</sup> 常数小得多！",
+    ],
+    idea=[
+        "由牛顿迭代 F &equiv; F<sub>0</sub> - (F<sub>0</sub><sup>2</sup> - A) / (2 F<sub>0</sub>) = (F<sub>0</sub> + A · F<sub>0</sub><sup>-1</sup>) · 2<sup>-1</sup> (mod x<sup>n</sup>)。",
+        "初值取 B<sub>0</sub>(x) = 1（若一般题目 a<sub>0</sub> &ne; 1，先用 Cipolla 算法求模 998244353 的二次剩余作为 b<sub>0</sub>）。",
+        "倍增长度 len = 2, 4, 8, …：对 B<sub>0</sub> 求模 x<sup>len</sup> 的逆元 <code>inv_b = poly_inv(b, len)</code>，与 A 的前 len 项相乘得 <code>A · B<sub>0</sub><sup>-1</sup></code>，逐项与 B<sub>0</sub> 相加再乘 <code>INV2 = 499122177</code> 并截断到 len 项。总复杂度 O(n log n)，常数不到 <code>exp(inv2 * ln A)</code> 的一半。",
+    ],
+    code=r'''#include <bits/stdc++.h>
+using namespace std;
+
+const int MOD = 998244353;
+const int G = 3;
+const int Gi = 332748118;
+const int INV2 = 499122177;
+using Poly = vector<int>;
+
+long long qpow(long long a, long long b) {
+    long long r = 1;
+    for (; b; b >>= 1, a = a * a % MOD)
+        if (b & 1) r = r * a % MOD;
+    return r;
+}
+
+vector<int> make_rev(int lim) {
+    vector<int> rev(lim);
+    for (int i = 0; i < lim; ++i)
+        rev[i] = (rev[i >> 1] >> 1) | ((i & 1) ? (lim >> 1) : 0);
+    return rev;
+}
+
+void ntt(Poly& a, int lim, int type, const vector<int>& rev) {
+    for (int i = 0; i < lim; ++i)
+        if (i < rev[i]) swap(a[i], a[rev[i]]);
+    for (int mid = 1; mid < lim; mid <<= 1) {
+        long long wn = qpow(type == 1 ? G : Gi, (MOD - 1) / (mid << 1));
+        for (int j = 0; j < lim; j += (mid << 1)) {
+            long long w = 1;
+            for (int k = 0; k < mid; ++k, w = w * wn % MOD) {
+                int x = a[j + k];
+                int y = (int)(w * a[j + k + mid] % MOD);
+                a[j + k] = x + y >= MOD ? x + y - MOD : x + y;
+                a[j + k + mid] = x - y < 0 ? x - y + MOD : x - y;
+            }
+        }
+    }
+    if (type == -1) {
+        long long inv_lim = qpow(lim, MOD - 2);
+        for (int i = 0; i < lim; ++i) a[i] = (int)(a[i] * inv_lim % MOD);
+    }
+}
+
+Poly poly_mul(Poly a, Poly b) {
+    int need = (int)a.size() + (int)b.size() - 1;
+    int lim = 1;
+    while (lim < need) lim <<= 1;
+    a.resize(lim, 0);
+    b.resize(lim, 0);
+    auto rev = make_rev(lim);
+    ntt(a, lim, 1, rev);
+    ntt(b, lim, 1, rev);
+    for (int i = 0; i < lim; ++i) a[i] = (int)(1LL * a[i] * b[i] % MOD);
+    ntt(a, lim, -1, rev);
+    a.resize(need);
+    return a;
+}
+
+Poly poly_inv(const Poly& a, int n) {
+    Poly b(1, (int)qpow(a[0], MOD - 2));
+    for (int len = 2; len < (n << 1); len <<= 1) {
+        int lim = len << 1;
+        Poly f(lim, 0), g(lim, 0);
+        int up = min((int)a.size(), len);
+        for (int i = 0; i < up; ++i) f[i] = a[i];
+        for (int i = 0; i < (int)b.size(); ++i) g[i] = b[i];
+        auto rev = make_rev(lim);
+        ntt(f, lim, 1, rev);
+        ntt(g, lim, 1, rev);
+        for (int i = 0; i < lim; ++i) {
+            long long t = (2 - 1LL * f[i] * g[i] % MOD + MOD) % MOD;
+            g[i] = (int)(1LL * g[i] * t % MOD);
+        }
+        ntt(g, lim, -1, rev);
+        b.assign(g.begin(), g.begin() + len);
+    }
+    b.resize(n);
+    return b;
+}
+
+Poly poly_sqrt(const Poly& a, int n) {
+    Poly b(1, 1); // 题目保证 a[0] = 1；一般情况用 Cipolla 求二次剩余
+    for (int len = 2; len < (n << 1); len <<= 1) {
+        Poly inv_b = poly_inv(b, len);
+        Poly sub_a(a.begin(), a.begin() + min((int)a.size(), len));
+        Poly prod = poly_mul(sub_a, inv_b);
+        b.resize(len, 0);
+        for (int i = 0; i < len; ++i) {
+            int pi = (i < (int)prod.size()) ? prod[i] : 0;
+            b[i] = (int)(1LL * (b[i] + pi) % MOD * INV2 % MOD);
+        }
+    }
+    b.resize(n);
+    return b;
+}
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n;
+    if (!(cin >> n)) return 0;
+    Poly a(n);
+    for (int i = 0; i < n; ++i) cin >> a[i];
+    Poly res = poly_sqrt(a, n);
+    for (int i = 0; i < n; ++i)
+        cout << res[i] << (i + 1 == n ? '\n' : ' ');
+    return 0;
+}''',
+    explain=[
+        ("Poly inv_b = poly_inv(b, len)", "牛顿迭代需要的是当前近似解 B_0 的模 x^len 逆元，直接复用 poly_inv。"),
+        ("Poly sub_a(a.begin(), a.begin() + min((int)a.size(), len))", "只截断 A 的前 len 项参与卷积，避免把全长 n 的 A 带入小 len 轮次退化为 O(n log^2 n)。"),
+        ("(b[i] + pi) % MOD * INV2 % MOD", "对应 (B_0 + A * B_0^{-1}) / 2，逐项精确更新模 x^len 平方根。"),
+    ],
+    pitfalls=[
+        "若在每轮直接用未截断的整条 <code>a</code> 与 <code>inv_b</code> 做 <code>poly_mul</code>，每轮 NTT 长度都会变成 <code>2n</code>，复杂度退化为 O(n log<sup>2</sup> n) 导致 TLE！务必先截取 <code>a</code> 的前 <code>len</code> 项。",
+        "若遇到加强版（a<sub>0</sub> &ne; 1），需先调用第 46 节的 Cipolla 算法求出满足 r<sup>2</sup> &equiv; a<sub>0</sub> (mod 998244353) 的较小解作为 <code>b[0]</code>。",
+    ],
 )
 
 LESSONS = [LESSON(
-    58, "博弈论：SG 函数与公平组合游戏",
-    "把「谁赢」变成一个整数：必败态的递归定义给出判据的形状，Nim 的异或和是它的第一个实例，"
-    "SG 函数把任意公平组合游戏压成一个 Nim，反尼姆只改一句「最后一手算输」就能推出新的判据。",
-    65, ["Nim", "SG", "必胜态"], "提高",
-    SEC, math=M, check=CHECK, challenge=CH, challenge2=CH2,
-    refs=["《算法竞赛进阶指南》0x3A 博弈论",
-          "《算法竞赛黄金法则：提高算法和思考力的 77 项技巧》中的不变量与对称论证",
-          "洛谷 P2197、P1247 题解区关于 SG 定理与反尼姆的推导"],
+    58, "多项式进阶与线性规划（多项式求逆 / ln·exp 与单纯形法）",
+    "掌握倍增牛顿迭代实现 O(n log n) 多项式求逆、ln、exp 与开根全家桶，以及线性规划强对偶转化与稀疏单纯形法转轴求解。",
+    90, ["多项式求逆", "多项式ln/exp", "牛顿迭代", "单纯形法"], "省选",
+    SEC, math=M, check=CHECK, challenge=CH1, challenge2=CH2,
+    refs=["OI Wiki：多项式求逆 / 对数指数函数 / 单纯形法", "《算法导论》第 29 章 线性规划"],
 )]

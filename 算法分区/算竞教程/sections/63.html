@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>二分图与匈牙利算法 · 算竞教程</title>
+<meta name="description" content="先学会用 BFS 染色判定二分图，再用匈牙利算法在 O(nE) 内求最大匹配：对每个左侧点找一条增广路，找到就翻转，匹配数 +1。最后用 König 定理把匹配数直接换算成最小点覆盖与最大独立集，一行代码解决两类问题。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="63" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 63 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>63 · 二分图与匈牙利算法</h1><div class="sub" id="b0">先学会用 BFS 染色判定二分图，再用匈牙利算法在 O(nE) 内求最大匹配：对每个左侧点找一条增广路，找到就翻转，匹配数 +1。最后用 König 定理把匹配数直接换算成最小点覆盖与最大独立集，一行代码解决两类问题。</div><div class="meta"><span class="badge diff">提高</span><span>预计 65 分钟</span><span>二分图</span><span>匈牙利</span><span>染色判定</span></div><p id="b1">二分图是图论里结构最干净的一类：<b>点能分成左右两堆，每条边都从左边连到右边，堆内没有边。</b>本节按三个主题依次闭环：<b>① 二分图判定</b>（BFS 交替染色，O(n + m)）；<b>② 二分图最大匹配</b>（匈牙利算法沿增广路让位，O(n·E)）；<b>③ König 定理</b>（最小点覆盖 = 最大匹配，最大独立集 = 总点数 − 最大匹配）。</p><div class="quote" id="b2">二分图 ⟺ 可以二染色使每条边两端异色 ⟺ 不含奇环。这三个说法完全等价，第一个用来建图，第二个用来写代码，第三个用来出反例。</div><table><thead><tr><th id="b3">要做的事</th><th id="b4">做法</th><th id="b5">复杂度</th><th id="b6">本节位置</th></tr></thead><tbody><tr><td id="b7">判断一个图是不是二分图</td><td id="b8">BFS 染色，遇同色相邻就否定</td><td id="b9">O(n + m)</td><td id="b10">主题一</td></tr><tr><td id="b11">二分图最大匹配</td><td id="b12">匈牙利算法，逐个左侧点找增广路</td><td id="b13">O(n·E)，n = 500、E = 5×10<sup>4</sup> 时 2.5×10<sup>7</sup></td><td id="b14">主题二</td></tr><tr><td id="b15">最小点覆盖（二分图）</td><td id="b16">König 定理：等于最大匹配</td><td id="b17">与匹配同阶</td><td id="b18">主题三</td></tr><tr><td id="b19">最大独立集（二分图）</td><td id="b20">总点数 − 最大匹配</td><td id="b21">与匹配同阶</td><td id="b22">主题三</td></tr></tbody></table><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b23">二分图判定：col 数组与 BFS 交替染色框架</b><span class="icover" id="b24">覆盖：二分图三等价刻画 / col 数组 / BFS 染色骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b25">二分图可等价刻画为“能把点染成 0 / 1 两色，使每条边两端异色”，亦等价于“不含奇环”。代码实现只需要一个 <code>col[N]</code> 数组配合 BFS：起点染 0，每走过一条边把未染色邻居染成 <code>col[u] ^ 1</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b26">O(n + m) 判定任意无向图（含不连通图、自环、重边）是否为二分图；</li><li id="b27">顺手把每个连通块拆成两色点集并分别统计两色点数（用于“每条边恰好选一个端点”的最优化问题）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b28">多连通块二染色骨架</div><pre id="b29"><code><span class="k">int</span> col[N];                                    <span class="c">// -1 未染色，0 / 1 两种颜色</span>
+<span class="k">memset</span>(col, -<span class="n">1</span>, <span class="k">sizeof</span> col);                   <span class="c">// ★ 全局数组默认 0，必须先置 -1</span>
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)                   <span class="c">// 扫全部连通块</span>
+    <span class="k">if</span> (col[i] == -<span class="n">1</span> &amp;&amp; !<span class="f">paint</span>(i)) { <span class="k">printf</span>(<span class="s">"No\n"</span>); <span class="k">return</span> <span class="n">0</span>; }</code></pre><table><thead><tr><th id="b30">关键量 / 语句</th><th id="b31">含义与避坑要点</th></tr></thead><tbody><tr><td id="b32">col[v] 取值</td><td id="b33">−1 未染色，0 / 1 两种颜色。<b>绝不能用 0 表示未染色</b>，否则已染 0 的点会反复入队。</td></tr><tr><td id="b34">col[u] ^ 1</td><td id="b35">按位异或 1 实现 0↔1 翻转，比 <code>1 - col[u]</code> 更直接。</td></tr><tr><td id="b36">冲突判据</td><td id="b37">先判 <code>col[v] == -1</code> 再判 <code>col[v] == col[u]</code>；顺序写反会把刚染的新点自判冲突。</td></tr><tr><td id="b38">无向边空间</td><td id="b39">链式前向星每条无向边存两份，<code>nxt</code> / <code>to</code> 必须开 <code>2m</code>。</td></tr></tbody></table></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b40"><div class="tq">如果题目同时要求“每条边至少选一个端点”和“同一条边不能两个端点都选”，那么合法的选法实际上被限制成了什么形状？它和最小点覆盖、最大独立集分别差在哪？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">两条规则合起来，每条边<b>恰好一个</b>端点被选中——也就是说选中的点集与它的补集之间没有边，且每条边都跨两边。这正是<b>二染色</b>：合法选法恰好是每个连通块的一种染色方案，而连通块内起始颜色一旦定了，其余全被唯一确定，所以每个连通块<b>恰好两种</b>合法方案（整体取反），图不是二分图就无解（输出 Impossible）。它和最小点覆盖差在“至少”和“恰好”：点覆盖允许一条边两端都选，所以是覆盖问题；二分图上它等于最大匹配，一般图上是 NP 难的。它和最大独立集差在“至多”和“恰好”：独立集只要求两端不能都被选，允许某条边一个端点都没选；恰好一个则强制每条边都被跨。本节挑战题 P1330 就是这个模型，答案是每个连通块 <code>min(黑点数, 白点数)</code> 之和。常见错路是看到“至少一个”就套 König 去求最小点覆盖，把“不能都选”这条丢掉了，答案偏大。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b41">为什么 BFS 交替染色能 O(n + m) 判定有无奇环</b><span class="dcover" id="b42">覆盖：奇环冲突证明 / 多连通块判定</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b43">枚举所有点分堆方式有 2<sup>n</sup> 种，n = 10<sup>4</sup> 时不可行。怎么在一次线性遍历里确定整张图能不能二染色？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b44">第一步：起色一定，全块唯一；撞见同色必为奇环</span></div><p id="b45">在一个连通块里，一旦把起点 s 染成 0，它的所有邻居被迫染 1，邻居的邻居被迫染回 0……整个连通块的颜色没有第二种选法。当沿边 u–v 发现 <code>col[v] == col[u]</code> 时，u、v 到 BFS 根的距离奇偶相同，加上边 (u, v) 恰好围成奇数长度的环，图必然不是二分图。</p><div class="dcheck"><b>验证 / 关键</b><p id="b46">验证：三角形 1–2–3–1，从 1 染 0 得 <code>col[2] = col[3] = 1</code>，扫边 2–3 立刻报冲突；自环 u–u 同样天然触发同色冲突。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b47">第二步：外层扫全部点 + 必须用 −1 表示未染色</span></div><p id="b48">二分图可能是多个连通块组成的森林，只从 1 号点 BFS 会漏掉其余块里的奇环。同时因为 0 是合法颜色，全局数组默认值 0 不能充当“未染色”，必须先 <code>memset(col, -1, sizeof col)</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b49">验证：若删掉 memset，全图被视为“已染 0 色”，第一条边立即冲突。每个点入队一次、每条边正反看一次，总 O(n + m)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b50"><b>BFS 交替染色定理</b>：外层遍历所有未染色点，单块内 <code>col[v] = col[u] ^ 1</code>，遇同色相邻即含奇环返回 false，总复杂度 O(n + m)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b51"><div class="tq">二分图判定能不能用来检测“一个图里有没有奇环”？如果只想知道某条边是否属于某个奇环，该怎么改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能，而且是最省事的判法：整张图<b>是二分图 ⟺ 没有奇环</b>，所以 BFS 染色一旦冲突，就说明奇环存在。但染色只能回答“有没有”，说不出“哪条边在奇环上”——冲突边确实属于某条奇环，可同一条奇环上的其它边它也判不出来。要判“某条边 e = (u,v) 是否属于某个奇环”，就用一个等价条件：<b>删掉 e 之后，u 到 v 存在一条偶数长度的路径</b>（偶路径 + e 正好是奇环）。实现上把每个点拆成 (v, 0/1) 两个状态表示“走到 v 时路径长度的奇偶”，在状态图上 BFS 即可，单次 O(n+m)。要一次判出所有边，就得先建 DFS 生成树、给每个点记深度奇偶，用非树边的奇偶性做树上差分——那是更后面的话题。常见错路是以为“染色时冲突的那条边就是唯一属于奇环的边”（一个奇环上每条边都属于它）；另一条是把所有非树边都当成“属于奇环”，其实非树边也可能只构成偶环。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b52">用法 · BFS 染色：一条边的两端必须异色</b><span class="cover" id="b53">覆盖：二分图判定 / BFS 染色 / 洛谷 P1330</span></div><div class="walk-req"><b>需求</b><p id="b54">对应题目：<a href="https://www.luogu.com.cn/problem/P1330" target="_blank" rel="noopener">洛谷 P1330 封锁阳光大学</a> <span class="badge diff">普及/提高-</span> —— 给 n 个点、m 条无向边（n ≤ 10⁴，m ≤ 10⁵），每条边恰好选一个端点封锁，求最少点数或判无解 <code>Impossible</code>（即每个连通块二染色后取两色较小值累加）。</p><div class="cap" id="b55">手算样例</div><pre id="b56"><code>偶环 <span class="n">4</span> 点 <span class="n">4</span> 边 <span class="n">1</span>-<span class="n">2</span>-<span class="n">3</span>-<span class="n">4</span>-<span class="n">1</span> → Yes
+奇环 <span class="n">3</span> 点 <span class="n">3</span> 边 <span class="n">1</span>-<span class="n">2</span>-<span class="n">3</span>-<span class="n">1</span>   → No</code></pre></div><div class="walk-step"><div class="ws-h" id="b57"><span class="ws-n">1</span> ① 链式前向星建无向图并清 col = −1</div><div class="cap" id="b58">建双向边与初始化</div><pre id="b59"><code><span class="k">int</span> head[N], nxt[M &lt;&lt; <span class="n">1</span>], to[M &lt;&lt; <span class="n">1</span>], ecnt, col[N];
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) { to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt; }
+<span class="c">// 读入无向边：addEdge(u, v); addEdge(v, u);</span>
+<span class="c">// 染色前必须：memset(col, -1, sizeof col);</span></code></pre><div class="ws-why"><b>为什么</b><p id="b60">无向边存两份故 <code>nxt</code>、<code>to</code> 开 <code>M &lt;&lt; 1</code>；<code>col</code> 置 −1 与合法颜色 0 / 1 区分开。</p></div></div><div class="walk-step"><div class="ws-h" id="b61"><span class="ws-n">2</span> ② paint() 染色主体：先判未染色，再判同色冲突</div><div class="cap" id="b62">单连通块 BFS 染色</div><pre id="b63"><code><span class="k">bool</span> <span class="f">paint</span>(<span class="k">int</span> s) {
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q; q.<span class="f">push</span>(s); col[s] = <span class="n">0</span>;
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to[e];
+            <span class="k">if</span> (col[v] == -<span class="n">1</span>) { col[v] = col[u] ^ <span class="n">1</span>; q.<span class="f">push</span>(v); }
+            <span class="k">else</span> <span class="k">if</span> (col[v] == col[u]) <span class="k">return</span> <span class="k">false</span>;   <span class="c">// 同色相邻 → 奇环</span>
+        }
+    }
+    <span class="k">return</span> <span class="k">true</span>;
+}</code></pre><figure class="dia dia-flow"><figcaption id="b64">paint() 的两层结构：BFS 管遍历，两个判据管染色</figcaption><div class="dflow"><div class="dn">paint(s)：col[s] = 0，把 s 压进队列</div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>队列空了？</div><div class="darms"><span class="arm ok"><i>是</i>这个连通块染完，返回 true</span><span class="arm no"><i>否</i>弹出队头 u，逐条看它的邻居 v</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>col[v] == -1（还没染过）？</div><div class="darms"><span class="arm ok"><i>是</i>col[v] = col[u] ^ 1，v 入队</span><span class="arm no"><i>否</i>v 染过了，走到下面那条判据</span></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>col[v] == col[u]？</div><div class="darms"><span class="arm ok"><i>是</i>同一条边两端同色 → 存在奇环 → return false。例：三角形 1–2、2–3、3–1，从 1 起染得 col[2] = col[3] = 1，边 2–3 立刻冲突</span><span class="arm no"><i>否</i>这条边合法，回去看 u 的下一个邻居</span></div><div class="dar" aria-hidden="true"></div><div class="dn">★ 两个判据的顺序不能反：先判「同色」会把刚染好的新点当成冲突，一染色就报错。</div></div></figure><div class="ws-why"><b>为什么</b><p id="b65">先处理 <code>col[v] == -1</code> 再判同色冲突；若题目求最少封锁点数（如 P1330），出队时顺便累计 <code>cnt[col[u]]++</code> 即可。</p></div></div><div class="walk-step"><div class="ws-h" id="b66"><span class="ws-n">3</span> ③ 完整可编译程序（遍历所有连通块输出 Yes / No）</div><div class="cap" id="b67">染色判定完整代码（C++17）</div><pre id="b68"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">10005</span>;
+<span class="k">const</span> <span class="k">int</span> M = <span class="n">100005</span>;
+
+<span class="k">int</span> head[N], nxt[M &lt;&lt; <span class="n">1</span>], to[M &lt;&lt; <span class="n">1</span>], ecnt;
+<span class="k">int</span> col[N];                             <span class="c">// -1 未染色，0 / 1 两种颜色</span>
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt;
+}
+
+<span class="k">bool</span> <span class="f">paint</span>(<span class="k">int</span> s) {
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    q.<span class="f">push</span>(s);
+    col[s] = <span class="n">0</span>;
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to[e];
+            <span class="k">if</span> (col[v] == -<span class="n">1</span>) {
+                col[v] = col[u] ^ <span class="n">1</span>;
+                q.<span class="f">push</span>(v);
+            } <span class="k">else</span> <span class="k">if</span> (col[v] == col[u]) {
+                <span class="k">return</span> <span class="k">false</span>;
+            }
+        }
+    }
+    <span class="k">return</span> <span class="k">true</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, m;
+    <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> u, v; <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;u, &amp;v);
+        <span class="f">addEdge</span>(u, v); <span class="f">addEdge</span>(v, u);            <span class="c">// 无向边，存两份</span>
+    }
+
+    <span class="k">memset</span>(col, -<span class="n">1</span>, <span class="k">sizeof</span> col);                 <span class="c">// ★ 必须先置 -1</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {               <span class="c">// 图可能不连通，每块各开一次</span>
+        <span class="k">if</span> (col[i] != -<span class="n">1</span>) <span class="k">continue</span>;
+        <span class="k">if</span> (!<span class="f">paint</span>(i)) { <span class="k">printf</span>(<span class="s">"No\n"</span>); <span class="k">return</span> <span class="n">0</span>; }
+    }
+    <span class="k">printf</span>(<span class="s">"Yes\n"</span>);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b69">外层扫完 1..n 覆盖所有连通块；复杂度 O(n + m)，空间 O(n + m)。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b70"><b>看到什么想到它</b>：“把点分两组使边两端异组”“有无奇环”“矛盾点不能同选”或棋盘黑白染色 → 先 BFS 二染色。</p><p id="b71"><b>复杂度</b>：O(n + m)。常见坑：col 不置 −1、只从 1 号点 BFS、判据顺序写反、双向边数组开小。</p><div class="tags" id="b72"><span>模型：二分图染色</span> <span>O(n + m)</span> <span>坑：col 必须清成 −1</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b73">匈牙利算法：match 数组与增广路递归框架</b><span class="icover" id="b74">覆盖：匹配与增广路 / match·vis 分工 / 匈牙利骨架</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b75">在二分图里选尽量多的边使它们没有公共端点，即<b>最大匹配</b>。一条起点与终点都未匹配、边按“未匹配—匹配—未匹配…”交替的路径称为<b>增广路</b>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b76">O(n·E) 求二分图最大匹配（n, m ≤ 500, E ≤ 5×10<sup>4</sup> 是舒适区）；</li><li id="b77">直接从 <code>match[v]</code> 还原每个右侧点配给的左侧点，输出完整匹配方案；</li><li id="b78">判断是否能全部配上（最大匹配是否等于较小侧点数）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b79">匈牙利算法核心骨架</div><pre id="b80"><code><span class="k">int</span> head[NL], nxt[ME], to[ME], ecnt;           <span class="c">// 只存 左→右 单向边</span>
+<span class="k">int</span> match[NR];                                 <span class="c">// match[v] = 右点 v 配给的左点，0 表示空</span>
+<span class="k">bool</span> vis[NR];                                  <span class="c">// 本轮 dfs 右点是否试过</span>
+
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> u) {
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;                  <span class="c">// 防同一轮互相让位绕圈</span>
+        vis[v] = <span class="k">true</span>;
+        <span class="k">if</span> (match[v] == <span class="n">0</span> || <span class="f">dfs</span>(match[v])) {  <span class="c">// 空着，或让原配另找出路</span>
+            match[v] = u;
+            <span class="k">return</span> <span class="k">true</span>;
+        }
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}</code></pre><table><thead><tr><th id="b81">关键量 / 规则</th><th id="b82">含义与避坑要点</th></tr></thead><tbody><tr><td id="b83">head / match / vis 上限</td><td id="b84"><code>head</code> 按左侧点数 NL 开，<code>match</code> 与 <code>vis</code> 按右侧点数 NR 开，<code>nxt/to</code> 按边数 ME 开，n ≠ m 时绝不可混用。</td></tr><tr><td id="b85">单向建图</td><td id="b86">只加左→右单向边；反向关系由 <code>match[v]</code> 表达，双向建图会让 dfs 反复横跳。</td></tr><tr><td id="b87">match[v] == 0</td><td id="b88">编号从 1 起，0 天然作判空；存的是左侧点编号（不能开 bool），多测必清空。</td></tr><tr><td id="b89">vis[v] 作用域</td><td id="b90">仅表示“本轮发起增广时右点 v 是否试过”，因此<b>外层每个左点 u 前必须清空一次</b>（或用时间戳）。</td></tr></tbody></table><figure class="dia dia-tree"><figcaption id="b91">一次增广就是一条递归链：dfs(L2) 展开成三层，返回时逐层改写 match</figcaption><div class="dtree"><div class="dti" style="padding-left:0px"><span class="dtn">dfs(L2)：L2 想拿 R1</span></div><div class="dti" style="padding-left:20px"><span class="dtn">vis[R1] = true；match[R1] = L1 ≠ 0，于是递归 dfs(L1)</span></div><div class="dti" style="padding-left:40px"><span class="dtn">L1 的邻点：R1 本轮试过（vis 挡住），R2 空着</span></div><div class="dti" style="padding-left:60px"><span class="dtn leaf">match[R2] = L1，return true —— L1 让位成功</span></div><div class="dti" style="padding-left:20px"><span class="dtn leaf">回到 dfs(L2)：match[R1] = L2，return true —— L2 接手</span></div></div><div class="dnote">每一层只改自己那一步的 match，靠 return true 往上逐层触发；dfs 返回 false 时一个 match 都不会被写，所以失败的尝试天然不留痕迹，不需要回滚。</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b92"><div class="tq">如果图不是二分图（比如一个三角形），最大匹配还能用匈牙利算吗？它会错在哪里？这类问题叫什么名字？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">能跑，但结果不保证最优，甚至可能给出根本不合法的答案。匈牙利不检查二分性，它假设“每条匹配边连接左部与右部”，这个假设在一般图上崩溃：会出现<b>奇长度的交替环</b>，普通 dfs 沿着环走一圈后会把同一个点算进两条匹配边，匹配数虚高；或者反过来卡在某个局部结构上再也找不到真正的增广路。三角形就是最小反例：3 个点、3 条边，真实最大匹配是 1，而把点同时当左部和右部去跑，很容易算出 2 甚至 3。这类问题叫<b>一般图最大匹配</b>，正解是带花树（Edmonds blossom），把奇数长度的“花”缩成一个点再继续找增广路，O(V³)，模板题是洛谷 P6113。常见错路是以为“不是二分图就没有匹配”（匹配总是存在的，只是算法要换）；另一条是把每个点复制成左右两份就当成二分图跑——那正是错得最彻底的做法。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b93">为什么贪心会卡死，而沿增广路让位一定能求最大匹配</b><span class="dcover" id="b94">覆盖：增广路翻转 / 短路递归无回滚 / Berge 定理</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b95">样例 5 条边：L1 连 R1、R2，L2 连 R1，L3 连 R2、R3。按序贪心抢空点：L1 拿 R1、L2 无空点放弃、L3 拿 R2，只配出 2 对，但最优是 3 对（L1–R2, L2–R1, L3–R3）。贪心错在不会逼 L1 让出 R1——怎么让位才既不丢失已有匹配又保证全局最大？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b96">第一步：让位 = 翻转增广路，匹配数恰好 +1</span></div><p id="b97">L2 想占 R1 时，问原配 L1 能否改连空点 R2：走出交替路 <code>L2 — R1 — L1 — R2</code>（未匹配、匹配、未匹配）。把路上匹配与未匹配状态全部翻转，新匹配 {L2–R1, L1–R2} 既保留了 L1 的匹配，又让匹配总数严格 +1。</p><div class="dcheck"><b>验证 / 关键</b><p id="b98">验证：翻转长度为 2k+1 的增广路，未匹配边比匹配边多 1 条，故总数恒 +1；且原已匹配点仍然处于匹配中，绝不会变回未匹配。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b99">第二步：短路递归实现让位，且失败无需回滚</span></div><p id="b100">代码核心仅一行 <code>if (match[v] == 0 || dfs(match[v])) { match[v] = u; return true; }</code>：<code>||</code> 短路求值使空点 O(1) 结束；仅当递归返回 <code>true</code> 时才沿返回路径逐层覆写 <code>match[v] = u</code>，失败返回 <code>false</code> 时不改任何状态，天然不需要回滚。</p><div class="dcheck"><b>验证 / 关键</b><p id="b101">验证：<code>vis[v]</code> 只需挡右侧点——左侧点只能由唯一的 <code>match[v]</code> 进入，绝不会重复；但删掉 <code>if (vis[v]) continue;</code> 会让两左点互让致栈溢出 RE。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">3</span><span class="dt" id="b102">第三步：Berge 定理收官——每个左点试一次即最大</span></div><p id="b103">Berge 定理：<b>匹配最大 ⟺ 不存在增广路</b>。某左点 u 一旦找不到增广路，后续翻转也不会凭空为它造出新的出路，所以外层对 1..n 每个左侧点各跑一次 <code>dfs(u)</code>，总复杂度 O(n·E)。</p><div class="dcheck"><b>验证 / 关键</b><p id="b104">验证：n = 500、E = 5×10<sup>4</sup> 时最坏 2.5×10<sup>7</sup> 次基本操作，实测通常不足 0.02 s。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b105"><b>匈牙利算法定理</b>：逐个左侧点 <code>memset(vis, 0)</code> 后跑 <code>dfs(u)</code> 找增广路，成功即匹配数 +1；由 Berge 定理保证结束时必为最大匹配，复杂度 O(n·E)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b106"><div class="tq">匈牙利算法是 O(VE)。n 到 10<sup>5</sup> 时该怎么办？Hopcroft–Karp 与 Dinic 分别快在哪一步？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">n = 10<sup>5</sup> 时 O(VE) 就是 10<sup>10</sup>，匈牙利必须换掉。Hopcroft–Karp 做到 O(E√V)：每轮先用 BFS 把图按“到未匹配左点的距离”分层，找出<b>最短</b>的增广路长度，再沿分层图一次 DFS 把所有互不相交的最短增广路一起增广；每轮增广路的长度严格变长，所以最多 √V 轮。Dinic 做的是同一件事的网络流表述：源点→左部、左部→右部、右部→汇点，容量全为 1，单位容量网络的总流量 ≤ √E 轮分层就结束，复杂度同为 O(E√V)。两者的区别在常数：Dinic 要建 2E+n+m 条边、每轮还要 BFS 一遍，n = 500 这种小数据上比匈牙利慢好几倍，真正体现优势要到 10<sup>5</sup> 量级。常见错路是“给匈牙利加个时间戳 vis 就能过 10<sup>5</sup>”——那只是省掉 memset 的常数，复杂度还是 O(VE)；另一条是无脑上 Dinic，在小数据上被匈牙利反超。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b107">最多能配出几对 · 匈牙利算法模板</b><span class="cover" id="b108">覆盖：洛谷 P3386 / 匈牙利算法模板</span></div><div class="walk-req"><b>需求</b><p id="b109">对应题目：<a href="https://www.luogu.com.cn/problem/P3386" target="_blank" rel="noopener">洛谷 P3386 【模板】二分图最大匹配</a> <span class="badge diff">普及/提高-</span> —— 给定左部 n 点、右部 m 点、e 条边（1 ≤ n, m ≤ 500，1 ≤ e ≤ 5×10<sup>4</sup>）的二分图，求最大匹配数。</p><div class="cap" id="b110">样例</div><pre id="b111"><code>输入：
+<span class="n">3</span> <span class="n">3</span> <span class="n">5</span>
+<span class="n">1</span> <span class="n">1</span> / <span class="n">1</span> <span class="n">2</span> / <span class="n">2</span> <span class="n">1</span> / <span class="n">3</span> <span class="n">2</span> / <span class="n">3</span> <span class="n">3</span>
+输出：
+<span class="n">3</span></code></pre><figure class="dia dia-matrix"><figcaption id="b112">样例的 5 条边：1 表示左侧这一行可以配右侧这一列</figcaption><div class="dmatrix" style="--cols:4"><div class="dmh"></div><div class="dmh">R1</div><div class="dmh">R2</div><div class="dmh">R3</div><div class="dmh dmhc">L1</div><div class="dmc">1</div><div class="dmc">1</div><div class="dmc">0</div><div class="dmh dmhc">L2</div><div class="dmc hl">1</div><div class="dmc">0</div><div class="dmc">0</div><div class="dmh dmhc">L3</div><div class="dmc">0</div><div class="dmc">1</div><div class="dmc">1</div></div><div class="dnote">按 L1→L2→L3 贪心：L1 抢 R1、L2 只剩被占的 R1 只能放弃、L3 拿 R2，2 对就卡住了。最优 3 对是 L1–R2、L2–R1、L3–R3；差别全在 L2 能不能逼 L1 让出 R1（高亮那一格）。</div></figure></div><div class="walk-step"><div class="ws-h" id="b113"><span class="ws-n">1</span> ① 单向建图并按左右部独立开数组</div><div class="cap" id="b114">单向边与分侧数组</div><pre id="b115"><code><span class="k">const</span> <span class="k">int</span> NL = <span class="n">505</span>, NR = <span class="n">505</span>, ME = <span class="n">100005</span>;
+<span class="k">int</span> head[NL], nxt[ME], to[ME], ecnt;
+<span class="k">int</span> match[NR];
+<span class="k">bool</span> vis[NR];
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) { to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt; }</code></pre><div class="ws-why"><b>为什么</b><p id="b116">只存左侧 → 右侧的单向边，<code>nxt/to</code> 开 E 即可；<code>head</code> 按 NL、<code>match/vis</code> 按 NR，防止 n ≠ m 越界。</p></div></div><div class="walk-step"><div class="ws-h" id="b117"><span class="ws-n">2</span> ② dfs 增广 + 外层循环每轮清空 vis</div><div class="cap" id="b118">增广与清 vis</div><pre id="b119"><code><span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> u) {
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        vis[v] = <span class="k">true</span>;
+        <span class="k">if</span> (match[v] == <span class="n">0</span> || <span class="f">dfs</span>(match[v])) { match[v] = u; <span class="k">return</span> <span class="k">true</span>; }
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}
+<span class="c">// 主循环内每个左侧点清空一次 vis：</span>
+<span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) {
+    <span class="k">memset</span>(vis, <span class="n">0</span>, <span class="k">sizeof</span> vis);
+    <span class="k">if</span> (<span class="f">dfs</span>(u)) ++ans;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b120"><code>vis[v] = true</code> 必须在判断之前；<code>memset(vis, 0, sizeof vis)</code> 必须写在 <code>for (u)</code> 内部——写外面会让答案偏小，写进 dfs 会指数退化；多测还要清 <code>match</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b121"><span class="ws-n">3</span> ③ 完整可编译程序（C++17）</div><div class="cap" id="b122">完整代码（C++17）</div><pre id="b123"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> NL = <span class="n">505</span>;                     <span class="c">// 左侧点数上限</span>
+<span class="k">const</span> <span class="k">int</span> NR = <span class="n">505</span>;                     <span class="c">// 右侧点数上限</span>
+<span class="k">const</span> <span class="k">int</span> ME = <span class="n">100005</span>;                  <span class="c">// 边数上限（题给 5×10^4，留一倍余量）</span>
+
+<span class="k">int</span> head[NL], nxt[ME], to[ME], ecnt;
+<span class="k">int</span> match[NR];                          <span class="c">// match[v]：右侧点 v 配给的左侧点，0 表示空</span>
+<span class="k">bool</span> vis[NR];                           <span class="c">// 本轮 dfs 中右侧点是否试过</span>
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt;
+}
+
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> u) {
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;                    <span class="c">// 本轮试过，跳过（防绕圈）</span>
+        vis[v] = <span class="k">true</span>;                           <span class="c">// 先标记，成功失败都不再试</span>
+        <span class="k">if</span> (match[v] == <span class="n">0</span> || <span class="f">dfs</span>(match[v])) {    <span class="c">// v 空着，或原配能另找出路</span>
+            match[v] = u;                        <span class="c">// 接手 v</span>
+            <span class="k">return</span> <span class="k">true</span>;
+        }
+    }
+    <span class="k">return</span> <span class="k">false</span>;                                <span class="c">// 所有候选都被堵死</span>
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, m, e;
+    <span class="k">scanf</span>(<span class="s">"%d %d %d"</span>, &amp;n, &amp;m, &amp;e);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= e; ++i) {
+        <span class="k">int</span> u, v; <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;u, &amp;v);
+        <span class="f">addEdge</span>(u, v);                           <span class="c">// 只存左侧 -&gt; 右侧的单向边</span>
+    }
+
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) {               <span class="c">// 每个左侧点各发起一次尝试</span>
+        <span class="k">memset</span>(vis, <span class="n">0</span>, <span class="k">sizeof</span> vis);              <span class="c">// ★ 新一轮必须重新清空</span>
+        <span class="k">if</span> (<span class="f">dfs</span>(u)) ++ans;                       <span class="c">// 找到增广路，匹配数恰好 +1</span>
+    }
+    <span class="k">printf</span>(<span class="s">"%d\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b124">复杂度 O(n·E)，n = 500、E = 5×10<sup>4</sup> 约 2.5×10<sup>7</sup> 次操作；样例 L2 试 R1 触发 dfs(L1) 让位到 R2，输出 3。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b125"><b>看到什么想到它</b>：一对一分配问题（任务配人、行配列、棋盘骨牌/放车）且边为允许关系 → 建二分图跑匈牙利；规模上 10<sup>4</sup> 换 Dinic / Hopcroft–Karp。</p><p id="b126"><b>复杂度</b>：O(n·E)。常见坑：vis 放错清空位置、漏 <code>if (vis[v]) continue;</code>、双向建图、左右部数组混开、多测忘清 <code>match</code>。</p><div class="tags" id="b127"><span>模型：二分图最大匹配（匈牙利）</span> <span>O(n·E)</span> <span>坑：vis 每轮必须清空</span> <span>坑：只建单向边</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b128"><div class="tq">棋盘上相邻的两个格子必然异色，所以“用 1×2 骨牌铺满棋盘”“骑士互相攻击”这类题都能建成二分图。请举一个你见过的题，说清左部、右部各自是什么，边代表什么。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">本节的挑战 2（P1129 矩阵游戏）就是标准例子：左部是 n 个<b>行</b>，右部是 n 个<b>列</b>，格子 (i, j) 为 1 就在第 i 行与第 j 列之间连一条边。交换行、交换列只改变“第几行放在第几个行位”，所以“主对角线全 1”等价于“存在一个行→列的完美匹配”，匹配数等于 n 就是 Yes。棋盘类题更直白：按 (i+j) 的奇偶把格子染成两色，左部放偶数格、右部放奇数格，边表示“这两格相邻、可以放一块 1×2 骨牌”，能铺满 ⟺ 完美匹配存在（如骑士题：边表示互相攻击，答案 = 总格数 − 最大匹配）。常见错路是左右部随便分（比如按行号分），那样边就全落在同一侧，根本不是二分图；另一条是忘了“每条边只能表示一个允许的配对”，把“两格都在棋盘上”这种无信息的关系也连成边。</div></details></li><li id="b129"><div class="tq">如果把“一人最多一个任务”改成“一人最多 k 个任务”，图还是二分图，但匹配的定义变了。这时该用什么算法？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">这时要用<b>带容量的匹配</b>（b-matching），标准做法是最大流：源点 S → 每个左侧点连容量 k 的边，左侧点 → 右侧点连容量 1 的边（有允许关系才连），右侧点 → 汇点 T 连容量 1 的边，跑 Dinic 得到的最大流就是最大匹配数。k = 1 时它退化成匈牙利，所以最大流是更一般的框架；右侧若也允许 k′，把右边那条容量也改成 k′ 即可。数据很小时也可以把每个左侧点拆成 k 个副本、跑普通匈牙利，但那等于把点数乘 k、边数乘 k，复杂度涨到 O(nk·kE)，n = 10<sup>5</sup>、k = 10 时直接爆。常见错路是把 <code>match[v]</code> 改成存一个列表就以为支持多容量——增广路的“翻转”需要能撤回，普通 dfs 在多容量下会把别人的名额覆盖掉；另一条是忘了源点到左部的容量限制，答案变成 E。</div></details></li></ol></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b130">König 定理：最小点覆盖与最大独立集的直接换算</b><span class="icover" id="b131">覆盖：König 定理 / 最小点覆盖与最大独立集 / 交替 BFS 构造</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b132"><b>最小点覆盖</b>是选最少的点使每条边至少有一个端点被选；<b>最大独立集</b>是选最多的点使任意两点无边。一般图上两者都是 NP 难问题，但二分图上 König 定理直接把它们和最大匹配 M 绑定：<code>最小点覆盖 = M</code>，<code>最大独立集 = 总点数 − M</code>。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b133">跑完匈牙利 O(1) 得出最小点覆盖大小（M）与最大独立集大小（n + m − M）；</li><li id="b134">再用一次 O(n + m + E) 交替 BFS 构造出具体的最小点覆盖点集（其补集即最大独立集）。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><table><thead><tr><th id="b135">量</th><th id="b136">二分图公式</th><th id="b137">直觉</th></tr></thead><tbody><tr><td id="b138">最大匹配 M</td><td id="b139">匈牙利算法求出</td><td id="b140">最多能配成多少对</td></tr><tr><td id="b141">最小点覆盖</td><td id="b142">= M</td><td id="b143">用最少的点盖住所有边</td></tr><tr><td id="b144">最大独立集</td><td id="b145">= 总点数 − M</td><td id="b146">选最多的点使两两无边（点覆盖的补集）</td></tr><tr><td id="b147">最大团（二分图内）</td><td id="b148">= 2（有边时）</td><td id="b149">堆内无边，团最多一左一右两点</td></tr></tbody></table><div class="cap" id="b150">König 构造方案骨架</div><pre id="b151"><code><span class="c">// 交替 BFS 构造最小点覆盖：</span>
+<span class="c">// 1. 起点：所有未匹配的左点，入队并设 markL[u] = true</span>
+<span class="c">// 2. 扩展：左→右只走未匹配边（标 markR[v]），右→左只走匹配边（标 markL[matchR[v]]）</span>
+<span class="c">// 3. 结论：最小点覆盖 = {未标记的左点} ∪ {标记过的右点}</span></code></pre></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b152"><div class="tq">怎样从 match 数组出发，真的把最小点覆盖的那批点构造出来？请描述交替 BFS 的起点、能走的边、最后的取法。</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">起点：<b>所有未匹配的左侧点</b>（<code>match[v] == 0</code> 的那些 v 之外，左侧没被任何人配上的点）。只走交替边：从左侧点出发走<b>未匹配边</b>到右侧点；从右侧点出发只能走<b>匹配边</b>回到 <code>match[v]</code>，其余边一律不走。把所有能到达的点标记成“已访问”。取法：<b>未标记的左点</b> ∪ <b>标记的右点</b>，这个集合的大小恰好等于最大匹配数，而且盖住每一条边——若某条边两端都没被选中（左端已标记、右端未标记），那它就是从已标记左点走出去的一条未匹配边，右端早该被标记，矛盾。常见错路是方向走反（从右往左走未匹配边、从左往右走匹配边），标记集完全变成另一个样子，取出来的点盖不住边；另一条是起点取成“未匹配的右点”，那构造出来的是另一个集合，大小对不上匹配数。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b153">用法 · König 定理：最小点覆盖 = 最大匹配</b><span class="cover" id="b154">覆盖：König 定理 / 最小点覆盖构造 / 最大独立集 / 洛谷 P1129</span></div><div class="walk-req"><b>需求</b><p id="b155">对应题目：<a href="https://www.luogu.com.cn/problem/P1129" target="_blank" rel="noopener">洛谷 P1129 矩阵游戏</a> <span class="badge diff">提高+/省选-</span> —— 给 n×n 黑白方阵（n ≤ 200），问能否经任意交换行列使主对角线全黑；将黑格 (i,j) 建为左部行 i 到右部列 j 的边，即判最大匹配 M 是否等于 n（同时给出最小点覆盖构造与最大独立集）。</p><div class="cap" id="b156">手算样例</div><pre id="b157"><code>输入（左3右2，边1-<span class="n">4</span>,<span class="n">2</span>-<span class="n">4</span>,<span class="n">2</span>-<span class="n">5</span>,<span class="n">3</span>-<span class="n">5</span>）：
+<span class="n">3</span> <span class="n">2</span> <span class="n">4</span> / <span class="n">1</span> <span class="n">4</span> / <span class="n">2</span> <span class="n">4</span> / <span class="n">2</span> <span class="n">5</span> / <span class="n">3</span> <span class="n">5</span>
+输出：
+<span class="n">2</span>（M） / <span class="n">2</span>（覆盖大小） / <span class="n">4</span> <span class="n">5</span>（方案） / <span class="n">3</span>（最大独立集）</code></pre></div><div class="walk-step"><div class="ws-h" id="b158"><span class="ws-n">1</span> ① 先跑匈牙利拿到最大匹配 M</div><div class="cap" id="b159">求出最大匹配 M</div><pre id="b160"><code><span class="k">int</span> M = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) {
+    <span class="k">memset</span>(vis, <span class="n">0</span>, <span class="k">sizeof</span> vis);
+    <span class="k">if</span> (<span class="f">dfs</span>(u)) ++M;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b161">每条匹配边至少需要一个覆盖点，故最小点覆盖 τ ≥ M；接下来通过交替 BFS 构造出一个大小恰好等于 M 的点覆盖，即完成 König 定理等号证明。</p></div></div><div class="walk-step"><div class="ws-h" id="b162"><span class="ws-n">2</span> ② 交替 BFS：从未匹配左点出发，左→右未匹配边，右→左匹配边</div><div class="cap" id="b163">交替 BFS 标记</div><pre id="b164"><code><span class="k">bool</span> usedL[NL] = {<span class="k">false</span>};
+<span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= m; ++v) <span class="k">if</span> (matchR[v]) usedL[matchR[v]] = <span class="k">true</span>;
+
+<span class="k">bool</span> markL[NL] = {<span class="k">false</span>}, markR[NR] = {<span class="k">false</span>};
+<span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+<span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) <span class="k">if</span> (!usedL[u]) { markL[u] = <span class="k">true</span>; q.<span class="f">push</span>(u); }
+
+<span class="k">while</span> (!q.<span class="k">empty</span>()) {
+    <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (matchR[v] == u || markR[v]) <span class="k">continue</span>;   <span class="c">// 仅走左→右未匹配边</span>
+        markR[v] = <span class="k">true</span>;
+        <span class="k">if</span> (matchR[v]) { markL[matchR[v]] = <span class="k">true</span>; q.<span class="f">push</span>(matchR[v]); } <span class="c">// 右→左匹配边</span>
+    }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b165">匈牙利结束后已无增广路，故交替 BFS 不会到达未匹配右点；每条匹配边两端要么都被标记（取右端）要么都未被标记（取左端），每条匹配边恰好贡献 1 点。</p></div></div><div class="walk-step"><div class="ws-h" id="b166"><span class="ws-n">3</span> ③ 读取最小点覆盖方案与最大独立集大小</div><div class="cap" id="b167">构造输出与补集</div><pre id="b168"><code><span class="k">vector</span>&lt;<span class="k">int</span>&gt; cover;
+<span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) <span class="k">if</span> (!markL[u]) cover.<span class="k">push_back</span>(u);     <span class="c">// 未标记的左点</span>
+<span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= m; ++v) <span class="k">if</span> (markR[v]) cover.<span class="k">push_back</span>(n + v);   <span class="c">// 标记过的右点</span>
+<span class="c">// 最大独立集大小 = n + m - M（即 cover 的补集）</span></code></pre><div class="ws-why"><b>为什么</b><p id="b169">若存在边未被覆盖，则其左端已标、右端未标，但已标左点出发的未匹配边必然已把右端标上，矛盾；点覆盖的补集两两无边，故最大独立集 = n + m − M。</p></div></div><div class="walk-step"><div class="ws-h" id="b170"><span class="ws-n">4</span> ④ 完整可编译程序（C++17）</div><div class="cap" id="b171">完整可编译代码（C++17）</div><pre id="b172"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> NL = <span class="n">505</span>, NR = <span class="n">505</span>, ME = <span class="n">100005</span>;
+<span class="k">int</span> n, m, e;
+<span class="k">int</span> head[NL], nxt[ME], to[ME], ecnt;
+<span class="k">int</span> matchR[NR];
+<span class="k">bool</span> vis[NR];
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) { to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt; }
+
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> u) {
+    <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+        <span class="k">int</span> v = to[e];
+        <span class="k">if</span> (vis[v]) <span class="k">continue</span>;
+        vis[v] = <span class="k">true</span>;
+        <span class="k">if</span> (matchR[v] == <span class="n">0</span> || <span class="f">dfs</span>(matchR[v])) { matchR[v] = u; <span class="k">return</span> <span class="k">true</span>; }
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">scanf</span>(<span class="s">"%d %d %d"</span>, &amp;n, &amp;m, &amp;e);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= e; ++i) {
+        <span class="k">int</span> u, v; <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;u, &amp;v);
+        <span class="f">addEdge</span>(u, v - n);                 <span class="c">// 输入用全局编号，内部右部从 1 开始</span>
+    }
+
+    <span class="k">int</span> M = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) { <span class="k">memset</span>(vis, <span class="n">0</span>, <span class="k">sizeof</span> vis); <span class="k">if</span> (<span class="f">dfs</span>(u)) ++M; }
+
+    <span class="k">bool</span> usedL[NL] = {<span class="k">false</span>};
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= m; ++v) <span class="k">if</span> (matchR[v]) usedL[matchR[v]] = <span class="k">true</span>;
+
+    <span class="k">bool</span> markL[NL] = {<span class="k">false</span>}, markR[NR] = {<span class="k">false</span>};
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) <span class="k">if</span> (!usedL[u]) { markL[u] = <span class="k">true</span>; q.<span class="f">push</span>(u); }
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        <span class="k">for</span> (<span class="k">int</span> i = head[u]; i; i = nxt[i]) {
+            <span class="k">int</span> v = to[i];
+            <span class="k">if</span> (matchR[v] == u) <span class="k">continue</span>;
+            <span class="k">if</span> (markR[v]) <span class="k">continue</span>;
+            markR[v] = <span class="k">true</span>;
+            <span class="k">if</span> (matchR[v]) { markL[matchR[v]] = <span class="k">true</span>; q.<span class="f">push</span>(matchR[v]); }
+        }
+    }
+
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; cover;
+    <span class="k">for</span> (<span class="k">int</span> u = <span class="n">1</span>; u &lt;= n; ++u) <span class="k">if</span> (!markL[u]) cover.<span class="k">push_back</span>(u);
+    <span class="k">for</span> (<span class="k">int</span> v = <span class="n">1</span>; v &lt;= m; ++v) <span class="k">if</span> (markR[v]) cover.<span class="k">push_back</span>(n + v);
+
+    <span class="k">printf</span>(<span class="s">"%d\n%d\n"</span>, M, (<span class="k">int</span>)cover.<span class="k">size</span>());
+    <span class="k">for</span> (<span class="k">size_t</span> i = <span class="n">0</span>; i &lt; cover.<span class="k">size</span>(); ++i)
+        <span class="k">printf</span>(<span class="s">"%d%c"</span>, cover[i], i + <span class="n">1</span> == cover.<span class="k">size</span>() ? <span class="s">'\n'</span> : <span class="s">' '</span>);
+    <span class="k">if</span> (cover.<span class="k">empty</span>()) <span class="k">printf</span>(<span class="s">"\n"</span>);
+    <span class="k">printf</span>(<span class="s">"%d\n"</span>, n + m - M);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b173">总复杂度仍为 O(n·E)，交替 BFS 仅 O(n + m + E)；一次算完 M、最小点覆盖大小及方案、最大独立集大小。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b174"><b>看到什么想到它</b>：“删最少点消掉所有边” → 最小点覆盖 = M；“选最多点两两无边” → 最大独立集 = n + m − M；均只适用于二分图。</p><p id="b175"><b>复杂度</b>：O(n·E)。常见坑：交替 BFS 从已匹配左点出发、出左点走了匹配边、只取单侧点、n ≠ m 时数组上限混用。</p><div class="tags" id="b176"><span>模型：König 定理</span> <span>O(n·E)</span> <span>坑：交替 BFS 只从未匹配左点出发</span></div></div></div><figure class="dia dia-compare"><figcaption id="b177">memset(vis) 放在哪：一行位置决定答案偏小还是正确</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">错：清在外层循环外</div><ul><li id="b178">只有 u = 1 拿到干净的 vis</li><li id="b179">u = 2 起，vis 里全是上一轮留下的 true</li><li id="b180">这些右侧点被整片跳过 → 增广路找不全</li><li id="b181">症状：WA，答案偏小 1~2，样例常常还能过</li></ul></div><div class="dcmp r"><div class="dcmp-h">对：每个 u 之前清一次</div><ul><li id="b182">memset(vis, 0, sizeof vis) 写在 for (u) 里面</li><li id="b183">vis 的语义是「本轮试过」，天然一轮一清</li><li id="b184">同一轮内 vis 挡住绕圈，跨轮必须清空</li><li id="b185">样例 3 3 5 → 输出 3</li></ul></div></div></figure><div class="box warn"><div class="t" id="b186">这一节的 7 种典型错法（附症状）</div><p id="b187"><b>WA，答案偏小 1~2</b>。—— <code>memset(vis, 0, sizeof vis)</code> 写在了外层循环外面，只有第一个左侧点享受到了干净的状态。vis 必须每个 u 清一次。</p><p id="b188"><b>RE（栈溢出）或 TLE 死循环</b>。—— dfs 里少了 <code>if (vis[v]) continue;</code>。输入 <code>2 2 2 / 1 1 / 2 1</code> 就能一秒复现：两个左侧点互相让位，永不返回。</p><p id="b189"><b>WA，判定全错</b>。—— 染色时用 0 表示“未染色”。第一个连通块被染成 0 之后永远像没访问过，BFS 反复入队（TLE），或者干脆把整片判成冲突。必须用 −1。</p><p id="b190"><b>WA，只判了一个连通块</b>。—— 外层少了 <code>for (i = 1..n)</code>，图不连通时后面的块根本没检查，非二分图被误判成二分图。</p><p id="b191"><b>RE，段错误</b>。—— <code>vis</code>、<code>match</code> 误按左侧点数开：右侧点比左侧多时立刻越界。分工是 <code>head</code> 按左侧点数开、<code>match</code> 与 <code>vis</code> 按右侧点数开、<code>nxt</code> 与 <code>to</code> 按边数开，n ≠ m 时混用会立刻暴露。</p><p id="b192"><b>WA，多测全错</b>。—— 多组数据只清了图没清 <code>match</code>，上一组的配对残留进来，表现为第一组对、后面全错。</p><p id="b193"><b>TLE</b>。—— 建图时双向加边。匈牙利只从左侧出发，反向边会让 dfs 在两侧之间反复横跳，单次 dfs 从 O(E) 变成指数级。</p></div><div class="reproduce"><div class="rt" id="b194">自己动手复现</div><p id="b195">关掉页面，把 P3386 从空文件敲一遍并提交。</p><p id="b196">改一改 ①：把 <code>match[v] == 0 || dfs(match[v])</code> 改成只剩 <code>match[v] == 0</code>，用本节的样例输入，输出从 3 变成 2——这就是纯贪心的极限。</p><p id="b197">改一改 ②：删掉 <code>if (vis[v]) continue;</code>，输入 <code>2 2 2 / 1 1 / 2 1</code>，观察程序直接崩溃（栈溢出）。恢复这一行，答案立刻变回 2。</p><p id="b198">改一改 ③：染色代码里把 <code>col</code> 初始化为 0、用 0 表示未染色，喂一个 4 个点 2 条边的二分图，看它是不是卡在 BFS 里出不来。</p><p id="b199">改一改 ④：在匈牙利代码末尾加一句 <code>printf("%d\n", n + m - ans);</code>，用样例验证最大独立集 = 6 − 3 = 3，再自己构造一个 5 个点 2 条边的图验证一遍。</p></div><div class="portal"><div class="pt"><span class="pmark">◈</span><span class="ptt" id="b200">数学传送门 · 图论入门</span><a class="phome" href="../../../数学分区/图论/index.html">整门课 &#8599;</a></div><div class="pintro" id="b201">本节用的增广路与 König 定理，在《图论入门》里是从 Hall 条件一步步推出来的。想知道「最小点覆盖 = 最大匹配」为什么必然成立，看这两节。</div><div class="plist"><a class="pl" href="../../../数学分区/图论/sections/2-1.html"><span class="pid">2.1</span><span class="pbody"><span class="ptitle" id="b202">匹配与 Hall 定理</span><span class="pwhy" id="b203">匹配、增广路、Hall 条件与完美匹配的存在性判定</span></span><span class="parrow">↗</span></a><a class="pl" href="../../../数学分区/图论/sections/2-2.html"><span class="pid">2.2</span><span class="pbody"><span class="ptitle" id="b204">二分图最大匹配：Kuhn 算法</span><span class="pwhy" id="b205">O(VE) 的 Kuhn 实现，以及怎么从匹配读出最小点覆盖</span></span><span class="parrow">↗</span></a></div></div><div class="box tip"><div class="t" id="b206">自测：能全部回答再进下一节</div><ul><li id="b207">能说出二分图的三个等价刻画，并各举一个用途（建图 / 写代码 / 出反例）。</li><li id="b208">能默写染色判定，并解释为什么 col 必须初始化为 −1、为什么外层要遍历所有点。</li><li id="b209">能默写匈牙利 dfs，说清 vis 的作用域是“每个左侧点一次”，以及它为什么只开在右侧。</li><li id="b210">能用自己的话讲清“让原配另找出路”为什么能让匹配数 +1。</li><li id="b211">能手算本节样例的贪心结果（2）和最优结果（3），并写出那条增广路。</li><li id="b212">能说出 König 定理，并用最大匹配算出最小点覆盖与最大独立集。</li><li id="b213">能估计 n = 500、e = 5×10<sup>4</sup> 时匈牙利算法的运算量，判断会不会 TLE。</li></ul></div><div class="challenge"><div class="ct" id="b214">挑战题 · 封锁阳光大学</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b215">洛谷 P1330</span><span class="badge diff">普及/提高-</span><a href="https://www.luogu.com.cn/problem/P1330" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b216">阳光大学有 n 个路口和 m 条双向道路。曹冲要在一些路口放置河蟹来封锁所有道路，规则有两条：每条道路的两个端点<b>至少</b>有一个放了河蟹；同一条道路的两个端点<b>不能都</b>放河蟹（两只河蟹会打架）。</p><p id="b217">求最少需要多少只河蟹。如果无论如何都无法满足，输出 <code>Impossible</code>。</p><p id="b218">输入：第一行两个整数 n、m（1 ≤ n ≤ 10<sup>4</sup>，1 ≤ m ≤ 10<sup>5</sup>）。接下来 m 行，每行两个整数 u、v，表示路口 u 与 v 之间有一条道路（可能有重边）。</p><p id="b219">输出：一行。最少河蟹数，或 <code>Impossible</code>。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b220">把“放”记作 1、“不放”记作 0，那么两条规则合起来，对每条边 (u, v) 意味着什么？（“至少一个 1”加“不能都是 1”等于恰好几个 1？）</p><p id="b221">于是每条边两端的标记必须不同——这个条件你有现成的算法可以检查。</p><p id="b222">连通块之间没有边，可以分开算再相加。对每个能二染色的连通块，选黑点还是选白点更省？</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b223">对每条边 (u, v)，规则要求标记恰好一个是 1、一个是 0。这就是“两端标记不同”，也就是二染色的要求。所以：图必须是二分图，否则输出 <code>Impossible</code>。</p><p id="b224">对每个连通块做 BFS 染色。连通块内只要起点的颜色定了，其余全被唯一确定，所以合法方案只有两种：选全部黑点，或选全部白点。</p><p id="b225">设这个连通块黑点 b 个、白点 w 个。选黑点意味着放 b 只河蟹，选白点放 w 只，取 min(b, w) 即可。为什么两种都合法？因为所有边都跨黑白色，每条边恰好被选中一个端点。</p><p id="b226">各连通块互不影响，答案相加。孤立点没有边要盖，min(1, 0) = 0，自动贡献 0，不用特判。</p><p id="b227">复杂度 O(n + m)。染色时顺便统计两种颜色的点数，一次 BFS 同时完成判定与计数。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b228">参考代码</div><pre id="b229"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> N = <span class="n">10005</span>;
+<span class="k">const</span> <span class="k">int</span> M = <span class="n">100005</span>;
+
+<span class="k">int</span> head[N], nxt[M &lt;&lt; <span class="n">1</span>], to[M &lt;&lt; <span class="n">1</span>], ecnt;
+<span class="k">int</span> col[N];                             <span class="c">// -1 未染色，0 / 1 两种颜色</span>
+<span class="k">int</span> cnt[<span class="n">2</span>];                             <span class="c">// 当前连通块里两种颜色的点数</span>
+
+<span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt;
+}
+
+<span class="c">// 对 s 所在连通块染色，同时统计两种颜色各多少个；出现奇环返回 false</span>
+<span class="k">bool</span> <span class="f">paint</span>(<span class="k">int</span> s) {
+    <span class="k">queue</span>&lt;<span class="k">int</span>&gt; q;
+    q.<span class="f">push</span>(s);
+    col[s] = <span class="n">0</span>;
+    cnt[<span class="n">0</span>] = cnt[<span class="n">1</span>] = <span class="n">0</span>;
+    <span class="k">while</span> (!q.<span class="k">empty</span>()) {
+        <span class="k">int</span> u = q.<span class="f">front</span>(); q.<span class="f">pop</span>();
+        ++cnt[col[u]];                       <span class="c">// 出队时统计，每个点只算一次</span>
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to[e];
+            <span class="k">if</span> (col[v] == -<span class="n">1</span>) { col[v] = col[u] ^ <span class="n">1</span>; q.<span class="f">push</span>(v); }
+            <span class="k">else</span> <span class="k">if</span> (col[v] == col[u]) <span class="k">return</span> <span class="k">false</span>;   <span class="c">// 同色相邻 → 奇环</span>
+        }
+    }
+    <span class="k">return</span> <span class="k">true</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">int</span> n, m;
+    <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;n, &amp;m);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= m; ++i) {
+        <span class="k">int</span> u, v; <span class="k">scanf</span>(<span class="s">"%d %d"</span>, &amp;u, &amp;v);
+        <span class="f">addEdge</span>(u, v); <span class="f">addEdge</span>(v, u);         <span class="c">// 双向道路，存两份</span>
+    }
+
+    <span class="k">memset</span>(col, -<span class="n">1</span>, <span class="k">sizeof</span> col);              <span class="c">// ★ 未染色必须是 -1</span>
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">if</span> (col[i] != -<span class="n">1</span>) <span class="k">continue</span>;            <span class="c">// 已在别的连通块里染过</span>
+        <span class="k">if</span> (!<span class="f">paint</span>(i)) { <span class="k">printf</span>(<span class="s">"Impossible\n"</span>); <span class="k">return</span> <span class="n">0</span>; }
+        ans += <span class="k">min</span>(cnt[<span class="n">0</span>], cnt[<span class="n">1</span>]);            <span class="c">// 两种染色方案，取更省的那个</span>
+    }
+    <span class="k">printf</span>(<span class="s">"%d\n"</span>, ans);
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b230">关键片段拆解</div><table class="lines"><thead><tr><th id="b231">片段</th><th id="b232">作用</th></tr></thead><tbody><tr><td id="b233"><code>int cnt[2];</code></td><td id="b234">只开两个桶。颜色的取值恰好是 0/1，直接用 <code>cnt[col[u]]</code> 当下标，省掉 if-else 两分支。</td></tr><tr><td id="b235"><code>cnt[0] = cnt[1] = 0;</code></td><td id="b236">★ 每个连通块开始前清零。忘了清就把上一块的点数累加进来，答案偏大。</td></tr><tr><td id="b237"><code>++cnt[col[u]];</code></td><td id="b238">出队时统计。每个点在入队时就已染好色、且只会入队一次，所以出队计数也是恰好一次；写成入队时统计同样正确，放在出队处只是更不容易漏。</td></tr><tr><td id="b239"><code>col[v] = col[u] ^ 1;</code></td><td id="b240">邻居染相反色。这条边一旦确定，v 的颜色就没有第二种可能。</td></tr><tr><td id="b241"><code>else if (col[v] == col[u]) return false;</code></td><td id="b242">同色相邻只能来自奇环。此时两条规则无法同时满足，直接输出 Impossible 并退出。</td></tr><tr><td id="b243"><code>ans += min(cnt[0], cnt[1]);</code></td><td id="b244">选黑点还是选白点：两者都满足“每条边恰好一个端点被选”，所以取点数少的那个。</td></tr><tr><td id="b245"><code>if (col[i] != -1) continue;</code></td><td id="b246">图不连通。不跳过的话会把同一个连通块重复算两次，答案翻倍。</td></tr><tr><td id="b247"><code>memset(col, -1, sizeof col);</code></td><td id="b248">全局数组默认 0，与颜色 0 冲突。不清成 −1，从 1 号点开始的 BFS 会把自己判成已染色。</td></tr></tbody></table><div class="box warn"><div class="t" id="b249">这题最容易错的地方</div><ul><li id="b250">输出写成 <code>impossible</code> 或 <code>IMPOSSIBLE</code>：字符串严格比对，大小写不同直接 WA。</li><li id="b251">选颜色时用 max 或一律累加 cnt[0]：两种方案都能满足规则，但只有取小的那个是最优。</li><li id="b252">只从一个点开始染色、或染色成功就中途 return：其余连通块漏掉，答案偏小甚至误判成有解。</li><li id="b253">cnt 忘了按连通块清零：第二个块的点数从第一个块的数字上继续加，答案偏大。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b254">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b255">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b256">挑战 2 · 矩阵游戏</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b257">洛谷 P1129</span><span class="badge diff">提高-/提高</span><a href="https://www.luogu.com.cn/problem/P1129" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b258">一个 n×n 的黑白方阵，每次可以选任意两行交换，或选任意两列交换，次数不限。问能否通过若干次操作，让方阵的<b>主对角线</b>（左上到右下）上的格子全为黑色（值为 1）。多组测试数据。</p><p id="b259">输入：第一行一个整数 T，表示数据组数。每组数据第一行一个整数 n；接下来 n 行，每行 n 个 0 或 1，描述这个方阵（0 白色、1 黑色）。1 ≤ n ≤ 200，1 ≤ T ≤ 20。</p><p id="b260">输出：每组数据输出一行，<code>Yes</code> 表示有解，<code>No</code> 表示无解。</p><p id="b261">样例：第一组 n = 2、方阵 [[0,0],[0,1]]：第一行一个 1 都没有，无解，输出 No；第二组 n = 3 全是 1，显然有解，输出 Yes。</p></div><div class="cap" id="b262">样例</div><div class="csample">输入：
+2
+2
+0 0
+0 1
+3
+1 1 1
+1 1 1
+1 1 1
+输出：
+No
+Yes</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b263">交换行只能改变「哪一行被放到第几个行位」，交换列同理——它不改变任何格子的行列关系。所以问题等价于：能不能选出 n 个格子，两两不同行、不同列，并且全是 1？</p><p id="b264">把「行」和「列」各看成一堆点，格子 (i,j) 是 1 就在第 i 行与第 j 列之间连一条边。上一问在这个图上对应什么？</p><p id="b265">「每行都要占住一个自己的列，且没有两行抢同一列」——这正是第 63 节刚学的那个东西，只不过要求把左边 n 个点全部配上。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b266">交换行、交换列能做的只有重新排列行的位置和列的位置。因此目标「主对角线全 1」等价于：存在一个 1..n 的排列 p，使得第 i 行第 p(i) 列的格子是 1（第 i 行被换到第 i 个行位后，它原来在第 p(i) 列的那个 1 会被换到第 i 列）。</p><p id="b267">建二分图：左部 n 个点代表行，右部 n 个点代表列；(i, j) 为 1 时连边 i—j。上面的排列就是一个完美匹配。</p><p id="b268">充分性也成立：若存在完美匹配，按匹配把第 i 行换到第 i 行位、把它匹配的列换到第 i 列位，那个 1 就落在 (i, i)，主对角线全 1。所以「有解」⟺「二分图存在完美匹配」。</p><p id="b269">匈牙利：对每一行找增广路，找到就匹配数 +1。因为左右各 n 个点，匹配数达到 n 就是完美匹配。</p><p id="b270">中途某一行找不到增广路就可以直接判 No——剩下的行只会更没得选。</p><p id="b271">复杂度：单组 O(n·E) ≤ O(n<sup>3</sup>) = 8×10<sup>6</sup>，T = 20 时约 1.6×10<sup>8</sup> 次简单操作；用时间戳代替 memset(vis) 省掉常数。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b272">参考代码</div><pre id="b273"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">205</span>;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; g[MAXN];
+<span class="k">int</span> matchR[MAXN], vis[MAXN], stamp = <span class="n">0</span>;
+
+<span class="k">bool</span> <span class="f">dfs</span>(<span class="k">int</span> u) {
+    <span class="k">for</span> (<span class="k">int</span> v : g[u]) {
+        <span class="k">if</span> (vis[v] == stamp) <span class="k">continue</span>;        <span class="c">// 本轮增广中已经试过的右点</span>
+        vis[v] = stamp;
+        <span class="k">if</span> (!matchR[v] || <span class="f">dfs</span>(matchR[v])) {   <span class="c">// 空着，或者它的主人愿意让位</span>
+            matchR[v] = u;
+            <span class="k">return</span> <span class="k">true</span>;
+        }
+    }
+    <span class="k">return</span> <span class="k">false</span>;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> T;
+    <span class="k">cin</span> &gt;&gt; T;
+    <span class="k">while</span> (T--) {
+        <span class="k">int</span> n;
+        <span class="k">cin</span> &gt;&gt; n;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+            g[i].<span class="f">clear</span>();
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j) {
+                <span class="k">int</span> x;
+                <span class="k">cin</span> &gt;&gt; x;
+                <span class="k">if</span> (x == <span class="n">1</span>) g[i].<span class="k">push_back</span>(j);   <span class="c">// 第 i 行可以在第 j 列放一个 1</span>
+            }
+        }
+        <span class="k">memset</span>(matchR, <span class="n">0</span>, <span class="k">sizeof</span>(matchR));
+        <span class="k">memset</span>(vis, <span class="n">0</span>, <span class="k">sizeof</span>(vis));
+        stamp = <span class="n">0</span>;
+        <span class="k">int</span> cnt = <span class="n">0</span>;
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+            ++stamp;                             <span class="c">// 时间戳代替每次 memset(vis)</span>
+            <span class="k">if</span> (<span class="f">dfs</span>(i)) ++cnt;
+            <span class="k">else</span> <span class="k">break</span>;                          <span class="c">// 某一行配不上，满匹配一定不存在</span>
+        }
+        <span class="k">cout</span> &lt;&lt; (cnt == n ? <span class="s">"Yes"</span> : <span class="s">"No"</span>) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b274">关键片段拆解</div><table class="lines"><thead><tr><th id="b275">片段</th><th id="b276">作用</th></tr></thead><tbody><tr><td id="b277"><code>for (int j = 1; j &lt;= n; ++j) if (x == 1) g[i].push_back(j);</code></td><td id="b278">建图：一行能占的列，就是这一行上为 1 的位置。</td></tr><tr><td id="b279"><code>if (vis[v] == stamp) continue;</code></td><td id="b280">★ 时间戳代替 memset(vis)：T 组、每组 n = 200，若每轮都 memset 一次，光清空就要 4×10<sup>4</sup>×200 次。</td></tr><tr><td id="b281"><code>if (!matchR[v] || dfs(matchR[v]))</code></td><td id="b282">增广的两种成功方式：右点还空着，或它的主人能换一个位置。</td></tr><tr><td id="b283"><code>if (dfs(i)) ++cnt; else break;</code></td><td id="b284">任何一行配不上，完美匹配就不存在，后面的行不用再试。</td></tr><tr><td id="b285"><code>cnt == n ? "Yes" : "No"</code></td><td id="b286">左部点数就是 n，配满 n 个等于完美匹配。</td></tr><tr><td id="b287"><code>memset(matchR, 0, sizeof(matchR));</code></td><td id="b288">matchR 必须每组清空；vis 用时间戳，不需要清。</td></tr></tbody></table><div class="box warn"><div class="t" id="b289">这题最容易错的地方</div><ul><li id="b290">建图时把行和列当成同一种点连无向边：那样是一般图匹配，匈牙利的前提直接不成立。</li><li id="b291">只判「每行至少有一个 1」就输出 Yes：反例 n = 2、方阵 [[1,0],[1,0]]，两行只能抢同一列，无解。</li><li id="b292">matchR 忘记每组清空：上一组数据的匹配残留下来，会把 No 判成 Yes。</li><li id="b293">把 vis 也写成每组 memset 且忘了把 stamp 递增：时间戳不递增时 vis 全等于 0，第一次 dfs 就把所有点当成「已访问」，匹配数恒为 0。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b294">延伸阅读 / 参考</div><ul><li id="b295">《算法竞赛入门笔记》二分图与匹配章节</li><li id="b296">《算法竞赛进阶指南》0x68 二分图匹配：匈牙利算法与 König 定理</li><li id="b297">《算法竞赛试炼场：洛谷300题精析》P3386、P1330 两题的精析</li><li id="b298">《算法竞赛黄金法则：提高算法和思考力的77项技巧》第 52 条：先找结构，再找算法</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">先学会用 BFS 染色判定二分图，再用匈牙利算法在 O(nE) 内求最大匹配：对每个左侧点找一条增广路，找到就翻转，匹配数 +1。最后用 König 定理把匹配数直接换算成最小点覆盖与最大独立集，一行代码解决两类问题。</div><nav class="rt-body"><a class="rt-i lv1" href="#b23" data-t="b23">说明 · 二分图判定：col 数组与 BFS 交替染色框架</a><a class="rt-i lv1" href="#b41" data-t="b41">推导 · 为什么 BFS 交替染色能 O(n + m) 判定有无奇环</a><a class="rt-i lv1" href="#b52" data-t="b52">落地 · 用法 · BFS 染色：一条边的两端必须异色</a><a class="rt-i lv1" href="#b73" data-t="b73">说明 · 匈牙利算法：match 数组与增广路递归框架</a><a class="rt-i lv1" href="#b93" data-t="b93">推导 · 为什么贪心会卡死，而沿增广路让位一定能求最大匹配</a><a class="rt-i lv1" href="#b107" data-t="b107">落地 · 最多能配出几对 · 匈牙利算法模板</a><a class="rt-i lv1" href="#b130" data-t="b130">说明 · König 定理：最小点覆盖与最大独立集的直接换算</a><a class="rt-i lv1" href="#b153" data-t="b153">落地 · 用法 · König 定理：最小点覆盖 = 最大匹配</a><a class="rt-i lv2" href="#b186" data-t="b186">这一节的 7 种典型错法（附症状）</a><a class="rt-i lv2" href="#b194" data-t="b194">自己动手复现</a><a class="rt-i lv1" href="#b200" data-t="b200">数学传送门 · 图论入门</a><a class="rt-i lv2" href="#b206" data-t="b206">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b214" data-t="b214">挑战题 · 封锁阳光大学</a><a class="rt-i lv1" href="#b256" data-t="b256">挑战 2 · 矩阵游戏</a><a class="rt-i lv2" href="#b294" data-t="b294">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="62.html">← 62 最小生成树与并查集</a><a href="64.html">64 最短路进阶：SPFA 判负环、优化与 Johnson 全源最短路 →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

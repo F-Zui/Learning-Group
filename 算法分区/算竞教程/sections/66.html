@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>倍增 Floyd、无向图最小环与 k 短路 · 算竞教程</title>
+<meta name="description" content="掌握 Floyd 无向图最小环、(min, +) 广义矩阵快速幂与倍增可达，以及反图 Dijkstra + A* k 短路与严格次短路。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="66" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 66 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>66 · 倍增 Floyd、无向图最小环与 k 短路</h1><div class="sub" id="b0">掌握 Floyd 无向图最小环、(min, +) 广义矩阵快速幂与倍增可达，以及反图 Dijkstra + A* k 短路与严格次短路。</div><div class="meta"><span class="badge diff">提高+/省选-</span><span>预计 80 分钟</span><span>倍增Floyd</span><span>最小环</span><span>k短路</span><span>A*</span></div><p id="b1">最短路算法并不局限于“求两点间最小距离”。把 Floyd 的阶段性不变量拆开，可以 O(n&sup3;) 求出无向图最小环；把 Floyd 的松弛改写成 <code>(min, +)</code> 广义矩阵乘法，就能在 O(n&sup3; log K) 内解决“恰好走 K 步”的超长步数最短路；把反向图最短路当作估价函数喂给优先队列，就能系统地枚举前 k 短路径。本节将这三类高频进阶模型一次打通，并讲清 A* k 短路与可持久化左偏树 k 短路的选型分界。</p><div class="quote" id="b2">Floyd 不只是三重循环：它的外层 k 是“允许经过的最大点编号”，它的合并式是满足结合律的 (min, +) 矩阵乘，而反图 Dijkstra 则是 A* k 短路最完美的零误差估价函数。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">无向图最小环：借用 Floyd 外层循环的阶段不变量</b><span class="icover" id="b4">覆盖：无向图最小环 / Floyd 阶段不变量</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">无向正权图的最小环定义为包含<b>至少 3 个顶点</b>且边权和最小的简单环。在 Floyd 外层循环刚要处理中转点 <code>k</code> 之前，<code>d[i][j]</code> 保存的恰好是“只经过集合 {1, ..., k-1} 的 i 到 j 最短路”；此时任选两个编号小于 k 的不同点 i, j，把原图边 <code>g[i][k]</code>、<code>g[k][j]</code> 与 <code>d[i][j]</code> 首尾相接，就闭合出一个以 k 为最大编号点的简单环。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6"><b>求无向正权图最小环权值与方案</b>：时间 O(n&sup3;)，空间 O(n&sup2;)，适合 n &le; 300；配合 <code>pos[i][j]</code> 记录松弛中转点即可递归还原环上点序；</li><li id="b7"><b>顺手处理重边与孤立点</b>：邻接矩阵 <code>g[i][j]</code> 读入时取较小边权，不连通对保持 <code>INF</code> 自动跳过。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b8">无向图最小环骨架</div><pre id="b9"><code><span class="c">// Floyd 无向图最小环核心骨架</span>
+<span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= n; ++k) {
+    <span class="c">// 1. 先闭合以 k 为最大编号点的环（d[i][j] 尚未包含 k）</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; k; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; k; ++j)
+            ans = <span class="k">min</span>(ans, d[i][j] + g[i][k] + g[k][j]);
+    <span class="c">// 2. 再用 k 松弛所有点对最短路</span>
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
+            d[i][j] = <span class="k">min</span>(d[i][j], d[i][k] + d[k][j]);
+}</code></pre><table><thead><tr><th id="b10">数组</th><th id="b11">含义与防溢出要点</th></tr></thead><tbody><tr><td id="b12">g[i][j]</td><td id="b13">原图直接边权（保持不被松弛修改），无边设 INF，重边取 min</td></tr><tr><td id="b14">d[i][j]</td><td id="b15">当前只允许经过 1..k-1 的最短路矩阵，初值等于 g[i][j]</td></tr><tr><td id="b16">INF 选取</td><td id="b17">需要计算 d[i][j] + g[i][k] + g[k][j] 三个量相加，long long 取 1e15 或 int 取 1e8 防溢出</td></tr></tbody></table><figure class="dia dia-flow"><figcaption id="b18">Floyd 无向图枚举最大编号点 k 闭合最小环流程</figcaption><div class="dflow"><div class="dn">初始化 g[i][j] = d[i][j] = 原图边权（重边取 min，无边设 INF）</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>for k = 1..n</code></div><div class="dt">按编号从小到大枚举环上最大编号点 k</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>ans = min(ans, d[i][j] + g[i][k] + g[k][j])</code></div><div class="dt">枚举 1 &lt;= i &lt; j &lt; k，闭合环 i - k - j ~&gt; i</div></div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>d[i][j] = min(d[i][j], d[i][k] + d[k][j])</code></div><div class="dt">把 k 加入允许中转集合，为下一轮做好准备</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>ans == INF？</div><div class="darms"><span class="arm ok"><i>是</i>图无环，输出 No solution.</span><span class="arm no"><i>否</i>输出最小环权值 ans</span></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b19"><div class="tq">为什么统计经过 k 的环必须写在 Floyd 第 k 轮松弛之前，而不能写在松弛之后？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：如果写在松弛之后，d[i][j] 里可能已经经过了点 k，再拼上 g[i][k] + g[k][j] 会把点 k 重复走两次，退化成非简单环甚至来回踩同一条边。理由：只有松弛前 d[i][j] 严格限制在 {1..k-1} 内，才保证路径 i ~> j 与点 k 完全不相交，拼接后必然是合法简单环（至少含 i, j, k 三点）。常见错路：图省事把统计语句塞进松弛循环里导致答案偏小。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b20">无向图最小环的完备性推导：为什么不重不漏且必然是简单环</b><span class="dcover" id="b21">覆盖：最大点唯一性 / 简单环正确性证明</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b22">问题：只枚举 <code>1 &le; i &lt; j &lt; k</code> 会不会漏掉某个最小环？<code>d[i][j]</code> 对应的路径会不会经过重复边？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b23">① 唯一最大点拆解保证不漏</span></div><p id="b24">任意包含至少 3 个顶点的简单环 C，其顶点集合必存在唯一的最大编号点 k。在环 C 上与 k 直接相邻的两个点设为 i、j，因为 C 是简单环所以 i &ne; j 且 i, j &lt; k，不妨令 i &lt; j。环 C 去掉边 (i, k) 和 (k, j) 后，剩下的恰是一条只经过 {1..k-1} 的 i 到 j 路径，其长度 &ge; 此时的 <code>d[i][j]</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b25">验证：环 1-4-2-3-1 的最大点是 4，相邻两点是 1 和 2；枚举到 k=4、i=1、j=2 时，d[1][2] 已经包含 1-3-2，闭合 1-4-2-3-1 精确得到该环权值。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b26">② 为什么不必担心 d[i][j] 与边 (i,k)、(k,j) 冲突</span></div><p id="b27">因为正权图中任意最短路必然是简单路径，且此时 <code>d[i][j]</code> 内部不包含点 k，所以 i &leadsto; j 这段路径既不经过 k，也不会经过任何以 k 为端点的边。因此 <code>d[i][j] + g[i][k] + g[k][j]</code> 对应的必然是一个经过至少 3 个不同点（i, j, k）的合法简单环。</p><div class="dcheck"><b>验证 / 关键</b><p id="b28">验证：若图是一棵树 1-2-3（边权 5, 5），k=3 时 i=1, j=2，但 g[1][3] = INF，三项和 &ge; INF 不会把 2-3-2 误判为环。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b29">结论：按 k = 1..n 先闭合 <code>1 &le; i &lt; j &lt; k</code> 再松弛的 Floyd 最小环，严格覆盖全部长度 &ge; 3 的简单环，时间 O(n&sup3;)。</p></div><div class="dthink"><div class="dtk">追问 · 把这一步想透</div><ol><li id="b30"><div class="tq">如果无向图里允许两点之间有两条不同重边构成“二元环”，上述 Floyd 最小环能统计到这种二元环吗？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：不能，因为上述算法强制要求 i &lt; j &lt; k，环上至少有三个不同顶点，且邻接矩阵 g[i][j] 在读入重边时只保留了最小权那一条。理由：若题目把两条重边也算作合法环，需在读入每条边 (u, v, w) 时额外记录最小边权和次小边权，用“最小 + 次小”单独更新答案；而在 P6175 等标准无向图最小环题中明确要求至少 3 个点，故直接对重边取 min 即可。常见错路：重边覆盖时不取 min 导致直接用后读入的较大边覆盖掉了较小边。</div></details></li></ol></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b31">无向图最小环落地：标准 O(n^3) 模板</b><span class="cover" id="b32">覆盖：洛谷 P6175 / 无向图最小环</span></div><div class="walk-req"><b>需求</b><p id="b33">例题 · 无向图的最小环问题 · <a href="https://www.luogu.com.cn/problem/P6175" target="_blank" rel="noopener">洛谷 P6175</a> <span class="badge diff">提高+/省选-</span> —— 给定 n &le; 100 点、m &le; 5000 边的无向正权图（边权 &le; 10&sup5;，可能有重边），求至少含 3 个顶点的最小环权值，无环输出 <code>No solution.</code>。</p></div><div class="walk-step"><div class="ws-h" id="b34"><span class="ws-n">1</span> ① 矩阵初始化与重边取 min</div><div class="cap" id="b35">读入与初始化</div><pre id="b36"><code><span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">1e15</span>;
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n + <span class="n">1</span>, INF));
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) g[i][i] = <span class="n">0</span>;
+<span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+    <span class="k">int</span> u, v; <span class="k">long</span> <span class="k">long</span> w;
+    <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+    g[u][v] = g[v][u] = <span class="k">min</span>(g[u][v], w);
+}
+<span class="k">auto</span> d = g;</code></pre><div class="ws-why"><b>为什么</b><p id="b37">用 <code>long long</code> 并设 <code>INF = 1e15</code>，三个 <code>INF</code> 相加为 <code>3e15 &lt; 9e18</code> 绝不溢出；无向边两侧同步取 <code>min</code> 防止重边覆盖。</p></div></div><div class="walk-step"><div class="ws-h" id="b38"><span class="ws-n">2</span> ② 先统计环再松弛的完整程序</div><div class="cap" id="b39">完整可编译代码（C++17）</div><pre id="b40"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">1e15</span>;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt; <span class="f">g</span>(n + <span class="n">1</span>, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(n + <span class="n">1</span>, INF));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) g[i][i] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v; <span class="k">long</span> <span class="k">long</span> w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        g[u][v] = g[v][u] = <span class="k">min</span>(g[u][v], w);
+    }
+    <span class="k">auto</span> d = g;
+    <span class="k">long</span> <span class="k">long</span> ans = INF;
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= n; ++k) {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; k; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = i + <span class="n">1</span>; j &lt; k; ++j)
+                ans = <span class="k">min</span>(ans, d[i][j] + g[i][k] + g[k][j]);
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
+                d[i][j] = <span class="k">min</span>(d[i][j], d[i][k] + d[k][j]);
+    }
+    <span class="k">if</span> (ans == INF) <span class="k">cout</span> &lt;&lt; <span class="s">"No solution.\n"</span>;
+    <span class="k">else</span> <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b41">时间 O(n&sup3;) &le; 10&sup6;，空间 O(n&sup2;)，注意无解输出句末有英文句点 <code>No solution.</code>。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b42">竞赛用法：n &le; 300 的无向图最小环首选 Floyd；若是有向图最小环，则无需此技巧，直接 Floyd 跑完取 <code>min(d[i][i])</code>（初始 <code>d[i][i] = INF</code>）或枚举起点跑 Dijkstra。</p><div class="tags" id="b43"><span>模型：无向图最小环</span> <span>O(n^3)</span> <span>坑：三项 INF 相加溢出</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b44">倍增 Floyd 与 (min, +) 广义矩阵快速幂：恰好 K 步最短路</b><span class="icover" id="b45">覆盖：(min, +) 矩阵乘 / 倍增 Floyd / 离散化</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b46">若定义两矩阵的 <code>(min, +)</code> 广义乘法为 <code>(A &otimes; B)[i][j] = min_k (A[i][k] + B[k][j])</code>，则邻接矩阵 G 自乘一次得到恰好经过 2 条边的最短路，自乘 K 次 <code>G^K</code> 的 (i, j) 项就是从 i 到 j <b>恰好经过 K 条边</b>的最短路。由于该运算满足结合律，利用二进制倍增（快速幂）只需 O(n&sup3; log K) 即可跨越 K &le; 10&sup9; 的步数限制。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b47"><b>恰好 K 步最短路</b>：时间 O(V&sup3; log K)，若点数大但边数少（如 T &le; 100），先离散化活跃顶点至 V &le; 2T；</li><li id="b48"><b>2<sup>k</sup> 步倍增可达 / 最短路预处理</b>：递推 <code>f[t] = f[t - 1] &otimes; f[t - 1]</code>，用于“一次能走 2<sup>k</sup> 步”（如挑战 1 跑路）或定长路径倍增查询。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b49">(min, +) 矩阵乘法</div><pre id="b50"><code><span class="c">// (min, +) 广义矩阵乘法核心骨架</span>
+Mat <span class="f">mul</span>(<span class="k">const</span> Mat &amp;A, <span class="k">const</span> Mat &amp;B, <span class="k">int</span> V) {
+    Mat <span class="f">C</span>(V, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(V, INF));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; V; ++i)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; V; ++k) <span class="k">if</span> (A[i][k] &lt; INF)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; V; ++j)
+                C[i][j] = <span class="k">min</span>(C[i][j], A[i][k] + B[k][j]);
+    <span class="k">return</span> C;
+}</code></pre><figure class="dia dia-matrix"><figcaption id="b51">(min, +) 矩阵乘法：G(1步) 自乘得 G^2(恰好2步)，如 (1-&gt;3) = min(1-&gt;2-&gt;3: 2+3=5)</figcaption><div class="dmatrix" style="--cols:4"><div class="dmh"></div><div class="dmh">1</div><div class="dmh">2</div><div class="dmh">3</div><div class="dmh dmhc">1</div><div class="dmc">4</div><div class="dmc">∞</div><div class="dmc hl">5</div><div class="dmh dmhc">2</div><div class="dmc">∞</div><div class="dmc">4</div><div class="dmc">∞</div><div class="dmh dmhc">3</div><div class="dmc hl">5</div><div class="dmc">∞</div><div class="dmc">6</div></div><div class="dnote">原无向边 (1,2)=2, (2,3)=3：G^2[1][1]=2+2=4（往返2步），G^2[1][3]=2+3=5</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b52"><div class="tq">(min, +) 广义矩阵快速幂里的“单位矩阵 I”应该怎么初始化？为什么不能和普通加法一样全填 0？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：单位矩阵 I 必须是对角线 I[i][i] = 0、非对角线 I[i][j] = INF（+无穷），绝不能全填 0。理由：单位矩阵必须满足 I ⊗ A = A；在 (min, +) 半环中，min 的幺元是 +∞（任何数与 +∞ 取 min 不变），+ 的幺元是 0（任何数加 0 不变），所以只有对角线为 0、其余为 +∞ 才能让 min_k(I[i][k] + A[k][j]) 唯一剩下 k=i 时的 0 + A[i][j] = A[i][j]。常见错路：照搬普通矩阵快速幂写成非对角线 0、对角线 1 导致答案彻底错乱。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b53">(min, +) 广义矩阵快速幂的正确性：结合律与离散化压缩</b><span class="dcover" id="b54">覆盖：结合律证明 / 端点离散化优化</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b55">问题：为什么能用快速幂把 K - 1 次顺序乘法折成 O(log K) 次？原图点编号到 1000 时直接开 1000 &times; 1000 矩阵会超时怎么办？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b56">① 分配律推出结合律</span></div><p id="b57">因为实数加法对取最小值满足分配律 <code>a + min(b, c) = min(a + b, a + c)</code>，所以 <code>((A &otimes; B) &otimes; C)[i][j] = min_p min_q (A[i][q] + B[q][p] + C[p][j]) = (A &otimes; (B &otimes; C))[i][j]</code>。满足结合律就允许将 K 拆成二进制位，用 <code>G^(2^t)</code> 拼出 <code>G^K</code>。</p><div class="dcheck"><b>验证 / 关键</b><p id="b58">验证：恰好 5 步 = G^4 &otimes; G^1，其中 G^2 = G &otimes; G，G^4 = G^2 &otimes; G^2，仅需 3 次矩阵乘代替 4 次，K = 10&sup6; 时只需约 20 次矩阵乘。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b59">② 稀疏端点离散化与快速幂初值</span></div><p id="b60">若总边数只有 T &le; 100，图中真正连着边的活跃顶点至多 <code>V &le; 2T &le; 200</code> 个，其余孤立点绝不可能在路径上，先把出现过的点编号映射到 <code>0 .. V - 1</code>，单次乘法立即从 10&sup9; 降到 200&sup3; = 8 &times; 10&sup6;。另外循环顺序写成 <code>i-k-j</code> 并加 <code>if (A[i][k] == INF) continue;</code> 可提升缓存命中率并避免加法溢出。</p><div class="dcheck"><b>验证 / 关键</b><p id="b61">验证：K = 1 时，res 初始化为单位矩阵 I（对角 0 其余 INF），乘一次 G 得 G，G[S][E] 恰为 1 步直连最短边。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b62">结论：<code>(min, +)</code> 半环矩阵满足结合律，配合顶点离散化与 <code>i-k-j</code> 循环剪枝，可在 O(V&sup3; log K) 内精确求出恰好 K 步最短路。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b63">用法 · (min, +) 矩阵快速幂落地：恰好经过 N 条边的最短路</b><span class="cover" id="b64">覆盖：倍增 Floyd / 洛谷 P2886</span></div><div class="walk-req"><b>需求</b><p id="b65">对应题目：<a href="https://www.luogu.com.cn/problem/P2886" target="_blank" rel="noopener">洛谷 P2886 [USACO07NOV] Cow Relays G</a> <span class="badge diff">提高+/省选-</span> —— （英文原题简明题意）给定 T &le; 100 条无向正权边（端点编号 1 ~ 1000，边权 &le; 1000），求从起点 S 到终点 E <b>恰好经过 N 条边</b>（N &le; 10&sup6;，允许重复经过点与边）的最短路长度。</p></div><div class="walk-step"><div class="ws-h" id="b66"><span class="ws-n">1</span> ① 端点离散化与邻接矩阵初始化</div><div class="cap" id="b67">端点离散化</div><pre id="b68"><code><span class="k">map</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt; id;
+<span class="k">auto</span> get_id = [&amp;](<span class="k">int</span> x) {
+    <span class="k">if</span> (!id.<span class="f">count</span>(x)) id[x] = (<span class="k">int</span>)id.<span class="k">size</span>();
+    <span class="k">return</span> id[x];
+};
+<span class="c">// 读入所有边并映射端点，注意基矩阵 G 对角线也要初始化为 INF（不能原地不走凑步数！）</span></code></pre><div class="ws-why"><b>为什么</b><p id="b69">必须严格区分：<b>基矩阵 G 的对角线必须是 INF</b>（除非原图有自环），否则相当于允许 0 权自环，把“恰好 N 步”错算成“至多 N 步”；只有结果初值单位矩阵 <code>res</code> 对角线为 0。</p></div></div><div class="walk-step"><div class="ws-h" id="b70"><span class="ws-n">2</span> ② 广义矩阵快速幂完整程序</div><div class="cap" id="b71">完整可编译代码（C++17）</div><pre id="b72"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">1e18</span>;
+<span class="k">using</span> Mat = <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;&gt;;
+
+Mat <span class="f">mul</span>(<span class="k">const</span> Mat &amp;A, <span class="k">const</span> Mat &amp;B, <span class="k">int</span> V) {
+    Mat <span class="f">C</span>(V, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(V, INF));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; V; ++i)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; V; ++k) <span class="k">if</span> (A[i][k] &lt; INF)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; V; ++j) <span class="k">if</span> (B[k][j] &lt; INF)
+                C[i][j] = <span class="k">min</span>(C[i][j], A[i][k] + B[k][j]);
+    <span class="k">return</span> C;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> N, T, S, E;
+    <span class="k">cin</span> &gt;&gt; N &gt;&gt; T &gt;&gt; S &gt;&gt; E;
+    <span class="k">vector</span>&lt;tuple&lt;<span class="k">int</span>, <span class="k">int</span>, <span class="k">int</span>&gt;&gt; <span class="f">edges</span>(T);
+    <span class="k">map</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt; mp;
+    <span class="k">auto</span> gid = [&amp;](<span class="k">int</span> x) {
+        <span class="k">auto</span> it = mp.<span class="f">find</span>(x);
+        <span class="k">if</span> (it != mp.<span class="k">end</span>()) <span class="k">return</span> it-&gt;<span class="k">second</span>;
+        <span class="k">int</span> idx = (<span class="k">int</span>)mp.<span class="k">size</span>();
+        mp[x] = idx;
+        <span class="k">return</span> idx;
+    };
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; T; ++i) {
+        <span class="k">int</span> w, u, v;
+        <span class="k">cin</span> &gt;&gt; w &gt;&gt; u &gt;&gt; v;
+        edges[i] = {w, <span class="f">gid</span>(u), <span class="f">gid</span>(v)};
+    }
+    <span class="k">int</span> V = (<span class="k">int</span>)mp.<span class="k">size</span>();
+    Mat <span class="f">G</span>(V, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(V, INF));
+    <span class="k">for</span> (<span class="k">auto</span> [w, u, v] : edges)
+        G[u][v] = G[v][u] = <span class="k">min</span>(G[u][v], (<span class="k">long</span> <span class="k">long</span>)w);
+
+    Mat <span class="f">res</span>(V, <span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt;(V, INF));
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; V; ++i) res[i][i] = <span class="n">0</span>;
+    Mat base = G;
+    <span class="k">for</span> (<span class="k">int</span> p = N; p &gt; <span class="n">0</span>; p &gt;&gt;= <span class="n">1</span>) {
+        <span class="k">if</span> (p &amp; <span class="n">1</span>) res = <span class="f">mul</span>(res, base, V);
+        <span class="k">if</span> (p &gt; <span class="n">1</span>) base = <span class="f">mul</span>(base, base, V);
+    }
+    <span class="k">cout</span> &lt;&lt; res[<span class="f">gid</span>(S)][<span class="f">gid</span>(E)] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b73">V &le; 200，log<sub>2</sub>(10&sup6;) &approx; 20，总计算量远小于 1.6 &times; 10&sup8; 次加法比较，轻松通过。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b74">竞赛用法：若题目改成“至多经过 N 条边”，只需给基矩阵 G 的对角线填 0（加 0 权自环）；若问“恰好 N 步”，基矩阵对角线必须留 INF。</p><div class="tags" id="b75"><span>模型：(min,+) 矩阵快速幂</span> <span>O(V^3 log N)</span> <span>坑：基矩阵对角线留 INF</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b76">k 短路问题：反图 Dijkstra 估价 A* 与可持久化左偏树选型</b><span class="icover" id="b77">覆盖：A* k 短路 / 可持久化左偏树对比</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b78">给定有向正权图与起终点 S、T，按路径总长度非降序求出第 k 短路径（允许重复经过点与边）。最直观的算法是 <b>A* 搜索</b>：先在反图上以 T 为源跑一遍 Dijkstra 算出每个点到 T 的精确最短路 <code>h[u]</code>，再在原图上用小根堆按估价 <code>f(u) = g(u) + h[u]</code> 扩展，第 k 次从堆顶弹出 T 时的 <code>g</code> 即为第 k 短路。</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b79"><b>A* 启发式搜索</b>：代码短（约 30 行）、随机图极快，适合一般竞赛 k 较小或无刻意卡常数据；最坏复杂度 O(nk log(nk))；</li><li id="b80"><b>Eppstein 可持久化左偏树（第 108 节进阶）</b>：先建反图最短路树，把每条非树边的偏离代价 &delta;(e) = w + h[v] - h[u] 组织成可持久化左偏树，稳定 O((n + m) log m + k log k) 无视一切卡 A* 数据。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b81">A* k 短路骨架</div><pre id="b82"><code><span class="c">// A* k 短路核心骨架（先反图 Dijkstra 算 h[]）</span>
+pq.<span class="f">push</span>({h[S], <span class="n">0</span>, S}); <span class="c">// (f = g + h, g, u)</span>
+<span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+    <span class="k">auto</span> [f, g, u] = pq.<span class="f">top</span>(); pq.<span class="f">pop</span>();
+    <span class="k">if</span> (u == T &amp;&amp; ++cnt == K) <span class="k">return</span> g;
+    <span class="k">if</span> (++vis[u] &gt; K) <span class="k">continue</span>; <span class="c">// 单点最多扩展 K 次</span>
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u])
+        <span class="k">if</span> (h[v] &lt; INF) pq.<span class="f">push</span>({g + w + h[v], g + w, v});
+}</code></pre><figure class="dia dia-compare"><figcaption id="b83">A* k 短路 vs 可持久化左偏树 k 短路</figcaption><div class="dcmp-wrap"><div class="dcmp l"><div class="dcmp-h">A*（反图 Dijkstra 估价）</div><ul><li id="b84">实现简单，仅需 Dijkstra + 优先队列</li><li id="b85">随机图速度很快，适合教学与多数中等题</li><li id="b86">最坏 O(nk log(nk))，易被长链+极小权环卡爆</li></ul></div><div class="dcmp r"><div class="dcmp-h">可持久化左偏树（第 108 节）</div><ul><li id="b87">沿最短路树按偏离值 delta 合并堆</li><li id="b88">严格 O((n+m) log m + k log k)</li><li id="b89">模板题卡 A* 加强数据必选正解</li></ul></div></div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b90"><div class="tq">用 A* 求 k 短路时，为什么第 k 次从优先队列堆顶弹出终点 T，就一定严格等于第 k 短路，不会有更短的路还没被搜到？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为估价函数 h[u] 是反图到 T 的精确最短路，满足一致性与可采纳性，保证堆顶 f 值单调不降。理由：对于任何一条尚未弹出、实际总长为 L 的完整路径 S ~&gt; T，它当前必有一个前缀节点 u 留在堆中，该前缀的估价 f(u) = g(u) + h[u] &le; L（因为 h[u] 是 u 到 T 的最短可能后缀）；而终点 T 处 h[T] = 0，故 f(T) 等于完整路径长。既然小根堆先弹出了 f(T)，说明堆里所有未展开路径都有 L &ge; f(u) &ge; f(T)，不可能存在比它更短的未弹出路径。常见错路：在终点 T 刚被 push 进堆时就计数，导致还没按全局 f 排序就提前结束。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b91">A* k 短路的关键边界：为何单点至多扩展 k 次与为何会被构造数据卡死</b><span class="dcover" id="b92">覆盖：A* 剪枝正确性 / 最坏退化分析</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b93">问题：为什么某个点 u 被弹出超过 k 次后就可以直接剪枝跳过？遇到“总能量上限 E”求最多路径数时又该怎么剪枝？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b94">① 单点弹出次数上限剪枝</span></div><p id="b95">如果从 S 到 u 已经找到了 k 条前缀路径，任何第 k+1 条经过 u 的路径都必然可以替换为这 k 条前缀之一接上同一后缀 u &leadsto; T，因此至少已有 k 条经过 u 且更短（或等长）的完整路径存在，第 k+1 次弹出 u 绝无可能贡献前 k 短路。</p><div class="dcheck"><b>验证 / 关键</b><p id="b96">验证：若 k=3，点 u 第 4 次出堆时，前 3 次出堆分别接上 u 到 T 的最短路就已给出 3 条更优解，直接 <code>continue</code> 不会漏答案。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b97">② 退化构造与能量上限剪枝</span></div><p id="b98">在长链 1 &rarr; 2 &rarr; ... &rarr; n 上每个点挂一个极小权自环时，前 k 短路全靠绕自环产生，路径每次都必须经过整条链，导致链上每个点都被弹出 k 次，堆操作量退化到 O(nk log(nk))。在求“路径总长和 &le; E 的最大条数”时，可利用当前剩余能量 <code>rem</code> 与最短路 <code>h[1]</code> 估算剩余最多还能走 <code>floor(rem / h[1])</code> 条，若 <code>f &gt; rem</code> 则直接停止扩展。</p><div class="dcheck"><b>验证 / 关键</b><p id="b99">验证：只要堆顶 <code>f &gt; rem</code>，后续所有路径长度均 &ge; f &gt; rem，再无一条路径能塞进剩余能量，可直接 <code>break</code>。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b100">结论：A* 求 k 短路依靠反图精确估价保证出队顺序单调正确，配合 <code>vis[u] &gt; K</code> 与 <code>f &gt; rem</code> 剪枝可在常规数据下飞速出解；遇到专门卡 A* 的省选强数据则切换第 108 节可持久化左偏树。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b101">用法 · A* k 短路落地：固定总能量下的最多到达路径数</b><span class="cover" id="b102">覆盖：A* k 短路 / 洛谷 P2483</span></div><div class="walk-req"><b>需求</b><p id="b103">对应题目：<a href="https://www.luogu.com.cn/problem/P2483" target="_blank" rel="noopener">洛谷 P2483 [SDOI2010] 魔法猪学院</a> <span class="badge diff">省选/NOI-</span> —— 给定 n &le; 5000 点、m &le; 2 &times; 10&sup5; 边的有向正实数权图与总能量 E &le; 10&sup7;，每次从 1 走到 n（到达 n 立即停止）消耗路径权和，求最多能走多少条不同路径。</p></div><div class="walk-step"><div class="ws-h" id="b104"><span class="ws-n">1</span> ① 反图 Dijkstra 求精确估价 h[u]</div><div class="cap" id="b105">反图精确估价</div><pre id="b106"><code><span class="c">// 反向图从 n 出发跑 Dijkstra，计算每个点到 n 的最短耗能 h[u]</span>
+<span class="k">vector</span>&lt;<span class="k">double</span>&gt; <span class="f">h</span>(n + <span class="n">1</span>, <span class="n">1e18</span>);
+<span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; dq;
+h[n] = <span class="n">0.0</span>; dq.<span class="f">push</span>({<span class="n">0.0</span>, n});
+<span class="k">while</span> (!dq.<span class="k">empty</span>()) {
+    <span class="k">auto</span> [d, u] = dq.<span class="f">top</span>(); dq.<span class="f">pop</span>();
+    <span class="k">if</span> (d &gt; h[u] + <span class="n">1e</span>-<span class="n">12</span>) <span class="k">continue</span>;
+    <span class="k">for</span> (<span class="k">auto</span> [v, w] : radj[u])
+        <span class="k">if</span> (d + w &lt; h[v]) { h[v] = d + w; dq.<span class="f">push</span>({h[v], v}); }
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b107">注意浮点数比较加极小容差 <code>1e-12</code>；同时题目规定一到达 n 就停止，因此正图上从 n 出发的边可以全部忽略，不加入 <code>adj[n]</code>。</p></div></div><div class="walk-step"><div class="ws-h" id="b108"><span class="ws-n">2</span> ② A* 能量上限剪枝与完整程序</div><div class="cap" id="b109">完整可编译代码（C++17）</div><pre id="b110"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">struct</span> Node {
+    <span class="k">double</span> f, g;
+    <span class="k">int</span> u;
+    <span class="k">bool</span> <span class="k">operator</span>&gt;(<span class="k">const</span> Node &amp;o) <span class="k">const</span> { <span class="k">return</span> f &gt; o.f; }
+};
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">double</span> E;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; E;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">double</span>&gt;&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>), <span class="f">radj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v; <span class="k">double</span> w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        <span class="k">if</span> (u == n) <span class="k">continue</span>; <span class="c">// 到达终点 n 即停止，不再从 n 继续出发</span>
+        adj[u].<span class="k">push_back</span>({v, w});
+        radj[v].<span class="k">push_back</span>({u, w});
+    }
+
+    <span class="k">const</span> <span class="k">double</span> INF = <span class="n">1e18</span>;
+    <span class="k">vector</span>&lt;<span class="k">double</span>&gt; <span class="f">h</span>(n + <span class="n">1</span>, INF);
+    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">double</span>, <span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; dq;
+    h[n] = <span class="n">0.0</span>; dq.<span class="f">push</span>({<span class="n">0.0</span>, n});
+    <span class="k">while</span> (!dq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [d, u] = dq.<span class="f">top</span>(); dq.<span class="f">pop</span>();
+        <span class="k">if</span> (d &gt; h[u] + <span class="n">1e</span>-<span class="n">12</span>) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : radj[u]) {
+            <span class="k">if</span> (d + w &lt; h[v]) {
+                h[v] = d + w;
+                dq.<span class="f">push</span>({h[v], v});
+            }
+        }
+    }
+
+    <span class="k">if</span> (h[<span class="n">1</span>] &gt; E + <span class="n">1e</span>-<span class="n">9</span>) { <span class="k">cout</span> &lt;&lt; <span class="n">0</span> &lt;&lt; <span class="s">'\n'</span>; <span class="k">return</span> <span class="n">0</span>; }
+    <span class="k">int</span> max_paths = (<span class="k">int</span>)(E / h[<span class="n">1</span>]) + <span class="n">1</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">vis</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    <span class="k">priority_queue</span>&lt;Node, <span class="k">vector</span>&lt;Node&gt;, <span class="k">greater</span>&lt;Node&gt;&gt; pq;
+    pq.<span class="f">push</span>({h[<span class="n">1</span>], <span class="n">0.0</span>, <span class="n">1</span>});
+
+    <span class="k">int</span> ans = <span class="n">0</span>;
+    <span class="k">double</span> rem = E;
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [f, g, u] = pq.<span class="f">top</span>();
+        pq.<span class="f">pop</span>();
+        <span class="k">if</span> (f &gt; rem + <span class="n">1e</span>-<span class="n">9</span>) <span class="k">break</span>;
+        <span class="k">if</span> (u == n) {
+            rem -= g;
+            ++ans;
+            <span class="k">continue</span>;
+        }
+        <span class="k">if</span> (++vis[u] &gt; max_paths) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+            <span class="k">if</span> (h[v] &lt; INF &amp;&amp; g + w + h[v] &lt;= rem + <span class="n">1e</span>-<span class="n">9</span>) {
+                pq.<span class="f">push</span>({g + w + h[v], g + w, v});
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; ans &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b111">该 A* 实现简洁直观且通过全部常规测试点；注：洛谷 P2483 额外加入了 1 个专门卡 A* 的环链 hack 点，AC 100 分需在第 108 节学完可持久化左偏树后升级为 O((n+m) log m + k log k) 正解。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b112">竞赛用法：求 k 短路先看图结构与 k 上限——k &le; 10&sup3; 或非刻意卡 A* 题直接写 30 行反图 Dijkstra + A*；若专门卡 k 短路（k 可达 10&sup5; 且存在零/极小权环），立刻上可持久化左偏树。</p><div class="tags" id="b113"><span>模型：A* k 短路</span> <span>反图 Dijkstra 估价</span> <span>坑：终点出边与 hack 数据</span></div></div></div><div class="box warn"><div class="t" id="b114">这一节最容易犯的 4 个错</div><p id="b115"><b>错 1（无向图最小环三项 INF 溢出）：</b><code>d[i][j] + g[i][k] + g[k][j]</code> 会把三个 <code>INF</code> 加在一起，若用 <code>int</code> 的 <code>0x3f3f3f3f</code> 约 10&sup9;，三倍直接爆 <code>int</code> 变负数导致答案错成负无穷！</p><p id="b116"><b>错 2（恰好 K 步把基矩阵对角线填 0）：</b>在 <code>(min, +)</code> 矩阵快速幂中，单位矩阵 <code>res</code> 对角线为 0，但原图基矩阵 <code>G</code> 对角线必须为 <code>INF</code>（无自环时），填 0 会允许原地踏步从而错算成“至多 K 步”。</p><p id="b117"><b>错 3（A* 在入堆时统计终点）：</b>A* 只有在终点 T 从小根堆<b>弹出</b>时才能确定它是当前最短未输出路径；入堆时顺序未定，提前计数必错。</p><p id="b118"><b>错 4（S == T 时的 k 短路特判）：</b>若题目不允许 0 条边的空路径，而起点等于终点时第一次弹出 T 是 0 边空路，记得把目标 k 加 1。</p></div><div class="reproduce"><div class="rt" id="b119">自己动手复现</div><p id="b120">独立默写无向图最小环与 <code>(min, +)</code> 矩阵快速幂，分别与“枚举删除每条边跑 Dijkstra 求最小环”和“朴素分层 DP 求恰好 K 步最短路”对拍 300 组。</p><p id="b121">构造一张 4 个点的图（含一条长度 5 的最短路和一条长度 7 的次短路），手动模拟 A* 优先队列每一步的进出堆状态，验证为什么第 2 次弹出 T 必为 7。</p></div><div class="mathcard"><div class="mt" id="b122">数学补给 · 数学补给：热带半环 (min, +) 与最短路树的偏离代价</div><p id="b123">集合 R &cup; {+&infin;} 配上运算 &oplus; = min 与 &otimes; = + 构成代数中的<b>热带半环（Tropical Semiring）</b>：min 满足交换律、结合律且幺元为 +&infin;；+ 满足结合律、幺元为 0 且对 min 满足左右分配律。因此凡是依赖矩阵乘法结合律的算法（快速幂、线段树维护动态 DP 等，见第 132 节），都可以无缝迁移到 (min, +) 矩阵上。</p><p id="b124">在可持久化左偏树求 k 短路中，每条非最短路树边 e = (u, v, w) 的偏离值 &delta;(e) = w + h[v] - h[u] &ge; 0——注意这个表达式与第 64 节 Johnson 势能重赋权公式完全一致！每多走一条非树边，路径就精确多付出 &delta;(e) 的额外代价。</p></div><div class="box tip"><div class="t" id="b125">自测：能全部回答再进下一节</div><ul><li id="b126">能不看代码写出 Floyd 无向图最小环，并讲清为何必须“先闭合 i &lt; j &lt; k 再做第 k 轮松弛”。</li><li id="b127">能准确区分 (min, +) 快速幂中单位矩阵与基矩阵对角线的初始化差异，并能离散化端点求恰好 K 步最短路。</li><li id="b128">能手写反图 Dijkstra + A* 求 k 短路，并说清它与可持久化左偏树的时间复杂度分界。</li></ul></div><div class="challenge"><div class="ct" id="b129">挑战题 · 跑路</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b130">洛谷 P1613</span><span class="badge diff">普及+/提高</span><a href="https://www.luogu.com.cn/problem/P1613" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b131">给定 n &le; 50 个点、m &le; 10&sup4; 条边的有向图（每条边长 1）。空间跑路器每秒可以沿任意一条长度为 2<sup>k</sup>（k &ge; 0，可重复经过点与边）的路径瞬间到达终点，求从 1 号点到 n 号点最少需要多少秒。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b132">设 bool reach[t][i][j] 表示从 i 到 j 是否存在一条恰好长 2^t 的路径，这和倍增 Floyd 有什么关系？</p><p id="b133">预处理完所有 2^t 可达点对后，凡是 1 秒可达的点对直接在新图里连权为 1 的边即可。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b134">倍增 Floyd 预处理布尔可达性：初始每条有向边 (u, v) 置 reach[0][u][v] = true；</p><p id="b135">枚举 t = 1..63，若存在中转点 k 使得 reach[t-1][i][k] &amp;&amp; reach[t-1][k][j]，则置 reach[t][i][j] = true，并在新最短路矩阵 d[i][j] 置 1；</p><p id="b136">最后在 d 矩阵上跑一次 Floyd 求 d[1][n]，总时间 O(64 n^3) 约 8 &times; 10&sup6;，空间 O(64 n^2)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b137">参考代码</div><pre id="b138"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">bool</span> reach[<span class="n">65</span>][<span class="n">55</span>][<span class="n">55</span>];
+<span class="k">int</span> d[<span class="n">55</span>][<span class="n">55</span>];
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, m;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; m;
+    <span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+        <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
+            d[i][j] = (i == j ? <span class="n">0</span> : INF);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; m; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        reach[<span class="n">0</span>][u][v] = <span class="k">true</span>;
+        d[u][v] = <span class="n">1</span>;
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> t = <span class="n">1</span>; t &lt;= <span class="n">64</span>; ++t) {
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= n; ++k)
+            <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">if</span> (reach[t - <span class="n">1</span>][i][k])
+                <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
+                    <span class="k">if</span> (reach[t - <span class="n">1</span>][k][j]) {
+                        reach[t][i][j] = <span class="k">true</span>;
+                        d[i][j] = <span class="n">1</span>;
+                    }
+    }
+
+    <span class="k">for</span> (<span class="k">int</span> k = <span class="n">1</span>; k &lt;= n; ++k)
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">1</span>; j &lt;= n; ++j)
+                d[i][j] = <span class="k">min</span>(d[i][j], d[i][k] + d[k][j]);
+
+    <span class="k">cout</span> &lt;&lt; d[<span class="n">1</span>][n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b139">关键片段拆解</div><table class="lines"><thead><tr><th id="b140">片段</th><th id="b141">作用</th></tr></thead><tbody><tr><td id="b142"><code>if (reach[t - 1][i][k]) ... if (reach[t - 1][k][j])</code></td><td id="b143">两条长 2^(t-1) 的路径首尾拼接构成长 2^t 的路径，对应布尔矩阵乘法</td></tr><tr><td id="b144"><code>d[i][j] = 1;</code></td><td id="b145">只要任意 t 使 i 到 j 有长 2^t 路径，即可 1 秒直达，在新图中边权记为 1</td></tr></tbody></table><div class="box warn"><div class="t" id="b146">这题最容易错的地方</div><ul><li id="b147">路径可能反复绕小环拼出高达 2^64 的长度（见样例自环 1&rarr;1 拼出长 4 路径 1&rarr;1&rarr;2&rarr;3&rarr;4），倍增层数应开到 64。</li><li id="b148">不要把最后求秒数的图和原图混在一起，d[i][j] 存的是“秒数”而不是“边数”。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b149">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b150">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b151">挑战 2 · [USACO06NOV] Roadblocks G</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b152">洛谷 P2865</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P2865" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b153">（英文原题简明题意）给定 N &le; 5000 点、R &le; 10&sup5; 边的无向正权图，求从 1 号点到 N 号点的<b>严格次短路</b>长度（允许重复经过同一条边或同一个点，但总长度必须严格大于最短路长度）。</p></div><div class="cap" id="b154">样例</div><div class="csample">输入：
+4 4
+1 2 100
+2 4 200
+2 3 250
+3 4 100
+
+输出：
+450</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b155">这相当于 k = 2 的严格 k 短路，但比通用 A* 更稳的做法是在 Dijkstra 里为每个点同时维护 d1[u]（最短）与 d2[u]（严格次短）。</p><p id="b156">当用候选值 nd 更新点 v 时，分两种情况：nd &lt; d1[v]（原 d1 顺位降级成 d2），以及 d1[v] &lt; nd &lt; d2[v]（直接更新 d2）。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b157">为每个点维护最短路 d1[u] 与严格次短路 d2[u]，初值全为 INF，设 d1[1] = 0 入小根堆。</p><p id="b158">每次弹出堆顶 (d, u)，若 d &gt; d2[u] 直接跳过（因为比次短路还长的状态不可能更新出更优的最短或次短路）。</p><p id="b159">枚举邻边 (v, w)，令 nd = d + w：若 nd &lt; d1[v]，先 swap(d1[v], nd) 并把新 d1[v] 入堆，再继续用原 d1（现在的 nd）尝试更新 d2[v]；只要 d1[v] &lt; nd &lt; d2[v]，更新 d2[v] = nd 并入堆。总时间严格 O((N + R) log N)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b160">参考代码</div><pre id="b161"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">int</span> n, r;
+    <span class="k">cin</span> &gt;&gt; n &gt;&gt; r;
+    <span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;&gt; <span class="f">adj</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; r; ++i) {
+        <span class="k">int</span> u, v, w;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v &gt;&gt; w;
+        adj[u].<span class="k">push_back</span>({v, w});
+        adj[v].<span class="k">push_back</span>({u, w});
+    }
+
+    <span class="k">const</span> <span class="k">int</span> INF = <span class="n">1e9</span>;
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; <span class="f">d1</span>(n + <span class="n">1</span>, INF), <span class="f">d2</span>(n + <span class="n">1</span>, INF);
+    <span class="k">priority_queue</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;, <span class="k">vector</span>&lt;<span class="k">pair</span>&lt;<span class="k">int</span>, <span class="k">int</span>&gt;&gt;, <span class="k">greater</span>&lt;&gt;&gt; pq;
+    d1[<span class="n">1</span>] = <span class="n">0</span>;
+    pq.<span class="f">push</span>({<span class="n">0</span>, <span class="n">1</span>});
+
+    <span class="k">while</span> (!pq.<span class="k">empty</span>()) {
+        <span class="k">auto</span> [d, u] = pq.<span class="f">top</span>();
+        pq.<span class="f">pop</span>();
+        <span class="k">if</span> (d &gt; d2[u]) <span class="k">continue</span>;
+        <span class="k">for</span> (<span class="k">auto</span> [v, w] : adj[u]) {
+            <span class="k">int</span> nd = d + w;
+            <span class="k">if</span> (nd &lt; d1[v]) {
+                <span class="k">swap</span>(d1[v], nd);
+                pq.<span class="f">push</span>({d1[v], v});
+            }
+            <span class="k">if</span> (nd &gt; d1[v] &amp;&amp; nd &lt; d2[v]) {
+                d2[v] = nd;
+                pq.<span class="f">push</span>({d2[v], v});
+            }
+        }
+    }
+    <span class="k">cout</span> &lt;&lt; d2[n] &lt;&lt; <span class="s">'\n'</span>;
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b162">关键片段拆解</div><table class="lines"><thead><tr><th id="b163">片段</th><th id="b164">作用</th></tr></thead><tbody><tr><td id="b165"><code>if (d &gt; d2[u]) continue;</code></td><td id="b166">只要当前弹出值不超过次短路，就有可能松弛出邻点的最短或次短路，不能写成 d &gt; d1[u]</td></tr><tr><td id="b167"><code>if (nd &lt; d1[v]) { swap(d1[v], nd); ... } if (nd &gt; d1[v] &amp;&amp; nd &lt; d2[v])</code></td><td id="b168">用 swap 巧妙把被挤下来的旧 d1[v] 自动流转去竞争 d2[v]，且严格大于 d1[v] 保证了严格次短</td></tr></tbody></table><div class="box warn"><div class="t" id="b169">这题最容易错的地方</div><ul><li id="b170">写成 d != d1[u] 剪枝会直接丢弃所有次短路状态导致输出 INF。</li><li id="b171">题目要求“严格次短”，第二条判断必须写 nd &gt; d1[v] &amp;&amp; nd &lt; d2[v] 排除与最短路等长的路径。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b172">延伸阅读 / 参考</div><ul><li id="b173">OI Wiki · 最短路 / k 短路 / 最小环</li><li id="b174">《算法竞赛进阶指南》最短路应用与广义矩阵乘法</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握 Floyd 无向图最小环、(min, +) 广义矩阵快速幂与倍增可达，以及反图 Dijkstra + A* k 短路与严格次短路。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · 无向图最小环：借用 Floyd 外层循环的阶段不变量</a><a class="rt-i lv1" href="#b20" data-t="b20">推导 · 无向图最小环的完备性推导：为什么不重不漏且必然是简单环</a><a class="rt-i lv1" href="#b31" data-t="b31">落地 · 无向图最小环落地：标准 O(n^3) 模板</a><a class="rt-i lv1" href="#b44" data-t="b44">说明 · 倍增 Floyd 与 (min, +) 广义矩阵快速幂：恰好 K 步最短路</a><a class="rt-i lv1" href="#b53" data-t="b53">推导 · (min, +) 广义矩阵快速幂的正确性：结合律与离散化压缩</a><a class="rt-i lv1" href="#b63" data-t="b63">落地 · 用法 · (min, +) 矩阵快速幂落地：恰好经过 N 条边的最短路</a><a class="rt-i lv1" href="#b76" data-t="b76">说明 · k 短路问题：反图 Dijkstra 估价 A* 与可持久化左偏树选型</a><a class="rt-i lv1" href="#b91" data-t="b91">推导 · A* k 短路的关键边界：为何单点至多扩展 k 次与为何会被构造数据卡死</a><a class="rt-i lv1" href="#b101" data-t="b101">落地 · 用法 · A* k 短路落地：固定总能量下的最多到达路径数</a><a class="rt-i lv2" href="#b114" data-t="b114">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b119" data-t="b119">自己动手复现</a><a class="rt-i lv1" href="#b122" data-t="b122">数学补给 · 数学补给：热带半环 (min, +) 与最短路树的偏离代价</a><a class="rt-i lv2" href="#b125" data-t="b125">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b129" data-t="b129">挑战题 · 跑路</a><a class="rt-i lv1" href="#b151" data-t="b151">挑战 2 · [USACO06NOV] Roadblocks G</a><a class="rt-i lv2" href="#b172" data-t="b172">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="65.html">← 65 差分约束系统</a><a href="67.html">67 欧拉图：欧拉路径与欧拉回路（Hierholzer） →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>

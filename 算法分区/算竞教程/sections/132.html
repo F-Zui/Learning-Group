@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>动态 DP（DDP）：广义矩阵乘法与树链剖分 · 算竞教程</title>
+<meta name="description" content="掌握 (max, +) 广义矩阵乘法在序列线段树与重链剖分上的动态 DP 建模，并拓展到强制状态点覆盖与 O(log n) 全局平衡二叉树。">
+<link rel="stylesheet" href="../assets/style.css">
+<script>(function () { try { var t = localStorage.getItem('ac.theme');
+if (t === 'light' || t === 'dark') { document.documentElement.setAttribute('data-theme', t);
+document.documentElement.style.colorScheme = t; } } catch (e) {} })();</script>
+</head><body data-lesson="132" data-root="../">
+<div class="topbar"><div class="inner">
+  <a href="../index.html">← 目录</a>
+  <span class="spacer"></span>
+  <span id="pageMark" class="page-mark"></span>
+  <span>第 132 / 162 节</span>
+  <span class="spacer"></span>
+  <a href="../index.html">全部 162 节</a>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
+</div></div>
+<div class="wrap">
+<h1>132 · 动态 DP（DDP）：广义矩阵乘法与树链剖分</h1><div class="sub" id="b0">掌握 (max, +) 广义矩阵乘法在序列线段树与重链剖分上的动态 DP 建模，并拓展到强制状态点覆盖与 O(log n) 全局平衡二叉树。</div><div class="meta"><span class="badge diff">省选</span><span>预计 85 分钟</span><span>动态 DP</span><span>广义矩阵乘法</span><span>树链剖分</span></div><p id="b1">传统动态规划在输入固定时一次性算完答案，一旦题目允许<b>动态单点修改点权并多次询问全局或区间 DP 最值</b>，每次重跑一遍 O(n) 的 DP 必然超时。<b>动态 DP（Dynamic DP, DDP）</b>的核心武器是把线性或树形 DP 的转移改写为满足结合律的<b>广义矩阵乘法</b>：在序列上，线段树直接维护区间的矩阵连乘积；在树上，借助<b>轻重链剖分</b>把轻儿子的贡献压进节点自身的转移矩阵，再用线段树维护每条重链上的矩阵乘积，把单次修改压到 O(log² n)（乃至全局平衡二叉树的 O(log n)）。</p><div class="quote" id="b2">动态 DP 的本质只有一句话：把每一步 DP 转移封装成满足结合律的广义矩阵，修改一个点就只重算从它到根路径上的矩阵乘积。</div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b3">(max, +) 广义矩阵乘法与序列动态 DP：用线段树维护转移矩阵</b><span class="icover" id="b4">覆盖：(max, +) 广义矩阵乘法 / 单位元 / 3x3 最大子段和矩阵</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b5">把普通矩阵乘法中的「乘」换成「加（+）」、把「加」换成「取最大值（max）」，即定义 <code>(A ⊗ B)[i][j] = max_k (A[i][k] + B[k][j])</code>，称为 <b>(max, +) 广义矩阵乘法</b>。由于普通加法对 max 满足分配律 <code>a + max(b, c) = max(a + b, a + c)</code>，这种广义矩阵乘法严格满足<b>结合律</b> (A ⊗ B) ⊗ C = A ⊗ (B ⊗ C)，因此可以直接放进线段树进行单点修改和区间连乘查询！</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b6">统一处理「单点修改 + 区间查询」的线性 DP（最大子段和、带跳步约束最大权、最小代价路径等），单次修改/查询 <b>O(k³ log n)</b>（k 为状态维数，常为 2 或 3）；</li><li id="b7">无需为每种线段树区间合并绞尽脑汁设计 6~8 个维护量，只要写出朴素一步线性 DP 转移矩阵即可直接套板；</li><li id="b8">注意边界：广义矩阵的「零元」是 -∞（max 的单位元），「单位元」是 0（+ 的单位元），故单位矩阵 I 主对角线为 0、其余全为 -∞。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b9">基本框架</div><pre id="b10"><code><span class="c">// 3x3 (max, +) 广义矩阵乘法与最大子段和单点矩阵 A(v)</span>
+<span class="k">const</span> <span class="k">int</span> NEG = -<span class="n">0x3f3f3f3f</span>;
+<span class="k">struct</span> Mat {
+    <span class="k">int</span> a[<span class="n">3</span>][<span class="n">3</span>];
+    <span class="f">Mat</span>() { <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; ++i) <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">3</span>; ++j) a[i][j] = NEG; }
+};
+Mat <span class="k">operator</span>*(<span class="k">const</span> Mat &amp;x, <span class="k">const</span> Mat &amp;y) {
+    Mat r;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">3</span>; ++k) <span class="k">if</span> (x.a[i][k] &gt; NEG)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">3</span>; ++j) <span class="k">if</span> (y.a[k][j] &gt; NEG)
+                r.a[i][j] = <span class="k">max</span>(r.a[i][j], x.a[i][k] + y.a[k][j]);
+    <span class="k">return</span> r;
+}
+<span class="c">// 行向量 [cur, ans, 0] 右乘 A(v) -&gt; [max(cur+v, v), max(ans, cur+v, v), 0]</span>
+Mat <span class="f">makeMat</span>(<span class="k">int</span> v) {
+    Mat m;
+    m.a[<span class="n">0</span>][<span class="n">0</span>] = v; m.a[<span class="n">0</span>][<span class="n">1</span>] = v;
+    m.a[<span class="n">1</span>][<span class="n">1</span>] = <span class="n">0</span>;
+    m.a[<span class="n">2</span>][<span class="n">0</span>] = v; m.a[<span class="n">2</span>][<span class="n">1</span>] = v; m.a[<span class="n">2</span>][<span class="n">2</span>] = <span class="n">0</span>;
+    <span class="k">return</span> m;
+}</code></pre><figure class="dia dia-matrix"><figcaption id="b11">最大子段和 (max, +) 转移矩阵 A(v)（行向量 [cur, ans, 0] 右乘 A(v)）</figcaption><div class="dmatrix" style="--cols:4"><div class="dmh"></div><div class="dmh">cur'</div><div class="dmh">ans'</div><div class="dmh">0'</div><div class="dmh dmhc">cur</div><div class="dmc hl">v</div><div class="dmc">v</div><div class="dmc">-∞</div><div class="dmh dmhc">ans</div><div class="dmc">-∞</div><div class="dmc hl">0</div><div class="dmc">-∞</div><div class="dmh dmhc">0</div><div class="dmc hl">v</div><div class="dmc hl">v</div><div class="dmc">0</div></div><div class="dnote">区间 [l, r] 从左到右乘得 P = A(a[l]) ⊗ … ⊗ A(a[r])，初态 [-∞, -∞, 0] ⊗ P 恰好等于 P 的第 2 行，答案直接取 P[2][1]</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b12"><div class="tq">如果把 (max, +) 广义矩阵的单位矩阵错写成普通矩阵的对角线 1、其余 0，会导致什么后果？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：所有查询结果都会完全错误。理由：在 (max, +) 半环中，加法零元是 -∞（满足 max(x, -∞) = x），乘法单位元是 0（满足 x + 0 = x）；若把非对角线写成 0，max 时会把原本不存在的转移路径按加 0 混进来，把对角线写成 1 则每次乘单位矩阵都会让答案凭空加 1。常见错路：直接复制普通矩阵快速幂的构造函数而忘记把 0/1 替换成 -∞/0。</div></details></li><li id="b13"><div class="tq">为什么在序列动态 DP 中优先用「行向量右乘 A(a[i])」而不是「列向量左乘」？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：行向量右乘使区间连乘顺序与线段树左右儿子自然一致（seg[rt] = seg[ls] * seg[rs]），不容易写反乘法顺序。理由：矩阵乘法不满足交换律，按时间从 l 到 r 依次作用时，行向量右乘写作 V · A[l] · A[l+1] · … · A[r]，正好是左子树乘右子树；若用列向量左乘则必须反过来写 seg[rs] * seg[ls]。常见错路：列向量左乘却在 pushup 里顺手写成 seg[ls] * seg[rs] 导致 WA。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b14">序列动态 DP 的结合律验证与最大子段和矩阵推导</b><span class="dcover" id="b15">覆盖：补常数维 0 化矩阵 / 线段树区间连乘推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b16">问题：朴素求最大非空子段和的 DP 是 cur[i] = max(cur[i-1] + a[i], a[i])、ans[i] = max(ans[i-1], cur[i])，单点修改 a[p] 后如何不重算全序列、只在 O(log n) 内回答任意区间 [l, r]？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b17">① 补入常数维 0 消除「独立新开一段」的常数项</span></div><p id="b18">把方程展开为仅依赖上一状态的式子：cur' = max(cur + v, v + 0)，ans' = max(cur + v, ans + 0, v + 0)。注意到单开的 v 等价于 v + 0，只要在状态行向量末尾补一维恒为 0 的常数位，写成 V = [cur, ans, 0]，则三项全是「旧状态分量 + 常数」取 max，完美落入 3 × 3 的 (max, +) 矩阵 A(v) 中。</p><div class="dcheck"><b>验证 / 关键</b><p id="b19">验证：取初态 V₀ = [-∞, -∞, 0] 依次右乘 A(-3) 与 A(5)：V₁ = [-3, -3, 0]；V₂ = [max(-3+5, 5), max(-3+5, -3+0, 5), 0] = [5, 5, 0]，负数单元素也能正确保底非空。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b20">② 利用结合律把区间询问规约为线段树区间矩阵积</span></div><p id="b21">由于 (max, +) 满足结合律，对任意区间 [l, r]，V₀ ⊗ A(a[l]) ⊗ … ⊗ A(a[r]) = V₀ ⊗ P，其中 P = A(a[l]) ⊗ … ⊗ A(a[r]) 可由线段树在 O(log n) 内合并得到。又因 V₀ = [-∞, -∞, 0] 只有第 2 分量是 0，V₀ ⊗ P 的第 1 分量严格等于 <b>P[2][1]</b>，连最后一次向量乘法都省了！</p><div class="dcheck"><b>验证 / 关键</b><p id="b22">验证：手算序列 [-3, 5, -2, 4]：V₂ = [5, 5, 0] → 乘 A(-2) 得 [3, 5, 0] → 乘 A(4) 得 [7, 7, 0]，P[2][1] = 7 恰好是子段 [5, -2, 4] 的和。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b23">结论：补常数维 0 将带独立项的 (max, +) DP 写成矩阵乘法后，线段树只需维护单点矩阵与区间乘积，即可在 <b>O(m log n)</b> 时间内支持单点修改与任意区间 DP 最值查询。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b24">序列动态 DP 落地：单点修改区间最大子段和</b><span class="cover" id="b25">覆盖：洛谷 P4513 / 序列动态 DP 落地</span></div><div class="walk-req"><b>需求</b><p id="b26">例题 · 小白逛公园 · <a href="https://www.luogu.com.cn/problem/P4513" target="_blank" rel="noopener">洛谷 P4513</a> <span class="badge diff">提高+/省选-</span> —— 给定长度 n ≤ 5 × 10⁵ 的整数序列（|aᵢ| ≤ 1000）与 m ≤ 10⁵ 次操作：操作 1 查询区间 [x, y]（注意 x 可能大于 y）的最大非空子段和，操作 2 将 a[p] 改为 s。</p></div><div class="walk-step"><div class="ws-h" id="b27"><span class="ws-n">1</span> ① 线段树单点修改与区间矩阵乘积查询</div><div class="cap" id="b28">线段树维护广义矩阵积</div><pre id="b29"><code><span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> val) {
+    <span class="k">if</span> (l == r) { seg[rt] = <span class="f">makeMat</span>(val); <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, pos, val);
+    <span class="k">else</span> <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, val);
+    seg[rt] = seg[rt &lt;&lt; <span class="n">1</span>] * seg[rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+}
+Mat <span class="f">query</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> seg[rt];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (qr &lt;= mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr);
+    <span class="k">if</span> (ql &gt; mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+    <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr) * <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b30">查询时遇到完全落在左半或右半直接返回，跨中点时严格保持「左乘右」，避免了构造单位矩阵做无意义的乘法，同时确保矩阵乘积顺序与原序列从左到右一致。</p></div></div><div class="walk-step"><div class="ws-h" id="b31"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b32">完整可编译代码（C++17）</div><pre id="b33"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> NEG = -<span class="n">0x3f3f3f3f</span>;
+
+<span class="k">struct</span> Mat {
+    <span class="k">int</span> a[<span class="n">3</span>][<span class="n">3</span>];
+    <span class="f">Mat</span>() {
+        <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; ++i)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">3</span>; ++j) a[i][j] = NEG;
+    }
+};
+
+<span class="k">inline</span> Mat <span class="k">operator</span>*(<span class="k">const</span> Mat &amp;x, <span class="k">const</span> Mat &amp;y) {
+    Mat r;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; ++i) {
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">3</span>; ++k) {
+            <span class="k">if</span> (x.a[i][k] == NEG) <span class="k">continue</span>;
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">3</span>; ++j) {
+                <span class="k">if</span> (y.a[k][j] == NEG) <span class="k">continue</span>;
+                <span class="k">int</span> val = x.a[i][k] + y.a[k][j];
+                <span class="k">if</span> (val &gt; r.a[i][j]) r.a[i][j] = val;
+            }
+        }
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="k">inline</span> Mat <span class="f">makeMat</span>(<span class="k">int</span> v) {
+    Mat m;
+    m.a[<span class="n">0</span>][<span class="n">0</span>] = v; m.a[<span class="n">0</span>][<span class="n">1</span>] = v;
+    m.a[<span class="n">1</span>][<span class="n">1</span>] = <span class="n">0</span>;
+    m.a[<span class="n">2</span>][<span class="n">0</span>] = v; m.a[<span class="n">2</span>][<span class="n">1</span>] = v; m.a[<span class="n">2</span>][<span class="n">2</span>] = <span class="n">0</span>;
+    <span class="k">return</span> m;
+}
+
+<span class="k">int</span> n, m;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; arr;
+<span class="k">vector</span>&lt;Mat&gt; seg;
+
+<span class="k">void</span> <span class="f">build</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l == r) { seg[rt] = <span class="f">makeMat</span>(arr[l]); <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">build</span>(rt &lt;&lt; <span class="n">1</span>, l, mid);
+    <span class="f">build</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r);
+    seg[rt] = seg[rt &lt;&lt; <span class="n">1</span>] * seg[rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+}
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">int</span> val) {
+    <span class="k">if</span> (l == r) { seg[rt] = <span class="f">makeMat</span>(val); <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, pos, val);
+    <span class="k">else</span> <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, val);
+    seg[rt] = seg[rt &lt;&lt; <span class="n">1</span>] * seg[rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+}
+
+Mat <span class="f">query</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> seg[rt];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (qr &lt;= mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr);
+    <span class="k">if</span> (ql &gt; mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+    <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr) * <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    arr.<span class="f">resize</span>(n + <span class="n">1</span>);
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; arr[i];
+    seg.<span class="f">resize</span>(<span class="n">4</span> * n + <span class="n">4</span>);
+    <span class="f">build</span>(<span class="n">1</span>, <span class="n">1</span>, n);
+
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> op, x, y;
+        <span class="k">cin</span> &gt;&gt; op &gt;&gt; x &gt;&gt; y;
+        <span class="k">if</span> (op == <span class="n">1</span>) {
+            <span class="k">if</span> (x &gt; y) <span class="k">swap</span>(x, y); <span class="c">// 本题输入区间可能反向</span>
+            <span class="k">cout</span> &lt;&lt; <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, x, y).a[<span class="n">2</span>][<span class="n">1</span>] &lt;&lt; <span class="s">'\n'</span>;
+        } <span class="k">else</span> {
+            <span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, x, y);
+        }
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b34">矩阵元素用 int 并在乘之前跳过 NEG 项，既防 NEG + NEG 溢出又把线段树内存压到约 72 MB（符合 128 MB 限制）；注意本题操作 1 可能给出 x &gt; y，必须先 swap。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b35">竞赛用法：任何小维数的序列动态 DP，都可以用「(max, +) 矩阵 + 线段树」快速秒杀，代码量极短且不易漏边界。本题两大高频坑：忘记 swap(x, y)、开 long long 导致 4n 个 3x3 矩阵超 128 MB 内存。</p><div class="tags" id="b36"><span>模型：序列动态 DP</span> <span>O(m log n)</span> <span>坑：x&gt;y 交换与空间 128 MB</span></div></div></div><div class="intro"><div class="intro-h"><span class="ik">基础说明</span><b class="itl" id="b37">树上动态 DP：轻重链剖分 + 轻儿子贡献压进节点矩阵</b><span class="icover" id="b38">覆盖：树上 DDP 轻重分离 / 2x2 转移矩阵 / 树链结构图</span></div><div class="intro-sec intro-what"><b>是什么</b><p id="b39">树上的节点可能有任意多个儿子，不能直接写固定大小的转移矩阵。树上 DDP 的核心破局点是<b>重链剖分</b>：把节点 u 的唯一重儿子 h = son[u] 单独留作矩阵乘法链的下一环，把其余所有<b>轻儿子</b>的 DP 值汇总到节点 u 自身的两个局部量 <code>g[u][0], g[u][1]</code> 里。这样每个节点 u 就只依赖重儿子 h，整条重链瞬间退化成一条序列，交给线段树维护 2 × 2 广义矩阵乘积！</p></div><div class="intro-sec intro-can"><b>能干什么</b><ul><li id="b40">支持对树上任意节点动态修改点权，并在 <b>O(log² n)</b> 时间内维护全树最大权独立集 / 最小点覆盖 / 树上最大路径等树形 DP 答案；</li><li id="b41">每次修改节点 u 后，沿重链向上跳 top[u] → fa[top[u]] 至多 O(log n) 次，每次只改一个轻儿子对父亲矩阵 g 的增量，并做一次线段树单点修改与重链乘积查询。</li></ul></div><div class="intro-sec intro-frame frame"><b>基本框架</b><div class="cap" id="b42">基本框架</div><pre id="b43"><code><span class="c">// 树上最大权独立集的轻儿子汇总 g[u] 与 2x2 转移矩阵</span>
+<span class="c">// g[u][0] = sum_{v != son[u]} max(f[v][0], f[v][1])</span>
+<span class="c">// g[u][1] = a[u] + sum_{v != son[u]} f[v][0]</span>
+<span class="c">// 于是 [f[u][0], f[u][1]]^T = M[u] * [f[h][0], f[h][1]]^T，其中：</span>
+<span class="c">// M[u] = | g[u][0]   g[u][0] |</span>
+<span class="c">//        | g[u][1]     -∞    |</span>
+<span class="c">// 整条重链 (dfn[top] .. dfn[bot]) 从浅到深连乘得 P，则链顶值：</span>
+<span class="c">// f[top][0] = P[0][0],  f[top][1] = P[1][0]</span></code></pre><figure class="dia dia-mtree"><figcaption id="b44">树上 DDP 结构：轻儿子压入节点矩阵 g[u]，重链交给线段树连乘</figcaption><svg class="btree" viewBox="0 0 294 326" width="294" height="326" role="img"><defs><marker id="bt-arrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path class="bt-arrow" d="M0 0 L8 4 L0 8 z"/></marker></defs><path class="bt-edge" d="M147.0 48.0 L99.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="73.0" text-anchor="middle">重边</text><path class="bt-edge" d="M99.0 140.0 L51.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="84.0" y="165.0" text-anchor="middle">重边</text><path class="bt-edge" d="M99.0 140.0 L147.0 184.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="132.0" y="165.0" text-anchor="middle">轻边</text><path class="bt-edge" d="M147.0 48.0 L243.0 92.0" marker-end="url(#bt-arrow)"/><text class="bt-elab" x="204.0" y="73.0" text-anchor="middle">轻边</text><rect class="bt-box" x="114.0" y="20.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="38.0" text-anchor="middle">链顶 top (线段树管整条重链)</text><rect class="bt-box" x="66.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="99.0" y="130.0" text-anchor="middle">重儿子 h₁ (矩阵乘)</text><rect class="bt-box" x="18.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="51.0" y="222.0" text-anchor="middle">链底 bot (叶子)</text><rect class="bt-box" x="114.0" y="204.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="147.0" y="222.0" text-anchor="middle">轻儿子 L₂ → 计入 g[h₁]</text><rect class="bt-box" x="210.0" y="112.0" width="66.0" height="26.0" rx="5"/><text class="bt-nv" x="243.0" y="130.0" text-anchor="middle">轻儿子 L₁ → 计入 g[top]</text></svg><div class="dnote">修改链底节点后，本条重链线段树单点更新；只有跨轻边跳到 fa[top] 时，才用新旧链顶值之差更新 g[fa[top]]</div></figure></div><div class="ithink"><div class="dtk">追问 · 先把概念边界想清楚</div><ol><li id="b45"><div class="tq">在树上最大权独立集的 DDP 中，为什么修改一个点的点权最多只会触发 O(log n) 次轻边矩阵 g 的修改？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：因为轻重链剖分保证了任意点到根路径上至多经过 ⌊log₂ n⌋ 条轻边。理由：每向上走过一条轻边 (top → fa[top])，所在子树的大小至少翻倍，因此最多走 O(log n) 条轻边就能到达根节点 1；而在重链内部，节点值的变化由线段树自动通过 O(log n) 步 pushup 汇总，不会修改其他节点的 g 矩阵。总复杂度就是 O(log n) 条重链 × 每次 O(log n) 线段树操作 = O(log² n)。常见错路：试图暴力遍历父亲的所有轻儿子重新求和，遇到菊花图会直接退化为 O(nm) TLE。</div></details></li></ol></div></div><div class="derive"><div class="derive-h"><span class="dk">推导</span><b class="dtl" id="b46">重链链底收口与增量更新 g 矩阵的正确性推导</b><span class="dcover" id="b47">覆盖：链底边界收口 / 轻边差值更新推导</span><span class="dsub">需求 → 尝试 → 验证 → 定理</span></div><div class="derive-q"><b>问题</b><p id="b48">问题：重链的链底节点 bot 没有重儿子，如果把链顶到链底的矩阵顺次相乘 P = M[top] ⊗ … ⊗ M[bot]，如何直接从 P 读出链顶的 (f[top][0], f[top][1])？修改点权时又如何做到不扫轻儿子？</p></div><div class="dstep"><div class="dh"><span class="dnum">1</span><span class="dt" id="b49">① 链底边界的「虚拟零向量」收口</span></div><p id="b50">对重链底端叶子节点 b，它既无重儿子也无轻儿子，因此 g[b][0] = 0, g[b][1] = a[b]，其矩阵 M[b] = [[0, 0], [a[b], -∞]]。给它右乘虚拟零列向量 [0, -∞]^T，立即得到 M[b] ⊗ [0, -∞]^T = [0, a[b]]^T = [f[b][0], f[b][1]]^T！顺着重链一路向左乘到链顶，就有 <b>[f[top][0], f[top][1]]^T = P ⊗ [0, -∞]^T = [P[0][0], P[1][0]]^T</b>，直接取 P 的第 0 列即可，连正负权都无任何特判！</p><div class="dcheck"><b>验证 / 关键</b><p id="b51">验证：取 2 点重链 1 → 2（a₁ = 3, a₂ = -5）：M[1] = [[0,0],[3,-∞]]，M[2] = [[0,0],[-5,-∞]]，P = M[1] ⊗ M[2] 得 P[0][0] = max(0+0, 0-5) = 0、P[1][0] = max(3+0, -∞-5) = 3，与实际 f[1] = (0, 3) 丝毫不差。</p></div></div><div class="dstep"><div class="dh"><span class="dnum">2</span><span class="dt" id="b52">② 跨轻边增量更新：先查旧链顶，再改线段树，再查新链顶</span></div><p id="b53">当沿重链向上跳、准备更新 u 所在重链时：<b>① 先查询</b>整条重链 [dfn[top[u]], dfn[bot[u]]] 的旧乘积 oldM，记录旧链顶值 (old0, old1)；<b>② 再执行</b>线段树单点修改 dfn[u] 为新矩阵 val[u]；<b>③ 再查询</b>同一重链的新乘积 newM，得到新链顶值 (new0, new1)。若 p = fa[top[u]] ≠ 0，由于 top[u] 是 p 的轻儿子，直接按差值增量更新 val[p]：g[p][0] += max(new0, new1) - max(old0, old1)，g[p][1] += new0 - old0，随后令 u = p 继续上跳！</p><div class="dcheck"><b>验证 / 关键</b><p id="b54">验证：每次跨轻边只做 O(1) 次加减法，彻底避开了重扫轻儿子列表；即使某节点有 10⁵ 个轻儿子，单次上跳依然严格 O(log n)。</p></div></div><div class="derive-end"><b>于是我们得到：</b><p id="b55">结论：线段树按 DFS 序从浅到深维护重链 2 × 2 矩阵积，取第 0 列即得链顶 DP 值，配合「查旧→改树→查新→差值更父」循环，即可在 <b>O(m log² n)</b> 内完成树上动态 DP。</p></div></div><div class="walk"><div class="walk-h"><span class="wk">算法落地</span><b class="wtl" id="b56">树上动态 DP 落地：动态最大权独立集模板</b><span class="cover" id="b57">覆盖：洛谷 P4719 / 树上动态 DP 落地</span></div><div class="walk-req"><b>需求</b><p id="b58">例题 · 【模板】动态 DP · <a href="https://www.luogu.com.cn/problem/P4719" target="_blank" rel="noopener">洛谷 P4719</a> <span class="badge diff">省选/NOI-</span> —— 给定 n ≤ 10⁵ 个节点的带点权树（|aᵢ| ≤ 100）与 m ≤ 10⁵ 次操作，每次将节点 x 的点权改为 y，要求实时输出整棵树的最大权独立集权值。</p></div><div class="walk-step"><div class="ws-h" id="b59"><span class="ws-n">1</span> ① 单点修改沿重链向上跳核心函数</div><div class="cap" id="b60">重链上跳更新</div><pre id="b61"><code><span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> newVal) {
+    val[u].a[<span class="n">1</span>][<span class="n">0</span>] += newVal - a[u];
+    a[u] = newVal;
+    <span class="k">while</span> (u) {
+        Mat oldM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[bot[u]]);
+        <span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], val[u]);
+        Mat newM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[bot[u]]);
+        u = fa[top[u]];
+        <span class="k">if</span> (!u) <span class="k">break</span>;
+        <span class="k">long</span> <span class="k">long</span> old0 = oldM.a[<span class="n">0</span>][<span class="n">0</span>], old1 = oldM.a[<span class="n">1</span>][<span class="n">0</span>];
+        <span class="k">long</span> <span class="k">long</span> new0 = newM.a[<span class="n">0</span>][<span class="n">0</span>], new1 = newM.a[<span class="n">1</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">0</span>][<span class="n">0</span>] += <span class="k">max</span>(new0, new1) - <span class="k">max</span>(old0, old1);
+        val[u].a[<span class="n">0</span>][<span class="n">1</span>] = val[u].a[<span class="n">0</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">1</span>][<span class="n">0</span>] += new0 - old0;
+    }
+}</code></pre><figure class="dia dia-flow"><figcaption id="b62">P4719 单点修改沿重链向上跳更新流程</figcaption><div class="dflow"><div class="dn">更新叶子/起点节点矩阵 val[u][1][0] += newVal - a[u]</div><div class="dar" aria-hidden="true"></div><div class="dn dhas-code"><div class="dc"><code>oldM = query(top[u], bot[u]); update(dfn[u], val[u]); newM = query(top[u], bot[u]);</code></div><div class="dt">先查旧链顶乘积，再改线段树，再查新链顶乘积</div></div><div class="dar" aria-hidden="true"></div><div class="dn dq"><span class="dq-m">?</span>u = fa[top[u]] 非零？</div><div class="darms"><span class="arm ok"><i>是</i>用新旧链顶值之差增量更新 val[u] 的 g[u][0] 与 g[u][1]，继续循环</span><span class="arm no"><i>否</i>到达根链，查询根重链输出 max(rootM[0][0], rootM[1][0])</span></div></div></figure><div class="ws-why"><b>为什么</b><p id="b63">注意 g[u][0] 同时出现在矩阵第 0 行的第 0 列和第 1 列，更新 val[u].a[0][0] 后必须同步赋给 val[u].a[0][1]，否则重儿子选与不选两个分支会脱节。</p></div></div><div class="walk-step"><div class="ws-h" id="b64"><span class="ws-n">2</span> ② 完整可编译程序（C++17）</div><div class="cap" id="b65">完整可编译代码（C++17）</div><pre id="b66"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> NEG = -(<span class="n">1LL</span> &lt;&lt; <span class="n">50</span>);
+
+<span class="k">struct</span> Mat {
+    <span class="k">long</span> <span class="k">long</span> a[<span class="n">2</span>][<span class="n">2</span>];
+    <span class="f">Mat</span>() {
+        a[<span class="n">0</span>][<span class="n">0</span>] = a[<span class="n">0</span>][<span class="n">1</span>] = a[<span class="n">1</span>][<span class="n">0</span>] = a[<span class="n">1</span>][<span class="n">1</span>] = NEG;
+    }
+};
+
+<span class="k">inline</span> Mat <span class="k">operator</span>*(<span class="k">const</span> Mat &amp;x, <span class="k">const</span> Mat &amp;y) {
+    Mat r;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">2</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">2</span>; ++k) <span class="k">if</span> (x.a[i][k] &gt; NEG)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">2</span>; ++j) <span class="k">if</span> (y.a[k][j] &gt; NEG)
+                r.a[i][j] = <span class="k">max</span>(r.a[i][j], x.a[i][k] + y.a[k][j]);
+    <span class="k">return</span> r;
+}
+
+<span class="k">int</span> n, m, timer = <span class="n">0</span>;
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; adj;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; a;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; fa, dep, sz, son, top, dfn, id, bot;
+<span class="k">vector</span>&lt;array&lt;<span class="k">long</span> <span class="k">long</span>, <span class="n">2</span>&gt;&gt; f;
+<span class="k">vector</span>&lt;Mat&gt; val, seg;
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    fa[u] = p; dep[u] = dep[p] + <span class="n">1</span>; sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v == p) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t;
+    dfn[u] = ++timer;
+    id[timer] = u;
+    bot[t] = u;
+    f[u][<span class="n">0</span>] = <span class="n">0</span>;
+    f[u][<span class="n">1</span>] = a[u];
+    val[u].a[<span class="n">0</span>][<span class="n">0</span>] = val[u].a[<span class="n">0</span>][<span class="n">1</span>] = <span class="n">0</span>;
+    val[u].a[<span class="n">1</span>][<span class="n">0</span>] = a[u];
+    val[u].a[<span class="n">1</span>][<span class="n">1</span>] = NEG;
+
+    <span class="k">if</span> (son[u]) {
+        <span class="f">dfs2</span>(son[u], t);
+        f[u][<span class="n">0</span>] += <span class="k">max</span>(f[son[u]][<span class="n">0</span>], f[son[u]][<span class="n">1</span>]);
+        f[u][<span class="n">1</span>] += f[son[u]][<span class="n">0</span>];
+    }
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v == fa[u] || v == son[u]) <span class="k">continue</span>;
+        <span class="f">dfs2</span>(v, v);
+        <span class="k">long</span> <span class="k">long</span> g0 = <span class="k">max</span>(f[v][<span class="n">0</span>], f[v][<span class="n">1</span>]), g1 = f[v][<span class="n">0</span>];
+        f[u][<span class="n">0</span>] += g0;
+        f[u][<span class="n">1</span>] += g1;
+        val[u].a[<span class="n">0</span>][<span class="n">0</span>] += g0;
+        val[u].a[<span class="n">0</span>][<span class="n">1</span>] = val[u].a[<span class="n">0</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">1</span>][<span class="n">0</span>] += g1;
+    }
+}
+
+<span class="k">void</span> <span class="f">build</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l == r) { seg[rt] = val[id[l]]; <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">build</span>(rt &lt;&lt; <span class="n">1</span>, l, mid);
+    <span class="f">build</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r);
+    seg[rt] = seg[rt &lt;&lt; <span class="n">1</span>] * seg[rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+}
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">const</span> Mat &amp;mv) {
+    <span class="k">if</span> (l == r) { seg[rt] = mv; <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, pos, mv);
+    <span class="k">else</span> <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, mv);
+    seg[rt] = seg[rt &lt;&lt; <span class="n">1</span>] * seg[rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+}
+
+Mat <span class="f">query</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> seg[rt];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (qr &lt;= mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr);
+    <span class="k">if</span> (ql &gt; mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+    <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr) * <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+}
+
+<span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> newVal) {
+    val[u].a[<span class="n">1</span>][<span class="n">0</span>] += newVal - a[u];
+    a[u] = newVal;
+    <span class="k">while</span> (u) {
+        Mat oldM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[bot[top[u]]]);
+        <span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], val[u]);
+        Mat newM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[bot[top[u]]]);
+        u = fa[top[u]];
+        <span class="k">if</span> (!u) <span class="k">break</span>;
+        <span class="k">long</span> <span class="k">long</span> old0 = oldM.a[<span class="n">0</span>][<span class="n">0</span>], old1 = oldM.a[<span class="n">1</span>][<span class="n">0</span>];
+        <span class="k">long</span> <span class="k">long</span> new0 = newM.a[<span class="n">0</span>][<span class="n">0</span>], new1 = newM.a[<span class="n">1</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">0</span>][<span class="n">0</span>] += <span class="k">max</span>(new0, new1) - <span class="k">max</span>(old0, old1);
+        val[u].a[<span class="n">0</span>][<span class="n">1</span>] = val[u].a[<span class="n">0</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">1</span>][<span class="n">0</span>] += new0 - old0;
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m)) <span class="k">return</span> <span class="n">0</span>;
+    adj.<span class="f">resize</span>(n + <span class="n">1</span>);
+    a.<span class="f">resize</span>(n + <span class="n">1</span>);
+    fa.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); dep.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); sz.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    son.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); top.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); dfn.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    id.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); bot.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    f.<span class="f">assign</span>(n + <span class="n">1</span>, {<span class="n">0</span>, <span class="n">0</span>});
+    val.<span class="f">resize</span>(n + <span class="n">1</span>);
+    seg.<span class="f">resize</span>(<span class="n">4</span> * n + <span class="n">4</span>);
+
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) <span class="k">cin</span> &gt;&gt; a[i];
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        adj[u].<span class="k">push_back</span>(v);
+        adj[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+    <span class="f">build</span>(<span class="n">1</span>, <span class="n">1</span>, n);
+
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> x;
+        <span class="k">long</span> <span class="k">long</span> y;
+        <span class="k">cin</span> &gt;&gt; x &gt;&gt; y;
+        <span class="f">modify</span>(x, y);
+        Mat rootM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[<span class="n">1</span>], dfn[bot[<span class="n">1</span>]]);
+        <span class="k">cout</span> &lt;&lt; <span class="k">max</span>(rootM.a[<span class="n">0</span>][<span class="n">0</span>], rootM.a[<span class="n">1</span>][<span class="n">0</span>]) &lt;&lt; <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="ws-why"><b>为什么</b><p id="b67">注意 bot 数组按链顶 t 记录：dfs2 先走重儿子时每步覆盖 bot[t] = u，由于重儿子最先递归完毕，bot[t] 恰好停在整条重链最深的链底节点；查重链乘积时右端点是 dfn[bot[top[u]]]。</p></div></div><div class="walk-oi"><b>竞赛用法</b><p id="b68">竞赛用法：树上动态点权修改求树形 DP 答案，直接套「树链剖分 + 2x2 广义矩阵线段树」。务必注意矩阵乘序（浅在左、深在右）、bot[top[u]] 下标写法、以及先查旧再改树再查新的顺序。</p><div class="tags" id="b69"><span>模型：树上动态 DP</span> <span>O(m log² n)</span> <span>坑：bot[top[u]] 与矩阵乘序</span></div></div><div class="wthink"><div class="dtk">追问 · 落到代码上再想一遍</div><ol><li id="b70"><div class="tq">在 dfs2 中，如果先递归轻儿子再递归重儿子，bot[t] = u 和重链连续 DFS 序会发生什么问题？</div><details class="ta"><summary>想好了？点开核对思路与解析</summary><div class="dc">结论：重链在 DFS 序中会彻底断裂，且 bot[t] 也会被覆盖错乱，导致整套树剖 DDP 崩溃。理由：树链剖分要求每条重链上的节点拥有连续递增的 dfn 编号，因此必须先递归重儿子 son[u]（且沿途把 bot[t] 更新为最深重链节点），再递归各轻儿子（以轻儿子自身作为新链顶 v）。常见错路：随手写成常规遍历顺序先搜轻儿子，导致线段树查询 [dfn[top], dfn[bot]] 混入大量无关子树。</div></details></li></ol></div></div><div class="box warn"><div class="t" id="b71">这一节最容易犯的 4 个错</div><p id="b72"><b>错 1（矩阵乘法左右顺序写反）：</b>广义矩阵乘法不满足交换律！行向量右乘时左段在左、右段在右；树上列向量从链底往链顶推时，浅节点矩阵在左、深节点矩阵在右，与 dfn 从小到大恰好一致，即 <code>seg[rt] = seg[ls] * seg[rs]</code>。</p><p id="b73"><b>错 2（g[u][0] 只改了一个位置）：</b>在 2x2 矩阵中，g[u][0] 同时占据 a[0][0] 与 a[0][1]，单点上跳时漏同步 val[u].a[0][1] = val[u].a[0][0] 会导致隐蔽 WA。</p><p id="b74"><b>错 3（bot 下标写成 bot[u] 而非 bot[top[u]]）：</b>若 dfs2 中只按链顶记录 bot[t] = u，查询整条重链时右端点必须写 dfn[bot[top[u]]]，写成 dfn[bot[u]] 会导致非链顶节点的右端点为 0。</p><p id="b75"><b>错 4（NEG 负无穷溢出或漏过滤）：</b>(max, +) 乘法里两个 NEG 相加会溢出下界（尤其 int 下 -0x3f3f3f3f 多次叠加），必须在乘法内层判断 <code>x.a[i][k] == NEG || y.a[k][j] == NEG</code> 时直接跳过。</p></div><div class="reproduce"><div class="rt" id="b76">自己动手复现</div><p id="b77">关掉页面独立默写 P4719 树剖 DDP 全套代码，写一个 n = 20、m = 50 的暴力每次重跑 O(n) 树形 DP 的程序对拍 500 组（含负点权与链/菊花极端树形态）。</p><p id="b78">在 P4513 中对比普通线段树四元组写法与 3x3 (max, +) 矩阵写法的运行时间，体会矩阵法的通用性与常数权衡。</p></div><div class="mathcard"><div class="mt" id="b79">数学补给 · 数学补给：半环结合律条件与全局平衡二叉树 O(log n) 原理</div><p id="b80">一般而言，若二元运算 (⊕, ⊗) 构成半环——即 ⊕ 满足结合律与交换律（有单位元 0̄）、⊗ 满足结合律（有单位元 1̄），且 ⊗ 对 ⊕ 满足左右分配律 a ⊗ (b ⊕ c) = (a ⊗ b) ⊕ (a ⊗ c)——则由它们诱导的矩阵乘法严格满足结合律。常见合法半环包括 (max, +)、(min, +)、(+, ×) 与 (|, &amp;)。</p><p id="b81">树链剖分 + 线段树每次修改需跳 O(log n) 条重链、每条链内线段树耗时 O(log n)，总计 O(log² n)。当题目规模放大到 n = 10⁶, m = 3 × 10⁶（见挑战 2），可把每条重链的线段树替换为<b>按轻子树大小 lsz[u] = sz[u] - sz[son[u]] 加权找重心建出的静态二叉树（全局平衡二叉树）</b>：向上每走一步轻边或二叉树父边，所在加权子树规模至少翻倍，整棵辅助树高度严格 O(log n)，单次修改直接降为 <b>O(log n)</b>。</p></div><div class="box tip"><div class="t" id="b82">自测：能全部回答再进下一节</div><ul><li id="b83">能解释 (max, +) 广义矩阵乘法为何满足结合律，并正确写出单位矩阵与防溢出乘法代码。</li><li id="b84">能独立把树上最大权独立集按轻重儿子拆成 2x2 矩阵，并说出链顶值为什么等于连乘积的第 0 列。</li><li id="b85">能说出树剖 DDP 每次修改 O(log² n) 的由来，以及全局平衡二叉树为何能把复杂度进一步压到 O(log n)。</li></ul></div><div class="challenge"><div class="ct" id="b86">挑战题 · [NOIP2018 提高组] 保卫王国（强制选/不选的最小点覆盖 DDP）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b87">洛谷 P5024</span><span class="badge diff">提高+/省选-</span><a href="https://www.luogu.com.cn/problem/P5024" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b88">给定 n ≤ 10⁵ 个节点的树，每个节点有正驻扎费用 pᵢ ≤ 10⁵，要求选出点集覆盖所有边（每条边至少一个端点被选）。m ≤ 10⁵ 次相互独立的询问 (a, x, b, y)，强制节点 a 的选择状态为 x ∈ {0, 1}、节点 b 的状态为 y ∈ {0, 1}，求最小总费用（无解输出 -1）。</p></div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b89">最小点覆盖权值 = 全树总权值 ∑ pᵢ - 最大权独立集权值！因此可以直接复用 P4719 的 DDP 模板。</p><p id="b90">如何用修改点权来「强制选 / 强制不选」？给权值加减一个远大于 ∑ pᵢ 的超大常量 INF = 10¹²，回答完询问后立即把 a, b 恢复原权值即可。</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b91">利用经典对偶关系：点集 C 是点覆盖 ⇔ 补集 V \ C 是独立集，因此最小权点覆盖 = ∑ pᵢ - 最大权独立集。</p><p id="b92">取偏移常量 INF = 10¹²（远大于最大总权 10¹⁰）。每次询问 (a, x, b, y) 先判无解：仅当 x == 0 且 y == 0 且 a 与 b 直接相邻（fa[a] == b 或 fa[b] == a）时无解，直接输出 -1。</p><p id="b93">对强制状态执行临时点权修改：① x == 1（点覆盖必选 a ⇔ 独立集禁选 a）：将 a 权值临时改为 p[a] - INF，总权基数不变；② x == 0（点覆盖禁选 a ⇔ 独立集必选 a）：将 a 权值临时改为 p[a] + INF，同时答案基数加上 INF（抵消独立集多拿的 INF）。求完最大权独立集后立即将 a, b 改回原权 p[a], p[b]，总复杂度 O((n + m) log² n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b94">参考代码</div><pre id="b95"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> NEG = -(<span class="n">1LL</span> &lt;&lt; <span class="n">55</span>);
+<span class="k">const</span> <span class="k">long</span> <span class="k">long</span> INF = <span class="n">1000000000000LL</span>; <span class="c">// 1e12 &gt; sum(p_i) &lt;= 1e10</span>
+
+<span class="k">struct</span> Mat {
+    <span class="k">long</span> <span class="k">long</span> a[<span class="n">2</span>][<span class="n">2</span>];
+    <span class="f">Mat</span>() { a[<span class="n">0</span>][<span class="n">0</span>] = a[<span class="n">0</span>][<span class="n">1</span>] = a[<span class="n">1</span>][<span class="n">0</span>] = a[<span class="n">1</span>][<span class="n">1</span>] = NEG; }
+};
+
+<span class="k">inline</span> Mat <span class="k">operator</span>*(<span class="k">const</span> Mat &amp;x, <span class="k">const</span> Mat &amp;y) {
+    Mat r;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">2</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">2</span>; ++k) <span class="k">if</span> (x.a[i][k] &gt; NEG)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">2</span>; ++j) <span class="k">if</span> (y.a[k][j] &gt; NEG)
+                r.a[i][j] = <span class="k">max</span>(r.a[i][j], x.a[i][k] + y.a[k][j]);
+    <span class="k">return</span> r;
+}
+
+<span class="k">int</span> n, m, timer = <span class="n">0</span>;
+<span class="k">vector</span>&lt;<span class="k">vector</span>&lt;<span class="k">int</span>&gt;&gt; adj;
+<span class="k">vector</span>&lt;<span class="k">long</span> <span class="k">long</span>&gt; origP, curA;
+<span class="k">vector</span>&lt;<span class="k">int</span>&gt; fa, sz, son, top, dfn, id, bot;
+<span class="k">vector</span>&lt;array&lt;<span class="k">long</span> <span class="k">long</span>, <span class="n">2</span>&gt;&gt; f;
+<span class="k">vector</span>&lt;Mat&gt; val, seg;
+
+<span class="k">void</span> <span class="f">dfs1</span>(<span class="k">int</span> u, <span class="k">int</span> p) {
+    fa[u] = p; sz[u] = <span class="n">1</span>;
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v == p) <span class="k">continue</span>;
+        <span class="f">dfs1</span>(v, u);
+        sz[u] += sz[v];
+        <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+    }
+}
+
+<span class="k">void</span> <span class="f">dfs2</span>(<span class="k">int</span> u, <span class="k">int</span> t) {
+    top[u] = t; dfn[u] = ++timer; id[timer] = u; bot[t] = u;
+    f[u][<span class="n">0</span>] = <span class="n">0</span>; f[u][<span class="n">1</span>] = curA[u];
+    val[u].a[<span class="n">0</span>][<span class="n">0</span>] = val[u].a[<span class="n">0</span>][<span class="n">1</span>] = <span class="n">0</span>;
+    val[u].a[<span class="n">1</span>][<span class="n">0</span>] = curA[u]; val[u].a[<span class="n">1</span>][<span class="n">1</span>] = NEG;
+    <span class="k">if</span> (son[u]) {
+        <span class="f">dfs2</span>(son[u], t);
+        f[u][<span class="n">0</span>] += <span class="k">max</span>(f[son[u]][<span class="n">0</span>], f[son[u]][<span class="n">1</span>]);
+        f[u][<span class="n">1</span>] += f[son[u]][<span class="n">0</span>];
+    }
+    <span class="k">for</span> (<span class="k">int</span> v : adj[u]) {
+        <span class="k">if</span> (v == fa[u] || v == son[u]) <span class="k">continue</span>;
+        <span class="f">dfs2</span>(v, v);
+        <span class="k">long</span> <span class="k">long</span> g0 = <span class="k">max</span>(f[v][<span class="n">0</span>], f[v][<span class="n">1</span>]), g1 = f[v][<span class="n">0</span>];
+        f[u][<span class="n">0</span>] += g0; f[u][<span class="n">1</span>] += g1;
+        val[u].a[<span class="n">0</span>][<span class="n">0</span>] += g0; val[u].a[<span class="n">0</span>][<span class="n">1</span>] = val[u].a[<span class="n">0</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">1</span>][<span class="n">0</span>] += g1;
+    }
+}
+
+<span class="k">void</span> <span class="f">build</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l == r) { seg[rt] = val[id[l]]; <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="f">build</span>(rt &lt;&lt; <span class="n">1</span>, l, mid); <span class="f">build</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r);
+    seg[rt] = seg[rt &lt;&lt; <span class="n">1</span>] * seg[rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+}
+
+<span class="k">void</span> <span class="f">update</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> pos, <span class="k">const</span> Mat &amp;mv) {
+    <span class="k">if</span> (l == r) { seg[rt] = mv; <span class="k">return</span>; }
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (pos &lt;= mid) <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, pos, mv);
+    <span class="k">else</span> <span class="f">update</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, pos, mv);
+    seg[rt] = seg[rt &lt;&lt; <span class="n">1</span>] * seg[rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>];
+}
+
+Mat <span class="f">query</span>(<span class="k">int</span> rt, <span class="k">int</span> l, <span class="k">int</span> r, <span class="k">int</span> ql, <span class="k">int</span> qr) {
+    <span class="k">if</span> (ql &lt;= l &amp;&amp; r &lt;= qr) <span class="k">return</span> seg[rt];
+    <span class="k">int</span> mid = (l + r) &gt;&gt; <span class="n">1</span>;
+    <span class="k">if</span> (qr &lt;= mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr);
+    <span class="k">if</span> (ql &gt; mid) <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+    <span class="k">return</span> <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span>, l, mid, ql, qr) * <span class="f">query</span>(rt &lt;&lt; <span class="n">1</span> | <span class="n">1</span>, mid + <span class="n">1</span>, r, ql, qr);
+}
+
+<span class="k">void</span> <span class="f">modify</span>(<span class="k">int</span> u, <span class="k">long</span> <span class="k">long</span> nw) {
+    val[u].a[<span class="n">1</span>][<span class="n">0</span>] += nw - curA[u];
+    curA[u] = nw;
+    <span class="k">while</span> (u) {
+        Mat oldM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[bot[top[u]]]);
+        <span class="f">update</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[u], val[u]);
+        Mat newM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[top[u]], dfn[bot[top[u]]]);
+        u = fa[top[u]];
+        <span class="k">if</span> (!u) <span class="k">break</span>;
+        <span class="k">long</span> <span class="k">long</span> o0 = oldM.a[<span class="n">0</span>][<span class="n">0</span>], o1 = oldM.a[<span class="n">1</span>][<span class="n">0</span>];
+        <span class="k">long</span> <span class="k">long</span> n0 = newM.a[<span class="n">0</span>][<span class="n">0</span>], n1 = newM.a[<span class="n">1</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">0</span>][<span class="n">0</span>] += <span class="k">max</span>(n0, n1) - <span class="k">max</span>(o0, o1);
+        val[u].a[<span class="n">0</span>][<span class="n">1</span>] = val[u].a[<span class="n">0</span>][<span class="n">0</span>];
+        val[u].a[<span class="n">1</span>][<span class="n">0</span>] += n0 - o0;
+    }
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    <span class="k">ios</span>::<span class="k">sync_with_stdio</span>(<span class="k">false</span>);
+    <span class="k">cin</span>.<span class="k">tie</span>(<span class="k">nullptr</span>);
+    <span class="k">string</span> type;
+    <span class="k">if</span> (!(<span class="k">cin</span> &gt;&gt; n &gt;&gt; m &gt;&gt; type)) <span class="k">return</span> <span class="n">0</span>;
+
+    adj.<span class="f">resize</span>(n + <span class="n">1</span>); origP.<span class="f">resize</span>(n + <span class="n">1</span>); curA.<span class="f">resize</span>(n + <span class="n">1</span>);
+    fa.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); sz.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); son.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    top.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); dfn.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); id.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>); bot.<span class="f">assign</span>(n + <span class="n">1</span>, <span class="n">0</span>);
+    f.<span class="f">assign</span>(n + <span class="n">1</span>, {<span class="n">0</span>, <span class="n">0</span>}); val.<span class="f">resize</span>(n + <span class="n">1</span>); seg.<span class="f">resize</span>(<span class="n">4</span> * n + <span class="n">4</span>);
+
+    <span class="k">long</span> <span class="k">long</span> totalP = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) {
+        <span class="k">cin</span> &gt;&gt; origP[i];
+        curA[i] = origP[i];
+        totalP += origP[i];
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u, v;
+        <span class="k">cin</span> &gt;&gt; u &gt;&gt; v;
+        adj[u].<span class="k">push_back</span>(v);
+        adj[v].<span class="k">push_back</span>(u);
+    }
+    <span class="f">dfs1</span>(<span class="n">1</span>, <span class="n">0</span>);
+    <span class="f">dfs2</span>(<span class="n">1</span>, <span class="n">1</span>);
+    <span class="f">build</span>(<span class="n">1</span>, <span class="n">1</span>, n);
+
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> a, x, b, y;
+        <span class="k">cin</span> &gt;&gt; a &gt;&gt; x &gt;&gt; b &gt;&gt; y;
+        <span class="k">if</span> (x == <span class="n">0</span> &amp;&amp; y == <span class="n">0</span> &amp;&amp; (fa[a] == b || fa[b] == a)) {
+            <span class="k">cout</span> &lt;&lt; -<span class="n">1</span> &lt;&lt; <span class="s">'\n'</span>;
+            <span class="k">continue</span>;
+        }
+        <span class="k">long</span> <span class="k">long</span> base = totalP;
+        <span class="k">if</span> (x == <span class="n">1</span>) <span class="f">modify</span>(a, origP[a] - INF);
+        <span class="k">else</span> { <span class="f">modify</span>(a, origP[a] + INF); base += INF; }
+        <span class="k">if</span> (y == <span class="n">1</span>) <span class="f">modify</span>(b, origP[b] - INF);
+        <span class="k">else</span> { <span class="f">modify</span>(b, origP[b] + INF); base += INF; }
+
+        Mat rootM = <span class="f">query</span>(<span class="n">1</span>, <span class="n">1</span>, n, dfn[<span class="n">1</span>], dfn[bot[<span class="n">1</span>]]);
+        <span class="k">long</span> <span class="k">long</span> mwis = <span class="k">max</span>(rootM.a[<span class="n">0</span>][<span class="n">0</span>], rootM.a[<span class="n">1</span>][<span class="n">0</span>]);
+        <span class="k">cout</span> &lt;&lt; base - mwis &lt;&lt; <span class="s">'\n'</span>;
+
+        <span class="c">// 恢复原权值以保证各询问独立</span>
+        <span class="f">modify</span>(a, origP[a]);
+        <span class="f">modify</span>(b, origP[b]);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b96">关键片段拆解</div><table class="lines"><thead><tr><th id="b97">片段</th><th id="b98">作用</th></tr></thead><tbody><tr><td id="b99"><code>if (x == 0 &amp;&amp; y == 0 &amp;&amp; (fa[a] == b || fa[b] == a))</code></td><td id="b100">树上无重边，两点不能同时不选当且仅当它们有边直接相连</td></tr><tr><td id="b101"><code>modify(a, origP[a] + INF); base += INF;</code></td><td id="b102">加 INF 迫使独立集必选 a（即点覆盖禁选 a），最后从答案中扣回多算的 INF</td></tr><tr><td id="b103"><code>modify(a, origP[a]); modify(b, origP[b]);</code></td><td id="b104">询问相互独立，每次输出后必须把临时修改撤销</td></tr></tbody></table><div class="box warn"><div class="t" id="b105">这题最容易错的地方</div><ul><li id="b106">输入第一行有第三个字符串参数 type（如 C3），必须读入丢弃，否则后续读数全部错位。</li><li id="b107">偏移常量 INF 需满足 ∑ pᵢ ≪ INF ≪ |NEG| / 4（取 INF = 10¹²、NEG = -2⁵⁵），既确保强制生效又不与 NEG 混淆。</li></ul></div></div></details></div><div class="box tip" style="margin:22px 0 -6px"><div class="t" id="b108">挑战 2 · 难度高一级，允许组合多个已学算法</div><p id="b109">这题比上面的挑战题更难：它不只用本节一个算法，可能需要把前面几节的工具拼起来。独立做出来说明这一块真的过关了；做完记得在侧边栏勾上 🌟。</p></div><div class="challenge ch2"><div class="ct" id="b110">挑战 2 · 【模板】动态 DP（加强版：全局平衡二叉树 O(log n)）</div><div class="ph" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="oi ochip" id="b111">洛谷 P4751</span><span class="badge diff">省选/NOI-</span><a href="https://www.luogu.com.cn/problem/P4751" target="_blank" rel="noopener">去洛谷做这题 ↗</a></div><div class="st"><p id="b112">与 P4719 相同，求动态修改点权后的全树最大权独立集，但数据规模扩大到 n ≤ 10⁶、m ≤ 3 × 10⁶（|aᵢ| ≤ 100），且强制在线：每次输入的节点编号须异或上一次的答案 lastans。</p></div><div class="cap" id="b113">样例</div><div class="csample">输入：
+3 2
+1 2 3
+1 2
+2 3
+1 10
+6 10
+
+输出：
+13
+13</div><div class="hintbox"><div class="ht">引导性提示（先只看这里）</div><p id="b114">m = 3 × 10⁶ 时树剖 + 线段树的 O(m log² n) 会超时，必须把整棵树的轻重链剖分改建成高度严格 O(log n) 的全局平衡二叉树。</p><p id="b115">在每条重链上按节点的轻子树权值 lsz[u] = sz[u] - sz[son[u]] 找带权中点递归建静态 BST，把轻边直接连到对应链的 BST 根上，修改时只需顺着父指针 bfa 向上一路 pushup！</p></div><details><summary>想看思路了？点开完整思路</summary><div class="dc"><p id="b116">先一遍 DFS 求出重儿子 son[u] 与轻子树权值 lsz[u] = sz[u] - sz[son[u]]。</p><p id="b117">对每条重链，先递归建出所有轻儿子的全局平衡二叉树并把它们的根乘积累加进当前链节点的轻矩阵 val[x]；再按 lsz 加权二分中点，将整条重链建成一棵静态平衡二叉树（左儿子对应更浅的节点，右儿子对应更深的节点），节点维护子树矩阵积 prod[u] = prod[lc] * val[u] * prod[rc]，链的 BST 根通过虚父指针 bfa 指向链顶的树上父亲。</p><p id="b118">单点修改 u 时，只需顺着 bfa 指针向上爬到全局根：若 x 是其父 p 的实儿子（即 lc[p] == x 或 rc[p] == x），仅需 pushup(x)；若 x 是某条重链的 BST 根（虚儿子），在 pushup(x) 前后记录新旧链顶值，差值增量更新 val[p] 即可。单次修改严格 O(log n)，总复杂度 O(n + m log n)。</p></div></details><details><summary>还是不会？点开题解代码与拆解</summary><div class="dc"><div class="cap" id="b119">参考代码</div><pre id="b120"><code><span class="k">#include &lt;bits/stdc++.h&gt;</span>
+<span class="k">using</span> <span class="k">namespace</span> std;
+
+<span class="k">const</span> <span class="k">int</span> MAXN = <span class="n">1000005</span>;
+<span class="k">const</span> <span class="k">int</span> NEG = -<span class="n">500000000</span>;
+
+<span class="k">struct</span> Mat {
+    <span class="k">int</span> a[<span class="n">2</span>][<span class="n">2</span>];
+    <span class="f">Mat</span>() { a[<span class="n">0</span>][<span class="n">0</span>] = a[<span class="n">0</span>][<span class="n">1</span>] = a[<span class="n">1</span>][<span class="n">0</span>] = a[<span class="n">1</span>][<span class="n">1</span>] = NEG; }
+};
+
+<span class="k">inline</span> Mat <span class="k">operator</span>*(<span class="k">const</span> Mat &amp;x, <span class="k">const</span> Mat &amp;y) {
+    Mat r;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; <span class="n">2</span>; ++i)
+        <span class="k">for</span> (<span class="k">int</span> k = <span class="n">0</span>; k &lt; <span class="n">2</span>; ++k) <span class="k">if</span> (x.a[i][k] &gt; NEG)
+            <span class="k">for</span> (<span class="k">int</span> j = <span class="n">0</span>; j &lt; <span class="n">2</span>; ++j) <span class="k">if</span> (y.a[k][j] &gt; NEG) {
+                <span class="k">int</span> v = x.a[i][k] + y.a[k][j];
+                <span class="k">if</span> (v &gt; r.a[i][j]) r.a[i][j] = v;
+            }
+    <span class="k">return</span> r;
+}
+
+<span class="k">int</span> n, m, a[MAXN];
+<span class="k">int</span> head[MAXN], to[MAXN * <span class="n">2</span>], nxt[MAXN * <span class="n">2</span>], ecnt = <span class="n">0</span>;
+<span class="k">int</span> fa[MAXN], sz[MAXN], son[MAXN], lsz[MAXN];
+<span class="k">int</span> lc[MAXN], rc[MAXN], bfa[MAXN], stk[MAXN];
+Mat val[MAXN], prod[MAXN];
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">addEdge</span>(<span class="k">int</span> u, <span class="k">int</span> v) {
+    to[++ecnt] = v; nxt[ecnt] = head[u]; head[u] = ecnt;
+}
+
+<span class="k">inline</span> <span class="k">void</span> <span class="f">pushup</span>(<span class="k">int</span> u) {
+    prod[u] = val[u];
+    <span class="k">if</span> (lc[u]) prod[u] = prod[lc[u]] * prod[u];
+    <span class="k">if</span> (rc[u]) prod[u] = prod[u] * prod[rc[u]];
+}
+
+<span class="c">// 非递归求 sz / son / lsz，避免 n = 10^6 爆栈</span>
+<span class="k">void</span> <span class="f">initTree</span>() {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; ord;
+    ord.<span class="f">reserve</span>(n);
+    ord.<span class="k">push_back</span>(<span class="n">1</span>);
+    fa[<span class="n">1</span>] = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; (<span class="k">int</span>)ord.<span class="k">size</span>(); ++i) {
+        <span class="k">int</span> u = ord[i];
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to[e];
+            <span class="k">if</span> (v == fa[u]) <span class="k">continue</span>;
+            fa[v] = u;
+            ord.<span class="k">push_back</span>(v);
+        }
+    }
+    <span class="k">for</span> (<span class="k">int</span> i = n - <span class="n">1</span>; i &gt;= <span class="n">0</span>; --i) {
+        <span class="k">int</span> u = ord[i];
+        sz[u] = <span class="n">1</span>;
+        <span class="k">for</span> (<span class="k">int</span> e = head[u]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to[e];
+            <span class="k">if</span> (v == fa[u]) <span class="k">continue</span>;
+            sz[u] += sz[v];
+            <span class="k">if</span> (sz[v] &gt; sz[son[u]]) son[u] = v;
+        }
+        lsz[u] = sz[u] - sz[son[u]];
+    }
+}
+
+<span class="k">int</span> <span class="f">buildChain</span>(<span class="k">int</span> l, <span class="k">int</span> r) {
+    <span class="k">if</span> (l &gt; r) <span class="k">return</span> <span class="n">0</span>;
+    <span class="k">int</span> tot = <span class="n">0</span>;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) tot += lsz[stk[i]];
+    <span class="k">int</span> cur = <span class="n">0</span>, mid = l;
+    <span class="k">for</span> (<span class="k">int</span> i = l; i &lt;= r; ++i) {
+        cur += lsz[stk[i]];
+        <span class="k">if</span> (cur * <span class="n">2</span> &gt;= tot) { mid = i; <span class="k">break</span>; }
+    }
+    <span class="k">int</span> u = stk[mid];
+    lc[u] = <span class="f">buildChain</span>(l, mid - <span class="n">1</span>);
+    rc[u] = <span class="f">buildChain</span>(mid + <span class="n">1</span>, r);
+    <span class="k">if</span> (lc[u]) bfa[lc[u]] = u;
+    <span class="k">if</span> (rc[u]) bfa[rc[u]] = u;
+    <span class="f">pushup</span>(u);
+    <span class="k">return</span> u;
+}
+
+<span class="k">int</span> <span class="f">buildTree</span>(<span class="k">int</span> topU) {
+    <span class="k">vector</span>&lt;<span class="k">int</span>&gt; chain;
+    <span class="k">for</span> (<span class="k">int</span> x = topU; x; x = son[x]) chain.<span class="k">push_back</span>(x);
+    <span class="k">for</span> (<span class="k">int</span> x : chain) {
+        <span class="k">int</span> g0 = <span class="n">0</span>, g1 = a[x];
+        <span class="k">for</span> (<span class="k">int</span> e = head[x]; e; e = nxt[e]) {
+            <span class="k">int</span> v = to[e];
+            <span class="k">if</span> (v == fa[x] || v == son[x]) <span class="k">continue</span>;
+            <span class="k">int</span> rt = <span class="f">buildTree</span>(v);
+            bfa[rt] = x; <span class="c">// 虚边：rt 不是 x 的 lc/rc</span>
+            g0 += <span class="k">max</span>(prod[rt].a[<span class="n">0</span>][<span class="n">0</span>], prod[rt].a[<span class="n">1</span>][<span class="n">0</span>]);
+            g1 += prod[rt].a[<span class="n">0</span>][<span class="n">0</span>];
+        }
+        val[x].a[<span class="n">0</span>][<span class="n">0</span>] = val[x].a[<span class="n">0</span>][<span class="n">1</span>] = g0;
+        val[x].a[<span class="n">1</span>][<span class="n">0</span>] = g1;
+        val[x].a[<span class="n">1</span>][<span class="n">1</span>] = NEG;
+    }
+    <span class="k">int</span> len = (<span class="k">int</span>)chain.<span class="k">size</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">0</span>; i &lt; len; ++i) stk[i] = chain[i];
+    <span class="k">return</span> <span class="f">buildChain</span>(<span class="n">0</span>, len - <span class="n">1</span>);
+}
+
+<span class="k">inline</span> <span class="k">int</span> <span class="f">readInt</span>() {
+    <span class="k">int</span> x = <span class="n">0</span>, f = <span class="n">1</span>, ch = <span class="f">getchar</span>();
+    <span class="k">while</span> (ch &lt; <span class="s">'0'</span> || ch &gt; <span class="s">'9'</span>) { <span class="k">if</span> (ch == <span class="s">'-'</span>) f = -<span class="n">1</span>; ch = <span class="f">getchar</span>(); }
+    <span class="k">while</span> (ch &gt;= <span class="s">'0'</span> &amp;&amp; ch &lt;= <span class="s">'9'</span>) { x = x * <span class="n">10</span> + (ch - <span class="s">'0'</span>); ch = <span class="f">getchar</span>(); }
+    <span class="k">return</span> x * f;
+}
+
+<span class="k">int</span> <span class="f">main</span>() {
+    n = <span class="f">readInt</span>(); m = <span class="f">readInt</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt;= n; ++i) a[i] = <span class="f">readInt</span>();
+    <span class="k">for</span> (<span class="k">int</span> i = <span class="n">1</span>; i &lt; n; ++i) {
+        <span class="k">int</span> u = <span class="f">readInt</span>(), v = <span class="f">readInt</span>();
+        <span class="f">addEdge</span>(u, v); <span class="f">addEdge</span>(v, u);
+    }
+    <span class="f">initTree</span>();
+    <span class="k">int</span> root = <span class="f">buildTree</span>(<span class="n">1</span>);
+
+    <span class="k">int</span> lastans = <span class="n">0</span>;
+    <span class="k">while</span> (m--) {
+        <span class="k">int</span> u = <span class="f">readInt</span>() ^ lastans;
+        <span class="k">int</span> nw = <span class="f">readInt</span>();
+        val[u].a[<span class="n">1</span>][<span class="n">0</span>] += nw - a[u];
+        a[u] = nw;
+        <span class="k">for</span> (<span class="k">int</span> x = u; x; x = bfa[x]) {
+            <span class="k">int</span> p = bfa[x];
+            <span class="k">if</span> (p &amp;&amp; lc[p] != x &amp;&amp; rc[p] != x) {
+                <span class="k">int</span> o0 = prod[x].a[<span class="n">0</span>][<span class="n">0</span>], o1 = prod[x].a[<span class="n">1</span>][<span class="n">0</span>];
+                <span class="f">pushup</span>(x);
+                <span class="k">int</span> n0 = prod[x].a[<span class="n">0</span>][<span class="n">0</span>], n1 = prod[x].a[<span class="n">1</span>][<span class="n">0</span>];
+                val[p].a[<span class="n">0</span>][<span class="n">0</span>] += <span class="k">max</span>(n0, n1) - <span class="k">max</span>(o0, o1);
+                val[p].a[<span class="n">0</span>][<span class="n">1</span>] = val[p].a[<span class="n">0</span>][<span class="n">0</span>];
+                val[p].a[<span class="n">1</span>][<span class="n">0</span>] += n0 - o0;
+            } <span class="k">else</span> {
+                <span class="f">pushup</span>(x);
+            }
+        }
+        lastans = <span class="k">max</span>(prod[root].a[<span class="n">0</span>][<span class="n">0</span>], prod[root].a[<span class="n">1</span>][<span class="n">0</span>]);
+        <span class="k">printf</span>(<span class="s">"%d\n"</span>, lastans);
+    }
+    <span class="k">return</span> <span class="n">0</span>;
+}</code></pre><div class="cap" id="b121">关键片段拆解</div><table class="lines"><thead><tr><th id="b122">片段</th><th id="b123">作用</th></tr></thead><tbody><tr><td id="b124"><code>if (cur * 2 &gt;= tot) { mid = i; break; }</code></td><td id="b125">按轻子树大小 lsz 加权选重心建 BST，保证全局辅助树树高严格 O(log n)</td></tr><tr><td id="b126"><code>if (p &amp;&amp; lc[p] != x &amp;&amp; rc[p] != x)</code></td><td id="b127">识别虚边（重链 BST 根指向链顶树父），在 pushup 前后增量更新父节点轻矩阵</td></tr><tr><td id="b128"><code>int u = readInt() ^ lastans;</code></td><td id="b129">强制在线解密并配快读应对 3 × 10⁶ 组询问</td></tr></tbody></table><div class="box warn"><div class="t" id="b130">这题最容易错的地方</div><ul><li id="b131">链式结构 n = 10⁶ 时递归 DFS 极易爆栈，预处理 sz/son 必须改用 BFS 拓扑序迭代实现。</li><li id="b132">pushup(u) 乘法顺序必须是 prod[lc[u]] * val[u] * prod[rc[u]]，因为左子树是更浅的节点、右子树是更深的节点。</li></ul></div></div></details></div><div class="box info"><div class="t" id="b133">延伸阅读 / 参考</div><ul><li id="b134">OI Wiki · 动态 DP</li><li id="b135">NOIP2018《保卫王国》官方题解与全局平衡二叉树论文</li></ul></div><button class="rt-tab" id="rtTab" type="button" aria-label="打开本节目录">≡ 本节目录</button><aside class="rtoc" id="rtoc" aria-label="本节目录"><div class="rt-head"><span class="rt-title">本节目录</span><button class="rt-close" id="rtClose" type="button" title="收起">&#187;</button></div><div class="rt-sum">掌握 (max, +) 广义矩阵乘法在序列线段树与重链剖分上的动态 DP 建模，并拓展到强制状态点覆盖与 O(log n) 全局平衡二叉树。</div><nav class="rt-body"><a class="rt-i lv1" href="#b3" data-t="b3">说明 · (max, +) 广义矩阵乘法与序列动态 DP：用线段树维护转移矩阵</a><a class="rt-i lv1" href="#b14" data-t="b14">推导 · 序列动态 DP 的结合律验证与最大子段和矩阵推导</a><a class="rt-i lv1" href="#b24" data-t="b24">落地 · 序列动态 DP 落地：单点修改区间最大子段和</a><a class="rt-i lv1" href="#b37" data-t="b37">说明 · 树上动态 DP：轻重链剖分 + 轻儿子贡献压进节点矩阵</a><a class="rt-i lv1" href="#b46" data-t="b46">推导 · 重链链底收口与增量更新 g 矩阵的正确性推导</a><a class="rt-i lv1" href="#b56" data-t="b56">落地 · 树上动态 DP 落地：动态最大权独立集模板</a><a class="rt-i lv2" href="#b71" data-t="b71">这一节最容易犯的 4 个错</a><a class="rt-i lv2" href="#b76" data-t="b76">自己动手复现</a><a class="rt-i lv1" href="#b79" data-t="b79">数学补给 · 数学补给：半环结合律条件与全局平衡二叉树 O(log n) 原理</a><a class="rt-i lv2" href="#b82" data-t="b82">自测：能全部回答再进下一节</a><a class="rt-i lv1" href="#b86" data-t="b86">挑战题 · [NOIP2018 提高组] 保卫王国（强制选/不选的最小点覆盖 DDP）</a><a class="rt-i lv1" href="#b110" data-t="b110">挑战 2 · 【模板】动态 DP（加强版：全局平衡二叉树 O(log n)）</a><a class="rt-i lv2" href="#b133" data-t="b133">延伸阅读 / 参考</a></nav></aside>
+<div class="nav"><a href="131.html">← 131 DP 套 DP（自动机状态压缩）</a><a href="133.html">133 DP 优化（一）：降维、前缀和与数据结构优化 DP →</a></div>
+<footer>算竞教程 · 算竞教程 · 生成于自建课程体系，题目版权归洛谷及各命题方所有<br>
+转载请注明出处；模板代码可直接用于比赛</footer>
+</div>
+<script src="../assets/toc.js"></script>
+<script src="../assets/app.js"></script>
+</body></html>
