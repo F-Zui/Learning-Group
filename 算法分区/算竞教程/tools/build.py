@@ -151,7 +151,8 @@ def render_index(all_lessons, done_ids, extra_pages):
         title="目录", site=render.SITE, desc=esc_attr("%d 节算法竞赛教程目录" % len(all_lessons)),
         root="", lid="index", crumb="全部 %d 节" % len(all_lessons), mark="",
         total=len(all_lessons), body="".join(body),
-        nav='<a class="disabled">已经在这一页了</a>')
+        back_links='<a href="../../index.html">← 总目录</a>\n  <a href="../index.html">算法分区</a>',
+        nav='<a href="../index.html">← 返回算法分区</a><a href="../../index.html">返回总目录 →</a>')
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
 

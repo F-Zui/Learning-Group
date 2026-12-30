@@ -1091,7 +1091,7 @@ if (t === 'light' || t === 'dark') {{ document.documentElement.setAttribute('dat
 document.documentElement.style.colorScheme = t; }} }} catch (e) {{}} }})();</script>
 </head><body data-lesson="{lid}" data-root="{root}">
 <div class="topbar"><div class="inner">
-  <a href="{root}index.html">← 目录</a>
+  {back_links}
   <span class="spacer"></span>
   <span id="pageMark" class="page-mark">{mark}</span>
   <span>{crumb}</span>
@@ -1249,8 +1249,9 @@ def render_portal(p):
 
 
 def fmt_page(**kw):
-    """PAGE.format 的包装：extra_scripts 默认为空，避免漏传。"""
+    """PAGE.format 的包装：extra_scripts 与 back_links 默认值，避免漏传。"""
     kw.setdefault("extra_scripts", "")
+    kw.setdefault("back_links", '<a href="%sindex.html">← 目录</a>' % kw.get("root", ""))
     return PAGE.format(**kw)
 
 
