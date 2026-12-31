@@ -3,8 +3,9 @@
 
 The copied template's page scanner/build helpers live in tplbuild.py.  This
 driver keeps the same static assets, anchors, sidebar, progress and search
-index format, while generating only the translation/solution cards requested
-for this workbook.
+index format, while generating per-problem completion checkboxes, unified CF
+difficulty ratings, difficulty/status filters, and clickable knowledge-point
+tags linking to the corresponding sections in ../算竞教程.
 """
 import html
 import json
@@ -24,11 +25,10 @@ DATA = ROOT / "tools" / "data"
 PROBLEMS = DATA / "problems"
 ALLOW_MISSING = "--allow-missing" in sys.argv
 
-# Only for sorting inside a chapter; cards display the source-native rating.
-LUOGU_SORT = {2: 1000, 3: 1300, 4: 1600, 5: 1900, 6: 2200, 7: 2600, 8: 3000}
-
-ALGO_TAGS = {x["title"]: x["href"] for x in json.loads(
-    (DATA / "algo_tags.json").read_text(encoding="utf-8"))}
+TUTORIAL_TAGS = {
+    int(x["id"]): x
+    for x in json.loads((DATA / "tutorial_tags.json").read_text(encoding="utf-8"))
+}
 
 
 def esc(s):
@@ -54,11 +54,18 @@ def parse_problem(path):
             raise ValueError(f"{path.name}: meta line without '=': {line!r}")
         k, v = line.split("=", 1)
         meta[k.strip()] = v.strip()
-    for need in ("title_zh", "tag", "chapter"):
+    for need in ("title_zh", "tags", "chapter"):
         if not meta.get(need):
             raise ValueError(f"{path.name}: missing meta {need}")
     if meta["chapter"] not in {"basics", "greedy", "math", "dp", "ds", "graph", "string", "hard"}:
         raise ValueError(f"{path.name}: invalid chapter {meta['chapter']}")
+    raw_ids = [s.strip() for s in meta["tags"].split(",") if s.strip()]
+    if not raw_ids or not all(s.isdigit() for s in raw_ids):
+        raise ValueError(f"{path.name}: invalid tags {meta['tags']!r}")
+    tids = [int(s) for s in raw_ids]
+    if len(set(tids)) != len(tids) or not all(tid in TUTORIAL_TAGS for tid in tids):
+        raise ValueError(f"{path.name}: duplicate or unknown tutorial tag ids {tids!r}")
+    meta["tutorial_ids"] = tids
     if not sections["SOLUTION"].strip():
         raise ValueError(f"{path.name}: empty solution")
     if "#include" not in sections["CODE"] or "return 0" not in sections["CODE"]:
@@ -84,39 +91,119 @@ def render_md(src):
     return out
 
 
-def diff_text(item, meta):
-    if item["oj"] == "CF":
-        if item.get("cf_rating"):
-            return "CF %s" % item["cf_rating"], item["cf_rating"]
-        guess = meta.get("cf_guess")
-        if guess and str(guess).isdigit():
-            return "CF ≈ %s" % guess, int(guess)
-        return "CF 未定", 0
-    if item["oj"] == "NC":
-        return "牛客 · %s" % item.get("nc_level", "难度未定"), item.get("nc_sort", 0)
-    raw = item.get("luogu_level_raw") or 0
-    return "洛谷难度 %s" % raw, LUOGU_SORT.get(raw, 0)
+def cf_band_class(rating):
+    if rating < 1200:
+        return "cf-gray"
+    if rating < 1400:
+        return "cf-green"
+    if rating < 1600:
+        return "cf-cyan"
+    if rating < 1900:
+        return "cf-blue"
+    if rating < 2100:
+        return "cf-violet"
+    if rating < 2400:
+        return "cf-orange"
+    return "cf-red"
+
+
+def diff_info(item, meta):
+    """Return (display_label, numeric_cf_rating, css_band_class, tooltip)."""
+    if item["oj"] == "CF" and item.get("cf_rating"):
+        r = int(item["cf_rating"])
+        return f"CF {r}", r, cf_band_class(r), f"Codeforces 官方难度分：{r}"
+    guess = meta.get("cf_guess", "")
+    if not (str(guess).isdigit() and 800 <= int(guess) <= 3500):
+        raise ValueError(f"{item['key']}: missing or invalid cf_guess={guess!r}")
+    r = int(guess)
+    if item["oj"] == "LG":
+        lv = item.get("luogu_level") or f"难度 {item.get('luogu_level_raw', '')}"
+        tip = f"估算 CF 难度分 ≈ {r}（原洛谷难度：{lv}）"
+    elif item["oj"] == "NC":
+        lv = item.get("nc_level") or "未定"
+        tip = f"估算 CF 难度分 ≈ {r}（原牛客估分：{lv}）"
+    else:
+        tip = f"Codeforces 估算难度分：≈ {r}"
+    return f"CF ≈ {r}", r, cf_band_class(r), tip
+
+
+def render_ktags(tids, cls="ktag"):
+    chips = []
+    for tid in tids:
+        t = TUTORIAL_TAGS[tid]
+        chips.append(
+            '<a class="%s" href="%s" title="算竞教程 第%02d节：%s"><b>%02d</b> %s</a>' % (
+                cls, esc(t["href"]), tid, esc(t["title"]), tid, esc(t["short"])
+            )
+        )
+    return "".join(chips)
+
+
+def filter_bar_html(total, with_sort=False):
+    sort_block = ""
+    if with_sort:
+        sort_block = (
+            '<span class="filter-sort">'
+            '<button type="button" class="fbtn active" data-sort="chapter">按章节</button>'
+            '<button type="button" class="fbtn" data-sort="cf-asc">难度 ↑</button>'
+            '<button type="button" class="fbtn" data-sort="cf-desc">难度 ↓</button>'
+            '</span>'
+        )
+    return (
+        '<div class="filter-bar" id="filterBar" role="region" aria-label="题目筛选">\n'
+        '  <div class="filter-row">\n'
+        '    <span class="filter-label">完成状态</span>\n'
+        '    <button type="button" class="fbtn active" data-status="all">全部</button>\n'
+        '    <button type="button" class="fbtn" data-status="todo">未完成</button>\n'
+        '    <button type="button" class="fbtn" data-status="done">已完成</button>\n'
+        '  </div>\n'
+        '  <div class="filter-row">\n'
+        '    <span class="filter-label">CF 难度</span>\n'
+        '    <button type="button" class="fbtn active" data-band="all">全部难度</button>\n'
+        '    <button type="button" class="fbtn fband-gray" data-band="0-1199">&lt;1200</button>\n'
+        '    <button type="button" class="fbtn fband-green" data-band="1200-1399">1200–1399</button>\n'
+        '    <button type="button" class="fbtn fband-cyan" data-band="1400-1599">1400–1599</button>\n'
+        '    <button type="button" class="fbtn fband-blue" data-band="1600-1899">1600–1899</button>\n'
+        '    <button type="button" class="fbtn fband-violet" data-band="1900-2099">1900–2099</button>\n'
+        '    <button type="button" class="fbtn fband-orange" data-band="2100-2399">2100–2399</button>\n'
+        '    <button type="button" class="fbtn fband-red" data-band="2400-9999">2400+</button>\n'
+        '    <span class="filter-range">区间 <input id="cfMin" type="number" min="800" max="3500" step="100" placeholder="最低" aria-label="最低 CF 难度分"> – <input id="cfMax" type="number" min="800" max="3500" step="100" placeholder="最高" aria-label="最高 CF 难度分"></span>\n'
+        '  </div>\n'
+        '  <div class="filter-foot">\n'
+        '    <span id="filterCount">当前显示 <b>%d</b> / %d 题</span>\n'
+        '    %s\n'
+        '    <button type="button" class="filter-reset" id="filterReset">重置筛选</button>\n'
+        '  </div>\n'
+        '</div>\n'
+    ) % (total, total, sort_block)
 
 
 def card(item, meta, sections):
     key = item["key"]
-    diff, _rank = diff_text(item, meta)
+    diff, rank, band_cls, tip = diff_info(item, meta)
     title_orig = item["title_original"]
     alias = ""
     if item.get("aliases"):
         alias = '<span class="meta-tag">同题：%s</span>' % esc(" / ".join(item["aliases"]))
+    ktags_html = render_ktags(meta["tutorial_ids"], cls="ktag")
     head = (
-        '<section class="challenge problem-card" id="p-%s" data-key="%s">\n'
+        '<section class="challenge problem-card" id="p-%s" data-key="%s" data-cf="%d">\n'
         '  <div class="problem-top"><span class="problem-id">%s</span>'
-        '<span class="badge diff">%s</span><span class="meta-tag">前置：<a href="%s">%s</a></span>%s</div>\n'
+        '<span class="badge diff cf-badge %s" title="%s">%s</span>%s'
+        '<label class="done-toggle" title="勾选标记该题已完成">'
+        '<input type="checkbox" class="prob-done" data-key="%s">'
+        '<span class="done-txt">未完成</span></label></div>\n'
         '  <h2 class="problem-title">%s <small>%s</small></h2>\n'
         '  <div class="problem-meta"><a href="%s" target="_blank" rel="noopener noreferrer">'
         '打开原题 ↗</a><span>%s</span><span class="meta-tag">来源：%s</span></div>\n'
+        '  <div class="problem-tags" aria-label="所需知识点"><span class="pt-label">知识点</span>%s</div>\n'
     ) % (
-        esc(key), esc(key), esc(item["display_id"]), esc(diff), esc(ALGO_TAGS.get(meta["tag"], "#")),
-        esc(meta["tag"]), alias,
+        esc(key), esc(key), rank, esc(item["display_id"]),
+        esc(band_cls), esc(tip), esc(diff), alias,
+        esc(key),
         esc(meta["title_zh"]), esc(title_orig) if item["language"] == "en" else "",
         esc(item["url"]), esc(item["contest"]), esc(item["contest"]),
+        ktags_html,
     )
     if item["language"] == "zh" or not sections["TRANSLATION"].strip():
         trans = ('<div class="origin-note">中文原题，不重复贴题面；'
@@ -162,9 +249,10 @@ def page_shell(it, cards, count, prev_it, next_it, cards_jump):
 </div></div>
 <div class="wrap">
 <h1>{no:02d} · {title}</h1>
-<div class="sub">{level} · 本章 {count} 题。按难度从低到高排列；点开折叠区查看题解与完整代码。</div>
-<div class="chapter-stats">本章共 <b>{count}</b> 题 ｜ 题解中的「前置」标签来自《深入学习》的前置知识模块索引，仅标最贴近的一个。</div>
-<div class="chapter-index">{jump}</div>
+<div class="sub">{level} · 本章 {count} 题。按 CF 难度分从低到高排列；每题可勾选完成状态并按难度/状态筛选。</div>
+<div class="chapter-stats">本章共 <b>{count}</b> 题 ｜ 已完成 <b id="chDone">0</b> / {count} 题 ｜ 点击知识点标签可直接跳转到《算竞教程》对应章节。</div>
+{filter_bar}<div class="chapter-index">{jump}</div>
+<div class="filter-empty" id="filterEmpty" hidden>当前筛选条件下没有匹配的题目，可点击「重置筛选」查看全部题目。</div>
 {cards}
 <div class="nav">{prv}{nxt}</div>
 <footer>{footer}<br>根据公开题面与官方 editorial 整理；代码均为完整 C++17，交互题不按普通样例直接运行。</footer>
@@ -175,9 +263,13 @@ def page_shell(it, cards, count, prev_it, next_it, cards_jump):
 </body></html>
 """.format(
         no=it["id"], title=esc(it["title"]), course=esc(C.MODULE["title"]), total=total,
-        level=esc(it["level"]), count=count, jump="".join(
-            '<a href="#p-%s"><span class="ci-id">%s</span>%s</a>' % (
-                esc(k), esc(o["display_id"]), esc(t)) for k, o, t, _d in cards_jump),
+        level=esc(it["level"]), count=count,
+        filter_bar=filter_bar_html(count, with_sort=False),
+        jump="".join(
+            '<a href="#p-%s" data-key="%s" data-cf="%d"><span class="ci-id">%s</span>%s<span class="ci-cf">%s</span></a>' % (
+                esc(k), esc(k), r, esc(o["display_id"]), esc(t), esc(d)
+            ) for k, o, t, d, r in cards_jump
+        ),
         cards="".join(cards), prv=prv, nxt=nxt, footer=esc(C.MODULE["footer"]),
     )
 
@@ -192,24 +284,32 @@ def index_html(items_by_chapter, total, omitted_count, dup_count):
             '<span class="badge diff">{lv}</span>'
             '<span class="toc-ctl"><label title="勾上表示这一章已补完（⭐）">'
             '<input type="checkbox" data-role="learned" data-id="{i}">⭐</label></span></div>'.format(
-                i=it["id"], f="%02d.html" % it["id"], no=it["id"], keys=esc(" ".join([it["title"]] + it.get("tags", []))),
+                i=it["id"], f="%02d.html" % it["id"], no=it["id"],
+                keys=esc(" ".join([it["title"]] + it.get("tags", []))),
                 title=esc(it["title"]), lv=esc(it["level"])))
     chapter_blocks = []
+    order_seq = 0
     for _g, it in C.all_items():
         rows = []
-        for item, meta, diff, _rank in items_by_chapter.get(it["id"], []):
+        for item, meta, diff, rank, band_cls, tip in items_by_chapter.get(it["id"], []):
+            order_seq += 1
+            rtags = render_ktags(meta["tutorial_ids"], cls="rtag")
             rows.append(
-                '<div class="idx-row"><span class="rid">{id}</span>'
+                '<div class="idx-row" data-key="{key}" data-cf="{rank}" data-ch="{ch}" data-order="{order}">'
+                '<label class="idx-done" title="勾选标记该题已完成"><input type="checkbox" class="prob-done" data-key="{key}"></label>'
+                '<span class="rid">{id}</span>'
                 '<a class="rtitle" href="{f}#p-{key}">{title}</a>'
-                '<span class="badge diff">{diff}</span>'
-                '<a class="rtag" href="{taghref}">{tag}</a>'
+                '<span class="badge diff cf-badge {band}" title="{tip}">{diff}</span>'
+                '<span class="rtags">{rtags}</span>'
                 '<a class="rgo" href="{f}#p-{key}">题解 →</a></div>'.format(
-                    id=esc(item["display_id"]), f="%02d.html" % it["id"], key=esc(item["key"]),
-                    title=esc(meta["title_zh"]), diff=esc(diff), tag=esc(meta["tag"]),
-                    taghref=esc(ALGO_TAGS.get(meta["tag"], "#"))))
+                    key=esc(item["key"]), rank=rank, ch=it["id"], order=order_seq,
+                    id=esc(item["display_id"]), f="%02d.html" % it["id"],
+                    title=esc(meta["title_zh"]), band=esc(band_cls), tip=esc(tip),
+                    diff=esc(diff), rtags=rtags))
         chapter_blocks.append(
-            '<div class="idx-chapter" id="idx-ch{id}"><h3><a href="{f}">{no:02d} · {title}</a></h3>'
-            '<div class="idx-sub">{lv} · {count} 题</div>{rows}</div>'.format(
+            '<div class="idx-chapter" id="idx-ch{id}" data-ch="{id}"><h3><a href="{f}">{no:02d} · {title}</a></h3>'
+            '<div class="idx-sub">{lv} · {count} 题 · <span class="idx-ch-done" data-ch="{id}">已完成 0 / {count}</span></div>'
+            '{rows}</div>'.format(
                 id=it["id"], f="%02d.html" % it["id"], no=it["id"], title=esc(it["title"]),
                 lv=esc(it["level"]), count=len(rows), rows="".join(rows)))
     return """<!doctype html>
@@ -230,19 +330,26 @@ def index_html(items_by_chapter, total, omitted_count, dup_count):
 </div></div>
 <div class="wrap">
 <h1>{hero}</h1><div class="sub">{sub}</div>
-<div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span><div class="bar"><i id="idxBar" style="width:0%"></i></div>
-<div style="font-size:13px;color:#5b6577;margin-top:6px">每补完一章，在下面勾上 ⭐；进度保存在本机浏览器，刷新不丢。</div></div>
+<div class="progressbox">
+  <div class="prog-row"><b>补题进度</b>　<span id="probProg">已完成 <b>0</b> / {total} 题（0.0%）</span></div>
+  <div class="bar"><i id="probBar" style="width:0%"></i></div>
+  <div class="prog-row prog-ch"><b>章节进度</b>　<span id="idxProg">读表中…</span></div>
+  <div class="bar bar-sm"><i id="idxBar" style="width:0%"></i></div>
+  <div class="prog-hint">每道题均可在清单或题目卡片右上角勾选「是否完成」，每补完一章可勾上 ⭐；进度保存在本机浏览器，刷新不丢。</div>
+</div>
 <div class="legend"><b>本册范围</b>　共 <b>{total}</b> 题：Codeforces <b>{ncf}</b> 题 · 洛谷 <b>{nlg}</b> 题 · 牛客 <b>{nnc}</b> 题。<br>
-同一道题出现在两场列出的比赛中时只保留一张卡，并写明同题号；按来源难度略去 <b>{omitted}</b> 道入门题。</div>
+同一道题出现在两场列出的比赛中时只保留一张卡，并写明同题号；按来源难度略去 <b>{omitted}</b> 道入门题。所有题目均已统一折算为 CF 难度分（未定分、洛谷与牛客题标为 <code>CF ≈</code> 估算分）。</div>
 <form id="srForm" class="sr-bar" autocomplete="off"><input id="q" class="toc-search" type="search" placeholder="输入关键词后按回车检索，如：动态规划 / 线段树 / 反悔贪心"><button type="submit" class="sr-go">检索</button><button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button></form>
 <div class="sr-tip">回车检索 · Esc 退出 · 标题命中排在前面；正文命中会显示所在章节与上下文，点击直接跳到关键字处并自动展开折叠区。</div>
 <div id="srWrap" class="sr-wrap" hidden></div>
 <div class="toc-group">按主要题型与难度划分 · 共 8 章</div><div class="toc-list">{parts}</div>
 <div class="box tip"><div class="t">怎么用这份补题清单</div>
-<p>① 先按章节顺序补，同章内由易到难；② 英文题先看「题目翻译」，洛谷/牛客中文原题直接点外链；③ 自己思考并实现后再展开题解，最后对照完整 C++17 代码；④ 每个卡片顶部的「前置」是从《深入学习》65 个前置知识模块索引里选出的最贴近标签，可回到对应课程复习。</p>
+<p>① 先按章节顺序补，或用下方筛选条按 CF 难度分与「未完成 / 已完成」状态挑题；② 英文题先看「题目翻译」，洛谷/牛客中文原题直接点外链；③ 自己思考并实现后再展开题解与完整 C++17 代码，做完后勾选「已完成」；④ 每题附带的「知识点」标签直接对应《算竞教程》章节，点击即可跳转复习对应知识点。</p>
 <p>题解默认折叠；顶部检索可用题目名、题号、算法或正文关键词定位。页面不依赖网络，题目外链与 MathJax 所需脚本都已放在本地。</p></div>
 <h2 id="all-problems">全部题目清单</h2>
-{chapter_blocks}
+{filter_bar}<div class="filter-empty" id="filterEmpty" hidden>当前筛选条件下没有匹配的题目，可点击「重置筛选」查看全部题目。</div>
+<div id="flatProblemsWrap" class="idx-flat-list" hidden></div>
+<div id="allProblemsWrap">{chapter_blocks}</div>
 <div class="nav"><a href="../index.html">← 返回算法分区</a><a href="../../index.html">返回总目录 →</a></div>
 <footer>{footer}</footer>
 </div>
@@ -253,13 +360,14 @@ def index_html(items_by_chapter, total, omitted_count, dup_count):
            total=total, ncf=sum(x[0]["oj"] == "CF" for arr in items_by_chapter.values() for x in arr),
            nlg=sum(x[0]["oj"] == "LG" for arr in items_by_chapter.values() for x in arr),
            nnc=sum(x[0]["oj"] == "NC" for arr in items_by_chapter.values() for x in arr),
-           omitted=omitted_count, parts="".join(parts), chapter_blocks="".join(chapter_blocks),
+           omitted=omitted_count, parts="".join(parts),
+           filter_bar=filter_bar_html(total, with_sort=True),
+           chapter_blocks="".join(chapter_blocks),
            footer=esc(C.MODULE["footer"]))
 
 
 def main():
     manifest = json.loads((DATA / "manifest.json").read_text(encoding="utf-8"))
-    by_key = {x["key"]: x for x in manifest}
     meta_all = {}
     missing = []
     for item in manifest:
@@ -284,7 +392,7 @@ def main():
     for _g, it in C.all_items():
         code = next(k for k, v in id_by_code.items() if v == it["id"])
         arr = by_chapter.get(code, [])
-        arr.sort(key=lambda x: (diff_text(x[0], x[1])[1], x[0]["number"]))
+        arr.sort(key=lambda x: (diff_info(x[0], x[1])[1], x[0]["number"]))
         chapter_list.append((it, arr, code))
 
     docs = []
@@ -292,9 +400,9 @@ def main():
         cards = []
         cards_jump = []
         for item, meta, sections in arr:
-            diff, _rank = diff_text(item, meta)
+            diff, rank, _band, _tip = diff_info(item, meta)
             cards.append(card(item, meta, sections))
-            cards_jump.append((item["key"], item, meta["title_zh"], diff))
+            cards_jump.append((item["key"], item, meta["title_zh"], diff, rank))
         prev_it = chapter_list[pos - 1][0] if pos > 0 else None
         next_it = chapter_list[pos + 1][0] if pos + 1 < len(chapter_list) else None
         raw = page_shell(it, cards, len(arr), prev_it, next_it, cards_jump)
@@ -304,9 +412,13 @@ def main():
         docs.append(T.lesson_doc(it, blocks, headings))
         print("  %02d.html  %2d 题  blocks=%d 本节目录=%d" % (it["id"], len(arr), len(blocks), len(titles)))
 
-    items_by_chapter = {it["id"]: [(item, meta, diff_text(item, meta)[0], diff_text(item, meta)[1])
-                                    for item, meta, _sections in arr]
-                        for it, arr, _code in chapter_list}
+    items_by_chapter = {
+        it["id"]: [
+            (item, meta, *diff_info(item, meta))
+            for item, meta, _sections in arr
+        ]
+        for it, arr, _code in chapter_list
+    }
     try:
         omitted_count = len(json.loads((DATA / "omitted.json").read_text(encoding="utf-8")))
     except Exception:
