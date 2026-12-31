@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8.1 顶点着色、Brooks 定理与色多项式 · 图论</title>
+<meta name="description" content="从贪心着色上界 Δ+1 推进到 Brooks 定理的 2-连通樱桃构造，并用删边缩边递推建立色多项式理论。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="8.1">
+<main class="content">
+
+<header class="sec-head">
+  <h1>顶点着色、Brooks 定理与色多项式</h1>
+  <p class="lede" id="b0">给相邻顶点分配不同颜色最少需要几种？这一节从贪心上界出发，通过精巧的顶点排序与 2-连通构造将上界压低到最大度 $\Delta$，再用删边缩边递推把“合法着色数”升华为代数多项式。</p>
+  <div class="meta">
+    <span>第 8 章 · 着色、平面图与特殊图类</span>
+    <span>难度 <b>●●○</b></span>
+    <span>前置：<a href="1-1.html">§1.1 顶点、边、度与度序列</a> · <a href="1-2.html">§1.2 路、圈、连通性与二分图</a> · <a href="2-1.html">§2.1 树的等价刻画、直径与重心</a></span>
+    <span>关键词：<b>顶点着色</b> · <b>色数</b> · <b>Brooks 定理</b> · <b>色多项式</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>冲突划分的数学抽象：色数与平凡界</h2>
+
+<p id="b1">排课表时有公共学生的两门课不能排在同一时段，通信基站覆盖区重叠时不能共用同一频段，地图上共边界的两块区域不能涂同一种颜色。把“需要区分的对象”看作顶点，把“存在冲突的成对关系”连成边，所有这类问题都统一为同一个图论模型：将顶点集 $V(G)$ 划分为尽量少的独立集。</p>
+
+<p id="b2">在 <a href="1-2.html">§1.2</a> 中我们已经彻底解决了“何时只需 2 种颜色”的问题：图 $G$ 可 2-着色当且仅当 $G$ 不含奇圈。然而，一旦颜色数上升到 3 及以上，情况便截然不同——判定一张一般图能否 3-着色是经典的 NP 完全问题。正因为精确求色数在一般情况下极其困难，结构图论的核心转向了两个方向：一是用度数、连通度等容易观测的局部不变量给出紧致上下界（贪心上界与 Brooks 定理）；二是把“$k$ 种颜色共有多少种合法方案”视为关于 $k$ 的函数，挖掘它在删边与缩边下的代数结构（色多项式）。</p>
+
+<div class="def">
+  <span class="tag">定义（正常着色、色数与团数）</span>
+  <p id="b3">设 $G=(V,E)$ 为简单图。若映射 $c: V \to \{1,2,\dots,k\}$ 对每条边 $uv \in E$ 均满足 $c(u) \neq c(v)$，则称 $c$ 为 $G$ 的一个<strong>正常 $k$-着色</strong>（proper $k$-coloring）。使 $G$ 存在正常 $k$-着色的最小正整数 $k$ 称为 $G$ 的<strong>色数</strong>（chromatic number），记作 $\chi(G)$。</p>
+  <p id="b4">此外，记 $\omega(G)$ 为 $G$ 中最大完全子图（团）的顶点数，称为<strong>团数</strong>；记 $\alpha(G)$ 为 $G$ 中最大独立集的顶点数，称为<strong>独立数</strong>；记 $\Delta(G) = \max_{v \in V} d(v)$ 为 $G$ 的<strong>最大度</strong>。</p>
+</div>
+
+<p id="b5">每个团里的顶点两两相邻，必须互不同色；而每种颜色所染出的顶点集合都是一个独立集，大小不超过 $\alpha(G)$。因此对任意 $n$ 顶简单图 $G$，立刻有两条平凡下界：</p>
+
+$$\chi(G) \ge \omega(G), \qquad \chi(G) \ge \left\lceil \frac{n}{\alpha(G)} \right\rceil.$$
+
+<p id="b6">不过，这两条下界远非充要条件：第 1 章已见过奇圈 $C_5$ 满足 $\omega(C_5)=2$ 却有 $\chi(C_5)=3$；后文例 2 还将看到，即使完全不含三角形（$\omega=2$），色数也可以任意大。因此，我们需要转向从上方“压住” $\chi(G)$ 的构造性方法。</p>
+
+<h2 id="s2"><span class="num">二</span>贪心上界与 Brooks 定理</h2>
+
+<p id="b7">最自然的着色思路是<strong>贪心着色</strong>：先把顶点排成某种顺序 $v_1, v_2, \dots, v_n$，再依次给每个 $v_i$ 分配尚未在“排在它之前的已着色邻点”中出现过的最小正整数颜色。由于任意顶点在全图中至多有 $\Delta(G)$ 个邻点，排在它之前的邻点至多 $\Delta(G)$ 个，故 $\{1,2,\dots,\Delta(G)+1\}$ 中总有空位，这立刻给出 $\chi(G) \le \Delta(G)+1$。</p>
+
+<p id="b8">自然要追问：$\Delta(G)+1$ 真的不可改进吗？如果精心挑选顶点顺序，能否把颜色数至少省下 1 种？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>如何通过排布顶点顺序省下 1 种颜色</b><span class="dsub">瓶颈观察 → 生成树排序 → 上界压缩</span></div>
+  <div class="derive-q"><b>问题</b>　设 $G$ 是连通图且最大度为 $\Delta$。在贪心着色中，什么时候某个顶点 $v_i$ 会被迫用到第 $\Delta+1$ 种颜色？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">定位用出第 $\Delta+1$ 色的唯一条件</div>
+    <p id="b9">给 $v_i$ 染色时，只有当 $v_i$ <strong>所有 $\Delta$ 个邻点都已经排在 $v_i$ 之前</strong>，且它们恰好占满了 $1,2,\dots,\Delta$ 这 $\Delta$ 种不同颜色时，$v_i$ 才不得不开启第 $\Delta+1$ 色。</p>
+    <div class="dcheck"><b>观察</b>　只要我们能保证每个顶点在排序中“至少留一个邻点在自己后面”，它染色时面对的已着色邻点就至多 $\Delta-1$ 个，永远用不到第 $\Delta+1$ 色！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">最后一个顶点怎么办？</div>
+    <p id="b10">排序中的最后一个顶点 $v_n$ 后面没有任何顶点了，所以它不可能把邻点留到后面。如果图中恰好存在一个度数严格小于 $\Delta$ 的顶点，就把它放在压轴位置 $v_n$！</p>
+    <div class="dcheck"><b>为什么</b>　因为 $d(v_n) \le \Delta-1$，即使 $v_n$ 的所有邻点都排在它前面，至多也只占用 $\Delta-1$ 种颜色，仍有 1 种颜色可用。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">如何让其余所有顶点都有靠后的邻点？</div>
+    <p id="b11">因为 $G$ 连通，以 $v_n$ 为根作一棵生成树 $T$（例如 BFS 树），然后按到根 $v_n$ 的距离<strong>从大到小</strong>排列顶点 $v_1, v_2, \dots, v_n$。这样每个非根节点 $v_i$（$i \lt n$）在树 $T$ 中的父节点都比它更靠近 $v_n$，因而必然排在 $v_i$ 之后。</p>
+    <div class="dcheck"><b>验证</b>　此构造仅依赖连通性与存在 $d(v_n) \lt \Delta$；若图不连通，可对每个连通分支分别处理。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>任何连通的非正则图都无需 $\Delta+1$ 色，用生成树逆序即可保证 $\chi(G) \le \Delta(G)$。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 1（贪心着色上界与非正则改进）</span>
+  <p id="b12">对任意简单图 $G$，总有 $\chi(G) \le \Delta(G) + 1$。进一步，若 $G$ 连通且存在度数严格小于 $\Delta(G)$ 的顶点（即 $G$ 不是正则图），则</p>
+  $$\chi(G) \le \Delta(G).$$
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b13">对第一条结论，任取顶点排列 $v_1,\dots,v_n$ 依次贪心着色。处理 $v_i$ 时，其前置邻点数不超过 $d(v_i) \le \Delta(G)$，因此颜色集合 $\{1,\dots,\Delta(G)+1\}$ 中必至少有一种颜色未被其前置邻点使用，故至多用 $\Delta(G)+1$ 色。</p>
+  <p id="b14">对第二条结论，设 $G$ 连通且存在顶点 $r$ 满足 $d(r) \lt \Delta(G)$。以 $r$ 为根求 $G$ 的一棵 BFS 生成树 $T$，按各顶点到根的距离从远到近排序得 $v_1, v_2, \dots, v_n$（其中 $v_n = r$）。按此顺序贪心着色：</p>
+  <p id="b15">对任意 $1 \le i \le n-1$，顶点 $v_i$ 在树 $T$ 中的父节点 $p(v_i)$ 到根的距离比 $v_i$ 少 $1$，故 $p(v_i)$ 必排在 $v_i$ 之后。由此 $v_i$ 排在前面的邻点至多有 $d(v_i) - 1 \le \Delta(G) - 1$ 个，在 $\{1,\dots,\Delta(G)\}$ 中必有可用色。最后处理 $v_n = r$ 时，因 $d(r) \le \Delta(G) - 1$，其所有邻点至多占用 $\Delta(G)-1$ 种颜色，故 $r$ 也能从 $\{1,\dots,\Delta(G)\}$ 中取色。因此 $\chi(G) \le \Delta(G)$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 BFS 逆序给非正则图做 3-着色</b><span class="cover">覆盖：定理 1（非正则改进）</span></div>
+  <div class="apply-q"><b>问题</b>　设 6 顶连通图 $G$ 的边集为 $12, 13, 23, 24, 35, 45, 46, 56$（由两个三角形 $123$ 与 $456$ 通过 $24, 35$ 相连，顶点 $1,6$ 度数为 $2$，顶点 $2,3,4,5$ 度数为 $3$）。请按定理 1 给出它的 3-着色方案。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>核对前提并选取压轴根节点</div>
+    <p id="b16">图 $G$ 连通，最大度 $\Delta(G) = 3$，且 $d(1) = 2 \lt 3$，满足非正则连通条件。选取 $r = 1$ 为根节点。</p>
+    <div class="as-why"><b>为什么</b>　把度数为 $2$ 的顶点 $1$ 留到最后，就能保证收尾时它至多面对 $2$ 个已着色邻点。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>按 BFS 距离由远到近排出着色序</div>
+    <p id="b17">以 $1$ 为根作 BFS，各层为：第 $0$ 层 $\{1\}$；第 $1$ 层 $\{2,3\}$；第 $2$ 层 $\{4,5\}$；第 $3$ 层 $\{6\}$。取逆序为 $6, 5, 4, 3, 2, 1$。</p>
+    <div class="as-why"><b>为什么</b>　对序中除 $1$ 外的每一点（如 $4$ 的父节点 $2$、$5$ 的父节点 $3$、$6$ 的父节点 $4$），其父节点严格排在后面，确保前置邻点不超过 $\Delta-1=2$ 个。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>依次贪心取色并交叉验证</div>
+    <p id="b18">依次着色：$c(6)=1$；$5$ 邻点仅已染的 $6(1)$，故 $c(5)=2$；$4$ 邻点已染 $6(1), 5(2)$，故 $c(4)=3$；$3$ 邻点已染 $5(2)$，故 $c(3)=1$；$2$ 邻点已染 $4(3), 3(1)$，故 $c(2)=2$；最后 $1$ 邻点为 $2(2), 3(1)$，故 $c(1)=3$。检验所有 8 条边均异色，且图含三角形 $123$ 故 $\chi(G) \ge \omega(G) = 3$，知 $\chi(G)=3$。</p>
+    <div class="as-why"><b>为什么</b>　用团数下界 $\omega(G)=3$ 与构造出的 3-着色夹逼，同时确认了合法性与最优性。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　不仅最大度能用来做排序贪心：更一般地，只要不断剥去当前子图中度数不超过 $d$ 的点（所谓 <strong>$d$-退化图</strong>），反序贪心就必能给出 $(d+1)$-着色。
+    <div class="tags"><span>BFS 逆序</span><span>留后邻点</span><span>$d$-退化图</span></div>
+  </div>
+</div>
+
+<p id="b19">经过定理 1 的筛选，真正可能迫使色数达到 $\Delta+1$ 的连通图，只剩下<strong>$\Delta$-正则图</strong>。在 $\Delta$-正则图中，完全图 $K_{\Delta+1}$ 与奇圈 $C_{2k+1}$（$\Delta=2$）确实需要 $\Delta+1$ 种颜色。令人惊讶的是，Brooks 在 1941 年证明：除了这两族显而易见的例外，所有其他连通简单图依然满足 $\chi(G) \le \Delta(G)$！</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>突破 $\Delta$-正则僵局：如何让压轴点 $v_n$ 省出颜色？</b><span class="dsub">正则瓶颈 → 樱桃三元组 → 2-连通分类</span></div>
+  <div class="derive-q"><b>问题</b>　设 $G$ 是连通的 $\Delta$-正则图（$\Delta \ge 3$）且 $G \neq K_{\Delta+1}$。所有点度数都是 $\Delta$，把谁放在最后 $v_n$ 都会面对 $\Delta$ 个前置邻点，怎样才能让这 $\Delta$ 个邻点用掉不超过 $\Delta-1$ 种颜色？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">让压轴点 $x$ 的两个邻点提前染成同一种颜色！</div>
+    <p id="b20">如果能找到一个“樱桃三元组” $(x, y, z)$，满足 $xy, xz \in E(G)$ 而 $yz \notin E(G)$，并且把 $v_1 = y, v_2 = z$ 放在最前面、把 $v_n = x$ 放在最后面，那么 $y$ 和 $z$ 不相邻，贪心着色第一步就会把它们都染成颜色 $1$！</p>
+    <div class="dcheck"><b>观察</b>　只要 $y,z$ 同染颜色 $1$，当轮到压轴点 $x$ 时，它的 $\Delta$ 个邻点里至少有两个同色，故至多占用 $\Delta-1$ 种颜色，颜色池中立省 1 色！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">中间顶点 $v_3,\dots,v_{n-1}$ 怎么排才不超界？</div>
+    <p id="b21">只要删去 $\{y,z\}$ 后的图 $G - \{y,z\}$ <strong>依然连通</strong>，我们就可以在 $G - \{y,z\}$ 中以 $x$ 为根作一棵生成树，再按到 $x$ 的距离从大到小排布 $v_3, \dots, v_{n-1}$。这样每个 $v_i$（$3 \le i \le n-1$）都有树中父节点排在后面，前置邻点至多 $\Delta-1$ 个。</p>
+    <div class="dcheck"><b>为什么</b>　这把整个 Brooks 定理的证明精准归约成一个纯结构问题：如何保证存在不相邻的 $y,z \in N(x)$ 使 $G - \{y,z\}$ 连通？</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">处理连通度不足的情形：割点拆块与端块选点</div>
+    <p id="b22">若 $G$ 有割点 $x$，把 $G-x$ 的每个连通分量分别并上 $x$ 得到若干子图 $G_j$，则 $x$ 在每个 $G_j$ 中度数都严格小于 $\Delta$，由定理 1 分别 $\Delta$-着色后统一 $x$ 的颜色即可。若 $G$ 是 2-连通的，分两类：</p>
+    <p id="b23">（i）若 $G$ 是 3-连通的，因 $G \neq K_{\Delta+1}$，必存在距离为 $2$ 的两点 $y,z$ 及其公共邻点 $x$，而 3-连通图删任意两点均连通；</p>
+    <p id="b24">（ii）若 $G$ 非 3-连通，则存在顶点 $x$ 使 $G-x$ 有割点。考察 $G-x$ 的块割树，它至少有两个端块 $B_1, B_2$；由 $G$ 的 2-连通性，$x$ 在 $B_1, B_2$ 的非割点中各有邻点 $y, z$，它们既不相邻，删去后又不会打断 $G-x$ 的连通性，且因 $\Delta \ge 3$，$x$ 还有第三个邻点连向剩余部分！</p>
+    <div class="dcheck"><b>验证</b>　检查 $\Delta=2$：此时 $x$ 只有 $2$ 个邻点 $y,z$，删去 $y,z$ 后 $x$ 会变成孤立点而与其余部分断开——这恰好解释了为何奇圈（$\Delta=2$）成为 Brooks 定理的例外！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>除完全图与奇圈外，所有连通简单图均满足 $\chi(G) \le \Delta(G)$。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（Brooks 定理，1941）</span>
+  <p id="b25">设 $G$ 是连通简单图。若 $G$ 既不是完全图 $K_n$，也不是奇圈 $C_{2k+1}$（$k \ge 1$），则</p>
+  $$\chi(G) \le \Delta(G).$$
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b26">采用 Lovász 的 2-连通樱桃构造法。先处理低度数与非正则情形：若 $\Delta(G) \le 1$，连通图只能是 $K_1$ 或 $K_2$（均为完全图）。若 $\Delta(G) = 2$，连通简单图只能是路或圈；路与偶圈均可 2-着色，奇圈已被排除。若 $G$ 非正则，则定理 1 已给出 $\chi(G) \le \Delta(G)$。</p>
+  <p id="b27">以下设 $G$ 是连通的 $\Delta$-正则图，且 $\Delta \ge 3$、$G \neq K_{\Delta+1}$。分两种连通度情形讨论：</p>
+  <p id="b28"><strong>情形 1：$G$ 存在割点 $x$。</strong>设 $C_1, \dots, C_t$（$t \ge 2$）为 $G-x$ 的各连通分量，令 $G_j = G[V(C_j) \cup \{x\}]$。对每个 $j$，$G_j$ 连通且 $d_{G_j}(x) \le \Delta - 1 \lt \Delta$，故最大度不超过 $\Delta$ 且含度数小于 $\Delta$ 的点。由定理 1，每个 $G_j$ 均可正常 $\Delta$-着色。对每个 $G_j$ 重排颜色名称使 $x$ 均染颜色 $1$，再合并着色方案即得 $G$ 的正常 $\Delta$-着色。</p>
+  <p id="b29"><strong>情形 2：$G$ 是 2-连通图。</strong>我们证明必存在三元组 $(x,y,z)$ 满足 $xy, xz \in E(G)$、$yz \notin E(G)$ 且 $G - \{y,z\}$ 连通：</p>
+  <p id="b30">· 子情形 2a：若对任意 $v \in V(G)$，$G-v$ 均无割点（即 $G$ 为 3-连通图）。因 $G$ 连通且不是完全图，必存在不相邻的两点，取其中距离为 $2$ 的一对 $y,z$ 及公共邻点 $x$；由 3-连通性，$G-\{y,z\}$ 必连通。</p>
+  <p id="b31">· 子情形 2b：否则存在顶点 $x$ 使 $G-x$ 有割点（因 $G$ 是 2-连通的，$G-x$ 连通且顶点数 $\ge 3$）。考察 $G-x$ 的极大 2-连通子图（块）构成的树状结构，必至少有两个只含单个割点的端块 $B_1, B_2$，记各自在 $G-x$ 中的唯一割点为 $c_1, c_2$。由于 $G$ 是 2-连通的，$c_1$ 不是 $G$ 的割点，故 $x$ 必在 $V(B_1)\setminus\{c_1\}$ 中至少有一个邻点 $y$；同理 $x$ 在 $V(B_2)\setminus\{c_2\}$ 中必有邻点 $z$。因 $y,z$ 分处不同端块的非割点区域，必有 $yz \notin E(G)$。进一步，对每个端块 $B_i$，若 $|B_i|=2$ 则 $B_i$ 删去非割点后余下 $c_i$，若 $|B_i| \ge 3$ 则 $B_i$ 2-连通故删去一点后仍连通且含 $c_i$；因此 $(G-x)-\{y,z\}$ 仍连通。最后，因 $d_G(x) = \Delta \ge 3$，$x$ 除 $y,z$ 外至少还有第三个邻点 $w \in V(G)\setminus\{x,y,z\}$，从而把 $x$ 放回后 $G-\{y,z\}$ 依然连通。</p>
+  <p id="b32">有了这样的 $(x,y,z)$，在连通图 $G-\{y,z\}$ 中以 $x$ 为根取生成树 $T$，令 $v_1=y, v_2=z$，并将 $V(G)\setminus\{x,y,z\}$ 按在 $T$ 中到 $x$ 的距离从大到小排为 $v_3,\dots,v_{n-1}$，令 $v_n = x$。按此序用 $\{1,\dots,\Delta\}$ 贪心着色：$v_1, v_2$ 不相邻故均染颜色 $1$；对 $3 \le i \le n-1$，$v_i$ 在 $T$ 中的父节点排在后面，前置邻点至多 $\Delta-1$ 个，必有可用色；最后给 $v_n = x$ 染色时，其邻点 $y,z$ 同色为 $1$，故 $x$ 的 $\Delta$ 个邻点至多占去 $\Delta-1$ 种颜色，剩至少 1 种颜色分配给 $x$。于是 $\chi(G) \le \Delta(G)$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在三棱柱图上执行 Brooks 樱桃构造</b><span class="cover">覆盖：定理 2（Brooks 定理）</span></div>
+  <div class="apply-q"><b>问题</b>　设 6 顶三棱柱图 $G = K_3 \square K_2$ 由两个三角形 $a_1a_2a_3$ 与 $b_1b_2b_3$ 及三条棱边 $a_1b_1, a_2b_2, a_3b_3$ 组成。它是一个 3-正则 3-连通图且非 $K_4$，请用 Brooks 定理证明中的樱桃构造法给出它的 3-着色。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>寻找樱桃三元组 $(x,y,z)$ 并验证删点连通性</div>
+    <p id="b33">选 $x = a_1$，其邻点为 $a_2, a_3, b_1$。观察 $a_2$ 与 $b_1$ 不相邻，取 $y = a_2$、$z = b_1$。检查 $G - \{a_2, b_1\}$ 的剩余顶点 $\{a_1, a_3, b_2, b_3\}$，含路径 $a_1 - a_3 - b_3 - b_2$，确实连通！</p>
+    <div class="as-why"><b>为什么</b>　三棱柱图是 3-连通图，满足定理 2 证明中的子情形 2a，删去任意两点后剩余图必然保持连通。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>在 $G-\{y,z\}$ 上以 $x$ 为根生成排序</div>
+    <p id="b34">在 $G - \{a_2, b_1\}$ 中以 $a_1$ 为根作 BFS：距离 $0$ 为 $a_1$，距离 $1$ 为 $a_3$，距离 $2$ 为 $b_3$，距离 $3$ 为 $b_2$。由此得到完整顶点序列：</p>
+    $$v_1 = a_2,\; v_2 = b_1,\; v_3 = b_2,\; v_4 = b_3,\; v_5 = a_3,\; v_6 = a_1.$$
+    <div class="as-why"><b>为什么</b>　将 $y,z$ 置首、$x$ 置尾，中间点按树距离逆序排布，保证 $v_3, v_4, v_5$ 染色时各自至少有一个父节点尚未着色。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>依次贪心着色并验证压轴点省色效果</div>
+    <p id="b35">依次着色：$c(a_2)=1$，$c(b_1)=1$；$b_2$ 邻点已染 $a_2(1), b_1(1)$，故 $c(b_2)=2$；$b_3$ 邻点已染 $b_1(1), b_2(2)$，故 $c(b_3)=3$；$a_3$ 邻点已染 $a_2(1), b_3(3)$，故 $c(a_3)=2$；最后 $a_1$ 的三个邻点为 $a_2(1), b_1(1), a_3(2)$，仅占去色 $1,2$，故 $c(a_1)=3$！检查 9 条边全部异色。</p>
+    <div class="as-why"><b>为什么</b>　压轴点 $a_1$ 虽然度数为 $3$，但邻点 $a_2,b_1$ 提前被锁死在同色 $1$ 上，恰好为 $a_1$ 腾出颜色 $3$。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　看到正则图着色上界或“只差 1 种颜色”的构造题，应立刻联想到 Brooks 定理与 Lovász 樱桃三元组；注意前提必须是<strong>连通简单图</strong>，且需排除 $K_n$ 与奇圈。
+    <div class="tags"><span>樱桃三元组</span><span>2-连通块割树</span><span>压轴同色邻点</span></div>
+  </div>
+</div>
+
+<div class="warn">
+  <span class="tag">易错</span>
+  <p id="b36">Brooks 定理只保证 $\chi(G) \le \Delta(G)$，并不意味着除 $K_n$ 与奇圈外的图色数一定接近 $\Delta$。例如星图 $K_{1,m}$ 的最大度为 $m$，但它是二分图，色数只有 $2$。</p>
+</div>
+
+<h2 id="s3"><span class="num">三</span>色多项式与删边缩边递推</h2>
+
+<p id="b37">色数 $\chi(G)$ 只问“$k$ 种颜色够不够”，Birkhoff 在 1912 年为研究四色问题提出了一个更具野心的定量推广：用 $k$ 种带编号的颜色去给图 $G$ 做正常着色，<strong>一共有多少种不同的合法方案</strong>？</p>
+
+<div class="def">
+  <span class="tag">定义（色多项式）</span>
+  <p id="b38">对任意简单图 $G$ 与正整数 $k$，记 $P(G, k)$ 为使用颜色集合 $\{1,2,\dots,k\}$ 对 $G$ 进行正常着色的方案数（允许某些颜色不被用到；两个着色只要在至少一个顶点上颜色不同即视为不同方案）。称 $P(G, k)$ 为图 $G$ 的<strong>色多项式</strong>（chromatic polynomial）。</p>
+</div>
+
+<p id="b39">显然，$G$ 可正常 $k$-着色当且仅当 $P(G, k) \gt 0$，因而 $\chi(G) = \min\{k \in \mathbb{Z}^+ : P(G, k) \gt 0\}$。但凭什么把 $P(G, k)$ 叫做“多项式”呢？对完全图，易算得 $P(K_n, k) = k(k-1)\cdots(k-n+1)$；对无边图 $\overline{K_n}$，有 $P(\overline{K_n}, k) = k^n$。对一般图，怎么把它一步步拆回无边图或完全图？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>盯住一条边 $e=uv$，把着色方案拆成两半</b><span class="dsub">小图枚举 → 删边/缩边双射 → 归纳多项式</span></div>
+  <div class="derive-q"><b>问题</b>　对 4 顶圈 $C_4$，如果删掉一条边 $e=uv$ 变成一条路 $P_4$，着色方案会变简单，但多出来的那部分非法方案恰好是什么？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">对 $G-e$ 的所有正常着色按 $u,v$ 是否同色分类</div>
+    <p id="b40">在删去边 $e=uv$ 后的图 $G-e$ 中，$u$ 与 $v$ 不再受边 $e$ 约束。因此 $G-e$ 的全部正常 $k$-着色恰好分成两类不相交集合：第一类满足 $c(u) \neq c(v)$，第二类满足 $c(u) = c(v)$。</p>
+    <div class="dcheck"><b>观察</b>　第一类着色满足 $G$ 的全部边约束，不多不少正好就是 $G$ 的正常 $k$-着色！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二类着色如何对应成一张更小的图？</div>
+    <p id="b41">当 $c(u) = c(v)$ 时，既然 $u$ 与 $v$ 永远同色，不如直接把 $u$ 和 $v$ 捏合成一个新顶点 $w$，凡是原本与 $u$ 或 $v$ 相邻的顶点都连向 $w$（合并产生的重边只保留一条，因为两条重边施加的是同一条异色约束）。这张顶点数少 $1$ 的简单图称为<strong>缩边图</strong> $G/e$。</p>
+    <div class="dcheck"><b>为什么</b>　$G-e$ 中任意满足 $c(u)=c(v)$ 的正常着色，令 $c(w)=c(u)$ 即得 $G/e$ 的正常着色；反之拆开 $w$ 令 $c(u)=c(v)=c(w)$ 即还原，构成精确的一一对应！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">沿边数递降自动导出多项式结构</div>
+    <p id="b42">于是得到 $P(G, k) = P(G-e, k) - P(G/e, k)$。右端两张图的边数都严格少于 $G$！反复展开下去，终将落到若干无边图 $P(\overline{K_r}, k) = k^r$ 的整系数线性组合，从而 $P(G, k)$ 必然是关于 $k$ 的多项式！</p>
+    <div class="dcheck"><b>验证</b>　检查 $C_4$：$C_4 - e = P_4$，$C_4 / e = K_3$，都是树或完全图，一步即可算出显式表达式。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>删边缩边公式既提供了色多项式的递归算律，又通过归纳法直接揭示了色多项式的次数、符号交替与系数含义。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 3（删边缩边定理与色多项式基本性质）</span>
+  <p id="b43">设 $G$ 是 $n$ 顶 $m$ 边的简单图，$e \in E(G)$ 是 $G$ 的任意一条边，记 $G-e$ 为删边图、$G/e$ 为将 $e$ 两端点合并并去重边所得的简单图。则对所有正整数 $k$，成立<strong>删边缩边递推</strong>：</p>
+  $$P(G, k) = P(G - e, k) - P(G / e, k).$$
+  <p id="b44">进一步，$P(G, k)$ 是关于 $k$ 的 $n$ 次首一多项式，形如 $P(G, k) = \sum_{i=0}^{n} (-1)^{n-i} a_i k^i$，其中全部 $a_i \ge 0$，且满足 $a_n = 1$，$a_{n-1} = m$，$a_0 = 0$（只要 $n \ge 1$）。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b45">先证递推式。设 $e = uv$。将 $G-e$ 的所有正常 $k$-着色集合 $\mathcal{C}(G-e)$ 划分为 $\mathcal{A} = \{c \in \mathcal{C}(G-e) : c(u) \neq c(v)\}$ 与 $\mathcal{B} = \{c \in \mathcal{C}(G-e) : c(u) = c(v)\}$。显然 $\mathcal{A}$ 恰等于 $G$ 的正常 $k$-着色集合 $\mathcal{C}(G)$。对于 $\mathcal{B}$，将 $u,v$ 合并为新顶点 $w$ 并令 $c'(w)=c(u)$（其余顶点颜色不变）：因 $c$ 在 $G-e$ 中合法，对 $w$ 在 $G/e$ 中的任一邻点 $z$（原与 $u$ 或 $v$ 相邻）均有 $c'(z) \neq c'(w)$，且重边合并只影响同一对顶点的约束故不改变合法性；反之给定 $G/e$ 的正常着色 $c'$，令 $c(u)=c(v)=c'(w)$ 必给出 $\mathcal{B}$ 中唯一元素。故 $|\mathcal{B}| = P(G/e, k)$，从而 $P(G-e, k) = P(G, k) + P(G/e, k)$，移项即得递推式。</p>
+  <p id="b46">再对边数 $m$ 归纳证明多项式结构。当 $m = 0$ 时，$G = \overline{K_n}$，各顶点独立取色，故 $P(G, k) = k^n$，显然首一、次数 $n$、系数非负交替，且 $a_n=1, a_{n-1}=0=m, a_0=0$（$n\ge 1$）。</p>
+  <p id="b47">设对边数小于 $m$ 的所有简单图结论成立。对 $m \ge 1$ 的图 $G$ 任取一条边 $e$。图 $G-e$ 有 $n$ 顶 $m-1$ 边，图 $G/e$ 有 $n-1$ 顶且边数至多 $m-1$。由归纳假设可写为</p>
+  $$P(G - e, k) = k^n - (m-1)k^{n-1} + \sum_{i=1}^{n-2} (-1)^{n-i} b_i k^i,$$
+  $$P(G / e, k) = k^{n-1} + \sum_{i=1}^{n-2} (-1)^{n-1-i} c_i k^i,$$
+  <p id="b48">其中 $b_i, c_i \ge 0$。两式相减，注意 $(-1)^{n-i} b_i - (-1)^{n-1-i} c_i = (-1)^{n-i}(b_i + c_i)$！因此各项符号不仅保持严格交替，且系数绝对值相加：</p>
+  $$P(G, k) = k^n - m k^{n-1} + \sum_{i=1}^{n-2} (-1)^{n-i}(b_i + c_i) k^i.$$
+  <p id="b49">于是 $a_n = 1$，$a_{n-1} = m$，$a_i = b_i + c_i \ge 0$，且常数项仍为 $0$。归纳完成。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用删边缩边递推计算 4 顶圈 $C_4$ 的色多项式</b><span class="cover">覆盖：定理 3（删边缩边定理）</span></div>
+  <div class="apply-q"><b>问题</b>　求 4 顶圈 $C_4$ 的色多项式 $P(C_4, k)$，并用 $k=1,2,3$ 及 $k^3$ 项系数进行交叉检验。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>选取一条边作删边与缩边分解</div>
+    <p id="b50">任取 $C_4$ 的一条边 $e$。删去 $e$ 得到 4 顶路 $P_4$；收缩 $e$（将两端点合二为一）得到 3 顶三角形 $K_3$。由定理 3：</p>
+    $$P(C_4, k) = P(P_4, k) - P(K_3, k).$$
+    <div class="as-why"><b>为什么</b>　一次删缩就把带圈图降成了无圈的树 $P_4$ 与完全图 $K_3$，二者均可直接写出闭式。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>分别写出两项并展开化简</div>
+    <p id="b51">沿路 $P_4$ 依次染色，首点 $k$ 选，其余 $3$ 点各 $k-1$ 选，故 $P(P_4, k) = k(k-1)^3$；对 $K_3$ 有 $P(K_3, k) = k(k-1)(k-2)$。相减得：</p>
+    $$P(C_4, k) = k(k-1)\bigl[(k-1)^2 - (k-2)\bigr] = k(k-1)(k^2 - 3k + 3) = k^4 - 4k^3 + 6k^2 - 3k.$$
+    <div class="as-why"><b>为什么</b>　先提取公因式 $k(k-1)$ 可避免手算高次展开出错，同时得到因式分解与标准展开两种形式。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>多维回代交叉检验</div>
+    <p id="b52">核对系数：首项 $k^4$ 对应 $n=4$，$k^3$ 系数 $-4$ 对应 $m=4$，符号 $+,-,+,-$ 严格交替，常数项为 $0$。代值检验：$P(C_4, 1)=0$；$P(C_4, 2)=2\cdot 1\cdot 1 = 2$（偶圈恰有红蓝交替 2 种方案）；$P(C_4, 3)=3\cdot 2\cdot 3 = 18$（对角同色 $3\cdot 2\cdot 2=12$ 加对角异色 $3\cdot 2\cdot 1\cdot 1=6$，合 $18$ 种），完全吻合！</p>
+    <div class="as-why"><b>为什么</b>　小 $k$ 值直接计数与高次项系数公式互相独立，能迅速捕捉删缩过程中漏去重边或算错阶数的失误。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　求稀疏图色多项式宜用“删边缩边”往树与完全图靠；若图很稠密（接近完全图），则反过来移项写成<strong>加边缩边</strong> $P(G,k) = P(G+e,k) + P(G/e,k)$，向完全图快速收敛！
+    <div class="tags"><span>删边缩边</span><span>加边向完全图靠</span><span>系数交叉验证</span></div>
+  </div>
+</div>
+
+<div class="insight">
+  <span class="tag">读法</span>
+  <p id="b53">删边缩边不仅能算色多项式，还提供了图论计数最核心的“边分支”范式：把一条边拆成“强制断开（删边）”与“强制合并（缩边）”，这正是更一般的 Tutte 多项式的源头。</p>
+</div>
+
+<h2 id="s4"><span class="num">四</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 225" role="img" aria-label="贪心着色顶点排序对用色数的影响对比图">
+    <!-- 左半：坏顺序用 3 色 -->
+    <text x="145" y="22" text-anchor="middle" class="ftext-b">坏顺序：1→2→3→4→5→6（被迫用 3 色）</text>
+    <line x1="75" y1="62" x2="215" y2="112" class="ge"/>
+    <line x1="75" y1="62" x2="215" y2="162" class="ge"/>
+    <line x1="75" y1="112" x2="215" y2="62" class="ge"/>
+    <line x1="75" y1="112" x2="215" y2="162" class="ge"/>
+    <line x1="75" y1="162" x2="215" y2="62" class="ge"/>
+    <line x1="75" y1="162" x2="215" y2="112" class="ge"/>
+    <circle cx="75" cy="62" r="16" class="gv-b"/>
+    <circle cx="215" cy="62" r="16" class="gv-b"/>
+    <circle cx="75" cy="112" r="16" class="gv-g"/>
+    <circle cx="215" cy="112" r="16" class="gv-g"/>
+    <circle cx="75" cy="162" r="16" class="gv-r"/>
+    <circle cx="215" cy="162" r="16" class="gv-r"/>
+    <text x="75" y="62" text-anchor="middle" dominant-baseline="central" class="vl-b">v1</text>
+    <text x="215" y="62" text-anchor="middle" dominant-baseline="central" class="vl-b">v2</text>
+    <text x="75" y="112" text-anchor="middle" dominant-baseline="central" class="vl-g">v3</text>
+    <text x="215" y="112" text-anchor="middle" dominant-baseline="central" class="vl-g">v4</text>
+    <text x="75" y="162" text-anchor="middle" dominant-baseline="central" class="vl-r">v5</text>
+    <text x="215" y="162" text-anchor="middle" dominant-baseline="central" class="vl-r">v6</text>
+    <text x="44" y="66" text-anchor="end" class="wgt">色1</text>
+    <text x="246" y="66" text-anchor="start" class="wgt">色1</text>
+    <text x="44" y="116" text-anchor="end" class="wgt">色2</text>
+    <text x="246" y="116" text-anchor="start" class="wgt">色2</text>
+    <text x="44" y="166" text-anchor="end" class="wgt">色3</text>
+    <text x="246" y="166" text-anchor="start" class="wgt">色3</text>
+    <text x="145" y="204" text-anchor="middle" class="fsmall">v1,v2 不相邻均染蓝，导致后续层层抬高</text>
+
+    <!-- 分隔线 -->
+    <line x1="300" y1="26" x2="300" y2="205" class="ar-d"/>
+
+    <!-- 右半：好顺序用 2 色 -->
+    <text x="455" y="22" text-anchor="middle" class="ftext-b">好顺序：左部先染再染右部（仅用 2 色）</text>
+    <line x1="385" y1="62" x2="525" y2="112" class="ge"/>
+    <line x1="385" y1="62" x2="525" y2="162" class="ge"/>
+    <line x1="385" y1="112" x2="525" y2="62" class="ge"/>
+    <line x1="385" y1="112" x2="525" y2="162" class="ge"/>
+    <line x1="385" y1="162" x2="525" y2="62" class="ge"/>
+    <line x1="385" y1="162" x2="525" y2="112" class="ge"/>
+    <circle cx="385" cy="62" r="16" class="gv-b"/>
+    <circle cx="385" cy="112" r="16" class="gv-b"/>
+    <circle cx="385" cy="162" r="16" class="gv-b"/>
+    <circle cx="525" cy="62" r="16" class="gv-g"/>
+    <circle cx="525" cy="112" r="16" class="gv-g"/>
+    <circle cx="525" cy="162" r="16" class="gv-g"/>
+    <text x="385" y="62" text-anchor="middle" dominant-baseline="central" class="vl-b">v1</text>
+    <text x="385" y="112" text-anchor="middle" dominant-baseline="central" class="vl-b">v2</text>
+    <text x="385" y="162" text-anchor="middle" dominant-baseline="central" class="vl-b">v3</text>
+    <text x="525" y="62" text-anchor="middle" dominant-baseline="central" class="vl-g">v4</text>
+    <text x="525" y="112" text-anchor="middle" dominant-baseline="central" class="vl-g">v5</text>
+    <text x="525" y="162" text-anchor="middle" dominant-baseline="central" class="vl-g">v6</text>
+    <text x="354" y="116" text-anchor="end" class="wgt">全色1</text>
+    <text x="556" y="116" text-anchor="start" class="wgt">全色2</text>
+    <text x="455" y="204" text-anchor="middle" class="fsmall">同一张 2-正则二分图，好序达到真正色数 χ=2</text>
+  </svg>
+  <figcaption id="b54">图 1：同一张王冠图（$K_{3,3}$ 删去一个完美匹配，即 $C_6$）在不同顶点序下的贪心着色结果。左图交替取一对不相邻点，使 $v_5,v_6$ 被迫启用第 3 色；右图按独立部排序，仅用 2 色即完成。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 185" role="img" aria-label="C4 删边缩边递推示意图">
+    <!-- G = C4 -->
+    <text x="90" y="24" text-anchor="middle" class="ftext-b">原图 G = C₄</text>
+    <line x1="50" y1="56" x2="130" y2="56" class="ge-r"/>
+    <line x1="130" y1="56" x2="130" y2="126" class="ge"/>
+    <line x1="130" y1="126" x2="50" y2="126" class="ge"/>
+    <line x1="50" y1="126" x2="50" y2="56" class="ge"/>
+    <text x="90" y="47" text-anchor="middle" class="vl-r">e</text>
+    <circle cx="50" cy="56" r="13" class="gv-r"/>
+    <circle cx="130" cy="56" r="13" class="gv-r"/>
+    <circle cx="50" cy="126" r="13" class="gv"/>
+    <circle cx="130" cy="126" r="13" class="gv"/>
+    <text x="50" y="56" text-anchor="middle" dominant-baseline="central" class="vl-r">u</text>
+    <text x="130" y="56" text-anchor="middle" dominant-baseline="central" class="vl-r">v</text>
+    <text x="50" y="126" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
+    <text x="130" y="126" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
+    <text x="90" y="160" text-anchor="middle" class="fsmall">P(C₄, k)</text>
+
+    <!-- 等号 -->
+    <text x="188" y="96" text-anchor="middle" class="ftext" style="font-size:20px;font-weight:700">=</text>
+
+    <!-- G - e = P4 -->
+    <text x="295" y="24" text-anchor="middle" class="ftext-b">删边 G − e = P₄</text>
+    <line x1="255" y1="56" x2="335" y2="56" class="ge-d"/>
+    <line x1="335" y1="56" x2="335" y2="126" class="ge-b"/>
+    <line x1="335" y1="126" x2="255" y2="126" class="ge-b"/>
+    <line x1="255" y1="126" x2="255" y2="56" class="ge-b"/>
+    <circle cx="255" cy="56" r="13" class="gv-b"/>
+    <circle cx="335" cy="56" r="13" class="gv-b"/>
+    <circle cx="255" cy="126" r="13" class="gv-b"/>
+    <circle cx="335" cy="126" r="13" class="gv-b"/>
+    <text x="255" y="56" text-anchor="middle" dominant-baseline="central" class="vl-b">u</text>
+    <text x="335" y="56" text-anchor="middle" dominant-baseline="central" class="vl-b">v</text>
+    <text x="255" y="126" text-anchor="middle" dominant-baseline="central" class="vl-b">a</text>
+    <text x="335" y="126" text-anchor="middle" dominant-baseline="central" class="vl-b">b</text>
+    <text x="295" y="160" text-anchor="middle" class="fsmall">k(k − 1)³</text>
+
+    <!-- 减号 -->
+    <text x="398" y="96" text-anchor="middle" class="ftext" style="font-size:20px;font-weight:700">−</text>
+
+    <!-- G / e = K3 -->
+    <text x="505" y="24" text-anchor="middle" class="ftext-b">缩边 G / e = K₃</text>
+    <line x1="505" y1="56" x2="465" y2="126" class="ge-g"/>
+    <line x1="505" y1="56" x2="545" y2="126" class="ge-g"/>
+    <line x1="465" y1="126" x2="545" y2="126" class="ge-g"/>
+    <circle cx="505" cy="56" r="14" class="gv-g"/>
+    <circle cx="465" cy="126" r="13" class="gv-g"/>
+    <circle cx="545" cy="126" r="13" class="gv-g"/>
+    <text x="505" y="56" text-anchor="middle" dominant-baseline="central" class="vl-g">w</text>
+    <text x="465" y="126" text-anchor="middle" dominant-baseline="central" class="vl-g">a</text>
+    <text x="545" y="126" text-anchor="middle" dominant-baseline="central" class="vl-g">b</text>
+    <text x="505" y="160" text-anchor="middle" class="fsmall">k(k − 1)(k − 2)</text>
+  </svg>
+  <figcaption id="b55">图 2：删边缩边递推 $P(G,k)=P(G-e,k)-P(G/e,k)$ 在 $C_4$ 上的几何含义：从虚线断开 $e=uv$ 的全部方案中，减去将 $u,v$ 合并成单点 $w$ 对应的同色方案，恰剩 $C_4$ 的合法着色数。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>树的色多项式及其逆命题刻画</span></div>
+  <p id="b56">证明：$n$ 顶简单图 $G$ 是一棵树，当且仅当其色多项式为 $P(G, k) = k(k-1)^{n-1}$。</p>
+  <p class="sol" id="b57"><b>解</b>　<strong>（必要性）</strong>设 $G$ 是 $n$ 顶树，对 $n$ 归纳。当 $n=1$ 时 $P(K_1, k) = k$ 成立。当 $n \ge 2$ 时，由树的性质，$G$ 必有叶子 $v$（度数为 $1$）及其唯一邻点 $u$。先给 $G-v$ 正常 $k$-着色，有 $P(G-v, k) = k(k-1)^{n-2}$ 种方案；再给 $v$ 选与 $u$ 不同的颜色，有 $k-1$ 种选择，故 $P(G, k) = k(k-1)^{n-1}$。</p>
+  <p class="sol" id="b58"><strong>（充分性）</strong>设 $P(G, k) = k(k-1)^{n-1}$。将其按二项式定理展开，得</p>
+  $$P(G, k) = k^n - (n-1)k^{n-1} + \binom{n-1}{2}k^{n-2} - \cdots + (-1)^{n-1}k.$$
+  <p class="sol" id="b59">由定理 3 知，图 $G$ 的顶点数为 $n$，边数等于 $-a_{n-1}$ 的绝对值即 $m = n-1$。此外，若 $G$ 有 $c$ 个连通分量 $G_1,\dots,G_c$，则各分量独立染色，故 $P(G, k) = \prod_{j=1}^c P(G_j, k)$。每个非空分量的色多项式常数项均为 $0$（能被 $k$ 整除），因此 $P(G, k)$ 必能被 $k^c$ 整除。但展开式的一次项系数 $(-1)^{n-1} \neq 0$，表明 $k^2$ 不整除 $P(G, k)$，故 $c = 1$（$G$ 连通）。连通且边数为 $n-1$ 的 $n$ 顶图必为树。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>无三角形却色数任意高：Mycielski 构造</span></div>
+  <p id="b60">有人猜想“只要图不含三角形（$\omega(G)=2$），其色数至多为 $3$”。请用 Mycielski 构造推翻这一猜想：证明对任意无三角形图 $G$，可构造出一张新的无三角形图 $\mu(G)$，满足 $\chi(\mu(G)) = \chi(G) + 1$。</p>
+  <p class="sol" id="b61"><b>解</b>　设 $G$ 的顶点集为 $\{v_1,\dots,v_n\}$。构造 $\mu(G)$ 如下：保留原图 $G$，引入副本顶点 $u_1,\dots,u_n$ 与一个顶峰顶点 $w$；令 $w$ 连向所有 $u_i$，且对每条原边 $v_i v_j \in E(G)$，添边 $u_i v_j$ 与 $v_i u_j$（副本集合 $U=\{u_1,\dots,u_n\}$ 内部不连边）。</p>
+  <p class="sol" id="b62"><strong>第一步：证明 $\mu(G)$ 无三角形。</strong>因 $U$ 是独立集，含 $w$ 的三角形不存在；又 $U$ 内无边，任何三角形至多含 $1$ 个 $U$ 中顶点。若 $u_i v_j v_k$ 构成三角形，则 $v_j v_k \in E(G)$ 且按构造 $u_i$ 连向 $v_j, v_k$ 意味着 $v_i$ 在 $G$ 中也连向 $v_j, v_k$，从而 $v_i v_j v_k$ 是 $G$ 的三角形，矛盾！</p>
+  <p class="sol" id="b63"><strong>第二步：证明 $\chi(\mu(G)) = \chi(G)+1$。</strong>若 $\chi(G)=r$，可将 $G$ 正常 $r$-着色，令 $c(u_i)=c(v_i)$、$c(w)=r+1$，立刻得 $(r+1)$-着色，故 $\chi(\mu(G)) \le r+1$。反设 $\mu(G)$ 有正常 $r$-着色 $c$，不妨设 $c(w) = r$，则所有 $u_i$ 只能取色 $\{1,\dots,r-1\}$。现在把 $G$ 中原本染成色 $r$ 的每个顶点 $v_i$ 改染为 $c(u_i)$：因原染色 $r$ 的顶点构成独立集，改色顶点之间无边；而对原染色 $r$ 的 $v_i$ 与其任意邻点 $v_j$（原色非 $r$），由于 $u_i v_j \in E(\mu(G))$，必有 $c(u_i) \neq c(v_j)$！于是得到 $G$ 的一个正常 $(r-1)$-着色，与 $\chi(G)=r$ 矛盾！</p>
+  <p class="sol" id="b64">从 $C_5$（$\omega=2, \chi=3$）出发作一次 Mycielski 构造，即得 11 顶的 Grötzsch 图，它不含三角形却有 $\chi = 4$；反复迭代可得色数任意大的无三角形图。</p>
+</div>
+
+<div class="think">
+  <div class="tq">如果允许图出现自环或重边，Brooks 定理和色多项式递推还成立吗？</div>
+  <div class="ta"><b>引导</b>　只要图有自环，任何顶点不能与自己同色，故不存在正常着色（$P(G,k) \equiv 0$）。若无自环但允许重边，着色约束只看“是否相邻”，删去多余重边不改变色数与色多项式；但最大度 $\Delta$ 会因重边虚高，此时 $\chi(G) \le \Delta(G)$ 甚至对奇圈也变得平凡成立，真正有意义的仍是对应的底层简单图。</div>
+</div>
+
+<div class="think">
+  <div class="tq">两张不同构的图，可能拥有完全相同的色多项式吗？</div>
+  <div class="ta"><b>引导</b>　完全可能！由例 1 可知，任意两棵 $n$ 顶树（例如 4 顶路 $P_4$ 与 4 顶星图 $K_{1,3}$）尽管不同构，色多项式却都是 $k(k-1)^{n-1}$。这类色多项式相同的图称为“色等价图”，表明色多项式虽然记录了顶点数、边数、连通块数乃至围长信息，却不能唯一决定图的结构。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · BFS 逆序贪心着色骨架，辅助理解）</summary>
+  <p id="b65">以下代码直接对应定理 1 的证明过程：若存在度数小于 $\Delta$ 的顶点则取其为根做 BFS，按发现顺序的逆序依次贪心取最小可用色（约 25 行，略去输入输出）。</p>
+  <div class="codebox">
+    <div class="code-h"><span>BFS 逆序贪心着色 · 对应定理 1</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">vector</span>&lt;<span class="ty">int</span>&gt; <span class="fn">greedy_color_bfs</span>(<span class="kw">const</span> <span class="kw">vector</span>&lt;<span class="kw">vector</span>&lt;<span class="ty">int</span>&gt;&gt;&amp; g) {
+    <span class="ty">int</span> n = g.size(), root = <span class="nu">0</span>;
+    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">1</span>; i &lt; n; ++i)
+        <span class="kw">if</span> (g[i].size() &lt; g[root].size()) root = i; <span class="cm">// 选最小度顶点压轴</span>
+    <span class="kw">vector</span>&lt;<span class="ty">int</span>&gt; ord, vis(n, <span class="nu">0</span>), col(n, <span class="nu">0</span>);
+    queue&lt;<span class="ty">int</span>&gt; q;
+    <span class="kw">for</span> (<span class="ty">int</span> s = <span class="nu">0</span>; s &lt; n; ++s) {                  <span class="cm">// 兼容非连通图</span>
+        <span class="ty">int</span> st = (s == <span class="nu">0</span> ? root : s);
+        <span class="kw">if</span> (vis[st]) <span class="kw">continue</span>;
+        vis[st] = <span class="nu">1</span>; q.push(st);
+        <span class="kw">while</span> (!q.empty()) {
+            <span class="ty">int</span> u = q.front(); q.pop(); ord.push_back(u);
+            <span class="kw">for</span> (<span class="ty">int</span> v : g[u]) <span class="kw">if</span> (!vis[v]) { vis[v] = <span class="nu">1</span>; q.push(v); }
+        }
+    }
+    <span class="kw">for</span> (<span class="ty">int</span> i = n - <span class="nu">1</span>; i &gt;= <span class="nu">0</span>; --i) {             <span class="cm">// 按 BFS 逆序着色</span>
+        <span class="ty">int</span> u = ord[i];
+        <span class="kw">vector</span>&lt;<span class="ty">char</span>&gt; used(g[u].size() + <span class="nu">2</span>, <span class="nu">0</span>);
+        <span class="kw">for</span> (<span class="ty">int</span> v : g[u]) <span class="kw">if</span> (col[v] &amp;&amp; col[v] &lt; (<span class="ty">int</span>)used.size()) used[col[v]] = <span class="nu">1</span>;
+        <span class="ty">int</span> c = <span class="nu">1</span>; <span class="kw">while</span> (used[c]) ++c;
+        col[u] = c;
+    }
+    <span class="kw">return</span> col;
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 边着色、列表着色与零点分布</summary>
+  <p id="b66">把着色对象从顶点换成边（要求共顶点的两条边异色），所得最小颜色数称为<strong>边色数</strong> $\chi'(G)$。与顶点着色不同，简单图的边色数被压在极窄的区间内——<strong>Vizing 定理</strong>（1964）表明，对任意简单图总有 $\chi'(G) \in \{\Delta(G), \Delta(G)+1\}$，且二分图必取下界 $\chi'(G)=\Delta(G)$（König 边着色定理）。</p>
+  <p id="b67">另一个现代推广是<strong>列表着色</strong>：每个顶点 $v$ 拥有各自指定的候选色表 $L(v)$，要求为每点从 $L(v)$ 中选色且相邻异色。即便所有表长相同，所需最小表长（选择数 $\operatorname{ch}(G)$）也可能严格大于 $\chi(G)$，例如 $K_{3,3}$ 的色数为 $2$，却存在表长为 $2$ 而无法列表着色的分配。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b68">
+  <div class="q">用删边缩边递推分别求 5 顶圈 $C_5$ 与“带一条对角弦的 4 顶圈”$K_4 - e$ 的色多项式，并用 $k=1,2,3$ 及 $k^{n-1}$ 项系数验证结果。</div>
+  <div class="idea"><b>思路</b>　对 $C_5$ 删缩一条边得 $P_5$ 与 $C_4$，直接复用正文已算出的 $P(C_4,k)$；对 $K_4-e$ 既可对弦删缩，也可直接按加边公式 $P(K_4-e,k)=P(K_4,k)+P(K_3,k)$ 一步得出。</div>
+  <div class="ans"><b>答案</b>　对 $C_5$ 删缩一条边得 $P(C_5, k) = P(P_5, k) - P(C_4, k)$，代入即得 $k(k-1)^4 - k(k-1)(k^2-3k+3)$，化简为 $k(k-1)(k-2)(k^2-2k+2)$，展开得 $k^5-5k^4+10k^3-10k^2+4k$。验算：$k=1,2$ 时均为 $0$（奇圈不可 2-着色），$k=3$ 时为 $3\cdot 2\cdot 1\cdot 5 = 30$，$k^4$ 系数 $-5$ 对应 $5$ 条边。对 $K_4-e$：加缺失边得 $K_4$，缩缺失边得 $K_3$，故 $P(K_4-e, k) = P(K_4, k) + P(K_3, k)$，即 $k(k-1)(k-2)^2 = k^4-5k^3+8k^2-4k$。验算：$k=1,2$ 为 $0$，$k=3$ 为 $6$，$k^3$ 系数 $-5$ 对应 $5$ 条边。</div>
+</li>
+<li id="b69">
+  <div class="q">若简单图 $G$ 满足 $\chi(G)=k$，但删去任意顶点或任意边后色数都严格小于 $k$，则称 $G$ 为<strong>$k$-色临界图</strong>。证明：任何 $k$-色临界图的最小度满足 $\delta(G) \ge k-1$，并由此推出：对任意图 $G$，若 $G$ 的每个非空子图都有度数不超过 $d$ 的顶点，则 $\chi(G) \le d+1$。</div>
+  <div class="idea"><b>思路</b>　反证法：若存在顶点 $v$ 满足 $d(v) \le k-2$，利用临界性先给 $G-v$ 做 $(k-1)$-着色，再检查 $v$ 是否有空余颜色。第二问取 $G$ 的极小 $k$-色子图（必为 $k$-色临界图）即可。</div>
+  <div class="ans"><b>答案</b>　设 $G$ 是 $k$-色临界图。反设存在顶点 $v$ 满足 $d(v) \le k-2$。由临界性，$G-v$ 存在正常 $(k-1)$-着色；此时 $v$ 的所有邻点至多占用 $d(v) \le k-2$ 种颜色，必有至少 $1$ 种颜色可分给 $v$，从而得出 $G$ 的正常 $(k-1)$-着色，与 $\chi(G)=k$ 矛盾！故 $\delta(G) \ge k-1$。对第二问，令 $k=\chi(G)$，在 $G$ 的所有色数为 $k$ 的子图中取顶点数与边数之和最小者 $H$，则 $H$ 必为 $k$-色临界图，于是 $k-1 \le \delta(H) \le d$，即 $\chi(G)=k \le d+1$。</div>
+</li>
+<li id="b70">
+  <div class="q">设简单图 $G$ 的边集可以分解为两个生成子图的并 $E(G) = E(H_1) \cup E(H_2)$。证明：$\chi(G) \le \chi(H_1)\,\chi(H_2)$。进一步，若 $G$ 可以表示为 $t$ 个二分图的并，则 $\chi(G) \le 2^t$。</div>
+  <div class="idea"><b>思路</b>　用积颜色（有序二元组）构造法：分别对 $H_1$ 与 $H_2$ 正常着色，给每个顶点赋予二元组颜色 $(c_1(v), c_2(v))$。</div>
+  <div class="ans"><b>答案</b>　设 $c_1: V \to \{1,\dots,k_1\}$ 与 $c_2: V \to \{1,\dots,k_2\}$ 分别是 $H_1, H_2$ 的最优正常着色，其中 $k_1=\chi(H_1), k_2=\chi(H_2)$。定义 $c(v) = (c_1(v), c_2(v))$，颜色对总数恰为 $k_1 k_2$。对 $G$ 的任意边 $uv \in E(G)$，要么 $uv \in E(H_1)$（从而 $c_1(u) \neq c_1(v)$），要么 $uv \in E(H_2)$（从而 $c_2(u) \neq c_2(v)$），两种情形均有 $c(u) \neq c(v)$。故 $c$ 是 $G$ 的正常着色，$\chi(G) \le k_1 k_2$。对 $t$ 个二分图（每个 $\chi \le 2$）反复应用此不等式即得 $\chi(G) \le 2^t$。</div>
+</li>
+<li id="b71">
+  <div class="q">证明：若图 $G$ 的所有奇圈两两都至少有一个公共顶点，则 $\chi(G) \le 5$；更进一步，若存在某个顶点 $v$ 落在 $G$ 的所有奇圈上，则 $\chi(G) \le 3$。</div>
+  <div class="idea"><b>思路</b>　先证第二问：删去 $v$ 后图无奇圈（即为二分图）。第一问中，任取一个最短奇圈或任意奇圈 $C$，考察 $G - V(C)$ 是否还有奇圈——没有！因此只剩 $C$ 本身（3 色）加 $G-V(C)$（2 色）。</div>
+  <div class="ans"><b>答案</b>　第二问：若 $v$ 落在所有奇圈上，则 $G-v$ 不含奇圈，由 §1.2 知 $G-v$ 是二分图，可用颜色 $\{1,2\}$ 正常着色，再令 $c(v)=3$，即得 $\chi(G) \le 3$。第一问：若 $G$ 无奇圈，则 $\chi(G) \le 2$。否则取 $G$ 的一个<strong>最短奇圈</strong> $C$，它必无弦（若存在弦则把 $C$ 剖成一奇一偶两个更小圈，导出更短奇圈，矛盾！）。因此导出子图 $G[V(C)] = C$ 恰为奇圈，可用颜色 $\{3,4,5\}$ 正常着色；又因为每个奇圈都与 $C$ 有公共顶点，删去 $V(C)$ 后所得子图 $G - V(C)$ 不含奇圈，为二分图，可用颜色 $\{1,2\}$ 正常着色。合并两套互不相交的颜色即证 $\chi(G) \le 5$。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b72"><strong>贪心与排序</strong>：任意顺序给出 $\chi(G) \le \Delta+1$；非正则连通图用最小度点作根的 BFS 逆序即可压至 $\chi(G) \le \Delta$。</li>
+    <li id="b73"><strong>Brooks 定理</strong>：连通简单图除 $K_n$ 与奇圈外均满足 $\chi(G) \le \Delta$，核心构造是 2-连通图中的樱桃三元组 $(x,y,z)$ 让压轴点 $x$ 的两邻点同色。</li>
+    <li id="b74"><strong>色多项式</strong>：删边缩边递推 $P(G,k)=P(G-e,k)-P(G/e,k)$ 推出 $P(G,k)$ 是 $n$ 次首一、系数交替、$k^{n-1}$ 项系数为 $-m$ 的多项式。</li>
+    <li id="b75"><strong>下节衔接</strong>：一般图色数可随 $\Delta$ 任意增大，但若图能无交叉地画在平面上（§8.2），即使最大度任意大，色数也被拓扑锁死在常数 5（乃至 4）以内。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

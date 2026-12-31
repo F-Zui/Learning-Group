@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.4 2-SAT 的图论判定理论 · 图论</title>
+<meta name="description" content="把二元布尔可满足性问题转化为反对称蕴含图，借助强连通分量与凝聚 DAG 的逆拓扑序证明 2-SAT 充要条件、赋值构造与强迫文字定理。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="5.4">
+<main class="content">
+
+<header class="sec-head">
+  <h1>2-SAT 的图论判定理论</h1>
+  <p class="lede" id="b0">布尔逻辑的二元析取子句恰好就是图上的“蕴含箭头”。利用蕴含图的镜像反对称性，把逻辑可满足性瞬间化归为强连通分量判定与逆拓扑序构造。</p>
+  <div class="meta">
+    <span>第 5 章 · 深度优先搜索、连通性与 2-SAT</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="5-1.html">§5.1 有向无环图（DAG）与拓扑排序</a> · <a href="5-2.html">§5.2 强连通分量（SCC）与缩点</a></span>
+    <span>关键词：<b>2-SAT</b> · <b>反对称蕴含图</b> · <b>强连通分量</b> · <b>逆拓扑序赋值</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>从逻辑子句到有向图：为什么 2-SAT 落在多项式世界</h2>
+
+<p id="b1">给定 $n$ 个布尔变量 $x_1, x_2, \dots, x_n \in \{\mathrm{T},\mathrm{F}\}$ 以及若干条逻辑约束，要求为每个变量指定真或假，使全部约束同时成立——这就是著名的<strong>布尔可满足性问题（SAT）</strong>。当每条约束是 $3$ 个文字的析取（3-SAT）时，它成为计算机科学中第一个 NP 完全问题，至今未见多项式时间解法；然而，只要把每条子句的文字数从 $3$ 降到 $2$（即 <strong>2-SAT</strong>），问题竟然能在线性时间 $O(n+m)$ 内彻底解决。</p>
+
+<p id="b2">这道“3 与 2 之间的断崖”背后究竟藏着什么图论结构？奥秘在于一条极其简单的逻辑恒等式：二元析取 $a \lor b$ 等价于一对对称的蕴含关系</p>
+$$a \lor b \;\Longleftrightarrow\; (\neg a \to b) \land (\neg b \to a).$$
+<p id="b3">反观三元子句 $a \lor b \lor c \iff (\neg a \land \neg b) \to c$，前提需要<strong>两个</strong>文字同时成立，无法表示成普通图中的单点指向单点的有向边；而二元子句的蕴含关系是一对一的，可以直接画成一张有向图！整张图不仅把逻辑推理变成路径可达，还自带一种精美的<strong>镜像反对称性</strong>。</p>
+
+<h2 id="s2"><span class="num">二</span>反对称蕴含图与 2-SAT 判定构造定理</h2>
+
+<div class="def">
+  <span class="tag">定义（2-CNF 公式与蕴含图）</span>
+  <p id="b4">设布尔变量为 $x_1,\dots,x_n$，称每个 $x_i$ 与其否定 $\neg x_i$ 为<strong>文字</strong>（literal），并约定双否定消去 $\neg(\neg x_i)=x_i$。形如</p>
+  $$\Phi = \bigwedge_{k=1}^{m} (a_k \lor b_k)$$
+  <p id="b5">的合取范式称为 <strong>2-CNF 公式</strong>（$a_k, b_k$ 均为文字）。构造 $\Phi$ 的<strong>蕴含图</strong>（implication graph）$G_\Phi=(V,E)$：</p>
+  <ul>
+    <li id="b6">顶点集 $V=\{x_1,\neg x_1,\dots,x_n,\neg x_n\}$，共 $2n$ 个顶点；</li>
+    <li id="b7">边集 $E$：对每个子句 $(a\lor b)$，添加两条有向边 $\neg a \to b$ 与 $\neg b \to a$。</li>
+  </ul>
+</div>
+
+<p id="b8">观察边集的定义，立刻浮现出蕴含图最核心的代数对称性——<strong>反对称性（skew-symmetry / 逆否对称）</strong>：</p>
+$$(u,v)\in E \;\Longleftrightarrow\; (\neg v, \neg u)\in E.$$
+<p id="b9">这一条对称性会沿着路径与连通分量一路传递下去：</p>
+<ol>
+  <li id="b10"><strong>路径对偶：</strong>若 $G_\Phi$ 中存在有向路径 $u = w_0 \to w_1 \to \dots \to w_t = v$，则将每个节点取反并倒转箭头，立得另一条合法路径 $\neg v = \neg w_t \to \dots \to \neg w_1 \to \neg w_0 = \neg u$。记作 $u \leadsto v \iff \neg v \leadsto \neg u$。</li>
+  <li id="b11"><strong>SCC 对偶：</strong>设 $C$ 是 $G_\Phi$ 的一个强连通分量，令 $\overline{C}=\{\neg u : u\in C\}$，则 $\overline{C}$ 同样是一个强连通分量；且凝聚 DAG 中存在缩点边 $C_1 \to C_2$ 当且仅当存在缩点边 $\overline{C_2} \to \overline{C_1}$。</li>
+</ol>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「2-SAT 充要与构造定理」之前</b><span class="dsub">真值传播 → 矛盾闭环 → 拓扑择真</span></div>
+  <div class="derive-q"><b>问题</b>　一个赋值 $v:V\to\{\mathrm{T},\mathrm{F}\}$ 满足 $\Phi$，在蕴含图 $G_\Phi$ 上意味着什么？怎样判断 $G_\Phi$ 有解并一步构造出合法赋值？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">把“满足所有子句”翻译成图上的边条件</div>
+    <p id="b12">子句 $a\lor b$ 被满足，等价于“若 $a$ 为假则 $b$ 必为真”且“若 $b$ 为假则 $a$ 必为真”。在蕴含图里，这正是要求：对每条有向边 $u\to w$，不能出现 $v(u)=\mathrm{T}$ 而 $v(w)=\mathrm{F}$。换句话说，<strong>真值沿着有向边只许“真传真”，绝不许出现“真 $\to$ 假”的边</strong>。</p>
+    <div class="dcheck"><b>观察</b>　由“真沿边传播”，同一强连通分量内的所有文字可以互相到达，因此在任何合法赋值中，同一 SCC 内的全部文字必须取<strong>完全相同的真假值</strong>。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">立刻读出无解的必要条件，再追问它是否充分</div>
+    <p id="b13">若某个变量 $x_i$ 与其否定 $\neg x_i$ 落入同一 SCC，则它们必须同真同假，这与 $v(\neg x_i)=\neg v(x_i)$ 矛盾，故 $\Phi$ 必无解。反过来，如果对每个 $i$ 都有 $\mathrm{SCC}(x_i) \ne \mathrm{SCC}(\neg x_i)$，把每个 SCC 缩成一点后得到凝聚 DAG $\mathcal{D}$，我们该给哪个 SCC 赋真、哪个赋假，才能绝不触发“真 $\to$ 假”？</p>
+    <div class="dcheck"><b>为什么</b>　DAG 上的有向边总是从拓扑序<strong>靠前</strong>指向拓扑序<strong>靠后</strong>。如果我们总是偏向把“靠后”的 SCC 赋为真、把“靠前”的赋为假，那么箭头自然指向真，直觉上就能避免真指向假！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检验“拓扑序靠后者取真”会不会出现意外</div>
+    <p id="b14">对凝聚 DAG $\mathcal{D}$ 任取一个拓扑序 $\mathrm{topo}(\cdot)$（每条缩点边 $C_1 \to C_2$ 满足 $\mathrm{topo}(C_1)\lt \mathrm{topo}(C_2)$），令每个变量取 $x_i$ 与 $\neg x_i$ 中 $\mathrm{topo}$ 值更大者为真。假设居然有一条边 $u\to w$ 违反了规则（$u$ 真而 $w$ 假），那么必有 $\mathrm{topo}(C_{\neg u})\lt \mathrm{topo}(C_u)$ 且 $\mathrm{topo}(C_u)\le \mathrm{topo}(C_w) \lt \mathrm{topo}(C_{\neg w})$；然而别忘了<strong>反对称边</strong> $\neg w \to \neg u$ 迫使 $\mathrm{topo}(C_{\neg w}) \le \mathrm{topo}(C_{\neg u})$——首尾拼成一条严格不等式环路，瞬间引出矛盾！</p>
+    <div class="dcheck"><b>验证</b>　令人惊叹的是，这个证明不需要精心构造对称拓扑序——凝聚 DAG 的<strong>任意一个</strong>拓扑序都能保证零冲突。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>蕴含图反对称性加上凝聚 DAG 拓扑序，同时给出了 2-SAT 可满足性的充要判据与线性时间赋值构造。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 5.3（Aspvall–Plass–Tarjan：2-SAT 判定与逆拓扑序构造定理）</span>
+  <p id="b15">设 $G_\Phi$ 是 2-CNF 公式 $\Phi$ 的蕴含图，将其强连通分量缩点得到凝聚 DAG $\mathcal{D}$，并记 $C(u)$ 为文字 $u$ 所在的强连通分量。则：</p>
+  <ol>
+    <li id="b16"><strong>可满足性充要条件：</strong>$\Phi$ 可满足，当且仅当对每个变量 $x_i$（$1\le i\le n$）均有 $C(x_i) \ne C(\neg x_i)$；</li>
+    <li id="b17"><strong>逆拓扑序构造：</strong>当上述条件成立时，任取 $\mathcal{D}$ 的一个拓扑序 $\mathrm{topo}: V(\mathcal{D})\to\{1,\dots,K\}$（满足缩点边 $C_1\to C_2 \Rightarrow \mathrm{topo}(C_1)\lt\mathrm{topo}(C_2)$），定义赋值</li>
+  </ol>
+  $$v(x_i)=\begin{cases}\mathrm{T}, &amp; \mathrm{topo}(C(x_i)) \gt \mathrm{topo}(C(\neg x_i)),\\ \mathrm{F}, &amp; \mathrm{topo}(C(x_i)) \lt \mathrm{topo}(C(\neg x_i)),\end{cases}$$
+  <p id="b18">则 $v$ 必为 $\Phi$ 的一个合法满足赋值。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b19"><strong>必要性（$\Rightarrow$）：</strong>设 $v$ 是满足 $\Phi$ 的合法赋值。对 $G_\Phi$ 中任意边 $u\to w$，其对应子句 $(\neg u \lor w)$ 为真，故若 $v(u)=\mathrm{T}$ 则必有 $v(w)=\mathrm{T}$。沿有向路径归纳可知：若 $u\leadsto w$ 且 $v(u)=\mathrm{T}$，则 $v(w)=\mathrm{T}$。若存在某变量 $x_i$ 使得 $C(x_i)=C(\neg x_i)$，则既有 $x_i\leadsto \neg x_i$ 又有 $\neg x_i\leadsto x_i$。无论 $v(x_i)$ 取 $\mathrm{T}$ 还是 $\mathrm{F}$，其中必有一个文字取 $\mathrm{T}$，顺路径即推出其否定也取 $\mathrm{T}$，矛盾！故必然对一切 $i$ 有 $C(x_i)\ne C(\neg x_i)$。</p>
+  <p id="b20"><strong>充分性与构造正确性（$\Leftarrow$）：</strong>假设对一切 $i$ 有 $C(x_i)\ne C(\neg x_i)$。由于 $\mathrm{topo}$ 是双射，对每个文字 $u$ 均有 $\mathrm{topo}(C(u))\ne \mathrm{topo}(C(\neg u))$，从而按规则定义的 $v$ 满足一致性 $v(\neg u)=\neg v(u)$，即 $v(u)=\mathrm{T} \iff \mathrm{topo}(C(\neg u))\lt \mathrm{topo}(C(u))$。</p>
+  <p id="b21">下面反证 $v$ 满足所有子句。若某子句 $(a\lor b)$ 未被满足，则 $v(a)=v(b)=\mathrm{F}$，从而对边 $\neg a \to b$ 有 $v(\neg a)=\mathrm{T}$ 且 $v(b)=\mathrm{F}$。一般地，记这条违规边为 $u\to w$（其中 $u=\neg a, w=b$），满足 $v(u)=\mathrm{T}$ 与 $v(w)=\mathrm{F}$。一方面，由 $v$ 的定义得：</p>
+  $$\mathrm{topo}(C(\neg u)) \lt \mathrm{topo}(C(u)), \qquad \mathrm{topo}(C(w)) \lt \mathrm{topo}(C(\neg w)).$$
+  <p id="b22">另一方面，因 $(u,w)\in E$，在凝聚 DAG 中要么 $C(u)=C(w)$，要么存在边 $C(u)\to C(w)$，两种情形下均有 $\mathrm{topo}(C(u))\le \mathrm{topo}(C(w))$。再由蕴含图的反对称性，必有 $(\neg w, \neg u)\in E$，同理可得 $\mathrm{topo}(C(\neg w))\le \mathrm{topo}(C(\neg u))$。将四条不等式首尾相接：</p>
+  $$\mathrm{topo}(C(\neg u)) \lt \mathrm{topo}(C(u)) \le \mathrm{topo}(C(w)) \lt \mathrm{topo}(C(\neg w)) \le \mathrm{topo}(C(\neg u)),$$
+  <p id="b23">推出 $\mathrm{topo}(C(\neg u)) \lt \mathrm{topo}(C(\neg u))$，矛盾！因此不存在从 $\mathrm{T}$ 指向 $\mathrm{F}$ 的边，所有子句皆被 $v$ 满足。<span class="qed">∎</span></p>
+</div>
+
+<div class="insight">
+  <span class="tag">读法</span>
+  <p id="b24">回想 <a href="5-2.html">§5.2</a> 中 Tarjan 算法弹出强连通分量的顺序：最深层的出度死胡同（拓扑序最靠后）最先被编号为 $1$，越靠上游的 SCC 编号越大。因此 Tarjan 算法给出的 SCC 编号天然就是<strong>逆拓扑序</strong>——写程序时只需判断 <code>scc[x] &lt; scc[!x]</code>，无需再额外跑一次拓扑排序！</p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 3 变量 5 子句公式上完整运行 SCC 判定与逆拓扑序赋值</b><span class="cover">覆盖：定理 5.3</span></div>
+  <div class="apply-q"><b>问题</b>　考察由五条子句 $(x_1\lor x_2)$、$(\neg x_1\lor x_3)$、$(\neg x_2\lor\neg x_3)$、$(x_1\lor\neg x_3)$、$(\neg x_2\lor x_1)$ 合取而成的 2-CNF 公式 $\Phi$。画出蕴含图 $G_\Phi$，求所有 SCC 与凝聚 DAG，并用逆拓扑序给出满足赋值。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>将每条析取子句翻译为成对的逆否有向边</div>
+    <p id="b25">5 个子句依次贡献 10 条有向边：（1）$\neg x_1\to x_2,\ \neg x_2\to x_1$；（2）$x_1\to x_3,\ \neg x_3\to\neg x_1$；（3）$x_2\to\neg x_3,\ x_3\to\neg x_2$；（4）$\neg x_1\to\neg x_3,\ x_3\to x_1$；（5）$x_2\to x_1,\ \neg x_1\to\neg x_2$。</p>
+    <div class="as-why"><b>为什么</b>　每条子句必须同时加 $\neg a\to b$ 与 $\neg b\to a$ 两条边，缺一即破坏反对称性，导致定理 5.3 失效。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>寻找全部强连通分量并核对互斥条件</div>
+    <p id="b26">观察有向环：一方面 $\neg x_1\to x_2\to\neg x_3\to\neg x_1$ 形成三元环，组成 $C_1=\{\neg x_1, x_2, \neg x_3\}$；镜像地，$x_1\to x_3\to\neg x_2\to x_1$ 形成三元环，组成 $C_2=\{x_1, \neg x_2, x_3\}$。检查跨块边：子句（5）给出 $x_2\to x_1$ 与 $\neg x_1\to\neg x_2$，皆从 $C_1$ 指向 $C_2$；而 $C_2$ 没有任何出边指向 $C_1$。故全图恰有 $2$ 个 SCC：$C_1$ 与 $C_2$，且每个变量 $x_i$ 与 $\neg x_i$ 均分处不同分量，故 $\Phi$ 可满足。</p>
+    <div class="as-why"><b>为什么</b>　同时可验证对称性：$C_2=\overline{C_1}$，这正是反对称图上 SCC 成对出现的直接体现。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>按拓扑序赋值并逐句回代检验</div>
+    <p id="b27">凝聚 DAG 仅有一条缩点边 $C_1\to C_2$，唯一拓扑序为 $\mathrm{topo}(C_1)=1 \lt \mathrm{topo}(C_2)=2$。按定理 5.3 取拓扑序靠后的 $C_2$ 为真、$C_1$ 为假，得 $x_1=\mathrm{T},\ x_2=\mathrm{F},\ x_3=\mathrm{T}$。逐句检验：五条子句依次化为 $\mathrm{T}\lor\mathrm{F}$、$\mathrm{F}\lor\mathrm{T}$、$\mathrm{T}\lor\mathrm{F}$、$\mathrm{T}\lor\mathrm{F}$、$\mathrm{T}\lor\mathrm{T}$，全部为 $\mathrm{T}$。若误选靠前的 $C_1$ 为真，则 $x_1=\mathrm{F},x_2=\mathrm{T}$，第 5 句 $(\neg x_2\lor x_1)$ 立刻为假。</p>
+    <div class="as-why"><b>为什么</b>　拓扑序靠前的分量存在出边指向靠后的分量；只有让“下游”取真，才不会沿边从真撞到假。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　只要决策问题中每个对象仅有“二选一”状态，且约束总能写成“若 A 发生则 B 必须发生”或“A 与 B 不能同时选”，都可以立即建模为 2-SAT 蕴含图。
+    <div class="tags"><span>二元选择建模</span><span>镜像 SCC 对</span><span>下游取真</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 220" role="img" aria-label="2-SAT 反对称蕴含图与凝聚 DAG 拓扑赋值图">
+    <!-- 左半：蕴含图 -->
+    <text x="195" y="20" text-anchor="middle" class="ftext-b">反对称蕴含图 G_Φ</text>
+    <!-- C1 区域 -->
+    <rect x="20" y="34" width="150" height="168" rx="14" class="fill-a"/>
+    <text x="95" y="52" text-anchor="middle" class="flab">SCC C₁（取假 F）</text>
+    <!-- C2 区域 -->
+    <rect x="220" y="34" width="150" height="168" rx="14" class="fill-g"/>
+    <text x="295" y="52" text-anchor="middle" class="vl-g">SCC C₂（取真 T）</text>
+
+    <!-- C1 内边：¬x1 -> x2 -> ¬x3 -> ¬x1 -->
+    <line x1="65" y1="92" x2="120" y2="112" class="ge-a"/>
+    <polygon points="124,114 115,115 118,107" class="arr-a"/>
+    <line x1="125" y1="130" x2="72" y2="162" class="ge-a"/>
+    <polygon points="68,165 77,164 73,157" class="arr-a"/>
+    <line x1="55" y1="156" x2="55" y2="106" class="ge-a"/>
+    <polygon points="55,101 51,110 59,110" class="arr-a"/>
+
+    <!-- C2 内边：x1 -> x3 -> ¬x2 -> x1 -->
+    <line x1="335" y1="104" x2="335" y2="154" class="ge-g"/>
+    <polygon points="335,159 331,150 339,150" class="arr-g"/>
+    <line x1="322" y1="164" x2="270" y2="132" class="ge-g"/>
+    <polygon points="266,129 271,137 275,130" class="arr-g"/>
+    <line x1="268" y1="112" x2="318" y2="92" class="ge-g"/>
+    <polygon points="323,90 314,90 317,97" class="arr-g"/>
+
+    <!-- 跨块边 C1 -> C2：x2 -> x1 与 ¬x1 -> ¬x2 -->
+    <path d="M 154 115 C 200 76, 265 68, 317 82" class="ge-b"/>
+    <polygon points="322,84 313,85 315,77" class="arr-b"/>
+    <path d="M 72 86 C 145 72, 195 96, 236 113" class="ge-b"/>
+    <polygon points="241,115 232,116 235,108" class="arr-b"/>
+
+    <!-- C1 节点 -->
+    <circle cx="55" cy="86" r="15" class="gv-a"/>
+    <circle cx="138" cy="120" r="15" class="gv-a"/>
+    <circle cx="55" cy="172" r="15" class="gv-a"/>
+    <text x="55" y="86" text-anchor="middle" dominant-baseline="central" class="vl">¬x₁</text>
+    <text x="138" y="120" text-anchor="middle" dominant-baseline="central" class="vl">x₂</text>
+    <text x="55" y="172" text-anchor="middle" dominant-baseline="central" class="vl">¬x₃</text>
+
+    <!-- C2 节点 -->
+    <circle cx="335" cy="86" r="15" class="gv-g"/>
+    <circle cx="254" cy="120" r="15" class="gv-g"/>
+    <circle cx="335" cy="172" r="15" class="gv-g"/>
+    <text x="335" y="86" text-anchor="middle" dominant-baseline="central" class="vl-g">x₁</text>
+    <text x="254" y="120" text-anchor="middle" dominant-baseline="central" class="vl-g">¬x₂</text>
+    <text x="335" y="172" text-anchor="middle" dominant-baseline="central" class="vl-g">x₃</text>
+
+    <!-- 右半：凝聚 DAG -->
+    <text x="495" y="20" text-anchor="middle" class="ftext-b">凝聚 DAG 与拓扑序</text>
+    <rect x="425" y="56" width="140" height="44" rx="8" class="fnode-a"/>
+    <text x="495" y="74" text-anchor="middle" class="ftext">C₁ = {¬x₁, x₂, ¬x₃}</text>
+    <text x="495" y="91" text-anchor="middle" class="fsmall">topo = 1 → 赋 F</text>
+
+    <line x1="495" y1="100" x2="495" y2="136" class="ge-b"/>
+    <polygon points="495,142 491,133 499,133" class="arr-b"/>
+    <text x="536" y="124" class="gdim">缩点边 F→T</text>
+
+    <rect x="425" y="142" width="140" height="44" rx="8" class="fnode-g"/>
+    <text x="495" y="160" text-anchor="middle" class="ftext">C₂ = {x₁, ¬x₂, x₃}</text>
+    <text x="495" y="177" text-anchor="middle" class="fsmall">topo = 2 → 赋 T</text>
+  </svg>
+  <figcaption id="b28">图 1：左图展示例题应用中的反对称蕴含图，两个三元环 $C_1$ 与 $C_2$ 互为镜像，蓝色跨块边全从 $C_1$ 指向 $C_2$；右图为缩点后的凝聚 DAG，沿逆拓扑序取 $C_2$ 为真，所有跨块边皆为 $\mathrm{F}\to\mathrm{T}$。</figcaption>
+</figure>
+
+<h2 id="s3"><span class="num">三</span>强迫文字定理与常见约束的 2-CNF 归约</h2>
+
+<p id="b29">定理 5.3 回答了“有没有解”与“怎样给出一组解”，但在实际推理中我们还常追问两个更细的问题：其一，哪些变量的取值是<strong>唯一锁死</strong>的，哪些变量既可以取真也可以取假？其二，当逻辑约束不是直接写成 $a\lor b$（例如单文字强制、等价、异或或“$k$ 个变量至多选一个”）时，如何无损翻译成 2-CNF 而不引发边数爆炸？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「强迫文字定理」之前</b><span class="dsub">单向可达 → 尝试取反 → 对称归谬</span></div>
+  <div class="derive-q"><b>问题</b>　设 $\Phi$ 是可满足的 2-CNF 公式，文字 $a$ 满足什么图论条件，才能保证它在 $\Phi$ 的<strong>每一个</strong>合法赋值中都必须取真？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">从“强制为真”的特殊子句 $(a\lor a)$ 找灵感</div>
+    <p id="b30">如果想在 2-CNF 中强制文字 $a$ 为真，只需加入子句 $(a\lor a)$，它在蕴含图中对应的边恰好是 $\neg a \to a$。一旦存在路径 $\neg a \leadsto a$，则若 $a$ 敢取假，$\neg a$ 就为真，沿路径立刻把真值推回 $a$，自相矛盾。因此 $\neg a \leadsto a$ 显然是“$a$ 在一切解中恒为真”的充分条件。</p>
+    <div class="dcheck"><b>观察</b>　反过来，若图中并无 $\neg a \leadsto a$，能否强行把 $a$ 设成假（即向公式补加约束 $\neg a\lor\neg a$，加边 $a\to\neg a$），同时不破坏可满足性？</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">检验加边 $a\to\neg a$ 后会不会新造出矛盾 SCC</div>
+    <p id="b31">记原图加入单边 $a\to\neg a$ 后为 $G'$。假设 $G'$ 变得无解，由定理 5.3，存在某变量 $x$ 使得 $G'$ 中同时有路径 $x\leadsto\neg x$ 与 $\neg x\leadsto x$。因为原图 $G_\Phi$ 有解，这两条路径至少有一条用到了新边 $a\to\neg a$。</p>
+    <div class="dcheck"><b>为什么</b>　无论是一条路径还是两条路径用到了新边 $a\to\neg a$，只要拆开经过 $a\to\neg a$ 前后的原图子路径并套用一次反对称性，就会在原图 $G_\Phi$ 中拼出一条 $\neg a \leadsto a$ 的路径！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>在可满足的 2-CNF 中，文字 $a$ 被逻辑强迫为真，<strong>精确等价于</strong>蕴含图中存在有向路径 $\neg a \leadsto a$。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 5.4（强迫文字定理）</span>
+  <p id="b32">设 2-CNF 公式 $\Phi$ 可满足，其蕴含图为 $G_\Phi$。对任意文字 $a$，以下两条件等价：</p>
+  <ol>
+    <li id="b33">在 $\Phi$ 的所有满足赋值中，均有 $v(a)=\mathrm{T}$；</li>
+    <li id="b34">在蕴含图 $G_\Phi$ 中存在有向路径 $\neg a \leadsto a$。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b35"><strong>（2）$\Rightarrow$（1）：</strong>若存在路径 $\neg a \leadsto a$ 且某满足赋值 $v$ 使 $v(a)=\mathrm{F}$，则 $v(\neg a)=\mathrm{T}$，沿路径传播推出 $v(a)=\mathrm{T}$，矛盾。故所有满足赋值均有 $v(a)=\mathrm{T}$。</p>
+  <p id="b36"><strong>（1）$\Rightarrow$（2）：</strong>证逆否命题。假设 $G_\Phi$ 中不存在路径 $\neg a \leadsto a$，我们证明公式 $\Phi' = \Phi \land (\neg a \lor \neg a)$ 依然可满足（从而存在使 $v(a)=\mathrm{F}$ 的合法赋值）。</p>
+  <p id="b37">注意 $G_{\Phi'}$ 仅比 $G_\Phi$ 多出一条边 $a\to\neg a$（其逆否边就是自身）。反证：若 $\Phi'$ 不可满足，由定理 5.3，存在某变量 $x$ 使 $G_{\Phi'}$ 中同时存在路径 $P_1: x\leadsto\neg x$ 与 $P_2: \neg x\leadsto x$。取各自最短的简单路径，因此每条路径至多使用新边 $a\to\neg a$ 一次。因 $\Phi$ 可满足，$P_1$ 与 $P_2$ 不能都在 $G_\Phi$ 中，分两种情形：</p>
+  <ul>
+    <li id="b38"><strong>情形一（恰有一条用新边）：</strong>不妨设 $P_1$ 用了 $a\to\neg a$，而 $P_2$ 完全在 $G_\Phi$ 中。把 $P_1$ 在新边处断开，得原图中的两条路径 $x\leadsto a$ 与 $\neg a\leadsto\neg x$。把原图路径 $\neg a\leadsto\neg x$、$P_2: \neg x\leadsto x$ 以及 $x\leadsto a$ 首尾相接，即得 $G_\Phi$ 中的路径 $\neg a \leadsto a$，与假设矛盾！</li>
+    <li id="b39"><strong>情形二（两条都用新边）：</strong>把 $P_1$ 拆成原图路径 $x\leadsto a$ 与 $\neg a\leadsto\neg x$，把 $P_2$ 拆成原图路径 $\neg x\leadsto a$ 与 $\neg a\leadsto x$。直接拼接原图路径 $\neg a\leadsto x$ 与 $x\leadsto a$，立得 $G_\Phi$ 中的路径 $\neg a\leadsto a$，仍矛盾！</li>
+  </ul>
+  <p id="b40">两种情形皆导出矛盾，故 $\Phi'$ 可满足，存在合法赋值使 $v(a)=\mathrm{F}$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>判定公式中的强迫变量并求字典序最小的合法解</b><span class="cover">覆盖：定理 5.4</span></div>
+  <div class="apply-q"><b>问题</b>　设 3 变量 2-CNF 公式为 $\Psi = (x_1\lor x_2)\land(\neg x_1\lor x_3)\land(\neg x_2\lor x_3)$。（1）判断哪些文字在所有合法解中恒为真；（2）求使 $(x_1,x_2,x_3)$ 字典序最小（约定 $\mathrm{F}\lt\mathrm{T}$）的合法赋值。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>写出蕴含图的 6 条边并检查是否有环</div>
+    <p id="b41">三条子句对应 6 条有向边：$\neg x_1\to x_2,\ \neg x_2\to x_1$；$x_1\to x_3,\ \neg x_3\to\neg x_1$；$x_2\to x_3,\ \neg x_3\to\neg x_2$。整张图无有向环，每个顶点单独成一个 SCC，故 $\Psi$ 可满足。</p>
+    <div class="as-why"><b>为什么</b>　强迫文字定理的前提是原公式 $\Psi$ 本身可满足，因此先确认无矛盾 SCC。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>检验每对文字的 $\neg a\leadsto a$ 可达性</div>
+    <p id="b42">沿边追踪从 $\neg x_3$ 出发的可达路径：$\neg x_3 \to \neg x_1 \to x_2 \to x_3$！于是 $\neg x_3 \leadsto x_3$ 成立，由定理 5.4 知 $x_3$ 在一切解中<strong>恒为真</strong>。再检验 $x_1$ 与 $x_2$：从 $x_1$ 只能到 $x_3$，无法到 $\neg x_1$；从 $\neg x_1$ 只能到 $x_2, x_3$，无法到 $x_1$；同理 $x_2$ 与 $\neg x_2$ 彼此不可达。因此仅有 $x_3$ 是强迫文字。</p>
+    <div class="as-why"><b>为什么</b>　注意 $\neg x_3 \to \neg x_1 \to x_2 \to x_3$ 是一条跨越 $3$ 条边的间接推导：逻辑上它等价于“无论 $x_1$ 取真还是取假，都会迫使 $x_3=\mathrm{T}$”。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>逐位贪心锁定最小字典序解</div>
+    <p id="b43">先尝试令 $x_1=\mathrm{F}$：因 $\neg x_1\not\leadsto x_1$，由定理 5.4 证明可知加入约束 $\neg x_1$（即边 $x_1\to\neg x_1$）后公式仍可满足！在新图中立刻沿 $\neg x_1\to x_2$ 推得路径 $\neg x_2\to x_1\to\neg x_1\to x_2$，故 $x_2$ 被迫取 $\mathrm{T}$；而 $x_3$ 本就恒为 $\mathrm{T}$。故最小字典序解为 $(x_1,x_2,x_3)=(\mathrm{F},\mathrm{T},\mathrm{T})$，回代三句皆真。</p>
+    <div class="as-why"><b>为什么</b>　定理 5.4 不仅刻画强迫文字，还直接证明了“按编号从小到大贪心试赋 $\mathrm{F}$ 并检查是否引发矛盾”的 DFS 最小字典序求法是完全正确的。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　遇到“某变量的取值是否唯一确定”“2-SAT 最小字典序解”时，不要只盯着 SCC 缩点：SCC 判的是双向可达，而“单点强迫”判的是<strong>单向可达</strong> $\neg a\leadsto a$。
+    <div class="tags"><span>单向可达判强迫</span><span>贪心最小字典序</span><span>反对称路径拼接</span></div>
+  </div>
+</div>
+
+<p id="b44">在把各类组合问题归约成 2-SAT 时，下表汇总了最常用的二元逻辑约束翻译方式：</p>
+
+<table class="tbl">
+  <thead>
+    <tr><th id="b45">逻辑约束</th><th id="b46">等价 2-CNF 子句</th><th id="b47">蕴含图连边</th></tr>
+  </thead>
+  <tbody>
+    <tr><td id="b48">强制 $x=\mathrm{T}$</td><td id="b49">$(x\lor x)$</td><td id="b50">$\neg x \to x$</td></tr>
+    <tr><td id="b51">强制 $x=\mathrm{F}$</td><td id="b52">$(\neg x\lor\neg x)$</td><td id="b53">$x \to \neg x$</td></tr>
+    <tr><td id="b54">不能同真 $\neg(x\land y)$</td><td id="b55">$(\neg x\lor\neg y)$</td><td id="b56">$x\to\neg y,\ y\to\neg x$</td></tr>
+    <tr><td id="b57">等价 $x = y$</td><td id="b58">$(\neg x\lor y)\land(x\lor\neg y)$</td><td id="b59">$x\leftrightarrow y,\ \neg x\leftrightarrow\neg y$</td></tr>
+    <tr><td id="b60">互斥（异或）$x\ne y$</td><td id="b61">$(x\lor y)\land(\neg x\lor\neg y)$</td><td id="b62">$x\leftrightarrow\neg y,\ \neg x\leftrightarrow y$</td></tr>
+  </tbody>
+</table>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 185" role="img" aria-label="前缀辅助变量把至多选一约束从二次边数压缩到线性边数">
+    <text x="290" y="20" text-anchor="middle" class="ftext-b">前缀优化：将“x₁,…,x₄ 至多选一个为真”压缩为线性蕴含链</text>
+    <!-- x 节点（上排） -->
+    <circle cx="90" cy="64" r="15" class="gv-b"/>
+    <circle cx="220" cy="64" r="15" class="gv-b"/>
+    <circle cx="350" cy="64" r="15" class="gv-b"/>
+    <circle cx="480" cy="64" r="15" class="gv-b"/>
+    <text x="90" y="64" text-anchor="middle" dominant-baseline="central" class="vl-b">x₁</text>
+    <text x="220" y="64" text-anchor="middle" dominant-baseline="central" class="vl-b">x₂</text>
+    <text x="350" y="64" text-anchor="middle" dominant-baseline="central" class="vl-b">x₃</text>
+    <text x="480" y="64" text-anchor="middle" dominant-baseline="central" class="vl-b">x₄</text>
+
+    <!-- p 节点（下排：p_i 表示前 i 个中至少有一个为真） -->
+    <rect x="73" y="122" width="34" height="26" rx="6" class="fnode-g"/>
+    <rect x="203" y="122" width="34" height="26" rx="6" class="fnode-g"/>
+    <rect x="333" y="122" width="34" height="26" rx="6" class="fnode-g"/>
+    <rect x="463" y="122" width="34" height="26" rx="6" class="fnode-g"/>
+    <text x="90" y="135" text-anchor="middle" dominant-baseline="central" class="vl-g">p₁</text>
+    <text x="220" y="135" text-anchor="middle" dominant-baseline="central" class="vl-g">p₂</text>
+    <text x="350" y="135" text-anchor="middle" dominant-baseline="central" class="vl-g">p₃</text>
+    <text x="480" y="135" text-anchor="middle" dominant-baseline="central" class="vl-g">p₄</text>
+
+    <!-- x_i -> p_i -->
+    <line x1="90" y1="79" x2="90" y2="116" class="ge-b"/>
+    <polygon points="90,122 86,113 94,113" class="arr-b"/>
+    <line x1="220" y1="79" x2="220" y2="116" class="ge-b"/>
+    <polygon points="220,122 216,113 224,113" class="arr-b"/>
+    <line x1="350" y1="79" x2="350" y2="116" class="ge-b"/>
+    <polygon points="350,122 346,113 354,113" class="arr-b"/>
+    <line x1="480" y1="79" x2="480" y2="116" class="ge-b"/>
+    <polygon points="480,122 476,113 484,113" class="arr-b"/>
+
+    <!-- p_{i-1} -> p_i -->
+    <line x1="107" y1="135" x2="197" y2="135" class="ge-g"/>
+    <polygon points="203,135 194,131 194,139" class="arr-g"/>
+    <line x1="237" y1="135" x2="327" y2="135" class="ge-g"/>
+    <polygon points="333,135 324,131 324,139" class="arr-g"/>
+    <line x1="367" y1="135" x2="457" y2="135" class="ge-g"/>
+    <polygon points="463,135 454,131 454,139" class="arr-g"/>
+
+    <!-- 互斥跨边 p_{i-1} -> ¬x_i（用红虚线标注） -->
+    <line x1="107" y1="125" x2="202" y2="73" class="ge-r"/>
+    <polygon points="207,70 197,71 201,78" class="arr-r"/>
+    <line x1="237" y1="125" x2="332" y2="73" class="ge-r"/>
+    <polygon points="337,70 327,71 331,78" class="arr-r"/>
+    <line x1="367" y1="125" x2="462" y2="73" class="ge-r"/>
+    <polygon points="467,70 457,71 461,78" class="arr-r"/>
+    <text x="164" y="106" class="vl-r halo">→ ¬x₂</text>
+    <text x="294" y="106" class="vl-r halo">→ ¬x₃</text>
+    <text x="424" y="106" class="vl-r halo">→ ¬x₄</text>
+    <text x="290" y="172" text-anchor="middle" class="gdim">注：图中仅示正向蕴含边，建图时每条边还需补全其逆否边；边数由 O(k²) 降至 O(k)</text>
+  </svg>
+  <figcaption id="b63">图 2：对一组变量 $x_1,\dots,x_k$ 的“至多选一”约束，引入前缀变量 $p_i$（语义为前 $i$ 个变量中至少有一个为真），通过 $x_i\to p_i$、$p_{i-1}\to p_i$ 与 $p_{i-1}\to\neg x_i$ 及其逆否边实现精确的线性归约。</figcaption>
+</figure>
+
+<h2 id="s4"><span class="num">四</span>典型例题与思维辨析</h2>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>证明：前缀优化归约与两两互斥约束完全等价</span></div>
+  <p id="b64">设 $x_1,\dots,x_k$ 是一组布尔变量。考虑两种 2-CNF 约束：</p>
+  <ul>
+    <li id="b65">$\Phi_1 = \bigwedge_{1\le i\lt j\le k} (\neg x_i \lor \neg x_j)$（要求 $x_1,\dots,x_k$ 中至多有一个为真）；</li>
+    <li id="b66">$\Phi_2$ 在引入新变量 $p_1,\dots,p_k$ 后，由子句 $(x_i \to p_i)$（$1\le i\le k$）、$(p_{i-1}\to p_i)$ 与 $(p_{i-1}\to \neg x_i)$（$2\le i\le k$）合取而成。</li>
+  </ul>
+  <p id="b67">证明：对任意赋值 $v:\{x_1,\dots,x_k\}\to\{\mathrm{T},\mathrm{F}\}$，$v$ 满足 $\Phi_1$ 当且仅当存在 $p_1,\dots,p_k$ 的赋值使 $(v,p)$ 满足 $\Phi_2$。</p>
+  <p class="sol" id="b68"><b>解</b>　分别证明两个方向。</p>
+  <p class="sol" id="b69">（$\Leftarrow$）设 $(v,p)$ 满足 $\Phi_2$，且反设存在 $1\le i\lt j\le k$ 使 $v(x_i)=v(x_j)=\mathrm{T}$。由 $x_i\to p_i$ 得 $p_i=\mathrm{T}$；沿链 $p_i\to p_{i+1}\to\dots\to p_{j-1}$ 递推得 $p_{j-1}=\mathrm{T}$；再由 $p_{j-1}\to \neg x_j$ 推出 $v(x_j)=\mathrm{F}$，矛盾！故至多有一个 $x_i$ 为真，$v$ 满足 $\Phi_1$。</p>
+  <p class="sol" id="b70">（$\Rightarrow$）设 $v$ 满足 $\Phi_1$，即至多存在一个下标 $r$ 使 $v(x_r)=\mathrm{T}$。构造 $p_i = (x_1 \lor x_2 \lor \dots \lor x_i)$：若所有 $x_i$ 均为假，令全 $p_i=\mathrm{F}$，易验 $\Phi_2$ 全真；若恰有 $v(x_r)=\mathrm{T}$，则 $p_1=\dots=p_{r-1}=\mathrm{F}$ 且 $p_r=\dots=p_k=\mathrm{T}$。逐类检验：$x_i\to p_i$ 仅在 $i=r$ 时前件为真，且 $p_r=\mathrm{T}$；$p_{i-1}\to p_i$ 仅在 $i-1\ge r$ 时前件为真，且 $p_i=\mathrm{T}$；$p_{i-1}\to\neg x_i$ 仅在 $i\gt r$ 时前件为真，此时 $x_i=\mathrm{F}$ 故 $\neg x_i=\mathrm{T}$。全部子句满足。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>圆周弦交错的平面可画性归约</span></div>
+  <p id="b71">圆周上顺时针排列着 $1,2,\dots,2n$ 共 $2n$ 个点，给出 $m$ 条连接圆周上不同点的弦 $e_1,\dots,e_m$。每条弦既可以画在圆的内部，也可以绕画在圆的外部，要求任意两条不同的弦不得在非端点处相交。证明：该判定问题可以精确归约为一个 $m$ 变量的 2-SAT 问题。</p>
+  <p class="sol" id="b72"><b>解</b>　为每条弦 $e_i=(a_i,b_i)$（$a_i\lt b_i$）设布尔变量 $x_i$：$x_i=\mathrm{T}$ 表示将弦 $e_i$ 画在圆内，$x_i=\mathrm{F}$ 表示将其画在圆外。</p>
+  <p class="sol" id="b73">考察任意两条不同弦 $e_i=(a_i,b_i)$ 与 $e_j=(a_j,b_j)$。由 Jordan 曲线性质，若它们画在圆的同一侧（同在圆内或同在圆外），则它们在非端点处必然相交，当且仅当两弦的端点在圆周上严格交错，即</p>
+  $$a_i \lt a_j \lt b_i \lt b_j \quad\text{或}\quad a_j \lt a_i \lt b_j \lt b_i.$$
+  <p class="sol" id="b74">对每一对端点严格交错的弦 $(e_i,e_j)$，二者必须一内一外，即 $x_i \ne x_j$，等价于 2-CNF 子句 $(x_i\lor x_j)\land(\neg x_i\lor\neg x_j)$；端点不交错的弦无论同侧还是异侧都不相交，不加约束。于是原平面无交画法存在，当且仅当所构造的 2-CNF 公式可满足（进一步，把交错关系看作冲突图 $H$，此问题恰好等价于判定冲突图 $H$ 是否为二分图！）。</p>
+</div>
+
+<div class="think">
+  <div class="tq">例 2 中如果所有约束都是“异或”（$x_i\ne x_j$）或“等价”（$x_i=x_j$），蕴含图的每条边都是双向的！此时 2-SAT 和 <a href="1-2.html">§1.2</a> 的二分图判定是什么关系？</div>
+  <div class="ta"><b>引导</b>　当约束全是 $x_i\ne x_j$ 时，每个连通块里 $x_i$ 与 $\neg x_i$ 同处一个 SCC 当且仅当原冲突图存在一条连接 $x_i$ 回到自身的<strong>奇数长路径</strong>（即奇圈）。因此，二分图二染色正是 2-SAT 在“仅含双向互斥约束”下的特例，而一般 2-SAT 容许了更强的<strong>单向蕴含</strong>约束。</div>
+</div>
+
+<div class="think">
+  <div class="tq">为什么 2-SAT 的满足解可以在线性时间内找到，但“数一数一个 2-CNF 公式有多少个不同的满足解（#2-SAT）”却被证明是 #P 完全（极其困难）的？</div>
+  <div class="ta"><b>引导</b>　把每个 SCC 缩点成 DAG 后，若只找一组解，我们只需按逆拓扑序单调赋真；而要计算全部合法赋值个数，等价于计算凝聚 DAG 中满足“若 $C$ 取真则所有后继必取真，且 $C$ 与 $\overline{C}$ 互斥”的反对称上闭集个数。即使在无反对称约束的普通二分图上，求独立集总数（等价于特殊 2-CNF 的解数：把每条边 $(u,v)$ 写成 $(\neg u\lor\neg v)$）也已是经典的 #P 完全问题。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · 基于 Tarjan SCC 的 2-SAT 判定与赋值构造）</summary>
+  <p id="b75">以下精简代码展示了 2-SAT 的核心逻辑：变量 $i$ 的真文字记作 $2i$、假文字记作 $2i+1$，利用 <code>x ^ 1</code> 取反，并直接用 Tarjan 逆拓扑编号完成构造。</p>
+  <div class="codebox">
+    <div class="code-h"><span>参考实现 · 2-SAT 建图与逆拓扑序求解</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="cm">// 文字编码：2*i 表示 x_i = F（或 ¬x_i），2*i+1 表示 x_i = T（或 x_i）</span>
+<span class="kw">void</span> <span class="fn">add_clause</span>(<span class="ty">int</span> a, <span class="ty">int</span> b) {         <span class="cm">// 加入子句 (a ∨ b)</span>
+    G[a ^ <span class="nu">1</span>].push_back(b);              <span class="cm">// ¬a -> b</span>
+    G[b ^ <span class="nu">1</span>].push_back(a);              <span class="cm">// ¬b -> a</span>
+}
+
+<span class="cm">// 假设已对 0..2n-1 运行 Tarjan，得到逆拓扑序的 scc[] 编号</span>
+<span class="ty">bool</span> <span class="fn">solve_2sat</span>(<span class="ty">int</span> n, vector&lt;<span class="ty">int</span>&gt;&amp; ans) {
+    ans.assign(n, <span class="nu">0</span>);
+    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">0</span>; i &lt; n; ++i) {
+        <span class="kw">if</span> (scc[<span class="nu">2</span> * i] == scc[<span class="nu">2</span> * i + <span class="nu">1</span>])
+            <span class="kw">return</span> <span class="kw">false</span>;                <span class="cm">// 定理 5.3（1）：同一 SCC 则无解</span>
+        <span class="cm">// Tarjan 编号越小拓扑序越靠后：谁编号小选谁为真</span>
+        ans[i] = (scc[<span class="nu">2</span> * i + <span class="nu">1</span>] &lt; scc[<span class="nu">2</span> * i]) ? <span class="nu">1</span> : <span class="nu">0</span>;
+    }
+    <span class="kw">return</span> <span class="kw">true</span>;
+}</code></pre>
+  </div>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b76">
+  <div class="q">判定公式 $\Phi = (x_1\lor x_2)\land(\neg x_1\lor x_2)\land(x_1\lor\neg x_2)\land(\neg x_1\lor\neg x_2)$ 的可满足性：请画出其蕴含图，显式写出 $x_1\leadsto\neg x_1$ 与 $\neg x_1\leadsto x_1$ 的有向路径，验证它落入同一 SCC。</div>
+  <div class="idea"><b>思路</b>　按定义翻译 4 条子句为 8 条有向边，直接追踪形成 4 顶点双向环的路径。</div>
+  <div class="ans"><b>答案</b>　蕴含图边集为：$\neg x_1\to x_2,\ \neg x_2\to x_1$；$x_1\to x_2,\ \neg x_2\to\neg x_1$；$\neg x_1\to\neg x_2,\ x_2\to x_1$；$x_1\to\neg x_2,\ x_2\to\neg x_1$。于是存在路径 $x_1\to x_2\to\neg x_1$ 以及 $\neg x_1\to x_2\to x_1$，四顶点 $\{x_1,\neg x_1,x_2,\neg x_2\}$ 构成单个 SCC，由定理 5.3 知 $\Phi$ 不可满足。</div>
+</li>
+<li id="b77">
+  <div class="q">判断下列命题真假并证明或举反例：“设 2-CNF 公式 $\Phi$ 满足：存在变量 $x_1$ 使得在 $G_\Phi$ 中有路径 $x_1\leadsto\neg x_1$，则 $\Phi$ 一定不可满足。”</div>
+  <div class="idea"><b>思路</b>　区分“单向可达”与“双向可达（同一 SCC）”：回想定理 5.4 中强迫文字的图论刻画。</div>
+  <div class="ans"><b>答案</b>　命题为<strong>假</strong>。反例：单子句公式 $\Phi = (\neg x_1 \lor \neg x_1)$，其蕴含图仅有单条边 $x_1\to\neg x_1$，满足 $x_1\leadsto\neg x_1$，但 $x_1=\mathrm{F}$ 就是合法满足赋值。事实上，单向路径 $x_1\leadsto\neg x_1$ 仅仅迫使 $x_1$ 必取 $\mathrm{F}$，只有当<strong>双向</strong>路径 $x_1\leadsto\neg x_1$ 与 $\neg x_1\leadsto x_1$ 同时存在时，才导致不可满足。</div>
+</li>
+<li id="b78">
+  <div class="q">设可满足的 2-CNF 公式 $\Phi$ 有 $n$ 个变量，且其凝聚 DAG $\mathcal{D}$ 恰好有 $2K$ 个强连通分量（它们配对成 $K$ 对互异的镜像分量 $\{C_j, \overline{C_j}\}$），且 $\mathcal{D}$ 中不存在任何缩点边。问 $\Phi$ 共有多少组不同的满足赋值？</div>
+  <div class="idea"><b>思路</b>　同一 SCC 内的全部文字必须同步取真或取假，无缩点边意味着各镜像对之间相互独立。</div>
+  <div class="ans"><b>答案</b>　共有 $2^K$ 组不同的满足赋值。理由：对每一对镜像强连通分量 $\{C_j,\overline{C_j}\}$（$1\le j\le K$），合法赋值中每个分量内部必须同值，且 $C_j$ 与 $\overline{C_j}$ 必须相反，因此该镜像对恰好有 $2$ 种选择（$C_j=\mathrm{T},\overline{C_j}=\mathrm{F}$ 或反之）。由于 $\mathcal{D}$ 中无任何缩点边，不同镜像对之间没有任何蕴含约束，故总解数为 $2^K$。</div>
+</li>
+<li id="b79">
+  <div class="q">证明：若一个 2-CNF 公式 $\Phi$ 中，每个子句至多包含 $1$ 个否定文字（也称 Horn-2-CNF），则“将所有变量全赋为 $\mathrm{T}$”一定满足 $\Phi$；更一般地，如果存在一种对部分变量取反的替换能使每个子句都至少含一个正文字，则 $\Phi$ 必然可满足。</div>
+  <div class="idea"><b>思路</b>　直接验证每个子句至少包含一个非否定文字，从而全 $\mathrm{T}$ 赋值必命中该文字。</div>
+  <div class="ans"><b>答案</b>　每个 2-CNF 子句 $(a\lor b)$ 含两个文字，若至多包含 $1$ 个否定文字，则 $a,b$ 中至少有一个是正文字（形如 $x_i$）。令所有 $x_i=\mathrm{T}$，每个子句中该正文字皆取 $\mathrm{T}$，故整个公式必为 $\mathrm{T}$。更一般地，若存在变量子集 $S$，把 $S$ 中变量全部替换为 $\neg y_i$ 后每条子句至少含一个正文字，则令 $S$ 中变量全赋 $\mathrm{F}$、其余变量全赋 $\mathrm{T}$ 即可使所有子句同时为真，故 $\Phi$ 可满足。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b80">二元析取 $(a\lor b)$ 等价于成对逆否边 $\neg a\to b$ 与 $\neg b\to a$，使蕴含图 $G_\Phi$ 具有反对称性：$u\leadsto v \iff \neg v\leadsto\neg u$。</li>
+    <li id="b81"><strong>定理 5.3</strong>：2-SAT 可满足 $\iff$ 对一切 $i$，$x_i$ 与 $\neg x_i$ 不在同一 SCC；在凝聚 DAG 的任意拓扑序中，选<strong>靠后者为真</strong>（即 Tarjan 逆拓扑编号较小者）必得合法解。</li>
+    <li id="b82"><strong>定理 5.4</strong>：在可满足的 2-CNF 中，文字 $a$ 在一切解中恒为真 $\iff$ 存在单向路径 $\neg a\leadsto a$。</li>
+    <li id="b83">常见归约技巧：强制取真连 $\neg x\to x$，“至多选一”用前缀辅助变量把 $O(k^2)$ 条边压到 $O(k)$ 条边。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

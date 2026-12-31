@@ -1,10 +1,10 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>4.2 欧拉回路与一笔画 · 图论入门</title>
-<meta name="description" content="图论入门第 4 章：欧拉回路与欧拉路径的判据、Hierholzer 算法与建模。">
+<title>4.2 全源最短路、势函数与代数视角 · 图论</title>
+<meta name="description" content="从 (min,+) 热带半环与中转点归纳建立 Floyd 理论，证明 Johnson 势函数重赋权不变性、无向正权图最小环定理，并从偏离值视角刻画 k 短路结构。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,246 +13,501 @@
 </head>
 <body data-sec="4.2">
 <main class="content">
+
 <header class="sec-head">
-  <h1>欧拉回路与一笔画</h1>
-  <p class="lede" id="b0">判断一张图能否一笔画完所有边，并真的把那条路线构造出来。学完能背诵“全偶回路、两奇路径”的判据，用 Hierholzer 在 $O(V+E)$ 内输出欧拉回路，并把单词接龙、邮递员路线建模成欧拉路。</p>
+  <h1>全源最短路、势函数与代数视角</h1>
+  <p class="lede" id="b0">把单源松弛推向全体点对：用 $(\min,+)$ 代数看清 Floyd 中转归纳，用势函数伸缩消去负权，再用阶段不变量与偏离势能抓住最小环和 $k$ 短路。</p>
   <div class="meta">
-    <span>第 4 章 · 深度优先的艺术</span>
-    <span>难度 <b>●●○</b></span>
-    <span>前置：<a href="4-1.html">§4.1 割点与桥</a></span>
-    <span>关键词：<b>欧拉回路</b> · <b>Hierholzer</b> · <b>一笔画</b></span>
+    <span>第 4 章 · 最短路、势函数与差分约束</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：§4.1 最短路理论：松弛、Dijkstra 与 Bellman–Ford</span>
+    <span>关键词：<b>全源最短路</b> · <b>热带半环</b> · <b>Johnson 势函数</b> · <b>无向图最小环</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>回到七桥</h2>
+<h2 id="s1"><span class="num">一</span>从单源到全源：三条贯通全节的数学线索</h2>
 
-<p id="b1">第 0 章的七桥问题问的就是一笔画：能不能从某处出发，<b>每条边恰好走一次</b>，最后回到起点。Euler 用“进出成对”否定了它，也顺手给出了完整的判据——这条判据比图论的许多定理都早，是这门学科真正的起点。</p>
+<p id="b1">在上一节我们围绕单个起点 $s$ 建立了最短路的松弛不变式：当边权非负时，Dijkstra 借助单调扩展一次性确定全部距离；当存在负权边时，Bellman–Ford 通过 $n-1$ 轮全局松弛兼顾求距与判负环。现在把问题升级为<strong>全源最短路</strong>（All-Pairs Shortest Paths, APSP）：给定带权有向图 $G=(V,E,w)$（$|V|=n$），同时求出每一对有序顶点 $(i,j)\in V\times V$ 的最短距离 $\delta(i,j)$。</p>
 
-<p id="b2">把“一笔画”说得精确一点：找一条<b>经过每条边恰好一次</b>的路线。若要求首尾相接，叫<b>欧拉回路</b>；若只要求走遍所有边、不要求回到起点，叫<b>欧拉路径</b>（欧拉迹）。注意它只约束边，不约束点：同一个点可以经过多次。</p>
+<p id="b2">如果只把单源方法对每个顶点各做一遍，遇到带负权的稀疏图就需要 $n$ 次 Bellman–Ford，总松弛次数高达 $\Theta(n^2 m)$；而当图稠密时，我们又希望有一种完全对称、直接作用在距离矩阵上的结构性刻画。事实上，全源最短路引出的并不是零散技巧，而是三条在图论与组合优化中反复回响的深层思想：</p>
 
-<h2 id="s2"><span class="num">二</span>判据：度数决定一切</h2>
+<p id="b3">第一条线索是<strong>代数化</strong>：把普通矩阵乘法里的加法与乘法替换成取最小值与加法，路径拼接就化为矩阵乘法，而按中转点编号递增的动态归纳（Floyd）则直接压掉了重复平方中的对数因子。第二条线索是<strong>规范变换与势函数</strong>（Johnson）：给每个顶点配一个势 $h(v)$ 并把边权改写为 $w(u,v)+h(u)-h(v)$，中间项沿任意路径逐项相消，从而在<strong>不改变任何一对点间最短路</strong>的前提下把负权边全部变为非负。第三条线索是<strong>不变量派生结构</strong>：Floyd 阶段 $k$ 之前禁止经过 $k$ 的不变量恰好剖出无向正权图的最小简单环；而以反向最短路径树距离作势函数，则把任意路径多出来的代价分解成非负的边偏离值，揭示了 $k$ 短路问题的本质。</p>
+
+<h2 id="s2"><span class="num">二</span>$(\min,+)$ 热带半环与 Floyd 中转点归纳</h2>
 
 <div class="def">
-  <span class="tag">定义（欧拉图）</span>
-  <p id="b3">存在欧拉回路的图称为<b>欧拉图</b>；存在欧拉路径但不存在欧拉回路的图称为<b>半欧拉图</b>。孤立点不影响判断，但所有含边的顶点必须在同一个连通分量里（称为“忽略孤立点后连通”）。</p>
+  <span class="tag">定义（热带半环与 $(\min,+)$ 矩阵乘法）</span>
+  <p id="b4">在集合 $\mathbb{R}_{\infty}=\mathbb{R}\cup\{+\infty\}$ 上定义两种二元运算：</p>
+  $$a\oplus b = \min(a,b),\qquad a\otimes b = a+b$$
+  <p id="b5">约定 $a+(+\infty)=+\infty$、$\min(a,+\infty)=a$。代数结构 $(\mathbb{R}_{\infty},\oplus,\otimes)$ 称为<strong>热带半环</strong>（tropical semiring），其加法单位元为 $+\infty$，乘法单位元为 $0$，且满足分配律 $a\otimes(b\oplus c)=(a\otimes b)\oplus(a\otimes c)$。对两个 $n\times n$ 矩阵 $A,B$，定义其 $(\min,+)$ 矩阵积 $C=A\otimes B$ 为：</p>
+  $$C_{ij} = \bigoplus_{k=1}^{n}\big(A_{ik}\otimes B_{kj}\big) = \min_{1\le k\le n}\big(A_{ik}+B_{kj}\big).$$
+</div>
+
+<p id="b6">设图 $G$ 的一步权矩阵 $W$ 满足 $W_{ii}=0$，当 $(i,j)\in E$ 时 $W_{ij}=w(i,j)$，否则 $W_{ij}=+\infty$。按归纳法立即可见，矩阵幂 $W^{\otimes m}$ 的 $(i,j)$ 元恰好是从 $i$ 到 $j$ <strong>至多经过 $m$ 条边</strong>的最短途径权和。当图不含负环时，任意两点间存在至多 $n-1$ 条边的最短简单路，因此全源最短路矩阵就是 $W^{\otimes(n-1)}$。利用矩阵结合律做倍增，可在 $O(n^3\log n)$ 次基本运算内算出 $W^{\otimes(n-1)}$。</p>
+
+<p id="b7">能否省去那个 $\log n$ 因子，只做 $O(n^3)$ 次运算？关键在于换一种归纳指标：不再限制路径的<strong>边数</strong>，而是限制路径允许使用的<strong>内部中转顶点集合</strong>。</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Floyd 中转点递推」之前</b><span class="dsub">代数倍增 → 换归纳指标 → 原地更新 → 负环判据</span></div>
+  <div class="derive-q"><b>问题</b>　考虑 4 顶点有向图，有向边为 $1\to 2$（权 $3$）、$2\to 3$（权 $-4$）、$3\to 4$（权 $2$）、$1\to 4$（权 $5$）、$4\to 2$（权 $3$）。若把顶点按 $1,2,3,4$ 编号，能否分阶段逐步放开允许经过的中转顶点，使每放开一个新顶点 $k$ 只需扫描一次矩阵？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">按内部中转集 $\{1,\dots,k\}$ 分层定义子问题</div>
+    <p id="b8">记 $d^{(k)}(i,j)$ 为从 $i$ 到 $j$、且所有<strong>严格位于中间</strong>的顶点均取自 $\{1,\dots,k\}$ 的最短路径权值（允许 $i$ 或 $j$ 大于 $k$）。当 $k=0$ 时不允许任何中转点，故 $d^{(0)}(i,j)=W_{ij}$；当 $k=n$ 时所有顶点皆可中转，于是 $d^{(n)}(i,j)=\delta(i,j)$。</p>
+    <div class="dcheck"><b>观察</b>　在上例中，$1\to 4$ 直接走权为 $5$，而经中转点 $2,3$ 走 $1\to 2\to 3\to 4$ 权为 $3-4+2=1$；该捷径要等到 $k=2$ 先打通 $1\to 3$（权 $-1$），再在 $k=3$ 才能拼出 $1\to 4$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">对新放开的中转点 $k$ 做“经过与否”二分</div>
+    <p id="b9">假设图不含负环，则最优路径必可选为简单路，最多经过 $k$ 一次。若最优的 $d^{(k)}(i,j)$ 路径不经过 $k$，其全部内部点已在 $\{1,\dots,k-1\}$ 中，长度即为 $d^{(k-1)}(i,j)$；若它经过 $k$，则在 $k$ 处截为 $i\leadsto k$ 与 $k\leadsto j$ 两段，两段的内部点均严格属于 $\{1,\dots,k-1\}$，由最优子结构知两段长度分别为 $d^{(k-1)}(i,k)$ 与 $d^{(k-1)}(k,j)$。</p>
+    <div class="dcheck"><b>为什么</b>　无负环保证了“经过 $k$ 至少一次”的最短途径必可删去 $k$ 到 $k$ 的闭环而不增权值，从而化为恰经过 $k$ 一次的拼接。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检验原地覆盖的合法性与负环的代数表现</div>
+    <p id="b10">若只保留一张二维表 $D$，在第 $k$ 阶段直接执行 $D[i][j]\leftarrow\min(D[i][j],D[i][k]+D[k][j])$，会不会因为提前改写了第 $k$ 行或第 $k$ 列而污染后续计算？检查第 $k$ 行与第 $k$ 列：当 $i=k$ 时，递推式变为 $\min(d^{(k-1)}(k,j),\,d^{(k-1)}(k,k)+d^{(k-1)}(k,j))$。只要图无负环，就有 $d^{(k-1)}(k,k)=0$，因此第 $k$ 行和第 $k$ 列在第 $k$ 阶段内<strong>恒定不变</strong>！反之，若图存在负环，取该负环上编号最大的顶点 $m$，则在 $k=m-1$ 之后必出现 $d^{(m-1)}(m,m)\lt 0$。</p>
+    <div class="dcheck"><b>验证</b>　唯一有向环 $2\to 3\to 4\to 2$ 的权和为 $-4+2+3=1\gt 0$，故各阶段对角线始终保持 $0$；若把 $4\to 2$ 的权改为 $1$，环权变为 $-1$，在 $k=3$ 阶段后即会出现 $d^{(3)}(4,4)=-1\lt 0$。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>按允许中转点集合 $\{1,\dots,k\}$ 递推即可在 $O(n^3)$ 内算出全源最短路，且无负环时原地更新完全等价于分层矩阵递推。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">定理（Euler 判据）</span>
-  <p id="b4">设 $G$ 是忽略孤立点后连通的图，则：（1）$G$ 有欧拉回路，当且仅当所有顶点度数为偶数；（2）$G$ 有欧拉路径，当且仅当恰有两个顶点度数为奇数，此时路径必以这两个奇度点为端点。</p>
+  <span class="tag">定理 1（Floyd 中转点递推与原地更新定理）</span>
+  <p id="b11">设 $G=(V,E,w)$ 为带权有向图，$V=\{1,\dots,n\}$，一步权矩阵 $W$ 满足 $W_{ii}=0$。若 $G$ 不含负环，记 $d^{(k)}(i,j)$ 为从 $i$ 到 $j$ 且所有内部顶点属于 $\{1,\dots,k\}$ 的最短路径权值，则对一切 $k=1,\dots,n$ 与 $i,j\in V$ 成立：</p>
+  $$d^{(k)}(i,j) = \min\!\Big(d^{(k-1)}(i,j),\; d^{(k-1)}(i,k) + d^{(k-1)}(k,j)\Big)$$
+  <p id="b12">且最终有 $d^{(n)}(i,j)=\delta(i,j)$。此外，在单张矩阵 $D$ 上按 $k=1,\dots,n$ 顺序执行原地赋值 $D[i][j]\leftarrow\min(D[i][j],D[i][k]+D[k][j])$，每一轮结束后恰有 $D=d^{(k)}$。一般地，$G$ 含有负环当且仅当算法结束后存在 $i\in V$ 使得 $D[i][i]\lt 0$。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b5">必要性：沿欧拉回路走一圈，每次进入一个点必从另一条边离开，进出成对，所以每个点贡献的度数都是偶数。若是一条从 $a$ 到 $b$ 的欧拉路径，则 $a,b$ 各多出一次“只出不进/只进不出”，度数为奇，其余点仍为偶。</p>
-  <p id="b6">充分性：设所有点度数为偶且图连通。从任意点出发，只要还有未走的边就继续走；由于每个点度数为偶，走进一个点后一定还能走出去，所以最终一定回到起点，得到一条闭迹。若它没有覆盖所有边，由于图连通，某个已访问顶点上还挂着未走的边，从那里再走一条闭迹，把它插入原来的回路（Hierholzer 的思想）。重复直到覆盖所有边。恰有两个奇度点时，在它们之间加一条虚拟边，化成全偶情形得到回路，再删掉虚拟边即得路径。<span class="qed">∎</span></p>
+  <p id="b13">先假设 $G$ 不含负环，对 $k$ 施数学归纳法。当 $k=0$ 时，不允许任何内部顶点，唯一合法的 $i\leadsto j$ 途径是零步途径（$i=j$ 时权 $0$）或单条有向边 $(i,j)$，故 $d^{(0)}(i,j)=W_{ij}$ 成立。</p>
+  <p id="b14">设结论对 $k-1$ 成立。记递推式右端为 $R$。一方面，不经过 $k$ 的最优途径给出 $d^{(k)}(i,j)\le d^{(k-1)}(i,j)$；将分别达到 $d^{(k-1)}(i,k)$ 与 $d^{(k-1)}(k,j)$ 的两条途径在 $k$ 处拼接，所得途径内部顶点均在 $\{1,\dots,k\}$ 内，若其包含重复顶点则可删去对应非负权闭环而不增加总权，因此必存在内部点在 $\{1,\dots,k\}$ 内的简单路权值不超过 $d^{(k-1)}(i,k)+d^{(k-1)}(k,j)$，即 $d^{(k)}(i,j)\le R$。</p>
+  <p id="b15">另一方面，取实现 $d^{(k)}(i,j)$ 的一条简单路 $P$。若 $k$ 不是 $P$ 的内部顶点，则 $P$ 的内部点全在 $\{1,\dots,k-1\}$ 内，故 $d^{(k)}(i,j)=w(P)\ge d^{(k-1)}(i,j)\ge R$。若 $k$ 是 $P$ 的内部顶点，由简单性知 $k$ 仅出现一次，将 $P$ 拆为 $P_1: i\leadsto k$ 与 $P_2: k\leadsto j$，二者内部点均属于 $\{1,\dots,k-1\}$，故 $d^{(k)}(i,j)=w(P_1)+w(P_2)\ge d^{(k-1)}(i,k)+d^{(k-1)}(k,j)\ge R$。两面夹击得 $d^{(k)}(i,j)=R$。</p>
+  <p id="b16">关于原地更新：无负环时对任意 $k$ 均有 $d^{(k-1)}(k,k)=0$，于是在第 $k$ 轮中，对任意 $i,j$ 都有</p>
+  $$d^{(k)}(i,k)=\min\big(d^{(k-1)}(i,k),\,d^{(k-1)}(i,k)+0\big)=d^{(k-1)}(i,k),$$
+  <p id="b17">同理 $d^{(k)}(k,j)=d^{(k-1)}(k,j)$。可见第 $k$ 轮读取的 $D[i][k]$ 与 $D[k][j]$ 在整轮中始终等于 $d^{(k-1)}(i,k)$ 与 $d^{(k-1)}(k,j)$，故与 $(i,j)$ 的遍历顺序无关。</p>
+  <p id="b18">最后证明负环判据。若 $D[i][i]\lt 0$，由于每次松弛都对应某条合法途径的权值，故存在从 $i$ 回到 $i$ 的负权闭途径，拆解其中简单圈必得负环。反之，若 $G$ 含负环，取一条简单负环 $C$ 并令 $m=\max V(C)$；设 $C$ 在前 $m-1$ 轮中若已使某对角元变负则命题立成立，否则前 $m-1$ 轮尚未破坏非负对角性质，$C$ 视作从 $m$ 到 $m$ 且内部点均属于 $\{1,\dots,m-1\}$ 的路径，在第 $m-1$ 轮结束后必有 $D[m][m]\le w(C)\lt 0$，而此后 $D[m][m]$ 单调不增，结束时仍严格小于 $0$。<span class="qed">∎</span></p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 280" role="img" aria-label="能一笔画与不能一笔画的对比">
-    <!-- 左：信封，恰有 2 个奇度点 -->
-    <path d="M80,200 L200,200 M200,200 L200,90 M200,90 L140,50 M140,50 L80,90 M80,90 L80,200 M200,90 L80,200" class="ge"/>
-    <circle cx="80" cy="200" r="15" class="gv-a"/>
-    <circle cx="200" cy="200" r="15" class="gv-b"/>
-    <circle cx="200" cy="90" r="15" class="gv-a"/>
-    <circle cx="140" cy="50" r="15" class="gv-b"/>
-    <circle cx="80" cy="90" r="15" class="gv-b"/>
-    <text x="80" y="200" text-anchor="middle" dominant-baseline="central" class="vl">A</text>
-    <text x="200" y="200" text-anchor="middle" dominant-baseline="central" class="vl">B</text>
-    <text x="200" y="90" text-anchor="middle" dominant-baseline="central" class="vl">C</text>
-    <text x="140" y="50" text-anchor="middle" dominant-baseline="central" class="vl">D</text>
-    <text x="80" y="90" text-anchor="middle" dominant-baseline="central" class="vl">E</text>
-    <text x="140" y="248" text-anchor="middle" class="glab">2 个奇度点：可以一笔画</text>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 4 顶点负权有向图上走一遍 Floyd 矩阵演化</b><span class="cover">覆盖：定理 1（Floyd 中转点递推）</span></div>
+  <div class="apply-q"><b>问题</b>　对推导中的 4 顶点有向图（边 $1\to 2:3$，$2\to 3:-4$，$3\to 4:2$，$1\to 4:5$，$4\to 2:3$），按 $k=1,2,3,4$ 手算全源最短路矩阵，并检验是否存在负环。</div>
 
-    <!-- 右：K4，4 个奇度点 -->
-    <path d="M420,80 L480,190 M420,80 L360,190 M420,80 L420,140 M480,190 L360,190 M480,190 L420,140 M360,190 L420,140" class="ge"/>
-    <circle cx="420" cy="80" r="15" class="gv-r"/>
-    <circle cx="480" cy="190" r="15" class="gv-r"/>
-    <circle cx="360" cy="190" r="15" class="gv-r"/>
-    <circle cx="420" cy="140" r="15" class="gv-r"/>
-    <text x="420" y="80" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="480" y="190" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="360" y="190" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="420" y="140" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
-    <text x="420" y="248" text-anchor="middle" class="glab">4 个奇度点：画不出来</text>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>写出初始矩阵 $D^{(0)}$ 并执行 $k=1$</div>
+    <p id="b19">$D^{(0)}$ 各行依次为 $[0,3,\infty,5]$、$[\infty,0,-4,\infty]$、$[\infty,\infty,0,2]$、$[\infty,3,\infty,0]$。由于顶点 $1$ 的入度为 $0$，不存在 $i\neq 1$ 使得 $D^{(0)}[i][1]\lt\infty$，因此 $k=1$ 阶段无任何有效松弛，$D^{(1)}=D^{(0)}$。</p>
+    <div class="as-why"><b>为什么</b>　中转点 $k$ 只有在同时具备有限入距与有限出距时才可能缩短其他点对的路径。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>依次放开中转点 $k=2$ 与 $k=3$</div>
+    <p id="b20">$k=2$ 时，通过 $2\to 3$（权 $-4$）更新两条路径：$D^{(2)}[1][3]=3+(-4)=-1$，$D^{(2)}[4][3]=3+(-4)=-1$。进入 $k=3$ 时，借助 $3\to 4$（权 $2$）更新：$D^{(3)}[1][4]=\min(5,-1+2)=1$，$D^{(3)}[2][4]=-4+2=-2$；此时检查 $D^{(3)}[4][4]=\min(0,-1+2)=0$，未变负。</p>
+    <div class="as-why"><b>为什么</b>　$1\to 2\to 3\to 4$ 的捷径由 $k=2$ 与 $k=3$ 两步接力拼成，印证了“内部点集合逐步扩张”的归纳结构。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>执行 $k=4$ 并用对角元与三角不等式回代校验</div>
+    <p id="b21">$k=4$ 时，经 $4\to 2$（权 $3$）与 $4\to 3$（距 $-1$）得到 $D^{(4)}[3][2]=2+3=5$，而 $D^{(4)}[1][2]=\min(3,1+3)=3$、$D^{(4)}[2][2]=\min(0,-2+3)=0$、$D^{(4)}[3][3]=\min(0,2-1)=0$。最终四行分别为 $[0,3,-1,1]$、$[\infty,0,-4,-2]$、$[\infty,5,0,2]$、$[\infty,3,-1,0]$。四项对角元全为 $0$，确认无负环，且每条边 $(u,v)$ 均满足 $D[s][v]\le D[s][u]+w(u,v)$。</p>
+    <div class="as-why"><b>为什么</b>　既核验了定理 1 的无负环判据，又用 §4.1 的三角不等式对矩阵全部 16 项完成独立校验。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　当点数较小或需要按“允许经过的顶点前缀”在线放开中转点时，Floyd 的阶段矩阵 $d^{(k)}$ 本身就是极具威力的不变量；切记最外层循环必须是中转点 $k$。
+    <div class="tags"><span>$(\min,+)$ 矩阵</span><span>中转点归纳</span><span>对角元判负环</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>Johnson 势函数重赋权定理</h2>
+
+<p id="b22">Floyd 需要 $\Theta(n^3)$ 时间，对于边数 $m\ll n^2$ 的稀疏图显得过于笨重。如果图上所有边权非负，直接对每个顶点运行一次堆优化 Dijkstra，复杂度可降至 $O(nm\log n)$。但只要图中出现哪怕一条负权边，Dijkstra 的贪心不变式就会失效。我们能否通过某种等价变换，把所有负权边“抬高”到非负，同时让每对点间的最短路保持原样？</p>
+
+<div class="def">
+  <span class="tag">定义（顶点势函数与重赋权）</span>
+  <p id="b23">给定带权有向图 $G=(V,E,w)$ 与实值函数 $h: V\to\mathbb{R}$，称 $h$ 为 $G$ 上的一个<strong>势函数</strong>（potential function）。由 $h$ 诱导的<strong>重赋权边权</strong>定义为：</p>
+  $$\hat{w}(u,v) = w(u,v) + h(u) - h(v),\qquad (u,v)\in E.$$
+  <p id="b24">若对所有 $(u,v)\in E$ 均有 $\hat{w}(u,v)\ge 0$，则称 $h$ 为 $G$ 的一个<strong>可行势函数</strong>。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Johnson 重赋权」之前</b><span class="dsub">平移失败 → 裂项相消 → 构造可行势</span></div>
+  <div class="derive-q"><b>问题</b>　考虑 3 顶点有向图：$1\to 3$（权 $1$），以及两步路径 $1\to 2$（权 $-2$）、$2\to 3$（权 $2$）。显然 $1\to 2\to 3$ 权和 $0$ 严格短于直接边 $1\to 3$（权 $1$）。为什么不能简单地给每条边加上常数 $2$ 来消除负权？正确的改权方式应满足什么代数形态？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">否决“统一加常数”：它对边数多的路径施加额外惩罚</div>
+    <p id="b25">若把每条边权统一加 $2$，则单边 $1\to 3$ 的权变为 $1+2=3$，而两步路 $1\to 2\to 3$ 的权变为 $(-2+2)+(2+2)=4$，原来的最短路反而变长了！原因很直接：给每条边加 $C$ 会让含 $k$ 条边的路径增重 $kC$，从而偏向边数更少的路径。</p>
+    <div class="dcheck"><b>观察</b>　要保持所有 $u\leadsto v$ 路径的相对优劣不变，改权量沿任意 $u\leadsto v$ 路径之和必须<strong>只与起点 $u$、终点 $v$ 有关，而与中间走了几步无关</strong>。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">用差分 $h(u)-h(v)$ 实现沿路径的裂项相消</div>
+    <p id="b26">给每个顶点赋予标量 $h(x)$，把边 $(x,y)$ 的改变量设为 $h(x)-h(y)$。沿任意路径 $P: v_0\to v_1\to\dots\to v_k$ 求和，所有中间顶点的势能一正一负全部抵消：</p>
+    $$\sum_{i=1}^{k}\big(h(v_{i-1})-h(v_i)\big) = h(v_0) - h(v_k).$$
+    <p id="b27">这正是物理学中“保守场做功只与起终点势能差有关”的离散图论版本！特别地，沿任意有向环求和，改变量恒为 $0$，环权绝对不变。</p>
+    <div class="dcheck"><b>为什么</b>　每条 $u\leadsto v$ 路径的新权值等于原权值加上同一个常数 $h(u)-h(v)$，因此谁在原图里最短，在新图里仍最短。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">寻找可行势 $h$ 等价于解一组三角不等式</div>
+    <p id="b28">现在只需找出某个 $h$，使每条边都满足 $w(u,v)+h(u)-h(v)\ge 0$，移项即 $h(v)\le h(u)+w(u,v)$。这恰是 §4.1 中最短路的<strong>三角不等式</strong>！只需新增一个超级源点 $s$，向每个 $v\in V$ 连一条权为 $0$ 的有向边，令 $h(v)=\delta_{G'}(s,v)$。只要原图无负环，$s$ 的入度为 $0$ 不会产生新环，且 $s$ 可达所有点，故 $h(v)$ 处处有限并满足全部三角不等式。</p>
+    <div class="dcheck"><b>验证</b>　在上例 3 顶点图中，从超级源点 $s$ 求最短路得 $h(1)=0, h(2)=-2, h(3)=0$；重赋权后 $\hat{w}(1,3)=1$、$\hat{w}(1,2)=0$、$\hat{w}(2,3)=0$，非负且两步路 $0\lt 1$ 仍胜出。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>顶点势函数差分重赋权既保持最短路与环权完全不变，又在无负环时总能借助单次 Bellman–Ford 把全图化为非负权图。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（Johnson 势函数重赋权定理）</span>
+  <p id="b29">设 $G=(V,E,w)$ 为带权有向图，$h:V\to\mathbb{R}$ 为任意势函数，$\hat{w}(u,v)=w(u,v)+h(u)-h(v)$。</p>
+  <p id="b30">(1) <strong>路径保序性</strong>：对任意从 $u$ 到 $v$ 的途径 $P$，均有 $\hat{w}(P)=w(P)+h(u)-h(v)$。特别地，对任意有向环 $C$ 有 $\hat{w}(C)=w(C)$；且 $P$ 是 $(G,w)$ 中的 $u\leadsto v$ 最短路当且仅当 $P$ 是 $(G,\hat{w})$ 中的 $u\leadsto v$ 最短路，此时原距离与新距离满足 $\delta(u,v)=\hat{\delta}(u,v)-h(u)+h(v)$。</p>
+  <p id="b31">(2) <strong>可行势存在性</strong>：$G$ 存在可行势函数（即处处 $\hat{w}(u,v)\ge 0$）当且仅当 $G$ 不含负环。当 $G$ 不含负环时，构造增广图 $G'$（加入新顶点 $s$ 及权为 $0$ 的有向边 $(s,v),\,\forall v\in V$），取 $h(v)=\delta_{G'}(s,v)$ 即为一个可行势函数。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b32">先证 (1)。设途径 $P$ 依次经过顶点 $v_0,v_1,\dots,v_k$，其中 $v_0=u,v_k=v$。由重赋权定义直接求和并裂项相消：</p>
+  $$\hat{w}(P)=\sum_{i=1}^{k}\big(w(v_{i-1},v_i)+h(v_{i-1})-h(v_i)\big)=w(P)+h(v_0)-h(v_k)=w(P)+h(u)-h(v).$$
+  <p id="b33">当 $u=v$ 时即得环权不变式 $\hat{w}(C)=w(C)$。由于常数 $h(u)-h(v)$ 仅依赖于起终点，对全体 $u\leadsto v$ 途径取下确界立即得到 $\hat{\delta}(u,v)=\delta(u,v)+h(u)-h(v)$，故最短路集合完全相同。</p>
+  <p id="b34">再证 (2)。必要性：若存在可行势函数 $h$ 使每条边满足 $\hat{w}(e)\ge 0$，则对任意有向环 $C$，由 (1) 有 $w(C)=\hat{w}(C)=\sum_{e\in C}\hat{w}(e)\ge 0$，故 $G$ 不含负环。</p>
+  <p id="b35">充分性：设 $G$ 不含负环。在增广图 $G'$ 中，超级源点 $s$ 的入度为 $0$，因此 $s$ 不属于任何有向环，$G'$ 与 $G$ 拥有完全相同的有向环，亦无负环。另一方面，每个 $v\in V$ 均有直接边 $(s,v)$，故 $s$ 可达一切 $v\in V$，从而最短距离 $h(v)=\delta_{G'}(s,v)$ 对所有 $v\in V$ 均为有限实数（且满足 $h(v)\le 0$）。对任意边 $(u,v)\in E$，由最短路的三角不等式得 $h(v)\le h(u)+w(u,v)$，移项即有 $\hat{w}(u,v)=w(u,v)+h(u)-h(v)\ge 0$，故 $h$ 为可行势函数。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用势函数把负权图化为非负权图并还原最短路</b><span class="cover">覆盖：定理 2（Johnson 势函数重赋权）</span></div>
+  <div class="apply-q"><b>问题</b>　继续考察第二节的 4 顶点有向图（$1\to 2:3$，$2\to 3:-4$，$3\to 4:2$，$1\to 4:5$，$4\to 2:3$），构造超级源点求可行势 $h$，写出重赋权图，并从顶点 $1$ 跑非负权最短路还原 $\delta(1,v)$。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>在增广图 $G'$ 上以 $s$ 为源点计算势函数 $h(v)$</div>
+    <p id="b36">初始化 $h(1)=h(2)=h(3)=h(4)=0$（对应边 $(s,v)$ 权 $0$）。按 Bellman–Ford 松弛：经 $2\to 3(-4)$ 得 $h(3)=-4$；再经 $3\to 4(2)$ 得 $h(4)=-4+2=-2$；检查 $4\to 2(3)$ 得 $-2+3=1\gt 0$，不更新；其余边亦不再更新。故可行势为 $h=(0,0,-4,-2)$。</p>
+    <div class="as-why"><b>为什么</b>　以 $0$ 初始化所有顶点恰相当于已松弛完从超级源点 $s$ 出发的全部零权边。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>计算重赋权边权 $\hat{w}(u,v)=w(u,v)+h(u)-h(v)$</div>
+    <p id="b37">逐边代入：$\hat{w}(1,2)=3+0-0=3$，$\hat{w}(2,3)=-4+0-(-4)=0$，$\hat{w}(3,4)=2+(-4)-(-2)=0$，$\hat{w}(1,4)=5+0-(-2)=7$，$\hat{w}(4,2)=3+(-2)-0=1$。全部边权均非负，且原来的负权边 $2\to 3$ 恰好被压平为 $0$。</p>
+    <div class="as-why"><b>为什么</b>　最短路径树上的紧边满足 $h(v)=h(u)+w(u,v)$，重赋权后自动变成 $0$ 权边，其余边严格非负。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>在新图上做 Dijkstra 并还原原图距离</div>
+    <p id="b38">从 $1$ 出发在非负权图上求距：$\hat{\delta}(1,1)=0$，$\hat{\delta}(1,2)=3$，$\hat{\delta}(1,3)=3+0=3$，$\hat{\delta}(1,4)=\min(7,3+0)=3$。用公式 $\delta(1,v)=\hat{\delta}(1,v)-h(1)+h(v)$ 还原：$\delta(1,2)=3$，$\delta(1,3)=3-0-4=-1$，$\delta(1,4)=3-0-2=1$，与 Floyd 第一行完全一致。</p>
+    <div class="as-why"><b>为什么</b>　还原公式把端点势能差 $h(u)-h(v)$ 精确扣回，保证结果与原图严格一致。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　势函数不仅是 Johnson 全源最短路（1 次 Bellman–Ford + $n$ 次 Dijkstra）的核心，在第 7 章最小费用流 Primal–Dual 方法中还会再次登场，用来在增广迭代间维护残量网络的非负费用。
+    <div class="tags"><span>裂项相消</span><span>可行势函数</span><span>负权转非负</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 220" role="img" aria-label="Johnson 势函数重赋权前后对照图">
+    <!-- 左半：原图（含负权边） -->
+    <rect x="14" y="14" width="262" height="192" rx="10" class="fnode"/>
+    <text x="145" y="34" text-anchor="middle" class="ftext-b">原图 (G, w)：含负权边 2 → 3</text>
+
+    <!-- 节点坐标：1(62,82), 2(146,82), 3(230,82), 4(146,162) -->
+    <!-- 1->2 -->
+    <line x1="78" y1="82" x2="122" y2="82" class="ge"/>
+    <polygon points="130,82 122,78 122,86" class="arr-ink"/>
+    <text x="104" y="72" text-anchor="middle" class="wgt halo">3</text>
+    <!-- 2->3 (negative, red) -->
+    <line x1="162" y1="82" x2="206" y2="82" class="ge-r"/>
+    <polygon points="214,82 206,78 206,86" class="arr-r"/>
+    <text x="188" y="72" text-anchor="middle" class="wgt halo" style="fill:var(--red)">-4</text>
+    <!-- 3->4 -->
+    <line x1="218" y1="93" x2="163" y2="146" class="ge"/>
+    <polygon points="157,151 160,143 166,149" class="arr-ink"/>
+    <text x="200" y="132" text-anchor="middle" class="wgt halo">2</text>
+    <!-- 1->4 -->
+    <line x1="74" y1="93" x2="129" y2="146" class="ge"/>
+    <polygon points="135,151 126,149 132,143" class="arr-ink"/>
+    <text x="93" y="132" text-anchor="middle" class="wgt halo">5</text>
+    <!-- 4->2 -->
+    <line x1="146" y1="146" x2="146" y2="106" class="ge"/>
+    <polygon points="146,98 142,106 150,106" class="arr-ink"/>
+    <text x="157" y="124" text-anchor="start" class="wgt halo">3</text>
+
+    <circle cx="62" cy="82" r="16" class="gv-b"/>
+    <circle cx="146" cy="82" r="16" class="gv"/>
+    <circle cx="230" cy="82" r="16" class="gv-r"/>
+    <circle cx="146" cy="162" r="16" class="gv"/>
+    <text x="62" y="82" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="146" y="82" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="230" y="82" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="146" y="162" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+
+    <text x="145" y="196" text-anchor="middle" class="fsmall">势 h = (0, 0, -4, -2)</text>
+
+    <!-- 中间转换箭头 -->
+    <line x1="282" y1="110" x2="312" y2="110" class="ge-p"/>
+    <polygon points="319,110 311,106 311,114" class="arr-p"/>
+    <text x="300" y="96" text-anchor="middle" class="flab" style="fill:var(--purple)">+h(u)−h(v)</text>
+
+    <!-- 右半：重赋权图（全非负） -->
+    <rect x="324" y="14" width="262" height="192" rx="10" class="fnode-g"/>
+    <text x="455" y="34" text-anchor="middle" class="ftext-b" style="fill:var(--green)">新图 (G, ŵ)：全非负且最短路不变</text>
+
+    <!-- 节点坐标：1(372,82), 2(456,82), 3(540,82), 4(456,162) -->
+    <!-- 1->2 -->
+    <line x1="388" y1="82" x2="432" y2="82" class="ge-g"/>
+    <polygon points="440,82 432,78 432,86" class="arr-g"/>
+    <text x="414" y="72" text-anchor="middle" class="wgt halo">3</text>
+    <!-- 2->3 (now 0) -->
+    <line x1="472" y1="82" x2="516" y2="82" class="ge-g"/>
+    <polygon points="524,82 516,78 516,86" class="arr-g"/>
+    <text x="498" y="72" text-anchor="middle" class="wgt halo" style="fill:var(--green)">0</text>
+    <!-- 3->4 (now 0) -->
+    <line x1="528" y1="93" x2="473" y2="146" class="ge-g"/>
+    <polygon points="467,151 470,143 476,149" class="arr-g"/>
+    <text x="510" y="132" text-anchor="middle" class="wgt halo" style="fill:var(--green)">0</text>
+    <!-- 1->4 (now 7) -->
+    <line x1="384" y1="93" x2="439" y2="146" class="ge-d"/>
+    <polygon points="445,151 436,149 442,143" class="arr-ink"/>
+    <text x="403" y="132" text-anchor="middle" class="wgt halo">7</text>
+    <!-- 4->2 (now 1) -->
+    <line x1="456" y1="146" x2="456" y2="106" class="ge"/>
+    <polygon points="456,98 452,106 460,106" class="arr-ink"/>
+    <text x="467" y="124" text-anchor="start" class="wgt halo">1</text>
+
+    <circle cx="372" cy="82" r="16" class="gv-b"/>
+    <circle cx="456" cy="82" r="16" class="gv-g"/>
+    <circle cx="540" cy="82" r="16" class="gv-g"/>
+    <circle cx="456" cy="162" r="16" class="gv-g"/>
+    <text x="372" y="82" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="456" y="82" text-anchor="middle" dominant-baseline="central" class="vl-g">2</text>
+    <text x="540" y="82" text-anchor="middle" dominant-baseline="central" class="vl-g">3</text>
+    <text x="456" y="162" text-anchor="middle" dominant-baseline="central" class="vl-g">4</text>
+
+    <text x="455" y="196" text-anchor="middle" class="fsmall">1 → 4 最短路：ŵ=3，还原 w=3−0+(−2)=1</text>
   </svg>
-  <figcaption id="b7">左图像一个信封：$B,D,E$ 的度是 2，$A$ 的度是 3、$C$ 的度是 3，恰好两个奇度点 $A,C$，所以存在从 $A$ 到 $C$ 的欧拉路径。右图 $K_4$ 四个点全是 3 度，奇度点有 4 个，一笔画不可能——这与七桥问题的结论完全一致。</figcaption>
+  <figcaption id="b39">Johnson 势函数重赋权对照：左图红边 $2\to 3$ 权为 $-4$；经势 $h=(0,0,-4,-2)$ 变换后，右图所有边权均非负，且紧路径 $1\to 2\to 3\to 4$（绿色）的权值与直接边 $1\to 4$ 同增 $h(1)-h(4)=+2$，优劣关系丝毫不变。</figcaption>
+</figure>
+
+<h2 id="s4"><span class="num">四</span>无向图最小环与 $k$ 短路的偏离结构</h2>
+
+<p id="b40">Floyd 算法的中间矩阵 $d^{(k-1)}$ 并不是算完就该丢弃的废料——它精确记录了“完全避开顶点 $k,k+1,\dots,n$ 时的全部点对最短路”。这个性质立刻给出一个极其优美的结构定理：如何在无向正权图中寻找边数至少为 $3$ 的最小权简单环。</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「无向图最小环定理」之前</b><span class="dsub">去重难题 → 按最大标号分解 → 排除退化闭途径</span></div>
+  <div class="derive-q"><b>问题</b>　在无向正权简单图 $G$ 中，为什么不能像有向图那样直接取 $\min_{u\neq v}\big(d(u,v)+w(v,u)\big)$ 来求最小环？如何保证拼出来的环绝不重复走同一条边？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">暴露退化闭途径：无向边本身就能来回走两遍</div>
+    <p id="b41">在无向图中，每条边 $\{u,v\}$ 双向通行，故 $d(u,v)$ 本身可能就是直接走边 $\{u,v\}$，于是 $d(u,v)+w(v,u)=2w(u,v)$ 只是一条来回折返的退化闭途径，根本不是简单环。</p>
+    <div class="dcheck"><b>观察</b>　要得到真简单环，必须在“把环切开”的同时，把切口处的那一或两条边从剩余最短路的可选范围中彻底隔离。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">按环上最大编号顶点 $k$ 对全体简单环分类</div>
+    <p id="b42">任意简单环 $C$ 至少含 $3$ 个顶点。记 $k=\max V(C)\ge 3$，并设 $i,j$（$1\le i\lt j\lt k$）为 $k$ 在环 $C$ 上的两个相邻顶点。删去顶点 $k$ 及关联的两条边 $\{i,k\},\{k,j\}$ 后，环的其余部分是一条从 $i$ 到 $j$ 的简单路径 $P$，并且 $P$ 上所有顶点的编号都严格小于 $k$！</p>
+    <div class="dcheck"><b>为什么</b>　因为 $P$ 的所有内部顶点均落入 $\{1,\dots,k-1\}$，其权值必然不小于 Floyd 在第 $k$ 阶段<strong>更新之前</strong>算出的 $d^{(k-1)}(i,j)$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">反方向核验：取最短路 $d^{(k-1)}(i,j)$ 拼上 $i-k-j$ 是否必为简单环</div>
+    <p id="b43">由于 $d^{(k-1)}(i,j)$ 对应的最优路径 $P^*$ 只允许使用 $\{1,\dots,k-1\}$ 作为内部顶点，它绝对不会经过顶点 $k$，也就不可能复用边 $\{i,k\}$ 或 $\{k,j\}$；再结合边权严格为正，$P^*$ 自身必无重复顶点（否则删去内部闭环可严格缩短 $P^*$），因此 $P^*$ 与两条边 $\{i,k\},\{k,j\}$ 拼合后必然是一条合法的简单环！</p>
+    <div class="dcheck"><b>验证</b>　要求 $i\lt j\lt k$ 既避免了 $i=j$ 的退化情形，又确保了环的边数至少为 $3$。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>在第 $k$ 轮松弛之前枚举所有满足 $1\le i\lt j\lt k$ 的邻点对 $(i,j)$，取 $d^{(k-1)}(i,j)+w(i,k)+w(k,j)$ 的最小值，即精确覆盖无向正权图的全部简单环。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 3（无向正权图最小环定理）</span>
+  <p id="b44">设 $G=(V,E,w)$ 为无向简单图，$V=\{1,\dots,n\}$，且每条边权满足 $w(e)\gt 0$（非边记 $w(u,v)=+\infty$）。记 $d^{(k-1)}(i,j)$ 为 Floyd 算法进入第 $k$ 阶段前的距离矩阵，则 $G$ 中最小简单环的权和等于：</p>
+  $$\min_{3\le k\le n}\;\min_{1\le i\lt j\lt k}\Big(d^{(k-1)}(i,j) + w(i,k) + w(k,j)\Big).$$
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b45">记 $G$ 的最小简单环权和为 $L^*$（若无环则 $L^*=+\infty$），记公式右端为 $M$。</p>
+  <p id="b46">先证 $L^*\ge M$。若 $G$ 无简单环则平凡成立；否则任取简单环 $C$，因简单环至少含 $3$ 个顶点，其最大编号顶点 $k=\max V(C)$ 满足 $k\ge 3$。设 $i,j$（$i\lt j$）为 $k$ 在 $C$ 中的两个邻点，则 $1\le i\lt j\lt k$ 且 $\{i,k\},\{k,j\}\in E$。路径 $P=C\setminus\{k\}$ 连接 $i$ 与 $j$，其全部内部顶点编号不超过 $k-1$，故 $w(P)\ge d^{(k-1)}(i,j)$，于是</p>
+  $$w(C)=w(P)+w(i,k)+w(k,j)\ge d^{(k-1)}(i,j)+w(i,k)+w(k,j)\ge M.$$
+  <p id="b47">对所有简单环取最小值即得 $L^*\ge M$。</p>
+  <p id="b48">再证 $L^*\le M$。若 $M=+\infty$ 则平凡成立；否则取达到 $M$ 的三元组 $(i,j,k)$，满足 $1\le i\lt j\lt k$ 且 $d^{(k-1)}(i,j),w(i,k),w(k,j)$ 均有限。取实现 $d^{(k-1)}(i,j)$ 的最短途径 $P^*$。因全部边权严格为正，$P^*$ 不含重复顶点（否则删去其中一段闭途径将严格减小权和），故 $P^*$ 为连接 $i,j$ 的简单路；又 $P^*$ 的内部顶点均属于 $\{1,\dots,k-1\}$，故 $k\notin V(P^*)$。将 $P^*$ 与边 $\{j,k\},\{k,i\}$ 首尾相连即得一条包含 $k$ 与不同顶点 $i,j$ 的简单环 $C^*$，其权和为 $w(C^*)=d^{(k-1)}(i,j)+w(i,k)+w(k,j)=M$，从而 $L^*\le M$。综上 $L^*=M$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 5 顶点无向图上按最大编号捕获最小环</b><span class="cover">覆盖：定理 3（无向正权图最小环）</span></div>
+  <div class="apply-q"><b>问题</b>　无向正权图顶点集 $\{1,2,3,4,5\}$，边权为 $(1,2):2$、$(2,3):3$、$(1,3):6$、$(2,4):4$、$(3,4):2$、$(1,4):7$、$(3,5):1$、$(4,5):2$。按定理 3 逐步求出最小简单环及其权和。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>$k=3$ 阶段（使用 $d^{(2)}$）：检查最大点为 $3$ 的环</div>
+    <p id="b49">在放开 $k=3$ 前，$d^{(2)}(1,2)=2$。唯一满足 $1\le i\lt j\lt 3$ 的点对为 $(1,2)$，拼得环 $1-2-3-1$，权和 $d^{(2)}(1,2)+w(1,3)+w(2,3)=2+6+3=11$。随后用 $k=3$ 更新矩阵，得 $d^{(3)}(1,3)=\min(6,2+3)=5$，$d^{(3)}(2,3)=3$。</p>
+    <div class="as-why"><b>为什么</b>　必须在用 $k=3$ 更新距离矩阵之前拼环，否则 $d(1,2)$ 可能会借道 $3$ 而退化。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>$k=4$ 阶段（使用 $d^{(3)}$）：检查最大点为 $4$ 的环</div>
+    <p id="b50">枚举 $4$ 在 $\{1,2,3\}$ 中的邻点对：$(1,2)$ 给出 $2+7+4=13$；$(1,3)$ 给出 $d^{(3)}(1,3)+7+2=5+7+2=14$（对应简单环 $1-2-3-4-1$）；$(2,3)$ 给出 $d^{(3)}(2,3)+4+2=3+4+2=9$（对应 $2-3-4-2$）。当前最优更新为 $9$。随后用 $k=4$ 更新矩阵，$d^{(4)}(3,4)=2$ 保持最优。</p>
+    <div class="as-why"><b>为什么</b>　点对 $(1,3)$ 使用的 $d^{(3)}(1,3)=5$ 是两步路 $1-2-3$，自动拼出 4 元简单环，无需额外枚举环长。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>$k=5$ 阶段（使用 $d^{(4)}$）：捕获全局最小环并验证</div>
+    <p id="b51">顶点 $5$ 在 $\{1,2,3,4\}$ 中仅有邻点 $3,4$，拼得 $d^{(4)}(3,4)+w(3,5)+w(4,5)=2+1+2=5$，对应简单环 $3-4-5-3$。枚举全部不含 $5$ 的环最短为 $9$，含 $5$ 的其他环至少经 $3,4$ 与另一点（权和至少 $1+2+3+4=10$），验证全局最小环权和确为 $5$。</p>
+    <div class="as-why"><b>为什么</b>　每个简单环恰在它的最大编号顶点 $k$ 处被唯一一次纳入比较，不重不漏。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　“按最大编号顶点分类”是图论计数与极值中极常见的无重复分解技巧；在正权图上把 Floyd 内嵌这层枚举，只需 $O(n^3)$ 即可同时得到全源最短路与最小环。
+    <div class="tags"><span>最大标号分解</span><span>阶段不变量</span><span>无向最小环</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 220" role="img" aria-label="无向图最小环按最大编号顶点 k=5 拼合示意图">
+    <!-- 允许内部顶点集 {1,2,3,4} 的背景区域 -->
+    <rect x="26" y="24" width="332" height="172" rx="14" class="fill-b" style="stroke:var(--blue);stroke-width:1.2;stroke-dasharray:5 4"/>
+    <text x="42" y="44" class="ftext-b">阶段 k=5 之前已算出的子空间 {1, 2, 3, 4}</text>
+
+    <!-- 节点坐标：1(80,112), 2(190,68), 3(300,72), 4(300,156), 5(460,114) -->
+    <!-- 普通边 -->
+    <line x1="80" y1="112" x2="190" y2="68" class="ge"/>
+    <text x="130" y="80" text-anchor="middle" class="wgt halo">2</text>
+    <line x1="190" y1="68" x2="300" y2="72" class="ge"/>
+    <text x="245" y="60" text-anchor="middle" class="wgt halo">3</text>
+    <line x1="80" y1="112" x2="300" y2="72" class="ge-d"/>
+    <text x="188" y="102" text-anchor="middle" class="wgt halo">6</text>
+    <line x1="190" y1="68" x2="300" y2="156" class="ge"/>
+    <text x="233" y="123" text-anchor="middle" class="wgt halo">4</text>
+    <line x1="80" y1="112" x2="300" y2="156" class="ge"/>
+    <text x="185" y="148" text-anchor="middle" class="wgt halo">7</text>
+
+    <!-- 最小环高亮边：d^(4)(3,4)=2 (蓝) + (3,5):1 (红) + (4,5):2 (红) -->
+    <line x1="300" y1="72" x2="300" y2="156" class="ge-b" style="stroke-width:2.8"/>
+    <text x="312" y="114" text-anchor="start" class="wgt halo" style="fill:var(--blue)">d⁽⁴⁾(3,4)=2</text>
+    <line x1="300" y1="72" x2="460" y2="114" class="ge-r" style="stroke-width:2.6"/>
+    <text x="392" y="82" text-anchor="middle" class="wgt halo" style="fill:var(--red)">w(3,5)=1</text>
+    <line x1="300" y1="156" x2="460" y2="114" class="ge-r" style="stroke-width:2.6"/>
+    <text x="392" y="148" text-anchor="middle" class="wgt halo" style="fill:var(--red)">w(4,5)=2</text>
+
+    <!-- 顶点 -->
+    <circle cx="80" cy="112" r="16" class="gv"/>
+    <circle cx="190" cy="68" r="16" class="gv"/>
+    <circle cx="300" cy="72" r="16" class="gv-b"/>
+    <circle cx="300" cy="156" r="16" class="gv-b"/>
+    <circle cx="460" cy="114" r="18" class="gv-r"/>
+    <text x="80" y="112" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="190" y="68" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="300" y="72" text-anchor="middle" dominant-baseline="central" class="vl-b">3</text>
+    <text x="300" y="156" text-anchor="middle" dominant-baseline="central" class="vl-b">4</text>
+    <text x="460" y="114" text-anchor="middle" dominant-baseline="central" class="vl-r">k=5</text>
+
+    <text x="456" y="176" text-anchor="middle" class="ftext-b" style="fill:var(--red)">最小环权和 = 2+1+2 = 5</text>
+  </svg>
+  <figcaption id="b52">无向图最小环的阶段拼合：虚框内为 $d^{(4)}$ 的合法内部顶点集 $\{1,2,3,4\}$，因此 $d^{(4)}(3,4)=2$（蓝色粗边）天然与最大点 $k=5$ 隔离，再接上两条红边 $\{3,5\},\{4,5\}$ 必得无退化简单环。</figcaption>
 </figure>
 
 <div class="insight">
-  <span class="tag">读法</span>
-  <p id="b8">判据只看两件事：<b>奇度点的个数</b>与<b>连通性</b>。0 个奇度点 → 回路；2 个 → 路径；4 个及以上或图不连通 → 无解。度数从哪来、边多长，都不影响结论。</p>
-</div>
-
-<h2 id="s3"><span class="num">三</span>Hierholzer：把回路拼起来</h2>
-
-<p id="b9">判据解决“有没有”，Hierholzer 解决“怎么走”。它的想法正是充分性证明里的“插入”：随便走，走到走不动就回退，每退回一个点就把它记进答案；等所有边都走完，把答案反过来输出即可。</p>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 290" role="img" aria-label="Hierholzer 拼回路示意">
-    <path d="M110,150 L190,90" class="ge-b"/>
-    <path d="M190,90 L230,170" class="ge-b"/>
-    <path d="M230,170 L110,150" class="ge-b"/>
-    <path d="M230,170 L330,200" class="ge-r"/>
-    <path d="M330,200 L360,110" class="ge-r"/>
-    <path d="M360,110 L230,170" class="ge-r"/>
-    <circle cx="110" cy="150" r="16" class="gv"/>
-    <circle cx="190" cy="90" r="16" class="gv"/>
-    <circle cx="230" cy="170" r="16" class="gv-a"/>
-    <circle cx="330" cy="200" r="16" class="gv"/>
-    <circle cx="360" cy="110" r="16" class="gv"/>
-    <text x="110" y="150" text-anchor="middle" dominant-baseline="central" class="vl">A</text>
-    <text x="190" y="90" text-anchor="middle" dominant-baseline="central" class="vl">B</text>
-    <text x="230" y="170" text-anchor="middle" dominant-baseline="central" class="vl">C</text>
-    <text x="330" y="200" text-anchor="middle" dominant-baseline="central" class="vl">D</text>
-    <text x="360" y="110" text-anchor="middle" dominant-baseline="central" class="vl">E</text>
-    <circle cx="136" cy="108" r="8" class="fnode"/>
-    <text x="136" y="108" text-anchor="middle" dominant-baseline="central" class="fsmall">1</text>
-    <circle cx="224" cy="122" r="8" class="fnode"/>
-    <text x="224" y="122" text-anchor="middle" dominant-baseline="central" class="fsmall">2</text>
-    <circle cx="156" cy="176" r="8" class="fnode"/>
-    <text x="156" y="176" text-anchor="middle" dominant-baseline="central" class="fsmall">3</text>
-    <circle cx="282" cy="204" r="8" class="fnode"/>
-    <text x="282" y="204" text-anchor="middle" dominant-baseline="central" class="fsmall">4</text>
-    <circle cx="360" cy="166" r="8" class="fnode"/>
-    <text x="360" y="166" text-anchor="middle" dominant-baseline="central" class="fsmall">5</text>
-    <circle cx="290" cy="124" r="8" class="fnode"/>
-    <text x="290" y="124" text-anchor="middle" dominant-baseline="central" class="fsmall">6</text>
-    <text x="280" y="262" text-anchor="middle" class="gdim">A→B→C→D→E→C→A</text>
-  </svg>
-  <figcaption id="b10">两个三角形共享顶点 $C$。从 $A$ 出发按 1→2→3 绕完小圈回到 $A$，此时还有边 $C$—$D$、$D$—$E$、$E$—$C$ 没走；Hierholzer 会先退回 $C$，把第二个圈插进路线里，最终得到 $A\to B\to C\to D\to E\to C\to A$，六条边各走一次。</figcaption>
-</figure>
-
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · Hierholzer 求欧拉路径（无向图，边用编号访问）</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="kw">struct</span> Edge { <span class="ty">int</span> to, nxt; };
-vector&lt;Edge&gt; e;                 <span class="cm">// 边表：e[2i] 与 e[2i+1] 互为反向</span>
-vector&lt;<span class="ty">int</span>&gt; head(N, <span class="nu">-1</span>);
-<span class="ty">bool</span> used[<span class="nu">400005</span>];
-vector&lt;<span class="ty">int</span>&gt; ans;               <span class="cm">// 倒序记录经过的点</span>
-
-<span class="ty">void</span> <span class="fn">addEdge</span>(<span class="ty">int</span> u, <span class="ty">int</span> v) {
-    e.push_back({v, head[u]}); head[u] = e.size() - <span class="nu">1</span>;
-    e.push_back({u, head[v]}); head[v] = e.size() - <span class="nu">1</span>;
-}
-
-<span class="ty">void</span> <span class="fn">dfs</span>(<span class="ty">int</span> u) {
-    <span class="kw">for</span> (<span class="ty">int</span>&amp; i = head[u]; i != <span class="nu">-1</span>; ) {   <span class="cm">// 引用：边用完就摘掉</span>
-        <span class="ty">int</span> id = i;
-        i = e[id].nxt;                       <span class="cm">// 先跳到下一条，防止递归改坏</span>
-        <span class="kw">if</span> (used[id]) <span class="kw">continue</span>;
-        used[id] = used[id ^ <span class="nu">1</span>] = <span class="kw">true</span>;     <span class="cm">// 反向边也标记</span>
-        <span class="fn">dfs</span>(e[id].to);
-    }
-    ans.push_back(u);                        <span class="cm">// 无处可走时记录，最后倒序输出</span>
-}
-
-<span class="cm">// 调用：先判连通与奇度点；选起点 start 后 dfs(start)，再 reverse(ans)</span></code></pre>
-</div>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 330" role="img" aria-label="Hierholzer 流程图">
-    <defs><marker id="a42" markerWidth="10" markerHeight="10" refX="8" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,3.5 L0,7 Z"/></marker></defs>
-    <rect x="240" y="10" width="160" height="30" rx="7" class="fnode-b"/>
-    <text x="320" y="30" text-anchor="middle" class="ftext">起点 s 入栈</text>
-    <polygon points="320,56 392,80 320,104 248,80" class="fnode-a"/>
-    <text x="320" y="85" text-anchor="middle" class="ftext">栈非空？</text>
-    <rect x="430" y="64" width="120" height="32" rx="7" class="fnode-r"/>
-    <text x="490" y="85" text-anchor="middle" class="ftext">逆序输出</text>
-    <rect x="240" y="130" width="160" height="32" rx="7" class="fnode"/>
-    <text x="320" y="151" text-anchor="middle" class="ftext">u = 栈顶</text>
-    <polygon points="320,168 400,196 320,224 240,196" class="fnode-a"/>
-    <text x="320" y="201" text-anchor="middle" class="ftext">u 有未用边？</text>
-    <rect x="430" y="180" width="140" height="32" rx="7" class="fnode-g"/>
-    <text x="500" y="201" text-anchor="middle" class="ftext">走到 v，v 入栈</text>
-    <rect x="240" y="250" width="160" height="32" rx="7" class="fnode-g"/>
-    <text x="320" y="271" text-anchor="middle" class="ftext">u 出栈，记入答案</text>
-    <path d="M320 40 L320 56" class="ar" marker-end="url(#a42)"/>
-    <path d="M392 80 L430 80" class="ar" marker-end="url(#a42)"/>
-    <path d="M320 104 L320 130" class="ar" marker-end="url(#a42)"/>
-    <path d="M320 162 L320 168" class="ar" marker-end="url(#a42)"/>
-    <path d="M400 196 L430 196" class="ar" marker-end="url(#a42)"/>
-    <path d="M320 224 L320 250" class="ar" marker-end="url(#a42)"/>
-    <path d="M500 212 L500 310 L60 310" class="ar-d"/>
-    <path d="M240 266 L60 266" class="ar-d"/>
-    <path d="M60 310 L60 80 L246 80" class="ar-d" marker-end="url(#a42)"/>
-    <text x="404" y="72" class="flab">否</text>
-    <text x="332" y="246" class="flab">否</text>
-    <text x="408" y="188" class="flab">是</text>
-    <text x="68" y="170" class="fsmall">回到判断栈</text>
-  </svg>
-  <figcaption id="b11">两条虚线回到“栈非空？”：走边（右侧）与出栈（下方）之后都要重新检查。答案是在<b>回溯时</b>记录的，所以最后要倒序输出；这条“后进先出”的性质，正是 Hierholzer 能在 $O(V+E)$ 内完成的原因。</figcaption>
-</figure>
-
-<div class="warn">
-  <span class="tag">易错</span>
-  <p id="b12">答案必须<b>倒序</b>输出：<code>ans</code> 是在“无路可走”时压入的，正序是路径的逆。无向图要同时标记正反两条边编号，否则会来回走同一条边。递归写法在长链上会爆栈，可以用显式栈模拟。最后别忘了先检查连通性与奇度点个数。</p>
-</div>
-
-<h2 id="s4"><span class="num">四</span>例题</h2>
-
-<div class="ex">
-  <div class="ex-h">例 1 <span>单词接龙</span></div>
-  <p id="b13">给 $n$ 个单词，问能否把它们排成一列，使前一个单词的末字母等于后一个单词的首字母。</p>
-  <p class="sol" id="b14"><b>解</b>　把 26 个字母作为顶点，每个单词作为一条从首字母到末字母的有向边（自环也保留）。能用完全部单词排列，等价于这张有向图存在欧拉路径；判据是：忽略孤立点后弱连通，且至多一个点出度 = 入度 + 1（起点）、至多一个点入度 = 出度 + 1（终点），其余点入度 = 出度。</p>
-  <p class="sol" id="b15">注意单词是边不是点：同一个单词只能用一次，正好对应“每条边走一次”。建图后跑 Hierholzer 即可输出顺序。</p>
+  <span class="tag">读法（$k$ 短路的偏离势能视角）</span>
+  <p id="b53">把 Johnson 势函数再向前推进一步，就能看清有向非负权图中<strong>$k$ 短路</strong>（允许重复顶点与边，按长度升序求 $s\leadsto t$ 的第 $k$ 短途径）的代数本质。在反图上以终点 $t$ 为根求一棵最短路径树 $T$，记 $d_T(v)=\delta(v,t)$。若把势函数取为 $h(v)=-d_T(v)$，则每条有向边 $e=(u,v)$ 的重赋权值——称为<strong>偏离代价</strong>（detour cost）——为：</p>
+  $$\Delta(u,v) = w(u,v) + d_T(v) - d_T(u) \ge 0.$$
+  <p id="b54">所有树边 $e\in T$ 均满足 $\Delta(e)=0$；而沿任意 $s\leadsto t$ 途径 $P$ 求和，由定理 2(1) 裂项相消立即得到</p>
+  $$w(P) = d_T(s) + \sum_{e\in P\setminus T}\Delta(e).$$
+  <p id="b55">这意味着一条途径比最短路“多走的路程”，恰好等于它每次离开最短路径树 $T$ 时所选非树边偏离代价的累加！由此，寻找前 $k$ 短路就等价于在以非树边偏离值为权的偏离树（或 $A^*$ 估价函数 $f(v)=g(v)+d_T(v)$）上按偏离总和从小到大枚举非树边序列。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>中国邮递员问题</span></div>
-  <p id="b16">邮递员要从邮局出发，走遍所有街道并回到邮局，求最短路线。这与欧拉回路有什么关系？</p>
-  <p class="sol" id="b17"><b>解</b>　若街道图是欧拉图（全偶度），任意欧拉回路都是答案。否则必须重复走一些街道：把奇度点两两配对，用最短路把它们连起来，把这条最短路上的每条边“复制”一份，图就变成全偶度，再求欧拉回路。配对方式用最小权完美匹配（奇度点通常很少，可状压 DP）。</p>
-  <p class="sol" id="b18">这个问题是“带权欧拉回路”的经典扩展，本质是把非欧拉图补成欧拉图，代价最小。</p>
+  <div class="ex-h">例 1 <span>$(\min,+)$ 热带矩阵幂与受限边数最短路</span></div>
+  <p id="b56">设 3 顶点有向图有边 $1\to 2$（权 $4$）、$2\to 3$（权 $-1$）、$1\to 3$（权 $5$）、$3\to 1$（权 $2$）。写出一步权矩阵 $W$，显式计算热带平方 $W^{\otimes 2}$ 并解释 $(W^{\otimes 2})_{13}$ 的组合含义。</p>
+  <p class="sol" id="b57"><b>解</b>　取对角元为 $0$，一步权矩阵为：</p>
+  $$W=\begin{pmatrix}0 &amp; 4 &amp; 5\\ \infty &amp; 0 &amp; -1\\ 2 &amp; \infty &amp; 0\end{pmatrix}.$$
+  <p class="sol" id="b58">按 $(W^{\otimes 2})_{ij}=\min_{k\in\{1,2,3\}}(W_{ik}+W_{kj})$ 逐元计算：$(1,3)$ 元为 $\min(0+5,\,4+(-1),\,5+0)=3$；$(2,1)$ 元为 $\min(\infty,\infty,-1+2)=1$；$(3,2)$ 元为 $\min(2+4,\infty,\infty)=6$；其余元素保持与 $W$ 一致，故</p>
+  $$W^{\otimes 2}=\begin{pmatrix}0 &amp; 4 &amp; 3\\ 1 &amp; 0 &amp; -1\\ 2 &amp; 6 &amp; 0\end{pmatrix}.$$
+  <p class="sol" id="b59">因为 $W$ 对角元为 $0$，每次热带乘法相当于“再多允许走一步”，故 $(W^{\otimes 2})_{13}=3$ 表示从 $1$ 到 $3$ 至多经过 $2$ 条边的最短路权和（由两步路 $1\to 2\to 3$ 达到）。因 $n=3$ 且唯一环 $1\to 2\to 3\to 1$ 权和 $4-1+2=5\gt 0$，无需再乘，$W^{\otimes 2}=W^{\otimes(n-1)}$ 已是全源最短路矩阵。</p>
 </div>
 
-<h2 id="s5"><span class="num">五</span>习题</h2>
-
-<ol class="exs">
-<li id="b19">
-  <div class="q">$K_5$ 是欧拉图吗？$K_6$ 呢？</div>
-  <div class="idea"><b>思路</b>　$K_n$ 每个点度数是 $n-1$，看奇偶。</div>
-  <div class="ans"><b>答案</b>　$K_5$ 每点 4 度，全偶，是欧拉图。$K_6$ 每点 5 度，6 个奇度点，不是欧拉图，也没有欧拉路径。</div>
-</li>
-<li id="b20">
-  <div class="q">一个连通图恰有 4 个奇度点，能否加两条边使它变成欧拉图？</div>
-  <div class="idea"><b>思路</b>　加一条边会改变两个端点的度数的奇偶性。</div>
-  <div class="ans"><b>答案</b>　可以，只要把 4 个奇度点两两配对连边（允许重边时），每条新边让两个奇度点变偶。若要求新增边必须是无重边的简单边，需要检查这两对点之间是否已有边。</div>
-</li>
-<li id="b21">
-  <div class="q">为什么 Hierholzer 输出的答案要倒序？</div>
-  <div class="idea"><b>思路</b>　看 <code>ans.push_back(u)</code> 发生的位置。</div>
-  <div class="ans"><b>答案</b>　点是在“所有边都走完、准备回溯”时才入答案的，此时它是路径的末端；回溯到起点时，答案里的顺序正好是行走顺序的逆序，所以要 reverse。</div>
-</li>
-<li id="b22">
-  <div class="q">有向图的欧拉回路判据是什么？和入度、出度有什么关系？</div>
-  <div class="idea"><b>思路</b>　沿回路每个点的进入次数等于离开次数。</div>
-  <div class="ans"><b>答案</b>　忽略孤立点后弱连通，且每个点入度 = 出度，则存在欧拉回路。若存在欧拉路径（不闭合），则至多一个点出度 = 入度 + 1、至多一个点入度 = 出度 + 1，其余点入度 = 出度。</div>
-</li>
-<li id="b23">
-  <div class="q">一张图有两个连通分量，每个分量都有欧拉回路。整张图有欧拉回路吗？</div>
-  <div class="idea"><b>思路</b>　欧拉回路必须一条路线走完所有边。</div>
-  <div class="ans"><b>答案</b>　没有。一条连续路线无法从一个分量跳到另一个分量；判据里“忽略孤立点后连通”这一条不满足。</div>
-</li>
-</ol>
+<div class="ex">
+  <div class="ex-h">例 2 <span>用偏离代价 $\Delta(e)$ 手算有向图前 $3$ 短路</span></div>
+  <p id="b60">在 4 顶点有向图 $V=\{s,a,b,t\}$ 中，边权为 $s\to a:1$、$a\to t:3$、$s\to b:2$、$b\to t:3$、$a\to b:1$、$b\to a:2$。求出以 $t$ 为根的反向最短路径树 $T$、每条非树边的偏离代价 $\Delta(e)$，并写出从 $s$ 到 $t$ 的前 $3$ 短途径及其长度。</p>
+  <p class="sol" id="b61"><b>解</b>　先算各点到终点 $t$ 的最短距离：$d_T(t)=0$，$d_T(a)=3$（树边 $a\to t$），$d_T(b)=3$（树边 $b\to t$），$d_T(s)=\min(1+3,2+3)=4$（树边 $s\to a$）。最短路径树 $T=\{s\to a,\,a\to t,\,b\to t\}$。</p>
+  <p class="sol" id="b62">计算其余三条非树边的偏离代价 $\Delta(u,v)=w(u,v)+d_T(v)-d_T(u)$：</p>
+  $$\Delta(s,b)=2+3-4=1,\qquad \Delta(a,b)=1+3-3=1,\qquad \Delta(b,a)=2+3-3=2.$$
+  <p class="sol" id="b63">任意 $s\leadsto t$ 途径长度均等于 $d_T(s)+\sum_{e\notin T}\Delta(e)=4+\sum\Delta(e)$。按非树边偏离总和从小到大枚举：</p>
+  <p class="sol" id="b64">① 偏离和 $0$（纯树路径）：$s\to a\to t$，长 $4$；② 偏离和 $1$（单条非树边 $s\to b$ 或 $a\to b$）：$s\to b\to t$ 与 $s\to a\to b\to t$，长度均为 $4+1=5$。因此前 $3$ 短途径长度依次为 $4,5,5$（第 $4$ 短需偏离和 $3$，例如走 $s\to b\to a\to t$ 或 $s\to a\to b\to a\to t$，长 $7$）。</p>
+</div>
 
 <div class="think">
-  <div class="tq">如果要求“每条边恰好走两次”，判据会变成什么？</div>
-  <div class="ta"><b>引导</b>　把每条边复制成两条平行边，所有点的度数翻倍，全变偶数，所以任何连通图都满足。换句话说，“每条边走两次”总能做到，问题退化成构造；这也解释了为什么中国邮递员问题里“复制最短路”的思路可行。</div>
+  <div class="tq">如果在定理 3 的无向图里允许存在零权边甚至负权边，公式 $\min_{i\lt j\lt k}(d^{(k-1)}(i,j)+w(i,k)+w(k,j))$ 还会严格给出“最小简单环”吗？</div>
+  <div class="ta"><b>引导</b>　若仅有零权边（无负权），最短路 $P^*$ 删去零权闭环后仍存在等权的简单路，结论仍成立；但一旦存在负权边，无向边 $\{u,v\}$ 本身就会形成权为 $2w(u,v)\lt 0$ 的二元往返负环，导致 $d^{(k-1)}$ 失去简单路保证，定理 3 的前提 $w\gt 0$ 不可去掉。</div>
+</div>
+
+<div class="think">
+  <div class="tq">在实现 Floyd 算法时，如果不慎把三层循环的顺序写成了外层 $i$、中层 $j$、内层 $k$（即每个点对只扫描一次中转点 $k$），结论会出错吗？请构造一个 4 顶点反例。</div>
+  <div class="ta"><b>引导</b>　会出错！因为 $D[i][j]$ 只被更新一次时，依赖的 $D[i][k]$ 或 $D[k][j]$ 可能尚未用到更大的中转点。取有向链 $1\to 4\to 3\to 2$，每条边权为 $1$：按 $(i,j,k)$ 顺序先算 $D[1][2]$ 时，$D[1][3]$ 还是 $\infty$，导致 $D[1][2]$ 一直保持 $\infty$，漏掉了长度为 $3$ 的唯一通路。</div>
 </div>
 
 <details class="deep">
-  <summary>进阶 · 欧拉回路计数与 BEST 定理（West Ch. 7）</summary>
-  <p id="b24">有向欧拉图的欧拉回路条数由 BEST 定理给出：对每个顶点 $v$，记 $d_v$ 为出度，$\mathrm{ec}(G)=t_w(G)\cdot\prod_v(d_v-1)!$，其中 $t_w(G)$ 是以某个点为根的“入树”个数（可用矩阵树定理计算）。这一定理把“走法计数”与“生成树计数”联系起来，是组合计数里少见的精确公式。</p>
+  <summary>参考代码（C++17 · Floyd 与无向正权图最小环，辅助理解）</summary>
+  <p id="b65">下面二十余行核心代码直接呈现定理 1 与定理 3 的同步过程：外层 $k$ 推进前先按 $i\lt j\lt k$ 拼合最小环，再执行原地松弛。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Floyd 全源最短路与无向正权图最小环 · 对应定理 1 &amp; 定理 3</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">const</span> <span class="ty">long long</span> INF = <span class="nu">1e15</span>;
+<span class="cm">// w[i][j] 为原图边权矩阵（无边为 INF），d[i][j] 初始等于 w[i][j] 且 d[i][i] = 0</span>
+<span class="ty">long long</span> <span class="fn">floyd_min_cycle</span>(<span class="ty">int</span> n, <span class="ty">vector</span>&lt;<span class="ty">vector</span>&lt;<span class="ty">long long</span>&gt;&gt;&amp; w,
+                          <span class="ty">vector</span>&lt;<span class="ty">vector</span>&lt;<span class="ty">long long</span>&gt;&gt;&amp; d) {
+    <span class="ty">long long</span> ans = INF;
+    <span class="kw">for</span> (<span class="ty">int</span> k = <span class="nu">1</span>; k &lt;= n; ++k) {
+        <span class="cm">// 定理 3：此时 d 仍为 d^(k-1)，所有路径内部点不含 k</span>
+        <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">1</span>; i &lt; k; ++i)
+            <span class="kw">for</span> (<span class="ty">int</span> j = i + <span class="nu">1</span>; j &lt; k; ++j)
+                <span class="kw">if</span> (d[i][j] &lt; INF &amp;&amp; w[i][k] &lt; INF &amp;&amp; w[k][j] &lt; INF)
+                    ans = <span class="fn">min</span>(ans, d[i][j] + w[i][k] + w[k][j]);
+        <span class="cm">// 定理 1：放开中转点 k，原地更新得到 d^(k)</span>
+        <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">1</span>; i &lt;= n; ++i)
+            <span class="kw">for</span> (<span class="ty">int</span> j = <span class="nu">1</span>; j &lt;= n; ++j)
+                <span class="kw">if</span> (d[i][k] &lt; INF &amp;&amp; d[k][j] &lt; INF)
+                    d[i][j] = <span class="fn">min</span>(d[i][j], d[i][k] + d[k][j]);
+    }
+    <span class="kw">return</span> ans;
+}</code></pre>
+  </div>
 </details>
+
+<details class="deep">
+  <summary>进阶视角 · 闭半环代数统一与 Eppstein 偏离堆</summary>
+  <p id="b66">把热带半环 $(\min,+)$ 换成其他满足结合律与分配律的半环，Floyd 递推的骨架竟纹丝不动：换作布尔半环 $(\lor,\land)$ 得到 Warshall 传递闭包；换作 $(\max,\min)$ 得到任意两点间的最大瓶颈路（与最小生成树路径极值呼应）；换作 $(+,\times)$ 在无环图上则给出路径计数。另一方面，在 $k$ 短路理论中，David Eppstein（1998）正是以偏离代价 $\Delta(e)$ 为权，把每个顶点沿最短路径树向根 $t$ 汇集的所有非树边组织成可持久化左偏堆，从而在 $O(m+n\log n+k\log k)$ 内精确枚举前 $k$ 短路。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b67">
+  <div class="q">给定 4 顶点有向图，边权为 $1\to 2:2$、$2\to 3:-3$、$3\to 1:2$、$1\to 4:1$、$4\to 3:-2$。用定理 2 求出超级源点势函数 $h(v)$ 与重赋权边权 $\hat{w}(u,v)$，并计算全源最短路矩阵。</div>
+  <div class="idea"><b>思路</b>　先以全 $0$ 初值做松弛求出 $h(v)$，验证图中所有环权非负，再算 $\hat{w}(u,v)=w(u,v)+h(u)-h(v)$ 并在非负权图上求全源距离后还原。</div>
+  <div class="ans"><b>答案</b>　仅有的两个有向环为 $1\to 2\to 3\to 1$（权和 $1\ge 0$）与 $1\to 4\to 3\to 1$（权和 $1\ge 0$），无负环。从全 $0$ 初值做松弛：经 $2\to 3(-3)$ 得 $h(3)=-3$，再经 $3\to 1(2)$ 得 $h(1)=\min(0,-3+2)=-1$，其余边均不再更新，故势函数为 $h=(-1,0,-3,0)$。重赋权边权为 $\hat{w}(1,2)=1$、$\hat{w}(2,3)=0$、$\hat{w}(3,1)=0$、$\hat{w}(1,4)=0$、$\hat{w}(4,3)=1$，全部非负。原图全源最短路矩阵四行依次为 $[0,2,-1,1]$、$[-1,0,-3,0]$、$[2,4,0,3]$、$[0,2,-2,0]$。</div>
+</li>
+<li id="b68">
+  <div class="q">在 $\mathbb{R}_{\ge 0}\cup\{+\infty\}$ 上定义 $a\oplus b=\max(a,b)$、$a\otimes b=\min(a,b)$。验证 $(\oplus,\otimes)$ 满足分配律，并证明相应的 Floyd 递推 $d^{(k)}(i,j)=\max(d^{(k-1)}(i,j),\,\min(d^{(k-1)}(i,k),d^{(k-1)}(k,j)))$ 求出的是每对顶点间路径最小边权的最大值（最大瓶颈路）。</div>
+  <div class="idea"><b>思路</b>　分配律分情形讨论或利用 $\min$ 的单调性即可验证；递推证明仿照定理 1，按内部顶点集合 $\{1,\dots,k\}$ 施归纳法，注意取闭环不会增大路径上的最小边权。</div>
+  <div class="ans"><b>答案</b>　因 $x\mapsto\min(a,x)$ 单调不减，故 $\min(a,\max(b,c))=\max(\min(a,b),\min(a,c))$，分配律成立。在归纳步中，任意经过 $k$ 多次的途径删去 $k$ 到 $k$ 的闭环后边集缩小，故最小边权不降，从而最优路必可选为至多经过 $k$ 一次的简单路；将其在 $k$ 处截断，整条路的瓶颈恰是两段瓶颈的较小值，对是否经过 $k$ 取 $\max$ 即得递推式。</div>
+</li>
+<li id="b69">
+  <div class="q">设 $G=(V,E,w)$ 为带权有向图，给定一对顶点 $(s,t)$。证明：若从 $s$ 到 $t$ 的所有有向路径包含相同的边数 $L$（例如分层有向无环图），则给每条边权统一加上任意常数 $C$ 不会改变 $s\leadsto t$ 的最短路；反之，若存在两条边数不同的 $s\leadsto t$ 路径，则总存在常数 $C\in\mathbb{R}$ 改变二者长短次序。</div>
+  <div class="idea"><b>思路</b>　计算加权偏移量 $w'(P)=w(P)+C\cdot |E(P)|$，比较两条路径的差值关于 $C$ 的一次函数行为。</div>
+  <div class="ans"><b>答案</b>　设任意 $s\leadsto t$ 路径 $P$ 有 $k_P$ 条边，平移后 $w'(P)=w(P)+Ck_P$。若 $k_P\equiv L$，则所有路径同增 $CL$，相对序不变。若存在两条路径 $P_1,P_2$ 满足 $k_{P_1}\lt k_{P_2}$，则 $w'(P_2)-w'(P_1)=(w(P_2)-w(P_1))+C(k_{P_2}-k_{P_1})$ 是关于 $C$ 的非零斜率一次函数，只要取 $C$ 足够大（或足够小）即可令其符号与 $w(P_2)-w(P_1)$ 相反。</div>
+</li>
+<li id="b70">
+  <div class="q">在含负权边但无负环的有向图 $G$ 中，说明如何利用 Floyd 矩阵判断是否存在有向简单环，并在存在时求出最小权有向简单环的长度。（提示：比较无向图与有向图中 $d(i,j)+w(j,i)$ 的区别，并注意 $W_{ii}$ 的初始值设置。）</div>
+  <div class="idea"><b>思路</b>　有向图中一条有向边 $(i,j)$ 并不自带反向边 $(j,i)$，除非原图确实存在二元环 $i\to j\to i$。若把初始对角元 $D^{(0)}[i][i]$ 改为 $+\infty$ 再跑 Floyd，思考 $D^{(n)}[i][i]$ 的含义。</div>
+  <div class="ans"><b>答案</b>　在无负环的有向图中，任意从 $i$ 出发回到 $i$ 且至少含一条边的最短闭途径必是简单环（若含重复内部顶点，拆成两个有向闭途径后两者权和均非负，其中包含 $i$ 的一段权和不更大）。若直接按定理 1 算出全源最短路 $\delta(u,v)$（含 $\delta(i,i)=0$），则最小有向环权和等于 $\min_{(u,v)\in E}(\delta(v,u)+w(u,v))$（若该值为 $+\infty$ 则图无有向环）。若改将 $D^{(0)}[i][i]=+\infty$ 且无负环，同样可得最终 $\min_i D^{(n)}[i][i]$ 为最小有向环权和。</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b25">欧拉回路：全偶度 + 连通；欧拉路径：恰两奇度 + 连通。</li>
-    <li id="b26">有向图：回路要求每点入度 = 出度；路径允许一出一进相差 1。</li>
-    <li id="b27">Hierholzer：走边入栈、无路出栈，答案倒序输出，$O(V+E)$。</li>
-    <li id="b28">非欧拉图补成欧拉图 = 奇度点配对 + 复制最短路（中国邮递员）。</li>
-    <li id="b29">下一站：有向图的顺序与环——拓扑排序与强连通分量。</li>
+    <li id="b71"><b>代数与中转归纳</b>：全源最短路在热带半环 $(\min,+)$ 下即矩阵幂 $W^{\otimes(n-1)}$；Floyd 改为按允许中转点集合 $\{1,\dots,k\}$ 归纳，在 $O(n^3)$ 内原地完成并由 $D[i][i]\lt 0$ 判负环。</li>
+    <li id="b72"><b>势函数不变量</b>：$\hat{w}(u,v)=w(u,v)+h(u)-h(v)$ 沿路径裂项相消、保持最短路与环权不变；存在可行势 $\iff$ 无负环，且以反向最短路树距离作势即得 $k$ 短路的非负偏离代价 $\Delta(e)$。</li>
+    <li id="b73"><b>阶段剖环与衔接</b>：无向正权图按最大编号顶点 $k$ 在第 $k$ 轮前用 $d^{(k-1)}(i,j)+w(i,k)+w(k,j)$ 精确捕获最小环；下一节将把“可行势函数 $h(v)\le h(u)+w(u,v)$”反转过来，用来求解一般的线性差分约束系统。</li>
   </ul>
 </div>
 </main>

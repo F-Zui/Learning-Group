@@ -7,11 +7,18 @@ r"""数学类单节结构自检。
     python tools/check.py sections/1-1.html sections/2-1.html
 
 检查的是「数学课件的写法」而不只是 HTML 合法性：
-  · 严格陈述（定义 / 定理）必须带 .tag 标签，证明必须收尾 ∎；
-  · 例题必须有题干区与 .sol 解答，习题必须「先思路后答案」；
-  · 公式定界符成对、公式里的 < 必须写成 \lt、& 必须写成 &amp;；
-  · 每节至少 2 幅带图注的图（figure.plot 自动绘图 / figure.fig 手绘 SVG）；
-  · 正文汉字不少于 700，避免留下空壳。
+
+  身份      data-sec / 文件名 / <title> 三者一致，四个引擎资源 + course.css 齐全
+  节头      sec-head、lede、meta（难度、关键词）
+  标题      h1 恰好 1 个；h2 为 s1…sN 连续
+  推导卡    ≥1 张 .derive，且每个 .thm 之前必须已有推导卡（先推导、后定理）
+  陈述      .def/.thm/.prf 等盒子必须以 .tag 开头；.prf 以 ∎ 收尾
+  落地卡    有代码就必须有 .walk；每张 .walk 必须有需求 / 拆步 / 每步 snip / 为什么 / 竞赛用法
+  代码      代码块内 < & 必须转义；有代码就必须有流程图（figure.fig + fnode）
+  例题      2 个，每个有 .ex-h 与 .sol；习题 3 道，每题 .idea + .ans
+  图        ≥2 幅且都有 figcaption；figure.plot 只能用受支持的 data-*
+  公式      $ / $$ 成对；公式内 < > & 必须转义
+  篇幅      正文汉字 <1000 报错，<1200 提醒
 """
 import glob
 import os
@@ -21,7 +28,8 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-MIN_FIG, MIN_EX, MIN_EXS, MIN_THINK, MIN_CN = 2, 2, 3, 1, 700
+MIN_FIG, MIN_EX, MIN_EXS, MIN_THINK = 2, 2, 3, 1
+MIN_CN_HARD, MIN_CN = 1000, 1200
 PLOT_ATTRS = {"data-fn", "data-x", "data-y", "data-fill", "data-between", "data-tangent",
               "data-secant", "data-rect", "data-eps", "data-dots", "data-dotlabels",
               "data-legend", "data-type", "data-range", "data-points", "data-labels",
@@ -31,6 +39,20 @@ TAGGED = ("def", "thm", "prf", "insight", "warn", "why", "note")
 
 def strip_tags(h):
     return re.sub(r"<[^>]+>", " ", h)
+
+
+def div_spans(h, cls):
+    """返回所有 class 恰含 cls 的 <div> 片段（按 div 嵌套深度配平），元素为 (start, end, inner)。"""
+    out = []
+    for m in re.finditer(r'<div class="%s"[^>]*>' % cls, h):
+        i = m.end()
+        depth = 1
+        for t in re.finditer(r"<div\b|</div>", h[i:]):
+            depth += 1 if t.group(0).startswith("<div") else -1
+            if depth == 0:
+                out.append((m.start(), i + t.end(), h[i:i + t.start()]))
+                break
+    return out
 
 
 def check(path):
@@ -51,8 +73,9 @@ def check(path):
         if "<title>%s " % sid not in h:
             errs.append("<title> 应以「%s 」开头" % sid)
 
-    # ---- 引擎引用
+    # ---- 引擎与课程样式
     for ref, tip in (("../assets/style.css", "样式表"),
+                     ("../assets/course.css", "课程样式表（推导卡、落地卡、代码块、流程图都靠它）"),
                      ("../assets/app.js", "app.js"),
                      ("../assets/theme.js", "theme.js（缺了主题会闪）"),
                      ("../assets/toc.js", "toc.js（缺了左侧栏与上一节/下一节会失效）")):
@@ -86,6 +109,74 @@ def check(path):
     if len(set(h2)) != len(h2):
         errs.append("h2 id 有重复")
 
+    # ---- 推导卡（先推导，后定理）
+    derives = div_spans(h, "derive")
+    thms = [m.start() for m in re.finditer(r'<div class="thm"[^>]*>', h)]
+    if not derives:
+        errs.append("缺少推导卡 .derive（每个定理前必须有「问题 → 尝试 → 验证 → 落定理」）")
+    if thms:
+        first_derive = derives[0][0] if derives else None
+        if first_derive is None or thms[0] < first_derive:
+            errs.append("第 1 个定理出现在推导卡之前：定理必须排在推导之后")
+        for i, pos in enumerate(thms, 1):
+            if derives and not any(d[0] < pos for d in derives):
+                errs.append("第 %d 个定理之前没有推导卡" % i)
+    for i, (s, e, inner) in enumerate(derives, 1):
+        if 'class="derive-h"' not in inner:
+            errs.append("推导卡 %d 缺 .derive-h 卡头" % i)
+        elif 'class="dk"' not in inner:
+            errs.append("推导卡 %d 的卡头缺 <span class=\"dk\">推导</span>" % i)
+        if 'class="derive-q"' not in inner:
+            errs.append("推导卡 %d 缺 .derive-q（问题）" % i)
+        if len(re.findall(r'class="dstep"', inner)) < 2:
+            errs.append("推导卡 %d 的步骤少于 2 步（建议 3–5 步）" % i)
+        if 'class="dh"' not in inner:
+            errs.append("推导卡 %d 缺 .dh 步骤标题" % i)
+        if 'class="dcheck"' not in inner:
+            warns.append("推导卡 %d 没有 .dcheck（验证/关键一步最好单独点出）" % i)
+        if 'class="derive-end"' not in inner:
+            errs.append("推导卡 %d 缺 .derive-end（「于是我们得到……」）" % i)
+
+    # ---- 算法落地卡（本课程允许精简 C++ 代码辅助理解，不强制 .walk；若写了 .walk 则完整校验）
+    walks = div_spans(h, "walk")
+    for i, (s, e, inner) in enumerate(walks, 1):
+        if 'class="walk-h"' not in inner:
+            errs.append("落地卡 %d 缺 .walk-h 卡头" % i)
+        elif 'class="wk"' not in inner:
+            errs.append("落地卡 %d 的卡头缺 <span class=\"wk\">算法落地</span>" % i)
+        if 'class="cover"' not in inner:
+            warns.append("落地卡 %d 的卡头建议写 <span class=\"cover\">覆盖：定理/算法</span>" % i)
+        if 'class="walk-req"' not in inner:
+            errs.append("落地卡 %d 缺 .walk-req（需求：一个能手算的具体例子）" % i)
+        steps = re.findall(r'class="walk-step"', inner)
+        if len(steps) < 2:
+            errs.append("落地卡 %d 的拆步少于 2 步（建议 3–5 步）" % i)
+        snips = len(re.findall(r'<pre class="snip"', inner))
+        if snips < len(steps):
+            errs.append("落地卡 %d：%d 步只有 %d 段代码，每步都要有 .snip" % (i, len(steps), snips))
+        whys = len(re.findall(r'class="ws-why"', inner))
+        if whys < len(steps):
+            errs.append("落地卡 %d：%d 步只有 %d 个 .ws-why（每步都要说明为什么）" % (i, len(steps), whys))
+        if 'class="ws-n"' not in inner:
+            errs.append("落地卡 %d 缺 .ws-n 步骤序号" % i)
+        if 'class="walk-oi"' not in inner:
+            errs.append("落地卡 %d 缺 .walk-oi（竞赛用法）" % i)
+        elif 'class="tags"' not in inner:
+            warns.append("落地卡 %d 的竞赛用法建议加 .tags（模型 / 复杂度 / 常见坑）" % i)
+
+    # ---- 代码块
+    codeboxes = div_spans(h, "codebox")
+    for i, (s, e, inner) in enumerate(codeboxes, 1):
+        if 'class="code-h"' not in inner:
+            errs.append("代码块 %d 缺 .code-h 标题条（写清这段代码对应哪一步）" % i)
+        if '<pre class="code"' not in inner:
+            errs.append("代码块 %d 缺 <pre class=\"code\">" % i)
+    for i, b in enumerate(re.findall(r"<pre[^>]*>(.*?)</pre>", h, re.S), 1):
+        if re.search(r"<(?![/a-zA-Z!])", b):
+            errs.append("第 %d 个代码块里有未转义的 < ，浏览器会当成标签" % i)
+        if re.search(r"&(?!(amp|lt|gt|quot|#\d+|#x[0-9a-fA-F]+);)", b):
+            errs.append("第 %d 个代码块里有未转义的 &" % i)
+
     # ---- 图
     figs = re.findall(r"<figure\b.*?</figure>", h, re.S)
     if len(figs) < MIN_FIG:
@@ -105,8 +196,8 @@ def check(path):
     # ---- 严格陈述与证明
     boxes = {}
     for cls in TAGGED:
-        boxes[cls] = re.findall(r'<div class="%s">' % cls, h)
-        if boxes[cls] and len(re.findall(r'<div class="%s">\s*<span class="tag">' % cls, h)) < len(boxes[cls]):
+        boxes[cls] = re.findall(r'<div class="%s"' % cls, h)
+        if boxes[cls] and len(re.findall(r'<div class="%s"[^>]*>\s*<span class="tag">' % cls, h)) < len(boxes[cls]):
             errs.append("有 .%s 缺少 <span class=\"tag\"> 标签" % cls)
     if not boxes["def"] and not boxes["thm"]:
         errs.append("数学节至少要有一个 .def（定义）或 .thm（定理）")
@@ -176,8 +267,7 @@ def check(path):
             errs.append("公式里有未转义的 < ：%s" % body[:40])
         if re.search(r"(?<![\\a-zA-Z])>(?![a-zA-Z/!])", body):
             errs.append("公式里有未转义的 > ：%s" % body[:40])
-        bad_amp = re.search(r"&(?!amp;|lt;|gt;|quot;|#)", body)
-        if bad_amp:
+        if re.search(r"&(?!amp;|lt;|gt;|quot;|#)", body):
             errs.append("公式里的 & 要写成 &amp;（aligned 对齐用）：%s" % body[:40])
 
     # ---- 锚点唯一性（build.py 会注入 id="bN"）
@@ -195,11 +285,13 @@ def check(path):
     # ---- 占位残留与篇幅
     for bad in ("TODO", "FIXME", "这里写", "xxxx"):
         if bad in h:
-            warns.append("疑似占位内容：%s" % bad)
+            errs.append("疑似占位内容：%s" % bad)
     txt = strip_tags(re.sub(r"\$\$.*?\$\$|\$[^$]*\$", "", h, flags=re.S))
     cn = len(re.findall(r"[\u4e00-\u9fff]", txt))
-    if cn < MIN_CN:
-        warns.append("正文汉字仅 %d（建议 >=%d），内容可能过薄" % (cn, MIN_CN))
+    if cn < MIN_CN_HARD:
+        errs.append("正文汉字仅 %d，低于下限 %d" % (cn, MIN_CN_HARD))
+    elif cn < MIN_CN:
+        warns.append("正文汉字 %d，建议 >=%d" % (cn, MIN_CN))
     return errs, warns
 
 

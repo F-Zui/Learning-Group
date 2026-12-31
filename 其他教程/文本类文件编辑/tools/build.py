@@ -113,6 +113,8 @@ def index_html():
       <div class="hero-actions">
         <a class="btn primary" href="#" data-continue>开始学习 →</a>
         <a class="btn" href="#toc">浏览全部 {total} 节</a>
+        <a class="btn" href="../index.html">← 其他教程</a>
+        <a class="btn" href="../../index.html">返回总目录</a>
       </div>
     </div>
     <div class="ring" aria-label="学习进度">
@@ -150,6 +152,8 @@ def index_html():
 
   <footer class="idx-foot">
     <span>进度保存在本机浏览器，不上传。</span>
+    <a href="../../index.html">返回总目录</a>
+    <a href="../index.html">其他教程</a>
     <a href="#" data-export>导出进度</a>
     <a href="#" data-import>导入进度</a>
     <a href="#" data-reset>重置</a>

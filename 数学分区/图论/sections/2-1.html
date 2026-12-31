@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2.1 匹配与 Hall 定理 · 图论入门</title>
-<meta name="description" content="图论入门第 2 章：匹配、增广路、Berge 定理、Hall 条件与 König 定理。">
+<title>2.1 树的等价刻画、直径与重心 · 图论</title>
+<meta name="description" content="打通树的六条等价定义，严格证明树直径的两次搜索算法与交集定理、树重心的平衡刻画与距离和极小性。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,237 +13,478 @@
 </head>
 <body data-sec="2.1">
 <main class="content">
+
 <header class="sec-head">
-  <h1>匹配与 Hall 定理</h1>
-  <p class="lede" id="b0">把“谁和谁配成一对”写成匹配，用增广路判断它还能不能变大，再用 Hall 条件在动手算之前就知道完美匹配是否存在。学完能读懂匹配、点覆盖与网络流之间的等价关系。</p>
+  <h1>树的等价刻画、直径与重心</h1>
+  <p class="lede" id="b0">树是“刚刚好把所有顶点连起来的极小骨架”：没有一丝冗余边，却因此获得了路径唯一性、直径交集与重心平衡等极其刚性的全局几何结构。</p>
   <div class="meta">
-    <span>第 2 章 · 匹配与网络流</span>
-    <span>难度 <b>●●●</b></span>
-    <span>前置：<a href="1-3.html">§1.3 树与生成树</a></span>
-    <span>关键词：<b>匹配</b> · <b>增广路</b> · <b>Hall 定理</b></span>
+    <span>第 2 章 · 树与生成树理论</span>
+    <span>难度 <b>●●○</b></span>
+    <span>前置：<a href="1-1.html">§1.1 顶点、边、度与度序列</a> · <a href="1-2.html">§1.2 路、圈、连通性与二分图</a></span>
+    <span>关键词：<b>树</b> · <b>等价刻画</b> · <b>直径</b> · <b>重心</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>最多能配成几对</h2>
+<h2 id="s1"><span class="num">一</span>为什么树是图论里最“刚性”的骨架</h2>
 
-<p id="b1">把工人分到岗位、把学生分到宿舍、把实习生分到医院、把任务分到处理器——这些问题表面上各不相同，抽象之后都是同一句话：<b>在一个图里挑出尽可能多互不相邻的边</b>。这样的一组边就叫<b>匹配</b>。</p>
+<p id="b1">在一般无向图中，两个顶点之间可能有成百上千条不同的简单路，删去一条边往往无伤大雅，加上一条边也可能只多出一个局部圈。然而一旦我们要求图“既连通、又不含任何圈”，所有松弛的余地就会瞬间消失：边数被死死锁在 $n-1$，任意两点间的路只剩唯一一条，删去任何一条边图立刻分裂，添上任何一条新边圈立刻出现。</p>
 
-<p id="b2">为什么值得专门研究？因为“贪心地一对一对配”会卡住。看下面左边的图：按顺序配上 $a$—$1$、$c$—$3$ 之后，$b$ 和 $2$ 都空着，而 $b$ 还能连 $1$、$2$ 还能连 $a$。只盯着局部，就会停在 $|M|=2$；但只要把已有的配对重新组织一下，就能配出 3 对。这个“重新组织”的过程，就是增广。</p>
+<p id="b2">这种刚性使树成为整门图论的基石：后面的最小生成树、DFS 树、圆方树、虚树与分治树，本质上都是把复杂图压缩成一棵树来处理。要驾驭树，我们需要先回答三个层次的问题：第一，哪些看似不同的条件其实都在描述同一个对象——树？第二，一棵树“最宽”处在哪里（直径），能否只做两次全局扫描就精确锁定它？第三，一棵树“最均衡”的枢纽在哪里（重心），它和所有顶点距离之和的极小值有什么关系？</p>
 
-<h2 id="s2"><span class="num">二</span>匹配、极大与最大</h2>
+<h2 id="s2"><span class="num">二</span>树的六条等价刻画</h2>
 
 <div class="def">
-  <span class="tag">定义（匹配）</span>
-  <p id="b3">图 $G$ 的一个<b>匹配</b> $M$ 是若干条两两没有公共端点的边组成的集合。$M$ 中一条边的两个端点称为被 $M$ <b>饱和</b>（匹配住）。若所有顶点都被饱和，称 $M$ 为<b>完美匹配</b>；若 $G$ 中不存在比 $M$ 更大的匹配，称 $M$ 为<b>最大匹配</b>，其边数记作 $\nu(G)$。</p>
+  <span class="tag">定义（树、森林与叶子）</span>
+  <p id="b3">不含圈的无向简单图称为<strong>森林（forest）</strong>；连通的森林称为<strong>树（tree）</strong>。在树中，度数为 $1$ 的顶点称为<strong>叶子（leaf）</strong>。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「树的六条等价刻画」之前</b><span class="dsub">小图实验 → 叶子引理 → 闭环推导</span></div>
+  <div class="derive-q"><b>问题</b>　画出所有 $4$ 个顶点的连通无圈图，再尝试分别满足“连通且恰有 $3$ 条边”“无圈且恰有 $3$ 条边”“任意两点恰有一条路”——它们是不是永远得到同一批图？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">先在 $n=4$ 上检验边数与路径</div>
+    <p id="b4">$4$ 个顶点的树只有两种非同构形态：路径 $P_4$ 与星图 $K_{1,3}$。两者都恰有 $3=4-1$ 条边，且各自至少有 $2$ 片叶子（$P_4$ 有 $2$ 片，$K_{1,3}$ 有 $3$ 片）。若在其中任加一条边，必与原有唯一路径闭合出圈；若任删一条边，立刻拆成两个连通分量。</p>
+    <div class="dcheck"><b>观察</b>　“连通”“无圈”“$|E|=n-1$”这三个性质似乎知二推一，而连通性与无圈性的临界平衡恰落在 $|E|=n-1$ 上。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">寻找归纳的抓手：树一定有叶子吗？</div>
+    <p id="b5">若要对顶点数 $n$ 做数学归纳，把树缩小到 $n-1$ 个顶点，就必须删去一个不会破坏连通性的顶点——也就是度数为 $1$ 的叶子。如何证明任意 $n \ge 2$ 的树必有至少两片叶子？取树中一条<strong>极长简单路</strong> $P = v_0 v_1 \dots v_k$（因连通且 $n \ge 2$，故 $k \ge 1$）。端点 $v_0$ 不能连向 $P$ 外的点（否则路还能延长），也不能连向 $P$ 上除 $v_1$ 以外的点（否则形成圈），因此 $\deg(v_0) = 1$；同理 $\deg(v_k) = 1$。</p>
+    <div class="dcheck"><b>为什么</b>　“极长路端点”是有限图论最常用的极值论证：不依赖任何算法或坐标，只用有限性与无圈性就立刻保证了至少两片叶子的存在。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">核验三组条件间的边界</div>
+    <p id="b6">单独的 $|E|=n-1$ 并不能推出树：例如由一个三角形 $K_3$ 与一个孤立点组成的 $4$ 点图，恰有 $3$ 条边，却既不连通又有圈。因此必须把“$|E|=n-1$”分别与“连通”或“无圈”配对，才能锁定树。</p>
+    <div class="dcheck"><b>验证</b>　把六个陈述排成闭环验证，可以一次性打通定义、路径唯一性、边数计数以及极小连通/极大无圈两种极值刻画。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>对于 $n$ 阶无向简单图，连通无圈、路径唯一、知二推一的边数公式与两种极值性质完全等价。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2.1（树的六条等价刻画）</span>
+  <p id="b7">设 $G=(V,E)$ 是 $n$ 阶无向简单图（$n \ge 1$），则以下六个命题互相等价：</p>
+  <ol>
+    <li id="b8">$G$ 是一棵树（即 $G$ 连通且无圈）；</li>
+    <li id="b9">$G$ 中任意两顶点之间恰存在一条简单路；</li>
+    <li id="b10">$G$ 连通，且 $|E| = n - 1$；</li>
+    <li id="b11">$G$ 无圈，且 $|E| = n - 1$；</li>
+    <li id="b12">$G$ 是极小连通图：$G$ 连通，但删去任意一条边后都不再连通；</li>
+    <li id="b13">$G$ 是极大无圈图：$G$ 无圈，但任添一条不属于 $E$ 的新边都会产生圈。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b14">先证叶子引理：若 $T$ 是 $n \ge 2$ 阶树，取一条含顶点数最多的简单路 $v_0 v_1 \dots v_k$（$k \ge 1$）。若 $v_0$ 有 $v_1$ 以外的邻点 $w$，则 $w$ 在路上时产生圈，不在路上时可将路延长，均矛盾。故 $\deg(v_0) = 1$，同理 $\deg(v_k) = 1$，树至少有两片叶子。</p>
+  <p id="b15"><strong>$(1) \implies (2)$：</strong>由连通性，任意 $u, v \in V$ 之间至少有一条简单路。若存在两条不同的 $u$-$v$ 简单路 $P, Q$，从 $u$ 出发沿两条路前进，记它们首次分叉的顶点为 $x$，分叉后首次再度相交的顶点为 $y$（因两者终会于 $v$，故 $y$ 存在）。$P$ 与 $Q$ 在 $x, y$ 间的两段内部不相交，并起来即得一个圈，与无圈矛盾。</p>
+  <p id="b16"><strong>$(2) \implies (5)$：</strong>由 $(2)$ 显然连通。若删去边 $e = uv$ 后图仍连通，则 $G - e$ 中仍存在一条 $u$-$v$ 简单路，它与单边路 $uv$ 构成 $G$ 中两条不同的 $u$-$v$ 简单路，矛盾。</p>
+  <p id="b17"><strong>$(5) \implies (1)$：</strong>若 $G$ 含圈 $C$，则删去 $C$ 上任一边 $e$ 后，原经过 $e$ 的任何通道都可改道 $C - e$，图仍保持连通，与极小连通矛盾。</p>
+  <p id="b18"><strong>$(1) \implies (3)$：</strong>对 $n$ 归纳。$n=1$ 时 $|E|=0$ 成立。设 $n \ge 2$，由叶子引理取一片叶子 $v$，删去 $v$ 及其唯一关联边后，$G - v$ 仍连通且无圈，故由归纳假设 $|E(G-v)| = n-2$，从而 $|E(G)| = n-1$。</p>
+  <p id="b19"><strong>$(3) \implies (4)$：</strong>设 $G$ 连通且 $|E|=n-1$。只要图中还有圈，就删去圈上的一条边，此操作不破坏连通性。重复至无圈，所得图 $T$ 是一棵 $n$ 阶树。由 $(1) \implies (3)$ 知 $|E(T)| = n-1 = |E(G)|$，说明一条边也未删，故 $G$ 本身无圈。</p>
+  <p id="b20"><strong>$(4) \implies (1)$：</strong>设无圈图 $G$ 有 $c$ 个连通分量 $G_1, \dots, G_c$，顶点数分别为 $n_1, \dots, n_c$。每个分量都是树，由 $(1) \implies (3)$ 知 $|E(G_i)| = n_i - 1$。求和得</p>
+  $$|E(G)| = \sum_{i=1}^{c} (n_i - 1) = n - c.$$
+  <p id="b21">由已知 $|E(G)| = n-1$，立得 $c = 1$，即 $G$ 连通。</p>
+  <p id="b22"><strong>$(1) \iff (6)$：</strong>若 $(1)$ 成立，由 $(2)$ 知任两不相邻顶点 $u, v$ 间已有简单路 $P$，加入边 $uv$ 即得圈 $P \cup \{uv\}$，故 $(6)$ 成立。反之若 $(6)$ 成立但 $G$ 不连通，任取分属不同连通分量的两点 $u, v$，加入边 $uv$ 不会产生圈（否则 $G$ 中原有 $u$-$v$ 路），与极大无圈矛盾。六条等价全部证毕。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>由度序列快速判定树并数出叶子数</b><span class="cover">覆盖：定理 2.1（树的六条等价刻画）</span></div>
+  <div class="apply-q"><b>问题</b>　一棵树 $T$ 恰有 $3$ 个度数为 $4$ 的顶点、$2$ 个度数为 $3$ 的顶点、$1$ 个度数为 $2$ 的顶点，其余顶点全是叶子。问 $T$ 有多少片叶子？</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>设未知叶子数并列出顶点数与度数和</div>
+    <p id="b23">设叶子有 $x$ 片，则总顶点数 $n = 3 + 2 + 1 + x = x + 6$。所有顶点的度数之和为 $3 \times 4 + 2 \times 3 + 1 \times 2 + x \times 1 = x + 20$。</p>
+    <div class="as-why"><b>为什么</b>　叶子即度数为 $1$ 的点，把已知度数的点与叶子合在一起即可同时表出 $n$ 与 $\sum \deg(v)$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>联立握手定理与树的边数刻画</div>
+    <p id="b24">由定理 2.1 的刻画 $(3)$，树满足 $|E| = n - 1$；再由握手定理 $\sum \deg(v) = 2|E| = 2n - 2$，代入得 $x + 20 = 2(x + 6) - 2 = 2x + 10$，解得 $x = 10$。</p>
+    <div class="as-why"><b>为什么</b>　$|E|=n-1$ 与握手定理联立后得到树的通用度恒等式 $\sum_{v \in V} (\deg(v) - 2) = -2$，叶子数由非叶节点的超额度数唯一决定。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>回代验证与存在性构造</div>
+    <p id="b25">代入 $x = 10$ 得 $n = 16$、$|E| = 15$、度数和为 $30 = 2 \times 15$。将 $6$ 个内部节点连成一条链（耗去 $5$ 条边），再把剩余的 $10$ 条边分别挂上 $10$ 片叶子即可构造出满足条件的树。</p>
+    <div class="as-why"><b>为什么</b>　仅算对恒等式只保证必要条件；顺手给出具体构造能确认这样的树确实存在。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　凡是涉及树的度数与叶子计数，立刻改写为 $\sum_{v \in V} (\deg(v) - 2) = -2$，每个度数 $d \ge 2$ 的点贡献 $d-2$，恰好需要同样多再加 $2$ 片叶子来抵消。
+    <div class="tags"><span>知二推一</span><span>度数恒等式</span><span>极值法找叶子</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>树的直径：两次搜索定理与交集结构</h2>
+
+<div class="def">
+  <span class="tag">定义（树的直径）</span>
+  <p id="b26">设 $T=(V,E,w)$ 是带边权的树，记 $\operatorname{dist}(x,y)$ 为 $x$ 到 $y$ 唯一简单路的边权之和。树中所有点对距离的最大值</p>
+  $$\operatorname{diam}(T) = \max_{x,y \in V} \operatorname{dist}(x,y)$$
+  <p id="b27">称为 $T$ 的<strong>直径长度</strong>，任何达到该最大值的简单路称为 $T$ 的一条<strong>直径</strong>。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「两次搜索求直径」之前</b><span class="dsub">暴力瓶颈 → 最远点猜测 → 分叉点比较 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　暴力枚举所有点对求直径需要看 $\binom{n}{2}$ 对点。如果从任意一点 $s$ 出发走到最远点 $u$，再从 $u$ 出发走到最远点 $v$，路径 $P(u,v)$ 一定是最长的吗？负边权时呢？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">用几何直觉猜测：最远点必落在大直径的端点上</div>
+    <p id="b28">把一棵树想象成由细绳接成的无弹性网络，拎起任意一点 $s$ 让整棵树自然垂下，垂得最低的那一端 $u$ 似乎总是整根网络最外侧的端头。若真是如此，再拎起 $u$ 让树自然垂下，最低点 $v$ 就拉出了整棵树的最大跨度。</p>
+    <div class="dcheck"><b>观察</b>　核心命题其实只有一句：只要 $u$ 是距 $s$ 最远的点，就必存在某条直径以 $u$ 为端点。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">抓住唯一投影点 $x$ 比较两段路径</div>
+    <p id="b29">设 $P(a,b)$ 是树中一条真正的直径。因树无圈，在 $P(a,b)$ 上存在唯一一点 $x$ 离 $s$ 最近（它把 $s$ 与整条 $P(a,b)$ 隔开）。若 $P(s,u)$ 经过 $x$，则 $P(x,u)$ 至多与 $P(x,a)$、$P(x,b)$ 之一有公共边；不妨设它与 $P(x,a)$ 无公共边，于是 $\operatorname{dist}(u,a) = \operatorname{dist}(u,x) + \operatorname{dist}(x,a)$。又因为 $u$ 比 $b$ 离 $s$ 更远，消去公共前缀 $\operatorname{dist}(s,x)$ 后即得 $\operatorname{dist}(x,u) \ge \operatorname{dist}(x,b)$，立推 $\operatorname{dist}(u,a) \ge \operatorname{dist}(a,b)$。</p>
+    <div class="dcheck"><b>为什么</b>　树中路径唯一且无圈，保证了三条从 $x$ 出发的路径里至少有两条只交于 $x$，距离才能直接相加。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检查 $P(s,u)$ 与 $P(a,b)$ 完全不相交的边界情形</div>
+    <p id="b30">如果 $P(s,u)$ 压根没走到 $x$，而在 $P(s,x)$ 上的某点 $t$ 就拐走了，那么把 $P(u,t)$、$P(t,x)$ 与 $P(x,a)$ 拼起来时，中间那段 $\operatorname{dist}(t,x)$ 会被算两遍：$\operatorname{dist}(u,a) \ge \operatorname{dist}(a,b) + 2\operatorname{dist}(t,x)$。只要所有边权非负，就有 $2\operatorname{dist}(t,x) \ge 0$，不等式依然成立；反之若允许负权，就可能因为 $\operatorname{dist}(t,x) \lt 0$ 而失效！</p>
+    <div class="dcheck"><b>验证</b>　这一步精确指出了定理不可或缺的前提：边权非负（$w(e) \ge 0$）。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>非负权树的两次搜索一定能找到一条直径；并且当边权严格为正时，树中所有直径还必然共享同一个中点。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2.2（直径的两次搜索定理与交集定理）</span>
+  <p id="b31">设 $T=(V,E,w)$ 是带权树。</p>
+  <ol>
+    <li id="b32"><strong>两次搜索定理</strong>：若所有边权非负（$w(e) \ge 0$），任取起点 $s \in V$，设 $u \in V$ 使 $\operatorname{dist}(s,u)$ 最大，再设 $v \in V$ 使 $\operatorname{dist}(u,v)$ 最大，则 $P(u,v)$ 必是 $T$ 的一条直径。</li>
+    <li id="b33"><strong>直径交集定理</strong>：若所有边权严格为正（$w(e) \gt 0$），则 $T$ 的任意两条直径必相交；将每条边视为长为 $w(e)$ 的连续线段时，所有直径共享同一个中点。特别地，在无权树（$w \equiv 1$）中，若直径长度 $D$ 为偶数，则所有直径交于同一个中点顶点；若 $D$ 为奇数，则所有直径交于同一条中心边。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b34"><strong>第一部分：</strong>设 $P(a,b)$ 是 $T$ 的一条直径，记 $D = \operatorname{dist}(a,b)$。只需证明 $\max_{y \in V} \operatorname{dist}(u,y) \ge D$，由此立得 $\operatorname{dist}(u,v) \ge D$，结合直径定义即知 $\operatorname{dist}(u,v) = D$。在 $P(a,b)$ 上取离 $s$ 唯一的最近点 $x$，则 $P(s,x)$ 与 $P(a,b)$ 仅交于 $x$，故 $\operatorname{dist}(s,a) = \operatorname{dist}(s,x) + \operatorname{dist}(x,a)$ 且 $\operatorname{dist}(s,b) = \operatorname{dist}(s,x) + \operatorname{dist}(x,b)$。</p>
+  <p id="b35">情形一：$P(s,u)$ 经过 $x$。此时 $\operatorname{dist}(s,u) = \operatorname{dist}(s,x) + \operatorname{dist}(x,u)$。由于 $P(x,a)$ 与 $P(x,b)$ 仅交于 $x$ 且 $T$ 无圈，$P(x,u)$ 至多与其中之一有公共边；不妨设 $P(x,u)$ 与 $P(x,a)$ 仅交于 $x$。由 $u$ 的极大性有 $\operatorname{dist}(s,u) \ge \operatorname{dist}(s,b)$，两边消去 $\operatorname{dist}(s,x)$ 得 $\operatorname{dist}(x,u) \ge \operatorname{dist}(x,b)$。于是</p>
+  $$\operatorname{dist}(u,a) = \operatorname{dist}(u,x) + \operatorname{dist}(x,a) \ge \operatorname{dist}(x,b) + \operatorname{dist}(x,a) = D.$$
+  <p id="b36">情形二：$P(s,u)$ 不经过 $x$。记 $t$ 为 $P(s,u)$ 与 $P(s,x)$ 的最后一个公共顶点，则 $P(t,u)$、$P(t,x)$、$P(x,a)$ 两两仅在衔接点相交。由 $\operatorname{dist}(s,u) \ge \operatorname{dist}(s,b)$ 展开两端的公共前缀 $\operatorname{dist}(s,t)$，消去后得 $\operatorname{dist}(t,u) \ge \operatorname{dist}(t,x) + \operatorname{dist}(x,b)$。因 $w(e) \ge 0$，有 $\operatorname{dist}(t,x) \ge 0$，从而</p>
+  $$\operatorname{dist}(u,a) = \operatorname{dist}(u,t) + \operatorname{dist}(t,x) + \operatorname{dist}(x,a) \ge 2\operatorname{dist}(t,x) + \operatorname{dist}(x,b) + \operatorname{dist}(x,a) = 2\operatorname{dist}(t,x) + D \ge D.$$
+  <p id="b37">两种情形均有 $\operatorname{dist}(u,a) \ge D$，第一部分证毕。</p>
+  <p id="b38"><strong>第二部分：</strong>设 $w(e) \gt 0$，任取两条直径 $P(a,b)$ 与 $P(c,d)$，长度均为 $D$。若两者不相交，则存在唯一非空连接路 $P(x,y)$（$x \in P(a,b)$，$y \in P(c,d)$，$\operatorname{dist}(x,y) \gt 0$）。在 $P(a,b)$ 上取离 $x$ 较远的端点（不妨为 $a$），必有 $\operatorname{dist}(a,x) \ge D/2$；同理不妨设 $\operatorname{dist}(y,c) \ge D/2$。则路径 $P(a,x) \cup P(x,y) \cup P(y,c)$ 的长度不小于 $D + \operatorname{dist}(x,y) \gt D$，与直径最大性矛盾。</p>
+  <p id="b39">故两直径必相交，且因无圈，其交集是一条简单路 $P(p,q)$（可能退化为单点 $p=q$）。调整端点标签使沿两条直径依次经过 $a, p, q, b$ 与 $c, p, q, d$。若 $\operatorname{dist}(a,p) \gt \operatorname{dist}(c,p)$，则用 $P(a,p)$ 替换 $P(c,d)$ 中的 $P(c,p)$ 得到长度严格大于 $D$ 的路 $P(a,d)$，矛盾；由对称性必有 $\operatorname{dist}(a,p) = \operatorname{dist}(c,p)$，同理 $\operatorname{dist}(q,b) = \operatorname{dist}(q,d)$。又因为 $P(a,p)$ 与 $P(c,p)$ 仅交于 $p$，故 $2\operatorname{dist}(a,p) = \operatorname{dist}(a,c) \le D$，即 $\operatorname{dist}(a,p) \le D/2$；同理 $\operatorname{dist}(q,b) \le D/2$。因此两条直径的中点（距两端均为 $D/2$ 处）必然都落在公共段 $P(p,q)$ 上的同一位置。由于两条直径任意，全部直径共享同一中点。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用两次搜索与交集定理确定所有直径与中心</b><span class="cover">覆盖：定理 2.2（直径的两次搜索定理与交集定理）</span></div>
+  <div class="apply-q"><b>问题</b>　无权树 $T$ 的边集为 $\{1\text{-}2,\, 2\text{-}3,\, 3\text{-}4,\, 3\text{-}5,\, 5\text{-}6,\, 2\text{-}7\}$。从顶点 $7$ 出发用两次搜索求直径长度、全部直径条数，以及所有直径的公共中心。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一次搜索：从 $s = 7$ 出发算距离</div>
+    <p id="b40">沿树边求距离得 $\operatorname{dist}(7,2)=1$，$\operatorname{dist}(7,1)=2$，$\operatorname{dist}(7,3)=2$，$\operatorname{dist}(7,4)=3$，$\operatorname{dist}(7,5)=3$，$\operatorname{dist}(7,6)=4$。唯一最远点为 $u = 6$。</p>
+    <div class="as-why"><b>为什么</b>　无权树边权恒为 $1 \gt 0$，满足定理 2.2 的非负权前提，故 $u=6$ 必为某条直径的端点。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二次搜索：从 $u = 6$ 出发找最远点</div>
+    <p id="b41">从 $6$ 出发算距离得 $\operatorname{dist}(6,5)=1$，$\operatorname{dist}(6,3)=2$，$\operatorname{dist}(6,4)=3$，$\operatorname{dist}(6,2)=3$，$\operatorname{dist}(6,1)=4$，$\operatorname{dist}(6,7)=4$。最远点为 $1$ 与 $7$，距离均为 $4$，因此 $\operatorname{diam}(T) = 4$，直径有两条：$6\text{-}5\text{-}3\text{-}2\text{-}1$ 与 $6\text{-}5\text{-}3\text{-}2\text{-}7$。</p>
+    <div class="as-why"><b>为什么</b>　由两次搜索定理，从 $u$ 出发能达到的最大距离就是整棵树的直径长度，且与 $u$ 相距 $4$ 的点都给出直径。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>用交集定理核验公共中心</div>
+    <p id="b42">直径长度 $D=4$ 为偶数，距两端均为 $2$ 的顶点恰好是 $3$。检查两条直径均经过顶点 $3$；若从 $3$ 出发看各子树的最大深度，分别是 $\{5,6\}$ 分支深度 $2$、$\{2,1,7\}$ 分支深度 $2$、$\{4\}$ 分支深度 $1$，由此确认树中不存在其他长为 $4$ 的路，中心唯一为 $3$。</p>
+    <div class="as-why"><b>为什么</b>　按直径交集定理，偶数直径的所有直径必经同一个中点顶点，因此只需以 $3$ 为根检查深度为 $2$ 的不同分支配对即可穷尽所有直径。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　求非负权树直径用两次搜索；需要统计所有直径或求最小离心率顶点（树的中心）时，利用交集定理锁定唯一中点/中心边，整棵树立刻按中心对称展开。
+    <div class="tags"><span>两次搜索</span><span>非负权前提</span><span>公共中点</span></div>
+  </div>
 </div>
 
 <div class="warn">
   <span class="tag">易错</span>
-  <p id="b4"><b>极大匹配</b>与<b>最大匹配</b>不是一回事。极大只要求“再加任何一条边都会冲突”，最大要求“边数最多”。右边那条红边原本可以挤进来，一个极大匹配可能只含 1 条边，而最大匹配含 3 条。竞赛题问的几乎总是最大匹配。</p>
+  <p id="b43">若树中存在<strong>负边权</strong>，两次搜索会直接失败。例如 $4$ 个顶点连成星形：中心 $c$ 连向 $a, b, s$，边权分别为 $w(c,a)=3,\, w(c,b)=3,\, w(c,s)=-10$。从 $s$ 出发，到自身距离 $0$ 最大（到 $c,a,b$ 距离为 $-10,-7,-7$），故第一次搜索选出 $u=s$；再从 $s$ 出发最大距离仍为 $0$，完全错过真正长度为 $6$ 的直径 $a\text{-}c\text{-}b$！含负权时只能用树形动态规划（对每个节点记录向下最长路与次长路）求直径。</p>
 </div>
 
-<div class="def">
-  <span class="tag">定义（交替路与增广路）</span>
-  <p id="b5">给定匹配 $M$，若一条路的边在“属于 $M$”与“不属于 $M$”之间交替出现，称为<b>交替路</b>。若交替路的两端都是未被 $M$ 饱和的顶点，则称为<b>增广路</b>。</p>
-</div>
-
-<p id="b6">一条增广路一定有奇数条边，其中不属于 $M$ 的边比属于 $M$ 的边多一条。把这条路上“属于 $M$”与“不属于 $M$”的边互换，匹配就多了 1 条边。反过来，只要匹配还不是最大，就一定存在这样的路——这就是 Berge 定理。</p>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="增广路把匹配变大的前后对比">
-    <defs><marker id="a21" markerWidth="10" markerHeight="10" refX="8" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,3.5 L0,7 Z"/></marker></defs>
-    <text x="100" y="30" text-anchor="middle" class="fsmall">X</text>
-    <text x="300" y="30" text-anchor="middle" class="fsmall">Y</text>
-    <text x="380" y="30" text-anchor="middle" class="fsmall">X</text>
-    <text x="520" y="30" text-anchor="middle" class="fsmall">Y</text>
-
-    <!-- 左：M 大小 2，a—2 与 c—3 为匹配边 -->
-    <path d="M100,85 L300,145" class="ge-b"/>
-    <path d="M100,250 L300,250" class="ge-b"/>
-    <path d="M100,160 L300,160" class="ge-r"/>
-    <path d="M100,70 L300,70" class="ge-r"/>
-    <circle cx="100" cy="70" r="15" class="gv-b"/>
-    <circle cx="100" cy="160" r="15" class="gv-a"/>
-    <circle cx="100" cy="250" r="15" class="gv-b"/>
-    <circle cx="300" cy="70" r="15" class="gv-a"/>
-    <circle cx="300" cy="160" r="15" class="gv-b"/>
-    <circle cx="300" cy="250" r="15" class="gv-b"/>
-    <text x="100" y="70" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
-    <text x="100" y="160" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
-    <text x="100" y="250" text-anchor="middle" dominant-baseline="central" class="vl">c</text>
-    <text x="300" y="70" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="300" y="160" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="300" y="250" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="200" y="286" text-anchor="middle" class="glab">M：|M| = 2，b 与 1 空闲</text>
-
-    <!-- 右：沿增广路翻转后的完美匹配 -->
-    <path d="M380,70 L520,70" class="ge-b"/>
-    <path d="M380,160 L520,160" class="ge-b"/>
-    <path d="M380,250 L520,250" class="ge-b"/>
-    <circle cx="380" cy="70" r="15" class="gv-b"/>
-    <circle cx="380" cy="160" r="15" class="gv-b"/>
-    <circle cx="380" cy="250" r="15" class="gv-b"/>
-    <circle cx="520" cy="70" r="15" class="gv-b"/>
-    <circle cx="520" cy="160" r="15" class="gv-b"/>
-    <circle cx="520" cy="250" r="15" class="gv-b"/>
-    <text x="380" y="70" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
-    <text x="380" y="160" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
-    <text x="380" y="250" text-anchor="middle" dominant-baseline="central" class="vl">c</text>
-    <text x="520" y="70" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="520" y="160" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="520" y="250" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="450" y="286" text-anchor="middle" class="glab">翻转后：|M′| = 3，全部配满</text>
-    <path d="M330,205 L360,205" class="ar" marker-end="url(#a21)"/>
-    <text x="345" y="196" text-anchor="middle" class="flab">翻转</text>
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 225" role="img" aria-label="树的直径两次搜索与交集示意图">
+    <!-- 公共中心晕圈 -->
+    <circle cx="290" cy="112" r="26" class="fill-a"/>
+    <circle cx="290" cy="112" r="26" class="ring"/>
+    <!-- 普通树边 -->
+    <line x1="290" y1="112" x2="290" y2="42" class="ge"/>
+    <line x1="185" y1="112" x2="100" y2="165" class="ge-p"/>
+    <!-- 主直径 6-5-3-2-1 -->
+    <line x1="485" y1="112" x2="390" y2="112" class="ge-b"/>
+    <line x1="390" y1="112" x2="290" y2="112" class="ge-b"/>
+    <line x1="290" y1="112" x2="185" y2="112" class="ge-b"/>
+    <line x1="185" y1="112" x2="100" y2="58" class="ge-b"/>
+    <!-- 搜索指示虚弧 -->
+    <path d="M 108 182 Q 290 212 474 134" class="ar-d"/>
+    <polygon points="478,131 468,132 472,139" class="arr-ink"/>
+    <text x="290" y="206" text-anchor="middle" class="gdim">① 从 s=7 搜索 → 最远点 u=6（dist=4）</text>
+    <path d="M 472 90 Q 290 8 116 48" class="ar-d"/>
+    <polygon points="111,49 121,51 119,43" class="arr-b"/>
+    <text x="310" y="18" text-anchor="middle" class="flab">② 从 u=6 搜索 → v=1 与 v=7（D=4）</text>
+    <!-- 顶点 -->
+    <circle cx="100" cy="58" r="16" class="gv-b"/>
+    <circle cx="100" cy="165" r="16" class="gv-p"/>
+    <circle cx="185" cy="112" r="16" class="gv-b"/>
+    <circle cx="290" cy="112" r="17" class="gv-a"/>
+    <circle cx="290" cy="42" r="15" class="gv"/>
+    <circle cx="390" cy="112" r="16" class="gv-b"/>
+    <circle cx="485" cy="112" r="16" class="gv-r"/>
+    <!-- 标签 -->
+    <text x="100" y="58" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="100" y="165" text-anchor="middle" dominant-baseline="central" class="vl-p">7</text>
+    <text x="185" y="112" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="290" y="112" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="290" y="42" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="390" y="112" text-anchor="middle" dominant-baseline="central" class="vl-b">5</text>
+    <text x="485" y="112" text-anchor="middle" dominant-baseline="central" class="vl-r">6</text>
+    <!-- 角色标注 -->
+    <text x="58" y="62" class="glab">v=1</text>
+    <text x="48" y="169" class="glab">起点 s</text>
+    <text x="515" y="116" class="glab">u=6</text>
+    <text x="290" y="150" text-anchor="middle" class="glab halo">公共中心（中点）</text>
   </svg>
-  <figcaption id="b7">左图蓝线是匹配 $M=\lbrace a2,c3\rbrace$，红线是交替路 $b\to2\to a\to1$：两端 $b,1$ 都空闲，所以是增广路。把红线的配对关系翻转——原来不在 $M$ 的 $b2$、$a1$ 变匹配，原来在 $M$ 的 $a2$ 退出——得到右图的 $\lbrace b2,a1,c3\rbrace$，边数加 1。</figcaption>
+  <figcaption id="b44">两次搜索与直径交集：从 $s=7$ 首次搜索锁定直径端点 $u=6$，再从 $u=6$ 搜索得到两条长为 $4$ 的直径（蓝色 $6\text{-}5\text{-}3\text{-}2\text{-}1$ 与紫蓝 $6\text{-}5\text{-}3\text{-}2\text{-}7$），它们恰好交于唯一中心顶点 $3$。</figcaption>
 </figure>
 
-<div class="thm">
-  <span class="tag">定理（Berge）</span>
-  <p id="b8">匹配 $M$ 是最大匹配，当且仅当图中不存在 $M$-增广路。</p>
-</div>
+<h2 id="s4"><span class="num">四</span>树的重心：平衡刻画与距离和极小性</h2>
 
-<div class="prf">
-  <span class="tag">证明</span>
-  <p id="b9">（$\Leftarrow$）若 $M$ 存在增广路 $P$，令 $M'=M\triangle E(P)$（对称差）。$P$ 上非匹配边比匹配边多一条，且端点都是空闲点，所以 $M'$ 仍是匹配且 $|M'|=|M|+1$，$M$ 不是最大。</p>
-  <p id="b10">（$\Rightarrow$）设 $M$ 不是最大，取最大匹配 $M^*$，$|M^*|\gt|M|$。考虑 $M\triangle M^*$：每个顶点的度数至多 2，所以它由若干条交替路与交替圈组成。由于 $|M^*|\gt|M|$，这些分量中必有一条路以 $M^*$ 的边开始并结束（否则每条路上 $M$ 与 $M^*$ 的边数相等），这条路的端点在两个匹配中都只被一条边覆盖，因此都是 $M$-空闲点。由于它以 $M^*$ 边开头，对 $M$ 而言第一条边就不在 $M$ 中，于是这是一条 $M$-增广路。<span class="qed">∎</span></p>
-</div>
-
-<h2 id="s3"><span class="num">三</span>Hall 定理：什么时候配得全</h2>
-
-<p id="b11">Berge 定理告诉我们“怎么改进”，但没告诉我们“最多能配多少”。对二分图，这件事有一个只依赖邻域的判据。</p>
-
-<div class="thm">
-  <span class="tag">定理（Hall，婚配定理）</span>
-  <p id="b12">设 $G=(X,Y;E)$ 是二分图。存在饱和 $X$ 中所有顶点的匹配，当且仅当对任意 $S\subseteq X$，都有 $|N(S)|\ge|S|$，其中 $N(S)$ 是 $S$ 中顶点的邻居集合。</p>
-</div>
-
-<div class="prf">
-  <span class="tag">证明</span>
-  <p id="b13">（必要性）设 $M$ 饱和 $X$。对任意 $S\subseteq X$，$M$ 把 $S$ 中每个点配给 $N(S)$ 中不同的点，所以 $|N(S)|\ge|S|$。</p>
-  <p id="b14">（充分性）设 Hall 条件成立，$M$ 是最大匹配。若 $M$ 未饱和 $X$，取未饱和点 $x_0$，从 $x_0$ 出发做交替搜索：沿非匹配边走到 $Y$，再沿匹配边回到 $X$，直到走不动。因为 $M$ 最大，由 Berge 定理不存在增广路，所以搜索到的每个 $Y$ 顶点都被匹配。</p>
-  <p id="b15">令 $U$ 为搜索到的 $X$ 顶点集（含 $x_0$），$W$ 为搜索到的 $Y$ 顶点集。由搜索规则，$W=N(U)$：一方面 $U$ 的邻居都能被搜索到；另一方面搜索到的 $Y$ 都邻接某个 $U$ 中的点。又 $U$ 中每个点（除 $x_0$ 外）都被匹配到 $W$ 中互不相同的点，且 $W$ 中每个点都被匹配，所以 $|W|=|U|-1\lt|U|$，即 $|N(U)|\lt|U|$，与 Hall 条件矛盾。故 $M$ 饱和 $X$。<span class="qed">∎</span></p>
-</div>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 270" role="img" aria-label="Hall 条件失败的例子">
-    <rect x="62" y="30" width="76" height="226" rx="12" class="fill-b"/>
-    <rect x="292" y="58" width="76" height="172" rx="12" class="fill-r"/>
-    <path d="M100,60 L330,90" class="ge"/>
-    <path d="M100,150 L330,200" class="ge-b"/>
-    <path d="M100,240 L330,90" class="ge"/>
-    <path d="M100,240 L330,200" class="ge"/>
-    <circle cx="100" cy="60" r="15" class="gv"/>
-    <circle cx="100" cy="150" r="15" class="gv"/>
-    <circle cx="100" cy="240" r="15" class="gv"/>
-    <circle cx="330" cy="90" r="15" class="gv"/>
-    <circle cx="330" cy="200" r="15" class="gv"/>
-    <text x="100" y="60" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
-    <text x="100" y="150" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
-    <text x="100" y="240" text-anchor="middle" dominant-baseline="central" class="vl">c</text>
-    <text x="330" y="90" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="330" y="200" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="100" y="20" text-anchor="middle" class="fsmall">S = {a, b, c}</text>
-    <text x="330" y="50" text-anchor="middle" class="fsmall">N(S) = {1, 2}</text>
-    <text x="100" y="262" text-anchor="middle" class="gdim">|S| = 3</text>
-    <text x="330" y="238" text-anchor="middle" class="gdim">|N(S)| = 2</text>
-    <text x="460" y="130" class="glab">最多只能配 2 对</text>
-    <text x="460" y="150" class="gdim">c 永远轮不到</text>
-  </svg>
-  <figcaption id="b16">三个左边点只有两个邻居，Hall 条件在 $S=\lbrace a,b,c\rbrace$ 处失效：$|N(S)|=2\lt3$。此时无论怎么配，$c$ 都配不出去，最大匹配只能是 2。这张图就是“完美匹配不存在”的最小反例。</figcaption>
-</figure>
-
-<div class="insight">
-  <span class="tag">读法</span>
-  <p id="b17">Hall 条件的直观是：<b>每一组人，可选的位置都不能比人少</b>。它把“存在完美匹配”这个全局存在性问题，化成了对 $2^{|X|}$ 个子集的检查——看起来更难算了，但它是所有匹配算法正确性证明的源头，也是第 2.3 节“最大流=最小割”的先声。</p>
-</div>
-
-<h2 id="s4"><span class="num">四</span>König 定理：匹配与覆盖的对偶</h2>
+<p id="b45">直径的中心最小化了到最远点的距离 $\max_{u \in V} \operatorname{dist}(v, u)$（极小极大视角）；如果我们改问“选哪个顶点作物流枢纽，能使所有顶点到它的距离之和 $\sum_{u \in V} \operatorname{dist}(v,u)$ 最小”（极小平均视角），就会自然遇见树的另一个核心不变量——<strong>重心</strong>。</p>
 
 <div class="def">
-  <span class="tag">定义（点覆盖）</span>
-  <p id="b18">若 $C\subseteq V$ 使得每条边至少有一个端点在 $C$ 中，称 $C$ 为<b>点覆盖</b>。最小的点覆盖大小记作 $\tau(G)$。显然 $\nu(G)\le\tau(G)$，因为匹配的每条边都需要一个不同的点去覆盖它。</p>
+  <span class="tag">定义（树的重心）</span>
+  <p id="b46">设 $T=(V,E)$ 是 $n$ 阶无权树。对任意顶点 $v \in V$，记 $f(v)$ 为删去 $v$ 后所得森林 $T - v$ 中最大连通分量的顶点数，记 $S(v) = \sum_{u \in V} \operatorname{dist}(v, u)$ 为所有顶点到 $v$ 的距离之和。若 $f(v) \le \lfloor n/2 \rfloor$，则称 $v$ 为 $T$ 的<strong>重心（centroid）</strong>。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「重心等价定理」之前</b><span class="dsub">挪动一步 → 差分公式 → 单调下坡 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　如何把局部几何性质“删掉 $v$ 后每个子树都不超半数”与全局优化目标“使 $S(v) = \sum_{u} \operatorname{dist}(v,u)$ 最小”联系起来？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">让枢纽沿一条树边 $uv$ 挪动一步</div>
+    <p id="b47">删去边 $uv$ 后，树恰好裂成两半：含 $u$ 的连通块 $T_u$（大小 $s_u$）和含 $v$ 的连通块 $T_v$（大小 $s_v = n - s_u$）。当枢纽从 $u$ 移到 $v$ 时，$T_v$ 中所有 $s_v$ 个点到枢纽的距离都减少 $1$，$T_u$ 中所有 $s_u$ 个点到枢纽的距离都增加 $1$。因此得到精确的差分公式：</p>
+    $$S(v) - S(u) = s_u - s_v = n - 2s_v.$$
+    <div class="dcheck"><b>观察</b>　只要 $v$ 那一侧的子树人数严格过半（$s_v \gt n/2$），往 $v$ 走一步就一定使距离和严格减小！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">验证局部极小是否就是全局极小</div>
+    <p id="b48">如果 $v$ 满足所有分支大小均 $\le n/2$，从 $v$ 出发沿任意路径 $v = v_0, v_1, \dots, v_k = x$ 向外走，每跨过一条边，远离 $v$ 那一侧的子树就严格变小（$|T_{v_1}| \le n/2$，而对 $i \ge 2$ 有 $|T_{v_i}| \lt |T_{v_1}| \le n/2$）。于是第一步 $S(v_1) - S(v_0) \ge 0$，此后每一步都严格大于 $0$！</p>
+    <div class="dcheck"><b>为什么</b>　这说明 $S(v)$ 在树上是“严格离散凸”的：从重心往任何方向走都在上坡，绝不可能有另一个遥远的极小点。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">顺手读出重心的个数上限</div>
+    <p id="b49">上坡过程中唯一可能走平（$S(v_1) = S(v_0)$）的时刻，只可能是 $k=1$ 且 $|T_{v_1}| = n/2$。因为剩下的另一半加上 $v$ 本身也恰有 $n/2$ 个点，不可能同时存在两个大小都等于 $n/2$ 的互不相交分支，所以至多只能有一个邻居与 $v$ 打平。</p>
+    <div class="dcheck"><b>验证</b>　一次差分论证就同时证明了重心的存在性、距离和极小性、以及“至多两个且必相邻”的全部结论。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>重心既刻画了子树规模的最优平衡，又恰好是全体顶点距离和的全局极小点，且全树至多有两个相邻重心。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">定理（König）</span>
-  <p id="b19">对二分图 $G$，最大匹配的边数等于最小点覆盖的点数：$\nu(G)=\tau(G)$。</p>
+  <span class="tag">定理 2.3（重心的平衡性、距离和极小性与个数定理）</span>
+  <p id="b50">设 $T=(V,E)$ 是 $n$ 阶树，则：</p>
+  <ol>
+    <li id="b51">顶点 $v$ 是重心（即 $f(v) \le \lfloor n/2 \rfloor$），当且仅当 $v$ 使总距离和 $S(v) = \sum_{u \in V} \operatorname{dist}(v, u)$ 取最小值；</li>
+    <li id="b52">$T$ 必存在重心，且重心的个数只能是 $1$ 或 $2$；</li>
+    <li id="b53">$T$ 恰有 $2$ 个重心当且仅当 $n$ 为偶数且存在一条边 $uv$，删去 $uv$ 后所得两个连通分量各有 $n/2$ 个顶点，此时两个重心恰好是 $u$ 与 $v$。</li>
+  </ol>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b20">取最大匹配 $M$，从所有未被 $M$ 饱和的 $X$ 中顶点出发做交替搜索，令 $U$ 为搜索到的 $X$ 顶点集，$W$ 为搜索到的 $Y$ 顶点集。令 $C=(X\setminus U)\cup W$。</p>
-  <p id="b21">先证 $C$ 是覆盖。任取边 $xy$（$x\in X$，$y\in Y$）：若 $x\in U$，则沿这条边能搜到 $y$，故 $y\in W$；若 $x\notin U$，则 $x\in C$。两种情况 $C$ 都盖住这条边。</p>
-  <p id="b22">再算大小。所有未饱和的 $X$ 点都在 $U$ 中；每个 $U$ 中除这些点外的点都被匹配到 $W$ 中的不同点，且 $W$ 中每个点都被匹配（否则有增广路）。于是 $|W|=|U|-(\text{未饱和点数})$，从而 $|C|=|X|-|U|+|W|=|X|-(\text{未饱和点数})=|M|$。结合 $\nu\le\tau$ 得 $\nu=\tau$。<span class="qed">∎</span></p>
+  <p id="b54">对任意相邻顶点 $u, v$，删去边 $uv$ 得两个连通块 $T_u, T_v$，大小记为 $s_u, s_v$（$s_u + s_v = n$）。对 $T_v$ 中任一点 $w$，路径 $P(u,w)$ 必经边 $uv$，故 $\operatorname{dist}(v,w) = \operatorname{dist}(u,w) - 1$；对 $T_u$ 中任一点 $w$，同理 $\operatorname{dist}(v,w) = \operatorname{dist}(u,w) + 1$。求和即得</p>
+  $$S(v) - S(u) = s_u - s_v = n - 2s_v.$$
+  <p id="b55"><strong>必要性：</strong>若 $v$ 使 $S(v)$ 达最小值（因 $V$ 有限，最小值必存在），则对 $v$ 的任意邻点 $w$ 均有 $S(w) - S(v) = n - 2s_w \ge 0$，其中 $s_w$ 是 $T - v$ 中含 $w$ 的连通分量顶点数。由此对所有分量均有 $s_w \le n/2$，因 $s_w$ 为整数故 $f(v) \le \lfloor n/2 \rfloor$，即 $v$ 是重心（这也同时证明了重心必存在）。</p>
+  <p id="b56"><strong>充分性与个数：</strong>设 $v$ 是重心，任取异于 $v$ 的顶点 $x$，记唯一路径为 $v = v_0, v_1, \dots, v_k = x$（$k \ge 1$）。对每步 $v_{i-1} \to v_i$，记删去边 $v_{i-1}v_i$ 后含 $v_i$ 的连通块为 $T_i$。显然 $T_k \subsetneq \dots \subsetneq T_2 \subsetneq T_1$，从而 $|T_1| \le \lfloor n/2 \rfloor$ 且对所有 $i \ge 2$ 均有 $|T_i| \le |T_1| - 1 \lt n/2$。累加差分式得</p>
+  $$S(x) - S(v) = \sum_{i=1}^{k} \bigl(n - 2|T_i|\bigr) \ge 0,$$
+  <p id="b57">故 $v$ 必使 $S(v)$ 达最小值，且等号成立当且仅当 $k = 1$ 且 $|T_1| = n/2$。由此立即看出：若存在另一个极小点（即另一个重心）$x$，则 $x$ 必与 $v$ 相邻，且删去边 $vx$ 后两侧大小均为 $n/2$（迫使 $n$ 为偶数）。又因为 $T - v$ 的各连通块两两不交且顶点数之和为 $n-1$，不可能有两个不同连通块大小同时达到 $n/2$，故这样的 $x$ 至多一个。定理全部证毕。<span class="qed">∎</span></p>
 </div>
 
-<p id="b23">这条定理是竞赛里“最大匹配 = 最小点覆盖 = 最大独立集”三件套的来源：二分图中，点覆盖的补集是独立集，所以最大独立集 $=n-\nu(G)$。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用子树大小剖分定位重心并比较距离和</b><span class="cover">覆盖：定理 2.3（重心的平衡性、距离和极小性与个数定理）</span></div>
+  <div class="apply-q"><b>问题</b>　在 $8$ 阶树 $T$ 中，边集为 $1\text{-}2,\, 2\text{-}3,\, 2\text{-}4,\, 4\text{-}5$ 与 $5\text{-}6,\, 5\text{-}7,\, 7\text{-}8$。求 $T$ 的全部重心，并计算重心与非重心顶点的距离和 $S(v)$。</div>
 
-<h2 id="s5"><span class="num">五</span>例题</h2>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>以任意根统计各边两侧的子树大小</div>
+    <p id="b58">树共有 $n = 8$ 个顶点，阈值 $\lfloor n/2 \rfloor = 4$。检查中段各边：删去边 $2\text{-}4$ 后，左侧 $\{1,2,3\}$ 大小 $3$，右侧 $\{4,5,6,7,8\}$ 大小 $5$；删去边 $4\text{-}5$ 后，左侧 $\{1,2,3,4\}$ 大小 $4$，右侧 $\{5,6,7,8\}$ 大小 $4$。</p>
+    <div class="as-why"><b>为什么</b>　根据定理 2.3 第 3 条，一旦发现某条边将偶阶树对半劈成 $4$ 与 $4$，就能立即锁定两个重心。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>检验顶点 $4$ 与 $5$ 的最大分支规模</div>
+    <p id="b59">删去 $4$ 后，分量 $\{1,2,3\}$ 大小为 $3$，分量 $\{5,6,7,8\}$ 大小为 $4$，故 $f(4) = 4 \le 4$；删去 $5$ 后，分量 $\{1,2,3,4\}$ 大小为 $4$、$\{6\}$ 大小为 $1$、$\{7,8\}$ 大小为 $2$，故 $f(5) = 4 \le 4$。其余点如 $2$ 满足 $f(2)=5 \gt 4$，故全部重心为 $4$ 与 $5$。</p>
+    <div class="as-why"><b>为什么</b>　直接验证定义 $f(v) \le \lfloor n/2 \rfloor$，并与“至多两个相邻重心”互相印证。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>用差分公式快速算出各点距离和</div>
+    <p id="b60">先直接算 $S(4)$：点 $2,5$ 距 $4$ 为 $1$，点 $1,3,6,7$ 距 $4$ 为 $2$，点 $8$ 距 $4$ 为 $3$，共 $S(4) = 2\times 1 + 4\times 2 + 1\times 3 = 13$。由差分公式 $S(5) - S(4) = 8 - 2\times 4 = 0$，得 $S(5) = 13$；而 $S(2) - S(4) = 8 - 2\times 3 = 2$，得 $S(2) = 15 \gt 13$。</p>
+    <div class="as-why"><b>为什么</b>　利用 $S(v)-S(u)=n-2s_v$ 从一个点出发即可线性递推全树距离和，无需对每个顶点重新做 BFS。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　树上选址（最小化总距离）、树上同构哈希（以重心为规范根）以及 §3.2 的点分治（保证每层递归规模减半），全部依赖定理 2.3。
+    <div class="tags"><span>最大子树 $\le n/2$</span><span>距离和差分</span><span>双重心相邻</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 210" role="img" aria-label="双重心树与边两侧子树规模示意">
+    <!-- 左右两半高亮背景 -->
+    <rect x="26" y="28" width="236" height="148" rx="14" class="fill-b"/>
+    <rect x="298" y="28" width="236" height="148" rx="14" class="fill-g"/>
+    <!-- 割边 4-5 -->
+    <line x1="226" y1="102" x2="334" y2="102" class="ge-r"/>
+    <!-- 左侧边 -->
+    <line x1="138" y1="102" x2="226" y2="102" class="ge-b"/>
+    <line x1="64" y1="62" x2="138" y2="102" class="ge-b"/>
+    <line x1="64" y1="142" x2="138" y2="102" class="ge-b"/>
+    <!-- 右侧边 -->
+    <line x1="334" y1="102" x2="416" y2="62" class="ge-g"/>
+    <line x1="334" y1="102" x2="416" y2="142" class="ge-g"/>
+    <line x1="416" y1="142" x2="496" y2="142" class="ge-g"/>
+    <!-- 顶点 -->
+    <circle cx="64" cy="62" r="15" class="gv"/>
+    <circle cx="64" cy="142" r="15" class="gv"/>
+    <circle cx="138" cy="102" r="16" class="gv-b"/>
+    <circle cx="226" cy="102" r="17" class="gv-r"/>
+    <circle cx="334" cy="102" r="17" class="gv-r"/>
+    <circle cx="416" cy="62" r="15" class="gv"/>
+    <circle cx="416" cy="142" r="16" class="gv-g"/>
+    <circle cx="496" cy="142" r="15" class="gv"/>
+    <!-- 标签 -->
+    <text x="64" y="62" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="64" y="142" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="138" y="102" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="226" y="102" text-anchor="middle" dominant-baseline="central" class="vl-r">4</text>
+    <text x="334" y="102" text-anchor="middle" dominant-baseline="central" class="vl-r">5</text>
+    <text x="416" y="62" text-anchor="middle" dominant-baseline="central" class="vl">6</text>
+    <text x="416" y="142" text-anchor="middle" dominant-baseline="central" class="vl-g">7</text>
+    <text x="496" y="142" text-anchor="middle" dominant-baseline="central" class="vl">8</text>
+    <!-- 数值标注 -->
+    <text x="144" y="48" text-anchor="middle" class="glab">左侧连通块：4 个点</text>
+    <text x="416" y="48" text-anchor="middle" class="glab">右侧连通块：4 个点</text>
+    <text x="280" y="90" text-anchor="middle" class="wgt halo">ΔS = 8 − 2×4 = 0</text>
+    <text x="226" y="136" text-anchor="middle" class="glab halo">S(4)=13</text>
+    <text x="334" y="136" text-anchor="middle" class="glab halo">S(5)=13</text>
+    <text x="138" y="136" text-anchor="middle" class="gdim">S(2)=15</text>
+    <text x="280" y="196" text-anchor="middle" class="glab">删去红边 4-5 将 8 阶树平分为 4 与 4，故 4、5 均为重心</text>
+  </svg>
+  <figcaption id="b61">双重心与距离和差分：红边 $4\text{-}5$ 两侧各有 $4 = n/2$ 个顶点，沿此边挪动时 $\Delta S = 0$，往外挪动到 $2$ 时 $\Delta S = 8 - 2 \times 3 = +2$。</figcaption>
+</figure>
+
+<h2 id="s5"><span class="num">五</span>典型例题、思考点与精简实现</h2>
 
 <div class="ex">
-  <div class="ex-h">例 1 <span>棋盘骨牌问题</span></div>
-  <p id="b24">把 $8\times8$ 棋盘去掉两个对角格，能否用 31 张 $1\times2$ 的骨牌不重叠地铺满剩下的 62 格？</p>
-  <p class="sol" id="b25"><b>解</b>　把棋盘按行列奇偶染成黑白，相邻格异色。每张骨牌覆盖一黑一白，所以 31 张骨牌必须覆盖 31 黑 31 白。</p>
-  <p class="sol" id="b26">但去掉的两个对角格同色（$8\times8$ 的对角格行列和奇偶相同），剩下 30 黑 32 白，黑白数量不等，铺不满。用图论说：把格子作为顶点、相邻格连边，棋盘是二分图，骨牌铺法就是完美匹配；二划分两侧点数不等，完美匹配不存在。</p>
+  <div class="ex-h">例 1 <span>证明树的中心与重心可以相距任意远</span></div>
+  <p id="b62">有人直觉认为“树的中心（所有直径的中点）应该离重心不远”。请对任意正整数 $k$，构造一棵无权树，使其唯一中心与唯一重心之间的距离恰好等于 $k$。</p>
+  <p class="sol" id="b63"><b>解</b>　思路是把“制造长直径的细长链”和“拉偏顶点数重量的庞大星团”分开布置。取一条含 $2k+2$ 个顶点的路径 $v_0 v_1 \dots v_{2k+1}$，再在右端点 $v_{2k+1}$ 上直接挂载 $m = 2k + 3$ 片新叶子。</p>
+  <p class="sol" id="b64">我们来同时验算这棵树的唯一中心与唯一重心：</p>
+  $$n = (2k + 2) + (2k + 3) = 4k + 5,\qquad \lfloor n / 2 \rfloor = 2k + 2.$$
+  <ul>
+    <li id="b65"><strong>唯一中心</strong>：树中所有最长路均从 $v_0$ 经 $v_{2k+1}$ 走到某片新叶子，长度恒为 $D = 2k + 2$（偶数），故所有直径共享唯一中点顶点 $v_{k+1}$；</li>
+    <li id="b66"><strong>唯一重心</strong>：删去 $v_{2k+1}$ 后，左侧路径有 $2k + 1$ 个点，其余 $2k + 3$ 个分支各只有 $1$ 个点，故 $f(v_{2k+1}) = 2k + 1 \le 2k + 2$；对任意 $j \lt 2k + 1$，删去 $v_j$ 后含 $v_{2k+1}$ 的分量至少有 $2k + 4 \gt 2k + 2$ 个点；对任意新叶子 $l$，有 $f(l) = 4k + 4 \gt 2k + 2$。因此唯一重心是 $v_{2k+1}$。</li>
+  </ul>
+  <p class="sol" id="b67">唯一中心 $v_{k+1}$ 与唯一重心 $v_{2k+1}$ 之间的距离恰好为 $(2k + 1) - (k + 1) = k$。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>用 Hall 条件快速否定</span></div>
-  <p id="b27">三位学生 $s_1,s_2,s_3$ 选课，可选课程分别是 $\lbrace A,B\rbrace$、$\lbrace B\rbrace$、$\lbrace A,B\rbrace$。能否给每人都分配一门不同的课？</p>
-  <p class="sol" id="b28"><b>解</b>　取 $S=\lbrace s_1,s_2,s_3\rbrace$，则 $N(S)=\lbrace A,B\rbrace$，$|N(S)|=2\lt3$。由 Hall 定理，不存在饱和三人的匹配。</p>
-  <p class="sol" id="b29">若改成给 $s_2$ 增加课程 $C$，则 $N(S)=\lbrace A,B,C\rbrace$，但还要检查其他子集，例如 $S=\lbrace s_1,s_3\rbrace$ 的邻居仍是 $\lbrace A,B\rbrace$，数量正好 2，不违反条件。此时确实存在完美匹配 $s_1A,s_2C,s_3B$。</p>
+  <div class="ex-h">例 2 <span>合并两棵树时的新直径端点定理</span></div>
+  <p id="b68">设 $T_1, T_2$ 是两棵边权非负的树，其直径端点分别为 $(a_1, b_1)$ 与 $(a_2, b_2)$。现在用一条非负权边 $e = xy$（$x \in T_1,\, y \in T_2$）将两棵树连成一棵新树 $T$。证明：$T$ 必存在一条直径，其两个端点都落在集合 $\{a_1, b_1, a_2, b_2\}$ 中。</p>
+  <p class="sol" id="b69"><b>解</b>　先证一个辅助性质：在非负权树 $T_1$ 中，对任意点 $x \in T_1$，离 $x$ 最远的点必可取作 $a_1$ 或 $b_1$。</p>
+  <p class="sol" id="b70">事实上，设 $P(a_1, b_1)$ 上离 $x$ 最近的顶点为 $z$，任取 $w \in T_1$。若 $w$ 与 $a_1$ 分居 $z$ 的不同侧，则</p>
+  $$\operatorname{dist}(w, z) + \operatorname{dist}(z, a_1) = \operatorname{dist}(w, a_1) \le \operatorname{dist}(a_1, b_1) = \operatorname{dist}(a_1, z) + \operatorname{dist}(z, b_1),$$
+  <p class="sol" id="b71">消去 $\operatorname{dist}(z, a_1)$ 即得 $\operatorname{dist}(w, z) \le \operatorname{dist}(z, b_1)$。再由三角不等式得</p>
+  $$\operatorname{dist}(x, w) \le \operatorname{dist}(x, z) + \operatorname{dist}(z, w) \le \operatorname{dist}(x, z) + \operatorname{dist}(z, b_1) = \operatorname{dist}(x, b_1).$$
+  <p class="sol" id="b72">同理若 $w$ 与 $b_1$ 分居不同侧，则 $\operatorname{dist}(x, w) \le \operatorname{dist}(x, a_1)$。故对所有 $w \in T_1$，有</p>
+  $$\max_{w \in T_1} \operatorname{dist}(x, w) = \max\bigl(\operatorname{dist}(x, a_1),\, \operatorname{dist}(x, b_1)\bigr).$$
+  <p class="sol" id="b73">现在考察新树 $T$ 的任意一条直径 $P(u, v)$：若 $u, v$ 同在 $T_1$（或同在 $T_2$），则可直接用 $P(a_1, b_1)$（或 $P(a_2, b_2)$）替代；若 $u \in T_1,\, v \in T_2$，则 $P(u, v)$ 必经过桥边 $xy$，长度拆成 $\operatorname{dist}_{T_1}(u, x) + w(e) + \operatorname{dist}_{T_2}(y, v)$。由上述辅助性质，将 $u$ 换成 $\{a_1, b_1\}$ 中离 $x$ 较远者、将 $v$ 换成 $\{a_2, b_2\}$ 中离 $y$ 较远者，总长度只增不减，于是得到端点均在 $\{a_1, b_1, a_2, b_2\}$ 中的直径。</p>
 </div>
-
-<h2 id="s6"><span class="num">六</span>习题</h2>
-
-<ol class="exs">
-<li id="b30">
-  <div class="q">证明：匹配 $M$ 是极大匹配，当且仅当不存在两个未饱和顶点由一条边相连。</div>
-  <div class="idea"><b>思路</b>　若两空闲点相邻，加这条边仍是匹配；反之若某条边可加，它的端点必都空闲。</div>
-  <div class="ans"><b>答案</b>　两者等价：极大性排除了“加入一条边后仍是匹配”的可能，而一条边能加入当且仅当两端都未被饱和。</div>
-</li>
-<li id="b31">
-  <div class="q">$K_{3,3}$ 的最大匹配是多少？它的最小点覆盖是多少？验证 König 定理。</div>
-  <div class="idea"><b>思路</b>　完全二分图里随便配都能配满一侧。</div>
-  <div class="ans"><b>答案</b>　$\nu=3$（完美匹配）。取一侧全部 3 个点就是点覆盖，$\tau=3$，相等。</div>
-</li>
-<li id="b32">
-  <div class="q">若二分图 $G=(X,Y;E)$ 有完美匹配，证明 $|X|=|Y|$。</div>
-  <div class="idea"><b>思路</b>　完美匹配的每条边恰覆盖一个 $X$ 点与一个 $Y$ 点。</div>
-  <div class="ans"><b>答案</b>　完美匹配的边两两不共端点，且覆盖全部顶点，所以 $X$ 与 $Y$ 的点被这些边一一配对，数量相等。</div>
-</li>
-<li id="b33">
-  <div class="q">在 $C_5$ 中，最大匹配与最小点覆盖各是多少？König 定理还成立吗？</div>
-  <div class="idea"><b>思路</b>　$C_5$ 不是二分图，König 定理的前提不满足。</div>
-  <div class="ans"><b>答案</b>　$\nu(C_5)=2$（任意两条边不共点，但装不下三条），$\tau(C_5)=3$（每三条边构成的覆盖最少 3 点），此时 $\nu\lt\tau$，König 定理对非二分图不成立。</div>
-</li>
-<li id="b34">
-  <div class="q">一个二分图有最大匹配 $M$，把 $M$ 的每条边收缩成一个点，得到的图是什么？</div>
-  <div class="idea"><b>思路</b>　收缩后，未被匹配的边会连接到哪里？</div>
-  <div class="ans"><b>答案</b>　收缩后的图是二分图，且收缩点之间的边对应“交替路”的跳转；这个构造正是 Hopcroft–Karp 算法与 Dulmage–Mendelsohn 分解的基础。</div>
-</li>
-</ol>
 
 <div class="think">
-  <div class="tq">Hall 条件对一般图还成立吗？把“$S\subseteq X$”换成“$S\subseteq V$”会怎样？</div>
-  <div class="ta"><b>引导</b>　对一般图，完美匹配的判据是 Tutte 条件：删去任意 $S\subseteq V$ 后，剩下的奇阶连通分量数不超过 $|S|$。Hall 是它在二分图上的特化。一般图的最大匹配要靠带花树（Blossom）算法，不能只做增广路——因为奇圈会让“交替路”出现两条分支。</div>
+  <div class="tq">把“所有边权非负”放宽为“允许 $0$ 权边”时，直径交集定理（所有直径必相交）还成立吗？</div>
+  <div class="ta"><b>引导</b>　不成立！定理 2.2 第 2 条反证法里导出矛盾依赖 $\operatorname{dist}(x,y) \gt 0$。当允许 $0$ 权边时，取 $6$ 个顶点构成“工”字形树：左边三点路 $a\text{-}x\text{-}b$（两边权均为 $1$），右边三点路 $c\text{-}y\text{-}d$（两边权均为 $1$），中间用一条 $0$ 权边连结 $x\text{-}y$。此时整棵树直径为 $2$，而 $P(a,b)$ 与 $P(c,d)$ 都是长为 $2$ 的直径，却完全不相交！</div>
+</div>
+
+<div class="think">
+  <div class="tq">定理 2.3 中，如果给每个顶点赋一个非负点权 $a_u$，求使加权距离和 $\sum_{u \in V} a_u \operatorname{dist}(v, u)$ 最小的顶点，平衡条件应该怎样修改？</div>
+  <div class="ta"><b>引导</b>　记总点权 $W = \sum_{u \in V} a_u$。沿边 $uv$ 挪动一步的差分公式完全平行地变为 $S(v) - S(u) = W - 2 W(T_v)$，其中 $W(T_v)$ 是 $T_v$ 中所有顶点的点权和。因此“带权重心”的充要条件恰好是：删去 $v$ 后每个连通分量的点权和均不超过 $W/2$。</div>
 </div>
 
 <details class="deep">
-  <summary>进阶 · 从 Hall 到最大流最小割（Bondy &amp; Murty Ch. 16）</summary>
-  <p id="b35">把二分图匹配写成流网络：源点连 $X$ 全部点（容量 1），$X$ 到 $Y$ 的边容量 1，$Y$ 全部点连汇点（容量 1），则最大流等于最大匹配。对任意割，容量恰是 $|X\setminus S|+|N(S)|$，于是“最大流 = 最小割”直接翻译成 Hall 条件。这条路线把 2.1 与 2.3 连成一体，也是竞赛里写网络流模板时最常用的建模方式。</p>
+  <summary>参考代码（C++17 · 一次 DFS 求重心，辅助理解）</summary>
+  <p id="b74">以下精简代码展示如何借助一次 DFS 计算以 $1$ 为根的各子树规模 <code>sz[u]</code>，并同时用 <code>n - sz[u]</code> 补出父节点方向的分量大小，直接对应定理 2.3 的定义 $f(u) \le \lfloor n/2 \rfloor$。</p>
+  <div class="codebox">
+    <div class="code-h"><span>求树的全部重心 · 对应定理 2.3 平衡判定</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">int</span> n;
+<span class="ty">vector</span>&lt;<span class="ty">vector</span>&lt;<span class="kw">int</span>&gt;&gt; g;
+<span class="ty">vector</span>&lt;<span class="kw">int</span>&gt; sz, centroids;
+
+<span class="kw">void</span> <span class="fn">dfs</span>(<span class="kw">int</span> u, <span class="kw">int</span> fa) {
+    sz[u] = <span class="nu">1</span>;
+    <span class="kw">int</span> max_part = <span class="nu">0</span>;
+    <span class="kw">for</span> (<span class="kw">int</span> v : g[u]) {
+        <span class="kw">if</span> (v == fa) <span class="kw">continue</span>;
+        <span class="fn">dfs</span>(v, u);
+        sz[u] += sz[v];
+        max_part = <span class="fn">max</span>(max_part, sz[v]);   <span class="cm">// 子树方向的分量大小</span>
+    }
+    max_part = <span class="fn">max</span>(max_part, n - sz[u]);   <span class="cm">// 父节点方向的分量大小</span>
+    <span class="kw">if</span> (max_part * <span class="nu">2</span> &lt;= n)                 <span class="cm">// 等价于 f(u) &lt;= floor(n/2)</span>
+        centroids.<span class="fn">push_back</span>(u);
+}</code></pre>
+  </div>
 </details>
+
+<details class="deep">
+  <summary>进阶视角 · 从树的重心到树分治与同构判定</summary>
+  <p id="b75">重心的两个结构性质在后续章节各有重要延展：第一，删去重心后剩余的每个连通块规模不超过 $\lfloor n/2 \rfloor$，这意味着若递归地每次删去当前树的重心，递归深度严格不超过 $\lfloor \log_2 n \rfloor + 1$——这正是 §3.2 <strong>点分治（Centroid Decomposition）</strong>的理论基础；第二，因为每棵无根树至多有两个相邻重心，若把两个重心之间的边断开并插入一个虚拟新点作根，就能为任意无根树唯一指定一个规范根，从而将无根树同构判定归约为有根树同构判定。</p>
+</details>
+
+<h2 id="s6"><span class="num">六</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b76">
+  <div class="q">证明：若树 $T$ 的最大顶点度数为 $\Delta$，则 $T$ 至少有 $\Delta$ 片叶子。</div>
+  <div class="idea"><b>思路</b>　可直接利用树的度数恒等式 $\sum_{v \in V}(\deg(v) - 2) = -2$，或从最大度数顶点出发沿各分支各找一条极长路。</div>
+  <div class="ans"><b>答案</b>　设树有 $L$ 片叶子，取一个度数等于 $\Delta$ 的顶点 $v_0$。由握手定理与 $|E|=n-1$ 有 $\sum_{v \in V}(\deg(v)-2) = -2$。把叶子（每片贡献 $-1$）移到右边得 $L = 2 + \sum_{\deg(v) \ge 2} (\deg(v) - 2) \ge 2 + (\Delta - 2) = \Delta$。等号成立当且仅当除 $v_0$ 与叶子外所有顶点的度数都为 $2$（即蜘蛛图）。</div>
+</li>
+<li id="b77">
+  <div class="q">证明：任何含 $n$ 个顶点的森林若恰有 $c$ 个连通分量，则其边数为 $n - c$；并由此证明：任意 $n$ 阶 $m$ 条边的连通图至少需要删去 $m - n + 1$ 条边才能变为无圈图。</div>
+  <div class="idea"><b>思路</b>　对森林的每个连通分量分别应用定理 2.1 的刻画 $(3)$ 并求和；第二问结合连通图必含生成树（删圈不破坏连通性）分析。</div>
+  <div class="ans"><b>答案</b>　设 $c$ 个连通分量的顶点数为 $n_1, \dots, n_c$，每个分量是树故边数为 $n_i - 1$，总边数 $\sum (n_i - 1) = n - c$。对任意 $n$ 阶 $m$ 边连通图，删去若干条边变为无圈图 $F$ 后，设 $F$ 有 $c \ge 1$ 个分量，则 $|E(F)| = n - c \le n - 1$，因此至少删去 $m - |E(F)| \ge m - n + 1$ 条边；且当不断删去圈上的边直到无圈时恰得到 $c=1$ 的生成树，此时正好删去 $m - n + 1$ 条边。</div>
+</li>
+<li id="b78">
+  <div class="q">设 $T$ 是无权树，定义顶点 $v$ 的离心率 $\operatorname{ecc}(v) = \max_{u \in V} \operatorname{dist}(v, u)$，半径 $r(T) = \min_{v \in V} \operatorname{ecc}(v)$，直径 $D = \operatorname{diam}(T)$。证明：$r(T) = \lceil D / 2 \rceil$，且达到最小离心率的顶点（中心）恰为直径的唯一中点（$D$ 偶）或中心边的两个端点（$D$ 奇）。</div>
+  <div class="idea"><b>思路</b>　下界由三角不等式得 $D \le \operatorname{dist}(a,v) + \operatorname{dist}(v,b)$，两边不超过 $2\operatorname{ecc}(v)$；上界利用例 2 中的辅助性质（对任意点 $v$，最远点必可在直径端点中取到）。</div>
+  <div class="ans"><b>答案</b>　取一条直径 $P(a,b)$。对任意 $v \in V$，由三角不等式有 $D \le \operatorname{dist}(v,a) + \operatorname{dist}(v,b)$，而右侧每一项都不超过 $\operatorname{ecc}(v)$，故 $D \le 2\operatorname{ecc}(v)$，即 $\operatorname{ecc}(v) \ge \lceil D/2 \rceil$。反之，取 $c$ 为 $P(a,b)$ 的中点（$D$ 奇时任取中心边一端），由例 2 辅助性质知 $c$ 到 $a, b$ 的较大距离即为 $\operatorname{ecc}(c) = \lceil D/2 \rceil$，故 $r(T) = \lceil D/2 \rceil$。若点 $v$ 不在上述中点集合中，则 $v$ 到 $a, b$ 之一的距离严格大于 $\lceil D/2 \rceil$（因在 $P(a,b)$ 上偏离中点会增大到远端的距离，离开 $P(a,b)$ 会进一步增加到投影点的正距离），故中心集合恰如所述。</div>
+</li>
+<li id="b79">
+  <div class="q">已知两棵树 $T_1$ 与 $T_2$ 分别有重心 $c_1$ 与 $c_2$，用一条新边 $uv$（$u \in T_1,\, v \in T_2$）将它们连成新树 $T$。证明：新树 $T$ 的任意重心必然落在原路径 $P_T(c_1, c_2)$ 上。</div>
+  <div class="idea"><b>思路</b>　对任意不在 $P_T(c_1, c_2)$ 上的顶点 $x$，考虑 $x$ 朝向 $P_T(c_1, c_2)$ 的第一条边，证明指向路径一侧的连通块大小严格超过 $(n_1 + n_2)/2$。</div>
+  <div class="ans"><b>答案</b>　设 $|V(T_1)| = n_1,\, |V(T_2)| = n_2$。任取不在路径 $P_T(c_1, c_2)$ 上的顶点 $x$，不妨设 $x \in T_1$，并设 $y$ 是 $P_T(c_1, c_2)$ 上离 $x$ 最近的顶点（则 $y \in T_1$ 且 $x \neq y$）。考察 $T - y$ 中含 $x$ 的连通分量 $S_x$：因 $c_1 \in P_T(c_1, c_2)$，整个 $S_x$ 都落在 $T_1 - c_1$ 中含 $x$ 的连通分量 $B$ 内，由 $c_1$ 是 $T_1$ 的重心有 $|S_x| \le |B| \le n_1 / 2$。现在删去 $x$，注意到 $x \in S_x$ 而 $T - x$ 中含 $y$（从而含 $c_1$ 与整个 $T_2$）的连通分量至少包含 $(V(T_1) \setminus S_x) \cup V(T_2)$，故其大小满足 $f_T(x) \ge (n_1 - |S_x|) + n_2 \ge n_1/2 + n_2 = (n_1 + n_2)/2 + n_2/2 \gt (n_1 + n_2)/2$。因此 $x$ 不可能是 $T$ 的重心，所有重心必落在 $P_T(c_1, c_2)$ 上。</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b36">匹配是两两不共端点的边集；最大匹配没有增广路（Berge）。</li>
-    <li id="b37">增广路 = 两端空闲的交替路；翻转后匹配数 +1。</li>
-    <li id="b38">二分图存在饱和 $X$ 的匹配 $\iff$ 任意 $S\subseteq X$ 有 $|N(S)|\ge|S|$。</li>
-    <li id="b39">二分图：$\nu=\tau$（最大匹配 = 最小点覆盖），最大独立集 $=n-\nu$。</li>
-    <li id="b40">下一站：把“找增广路”写成 $O(VE)$ 的 Kuhn 算法。</li>
+    <li id="b80"><strong>六条等价刻画</strong>：连通无圈 $\iff$ 路径唯一 $\iff$ 连通且 $|E|=n-1$ $\iff$ 无圈且 $|E|=n-1$ $\iff$ 极小连通 $\iff$ 极大无圈；任意 $n \ge 2$ 阶树至少两片叶子。</li>
+    <li id="b81"><strong>直径结构</strong>：非负权树可用两次搜索精确求直径（负权必反例）；正权树所有直径共享同一中点，无权树交于唯一中心点（偶直径）或中心边（奇直径）。</li>
+    <li id="b82"><strong>重心结构</strong>：最大子树 $\le \lfloor n/2 \rfloor$ 等价于总距离和 $S(v)$ 极小；全树必有 $1$ 个或 $2$ 个相邻重心，沿边差分公式为 $S(v) - S(u) = n - 2s_v$。</li>
+    <li id="b83"><strong>衔接下一节</strong>：树既是无圈极小连通骨架，从一般带权连通图中挑出权和最小的这副骨架，便进入 §2.2 的最小生成树理论。</li>
   </ul>
 </div>
 </main>

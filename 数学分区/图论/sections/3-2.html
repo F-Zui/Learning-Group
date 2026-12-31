@@ -1,10 +1,10 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3.2 平面图与 Euler 公式 · 图论入门</title>
-<meta name="description" content="图论入门第 3 章：平面嵌入、面、Euler 公式、K₅ 与 K₃,₃ 的非平面性、对偶图与四色定理。">
+<title>3.2 虚树与树分治理论 · 图论</title>
+<meta name="description" content="建立虚树的相邻 DFS 序 LCA 闭包定理与 2k-1 顶点数上界，证明点分治重心递归深度定理与边分治三度化平衡割边引理。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,218 +13,494 @@
 </head>
 <body data-sec="3.2">
 <main class="content">
+
 <header class="sec-head">
-  <h1>平面图与 Euler 公式</h1>
-  <p class="lede" id="b0">把图画在平面上不让边相交，就得到平面图；用 $V-E+F=2$ 数清它的面，再推出 $E\le3V-6$，用它一举证明 $K_5$ 与 $K_{3,3}$ 画不到平面上。学完能判断小图的平面性并对偶地看地图着色。</p>
+  <h1>虚树与树分治理论</h1>
+  <p class="lede" id="b0">把无关枝叶压缩成顶点数不超过 $2k-1$ 的虚树，或沿重心与三度化平衡边递归拆解整棵树，使树上全局路径问题在 $O(\log n)$ 层内彻底瓦解。</p>
   <div class="meta">
-    <span>第 3 章 · 着色与平面图</span>
-    <span>难度 <b>●●○</b></span>
-    <span>前置：<a href="3-1.html">§3.1 顶点着色</a></span>
-    <span>关键词：<b>平面图</b> · <b>Euler 公式</b> · <b>对偶图</b></span>
+    <span>第 3 章 · 树上分解与层次结构</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：§2.1 树的等价刻画、直径与重心 · <a href="3-1.html">§3.1 树链剖分的组合原理：重链与长链</a></span>
+    <span>关键词：<b>虚树</b> · <b>LCA 闭包</b> · <b>点分治</b> · <b>边分治三度化</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>能不能画得不交叉</h2>
+<h2 id="s1"><span class="num">一</span>压缩与分治：化简大树的两种基本策略</h2>
 
-<p id="b1">印刷电路板上的导线不能相交，地铁线路图希望尽量少交叉，地图上的国家更不能重叠。这些问题共享同一个数学问题：<b>一个图能不能画在平面上，使得任意两条边只在公共端点处相遇？</b></p>
+<p id="b1">§3.1 用重链与长链把树拆成若干线性片段，但仍保留了原树的全部 $n$ 个顶点。在更广泛的树结构问题中，我们常遇到两类全新的困难：</p>
 
-<p id="b2">能这样画的图叫<b>平面图</b>。注意“平面图”说的不是“画出来平”，而是“存在一种不交叉的画法”：同一个图，画法可以很糟，但只要有一种画法不交叉，它就是平面图。判断这件事比想象中难，但对小图有一个非常好用的必要条件——Euler 公式。</p>
+<p id="b2">第一类是<strong>稀疏关键点问题</strong>：原树有百万个顶点，但每次询问只指定 $k$ 个关键点 $S \subseteq V$（$k \ll n$），只关心这 $k$ 个点彼此之间的祖先关系、最近公共祖先与连通骨架。能否把树中所有无关分支折叠掉，构造出一棵顶点数仅与 $k$ 同阶的“浓缩树”？这就是<strong>虚树（Virtual Tree）</strong>的思想。</p>
 
-<h2 id="s2"><span class="num">二</span>面与 Euler 公式</h2>
+<p id="b3">第二类是<strong>全局路径统计与分治问题</strong>：若要统计一棵 $n$ 顶点树中所有满足特定条件（如距离等于 $d$）的点对路径，直接遍历全部 $\binom{n}{2}$ 条路径代价过高。仿照序列上的“中点二分”，我们在树上反复删去一个<strong>重心</strong>（点分治）或一条<strong>平衡割边</strong>（边分治），把经过中心的路径集中处理，再对残余的各个小连通块递归。本节将从组合上界出发，严格证明这三种核心结构的数学定理。</p>
+
+<h2 id="s2"><span class="num">二</span>虚树与 LCA 闭包顶点数上界定理</h2>
 
 <div class="def">
-  <span class="tag">定义（平面嵌入与面）</span>
-  <p id="b3">把图 $G$ 的顶点画成平面上的点、边画成互不相交（除公共端点外）的曲线，称为 $G$ 的一个<b>平面嵌入</b>；存在平面嵌入的图称为<b>平面图</b>。嵌入后平面被边分割成的连通区域称为<b>面</b>，其中无界的那个称为<b>外部面</b>。一个面的边界上的边数称为该面的<b>长度</b>（桥的两侧算同一个面，长度为 2）。</p>
+  <span class="tag">定义（LCA 闭包与虚树）</span>
+  <p id="b4">设 $T = (V, E)$ 为有根树，$S \subseteq V$ 为非空关键点集，$|S| = k \ge 1$。定义 $S$ 的 <strong>LCA 闭包</strong>为</p>
+  $$\overline{S} = \bigl\{\operatorname{lca}(u, v) : u, v \in S\bigr\}.$$
+  <p id="b5">取 $u = v$ 可知 $S \subseteq \overline{S}$。以 $\overline{S}$ 为顶点集，对每个非最高（深度不唯一最小）顶点 $x \in \overline{S}$，将其连向在原树 $T$ 中离 $x$ 最近的严格祖先 $y \in \overline{S}$，所得有根树称为 $S$ 诱导的<strong>虚树</strong>，记作 $T[S]$。</p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="平面嵌入与面">
-    <polygon points="280,50 100,230 280,180" class="fill-b"/>
-    <polygon points="100,230 460,230 280,180" class="fill-g"/>
-    <polygon points="460,230 280,50 280,180" class="fill-r"/>
-    <path d="M280,50 L100,230 M100,230 L460,230 M460,230 L280,50 M280,50 L280,180 M100,230 L280,180 M460,230 L280,180" class="ge"/>
-    <circle cx="280" cy="50" r="16" class="gv-b"/>
-    <circle cx="100" cy="230" r="16" class="gv-b"/>
-    <circle cx="460" cy="230" r="16" class="gv-b"/>
-    <circle cx="280" cy="180" r="16" class="gv-a"/>
-    <text x="280" y="50" text-anchor="middle" dominant-baseline="central" class="vl">A</text>
-    <text x="100" y="230" text-anchor="middle" dominant-baseline="central" class="vl">B</text>
-    <text x="460" y="230" text-anchor="middle" dominant-baseline="central" class="vl">C</text>
-    <text x="280" y="180" text-anchor="middle" dominant-baseline="central" class="vl">D</text>
-    <text x="212" y="150" class="fsmall">F₁</text>
-    <text x="280" y="212" class="fsmall">F₂</text>
-    <text x="348" y="150" class="fsmall">F₃</text>
-    <text x="280" y="280" class="fsmall" text-anchor="middle">F₄ 外部面（无界）</text>
-  </svg>
-  <figcaption id="b4">$K_4$ 的平面嵌入：三角形 $ABC$ 内部放一个 $D$，连三条边。三个有界面的长度都是 3，外部面的长度也是 3，一共 4 个面。数一数：$V=4$、$E=6$、$F=4$，代入 $V-E+F=2$ 正好成立。</figcaption>
-</figure>
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「相邻 DFS 序 LCA 即可生成整个闭包」之前</b><span class="dsub">疑问 → 区间覆盖 → 界与紧性 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　$k$ 个关键点两两配对共有 $\binom{k}{2}$ 对。直觉上它们的两两 LCA 会不会产生 $\Theta(k^2)$ 个新顶点？如果不会，最少需要算多少次 LCA 就能找齐全部 $\overline{S}$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：按 DFS 先序排列关键点，观察相邻配对</div>
+    <p id="b6">将 $S$ 中全部顶点按 DFS 先序编号从小到大排成 $v_1, v_2, \dots, v_k$（即 $\operatorname{dfn}(v_1) \lt \dots \lt \operatorname{dfn}(v_k)$）。任意取一对 $i \lt j$，记 $w = \operatorname{lca}(v_i, v_j)$。若 $w = v_i$，则 $w$ 本来就在 $S$ 中，不需要新生成。</p>
+    <div class="dcheck"><b>观察</b>　真正可能产生“新顶点”的情形，只有 $w$ 同时是 $v_i$ 与 $v_j$ 的严格祖先，即 $v_i$ 与 $v_j$ 分别落在 $w$ 的两个不同儿子的子树中。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：利用 DFS 序的子树连续性，在下标 $i$ 到 $j$ 之间夹出一次跨子树跳变</div>
+    <p id="b7">设 $w \neq v_i$，且 $v_i$ 位于 $w$ 的某个儿子 $c$ 的子树 $T_c$ 中，而 $v_j \in T_w \setminus T_c$。因为任意子树的 DFS 先序编号是一段连续整数区间，且 $v_i, v_j \in T_w$，所以介于 $i$ 与 $j$ 之间的每个关键点 $v_r$（$i \le r \le j$）都必然留在 $T_w$ 内！</p>
+    <p id="b8">取满足 $v_t \in T_c$ 的最大下标 $t \in \{i, \dots, j-1\}$。那么 $v_t \in T_c$，而紧随其后的 $v_{t+1}$ 已离开 $T_c$ 却仍在 $T_w$ 内，故 $v_{t+1}$ 必然落在 $w$ 的另一棵儿子子树中！因此必有 $\operatorname{lca}(v_t, v_{t+1}) = w$。</p>
+    <div class="dcheck"><b>为什么</b>　关键就在两重连续性：$T_w$ 连续保证 $v_{t+1}$ 不会跑出 $T_w$，$T_c$ 连续保证一旦离开 $T_c$ 就落入 $w$ 的另一个分支，从而相邻两点就把 $w$ 精确捕获。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：数出闭包大小上界并检验紧性</div>
+    <p id="b9">相邻对 $(v_1, v_2), \dots, (v_{k-1}, v_k)$ 一共只有 $k - 1$ 对，因此至多向 $S$ 中添入 $k - 1$ 个新顶点，立得 $|\overline{S}| \le 2k - 1$。并且若取满二叉树的全部 $k$ 个叶节点作为 $S$，其 $k - 1$ 个内部节点互不相同且全在 $\overline{S}$ 中，恰达上界 $2k - 1$。</p>
+    <div class="dcheck"><b>验证</b>　还要确认 $\overline{S}$ 对 LCA 运算真的“封闭”：因为任意 $x, y \in \overline{S}$ 都是某些 $S$ 中点的 LCA，由 LCA 的结合律 $\operatorname{lca}(\operatorname{lca}(a,b), \operatorname{lca}(c,d))$ 仍等于 $S$ 中某两点（甚至相邻两点）的 LCA，故不会衍生出第三代新顶点。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>无需枚举 $\binom{k}{2}$ 对关键点，按 DFS 序排序后只取 $k - 1$ 个相邻 LCA 就足以生成整个 LCA 闭包，从而把原树无损浓缩为至多 $2k - 1$ 个顶点的虚树。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（Euler 公式）</span>
-  <p id="b5">设 $G$ 是连通的平面图，有 $V$ 个顶点、$E$ 条边、$F$ 个面（含外部面），则</p>
-  $$V-E+F=2$$
+  <span class="tag">定理（虚树相邻生成定理与 $2k-1$ 顶点数上界定理）</span>
+  <p id="b10">设 $T = (V, E)$ 为有根树，非空关键点集 $S \subseteq V$ 按 DFS 先序排列为 $v_1, v_2, \dots, v_k$（$\operatorname{dfn}(v_1) \lt \dots \lt \operatorname{dfn}(v_k)$）。则：</p>
+  <p id="b11">(1) $S$ 的 LCA 闭包恰好等于</p>
+  $$\overline{S} = S \cup \bigl\{\operatorname{lca}(v_i, v_{i+1}) : 1 \le i \le k - 1\bigr\};$$
+  <p id="b12">(2) 虚树 $T[S]$ 的顶点数满足 $|\overline{S}| \le 2k - 1$，且对任意 $k \ge 1$ 上界均可达到；</p>
+  <p id="b13">(3) $\overline{S}$ 对 LCA 运算封闭，且对任意 $x, y \in \overline{S}$，其在虚树 $T[S]$ 中的最近公共祖先与在原树 $T$ 中完全一致。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b6">取 $G$ 的一棵生成树 $T$（存在性见 1.3 节），共 $V-1$ 条边。把 $T$ 画在平面上：它连通且无圈，不会分割平面，所以只有一个面，$V-(V-1)+1=2$，公式成立。</p>
-  <p id="b7">再逐条加入剩下的 $E-V+1$ 条边。每条非树边的两个端点已经通过树连通，把它们连起来时，这条边只能落在某个面的内部，并且恰好把这个面一分为二：边数 $+1$、面数 $+1$，$V-E+F$ 保持不变。全部加完后仍是 $2$，即 $V-E+F=2$。<span class="qed">∎</span></p>
+  <p id="b14">先证 (1)。记 $A = S \cup \{\operatorname{lca}(v_i, v_{i+1}) : 1 \le i \le k - 1\}$。显然 $A \subseteq \overline{S}$。反之，任取 $v_i, v_j \in S$（$i \lt j$），记 $w = \operatorname{lca}(v_i, v_j)$。若 $w = v_i$（因 $\operatorname{dfn}(v_i) \lt \operatorname{dfn}(v_j)$，不可能出现 $w = v_j$），则 $w \in S \subseteq A$。若 $w \neq v_i$，则 $v_i$ 位于 $w$ 的某儿子 $c$ 的子树 $T_c$ 中，且 $v_j \in T_w \setminus T_c$。</p>
+  <p id="b15">由 DFS 序的连续区间性质，因为 $v_i, v_j \in T_w$ 且 $\operatorname{dfn}(v_i) \lt \operatorname{dfn}(v_r) \lt \operatorname{dfn}(v_j)$，对一切 $i \le r \le j$ 必有 $v_r \in T_w$。令 $t = \max\{r \in [i, j-1] : v_r \in T_c\}$。于是 $v_t \in T_c$ 而 $v_{t+1} \in T_w \setminus T_c$。因为 $v_{t+1}$ 不能是 $w$ 本身（否则 $\operatorname{dfn}(v_{t+1}) = \operatorname{dfn}(w) \lt \operatorname{dfn}(v_t)$，矛盾），故 $v_{t+1}$ 必属于 $w$ 的另一儿子 $c' \neq c$ 的子树 $T_{c'}$，从而 $\operatorname{lca}(v_t, v_{t+1}) = w \in A$。故 $\overline{S} = A$。</p>
+  <p id="b16">由 (1) 立得 $|\overline{S}| \le |S| + (k - 1) = 2k - 1$。对任意 $k \ge 1$，任取一棵恰有 $k$ 个叶节点的满二叉树（每个内部节点恰有 $2$ 个儿子），共有 $k - 1$ 个内部节点；令 $S$ 为全部叶节点集，则每个内部节点都是其左右子树中叶节点的 LCA，故 $|\overline{S}| = 2k - 1$，证明 (2)。</p>
+  <p id="b17">再证 (3)。对任意 $x, y \in \overline{S}$，存在 $a, b, c, d \in S$ 使 $x = \operatorname{lca}(a, b)$、$y = \operatorname{lca}(c, d)$。记 $z = \operatorname{lca}(x, y)$，则 $z$ 是 $\{a, b, c, d\}$ 四点的公共祖先；若四点全落在 $z$ 的同一儿子子树内，则该儿子也是 $x, y$ 的公共祖先，矛盾。故必可从 $\{a, b, c, d\}$ 中取出位于 $z$ 不同分支（或等于 $z$）的两点 $p, q \in S$ 满足 $\operatorname{lca}(p, q) = z$，从而 $z \in \overline{S}$。进一步，按虚树连边规则，$u$ 是 $v$ 在 $T[S]$ 中的祖先当且仅当 $u$ 是 $v$ 在原树 $T$ 中的祖先；既然 $\overline{S}$ 包含 $\operatorname{lca}_T(x, y)$，该点必为 $x, y$ 在 $T[S]$ 中最深的公共祖先，即 $\operatorname{lca}_{T[S]}(x, y) = \operatorname{lca}_T(x, y)$。<span class="qed">∎</span></p>
 </div>
 
-<div class="insight">
-  <span class="tag">读法</span>
-  <p id="b8">Euler 公式是一个“守恒量”：在平面上加一条边，边多一条、面也多一个，差不变。它把三个本来独立的计数——点数、边数、面数——绑在一起，于是只要知道其中两个，第三个就被确定。所有平面图的计数结论都从这里长出来。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 10 顶点树上为 4 个关键点构造虚树</b><span class="cover">覆盖：定理（虚树相邻生成定理与 $2k-1$ 顶点数上界定理）</span></div>
+  <div class="apply-q"><b>问题</b>　设以 $1$ 为根的 10 顶点树，其边集包含 $1\text{-}2$、$1\text{-}3$、$2\text{-}4$、$2\text{-}5$、$4\text{-}8$、$5\text{-}9$、$3\text{-}6$、$6\text{-}7$ 与 $6\text{-}10$，且 DFS 按儿子编号从小到大访问。给定关键点集 $S = \{7, 8, 9, 10\}$，求虚树 $T[S]$ 的顶点集与边集。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：写出原树 DFS 先序并排列 $S$</div>
+    <p id="b18">按编号升序 DFS 得访问序列 $1, 2, 4, 8, 5, 9, 3, 6, 7, 10$。据此将 $S$ 按 $\operatorname{dfn}$ 排序为 $(v_1, v_2, v_3, v_4) = (8, 9, 7, 10)$。</p>
+    <div class="as-why"><b>为什么</b>　定理 (1) 严格依赖 DFS 先序排序；排序错误会破坏子树区间连续性，漏掉跨分支 LCA。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：仅计算 $k - 1 = 3$ 个相邻 LCA</div>
+    <p id="b19">依次计算 $\operatorname{lca}(8, 9) = 2$，$\operatorname{lca}(9, 7) = 1$，$\operatorname{lca}(7, 10) = 6$。与 $S$ 取并去重，得 $\overline{S} = \{1, 2, 6, 7, 8, 9, 10\}$，顶点数为 $7 = 2 \times 4 - 1$，恰好达到紧界。</p>
+    <div class="as-why"><b>为什么</b>　只需 $3$ 次 LCA 就穷尽了全部 $\binom{4}{2} = 6$ 对关键点的 LCA（如 $\operatorname{lca}(8, 10) = 1$ 已由相邻对 $(9, 7)$ 捕获）。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：为每个非根虚点连向最近祖先并核验</div>
+    <p id="b20">对 $\overline{S} \setminus \{1\}$ 中各点找原树中最近的 $\overline{S}$ 严格祖先：$2 \to 1$，$6 \to 1$，$8 \to 2$，$9 \to 2$，$7 \to 6$，$10 \to 6$。于是虚树边集为 $\{1\text{-}2, 1\text{-}6, 2\text{-}8, 2\text{-}9, 6\text{-}7, 6\text{-}10\}$（原树顶点 $3, 4, 5$ 被无损压缩进虚边 $1\text{-}6, 2\text{-}8, 2\text{-}9$ 中）。</p>
+    <div class="as-why"><b>为什么</b>　核验任意一对关键点（如 $8$ 与 $7$）：虚树中唯一路径为 $8\text{-}2\text{-}1\text{-}6\text{-}7$，LCA 仍为 $1$，且各虚边对应原树路径边两两不交。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　多组查询但关键点总数 $\sum k$ 受限时，用虚树把每组规模压到 $2k - 1$ 以内，从而把单次树形结构计算从 $O(n)$ 降维到 $O(k)$。
+    <div class="tags"><span>DFS 序相邻 LCA</span><span>2k−1 紧界</span><span>Steiner 骨架压缩</span></div>
+  </div>
 </div>
 
-<h2 id="s3"><span class="num">三</span>边数上界与两个非平面图</h2>
+<h2 id="s3"><span class="num">三</span>点分治的重心深度定理</h2>
 
-<p id="b9">每个面的长度至少是 3（简单图没有重边与自环），而每条边恰好属于两个面，所以把所有面的长度加起来，每条边被数了两次：</p>
+<p id="b21">现在转向第二种化简策略：<strong>树分治</strong>。在 §2.1 中我们证明了任意 $m$ 顶点树都至少存在一个<strong>重心</strong> $g$，使得删去 $g$ 后，剩下的每个连通分量顶点数不超过 $\lfloor m/2 \rfloor$。将这一静力学平衡性质反复递归下去，便自然长出一棵记录分治层次的“元树”。</p>
 
-$$\sum_{\text{面 }f} \operatorname{len}(f)=2E$$
+<div class="def">
+  <span class="tag">定义（重心分治树 / 点分树）</span>
+  <p id="b22">对任意非空连通树 $T$，递归构造一棵以 $V(T)$ 为顶点集的有根树 $\mathcal{D}(T)$：任取 $T$ 的一个重心 $g$ 作为 $\mathcal{D}(T)$ 的根；若 $|V(T)| \gt 1$，删去 $g$ 得到连通分量 $C_1, \dots, C_d$，递归构造各 $\mathcal{D}(C_i)$ 并将其根连为 $g$ 的子节点。所得有根树 $\mathcal{D}(T)$ 称为 $T$ 的<strong>重心分治树</strong>（简称<strong>点分树</strong>）。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「点分治重心深度定理」之前</b><span class="dsub">需求 → 规模折半 → 路径归属 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　若把原树 $T$ 的所有简单路径按点分树 $\mathcal{D}(T)$ 分层处理，我们必须回答两个核心问题：① 递归最深会陷到多少层，总工作量是多少？② 原树中任意两点 $u, v$ 的路径究竟归属哪一个分治中心？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：追踪单条递归链上的连通块规模</div>
+    <p id="b23">记点分树根的深度为 $1$。若深度为 $d$ 的节点对应原树中的一个连通块 $C$，大小为 $m_d = |V(C)|$，那么删去 $C$ 的重心 $g$ 后，每个子连通块的大小都满足</p>
+    $$m_{d+1} \le \left\lfloor \frac{m_d}{2} \right\rfloor \le \frac{m_d}{2}.$$
+    <div class="dcheck"><b>观察</b>　每向下一层，连通块规模至少砍掉一半，因此最深叶节点对应的深度 $h$ 必然满足 $1 \le m_h \le n / 2^{h-1}$，即 $h \le \lfloor \log_2 n \rfloor + 1$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：按层横向汇总所有连通块的大小</div>
+    <p id="b24">同一深度 $d$ 的所有分治节点，是在前 $d-1$ 层删去若干重心后留下的<strong>互不相交</strong>的连通块。因此每一层全部连通块的顶点数之和至多为 $n$！既然一共只有至多 $\lfloor \log_2 n \rfloor + 1$ 层，全树所有分治子问题的总规模之和必然不超过 $n(\lfloor \log_2 n \rfloor + 1)$。</p>
+    <div class="dcheck"><b>为什么</b>　点分治的 $O(n \log n)$ 并非靠“子树分叉数少”（重心度数可以很大），而是靠“同层连通块两两不交、层数对数有界”的双重保护。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：确立原树路径与点分树 LCA 的唯一对应</div>
+    <p id="b25">任取原树中两点 $u, v$，在点分树 $\mathcal{D}(T)$ 中找它们的最近公共祖先 $g = \operatorname{lca}_{\mathcal{D}}(u, v)$。考察 $g$ 被选为重心的那一刻：此前删去的都是 $g$ 在 $\mathcal{D}(T)$ 中的严格祖先，未曾切断 $u$ 与 $v$ 所在的连通块；而删去 $g$ 之后，$u$ 与 $v$ 立刻落入不同子连通块（或其中一点就是 $g$）。</p>
+    <div class="dcheck"><b>验证</b>　在树中，删去一点 $g$ 恰好把 $u$ 与 $v$ 隔断，当且仅当 $g$ 位于 $u, v$ 的唯一简单路径上！因此原树的每条路径都在 $\operatorname{lca}_{\mathcal{D}}(u, v)$ 处被恰好统计一次，不重不漏。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>重心分治树把任意形态的树压成高度不超过 $\lfloor \log_2 n \rfloor + 1$ 的平衡层次结构，并使原树每条路径唯一归属于两端点在点分树中的 LCA。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（平面图的边数上界）</span>
-  <p id="b10">设 $G$ 是 $V\ge3$ 的简单平面图，则 $E\le3V-6$。若 $G$ 还是二分图（不含三角形），则 $E\le2V-4$。</p>
+  <span class="tag">定理（点分治重心深度与路径归属定理）</span>
+  <p id="b26">设 $T = (V, E)$ 为 $n$ 顶点树，$\mathcal{D}(T)$ 为其重心分治树（约定根的深度为 $1$），记 $C(x)$ 为顶点 $x$ 被选为重心时所处的连通分量。则：</p>
+  <p id="b27">(1) $\mathcal{D}(T)$ 的高度至多为 $\lfloor \log_2 n \rfloor + 1$；</p>
+  <p id="b28">(2) 所有分治连通分量的顶点数之和满足 $\sum_{x \in V} |V(C(x))| \le n(\lfloor \log_2 n \rfloor + 1)$；</p>
+  <p id="b29">(3) 对任意 $u, v \in V$，原树 $T$ 中 $u$ 到 $v$ 的唯一简单路径必经过 $g = \operatorname{lca}_{\mathcal{D}}(u, v)$，且 $g$ 是该路径上在点分树中深度最浅的唯一顶点。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b11">先设 $G$ 连通。每个面长度至少 3，故 $3F\le2E$。代入 Euler 公式 $F=2-V+E$ 得 $3(2-V+E)\le2E$，整理即 $E\le3V-6$。</p>
-  <p id="b12">若 $G$ 是二分图，则不含奇圈，每个面的长度至少为 4，于是 $4F\le2E$，代入得 $4(2-V+E)\le2E$，即 $E\le2V-4$。若 $G$ 不连通，对各连通分量分别应用再把不等式相加即可。<span class="qed">∎</span></p>
+  <p id="b30">先证 (1)。设 $r_{\mathcal{D}} = x_1, x_2, \dots, x_h$ 是 $\mathcal{D}(T)$ 中从根到任意叶节点的路径。由 §2.1 重心存在性定理，对每个 $1 \le i \lt h$，删去 $C(x_i)$ 的重心 $x_i$ 后，包含 $x_{i+1}$ 的连通分量 $C(x_{i+1})$ 满足 $|V(C(x_{i+1}))| \le \lfloor |V(C(x_i))|/2 \rfloor \le |V(C(x_i))|/2$。递推可得</p>
+  $$1 \le |V(C(x_h))| \le \frac{|V(C(x_1))|}{2^{h-1}} = \frac{n}{2^{h-1}},$$
+  <p id="b31">故 $2^{h-1} \le n$，即 $h \le \lfloor \log_2 n \rfloor + 1$。</p>
+  <p id="b32">再证 (2)。对任意固定的深度 $d \in \{1, \dots, \lfloor \log_2 n \rfloor + 1\}$，设 $L_d$ 为 $\mathcal{D}(T)$ 中深度等于 $d$ 的顶点集。由于不同深度-$d$ 顶点对应的连通分量是在删去更浅层重心后分离出的不同连通块，故 $\{V(C(x)) : x \in L_d\}$ 两两不交，从而 $\sum_{x \in L_d} |V(C(x))| \le n$。对所有层求和即得</p>
+  $$\sum_{x \in V} |V(C(x))| = \sum_{d=1}^{h} \sum_{x \in L_d} |V(C(x))| \le n(\lfloor \log_2 n \rfloor + 1).$$
+  <p id="b33">最后证 (3)。令 $g = \operatorname{lca}_{\mathcal{D}}(u, v)$。由 $\mathcal{D}(T)$ 的定义，节点 $u, v$ 均在 $g$ 的点分树子树中，故 $u, v \in V(C(g))$。因为 $C(g)$ 是原树 $T$ 的连通导出子树，原树中唯一的 $u \leadsto v$ 路径 $P$ 必然完全落在 $C(g)$ 内；这意味着 $P$ 上每个顶点在 $\mathcal{D}(T)$ 中都在 $g$ 的子树内，因而深度都不小于 $g$。另一方面，若 $g \neq u$ 且 $g \neq v$，因 $g$ 是 $u, v$ 在 $\mathcal{D}(T)$ 中的最近公共祖先，$u$ 与 $v$ 必分属 $C(g) - g$ 的两个不同连通分量，故连通路径 $P$ 必经过 $g$（若 $g \in \{u, v\}$ 则显然经过 $g$）。既然 $g \in P$ 且 $P$ 上其余顶点均严格位于 $g$ 的点分树子树内，$g$ 便是 $P$ 上点分树深度最浅的唯一顶点。<span class="qed">∎</span></p>
 </div>
 
-<p id="b13">这两个不等式是“排除法”的利器：只要一个图的边数超过上界，它就绝不是平面图。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 9 顶点树上构造重心分治树并核验路径归属</b><span class="cover">覆盖：定理（点分治重心深度与路径归属定理）</span></div>
+  <div class="apply-q"><b>问题</b>　设 9 顶点树由中心顶点 $3$ 分别连出四条长为 $2$ 的支链 $3\text{-}2\text{-}1$、$3\text{-}4\text{-}5$、$3\text{-}6\text{-}7$ 与 $3\text{-}8\text{-}9$ 组成。求其重心分治树 $\mathcal{D}(T)$，计算高度与总分治规模和，并核验原树路径 $1 \leadsto 7$ 与 $5 \leadsto 9$ 对应的点分树 LCA。</div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="K5 的五角星画法">
-    <path d="M200,60 L276,115 M276,115 L247,205 M247,205 L153,205 M153,205 L124,115 M124,115 L200,60" class="ge"/>
-    <path d="M200,60 L247,205 M247,205 L124,115 M124,115 L276,115 M276,115 L153,205 M153,205 L200,60" class="ge-r"/>
-    <circle cx="218" cy="115" r="10" class="ring"/>
-    <circle cx="200" cy="60" r="16" class="gv-b"/>
-    <circle cx="276" cy="115" r="16" class="gv-b"/>
-    <circle cx="247" cy="205" r="16" class="gv-b"/>
-    <circle cx="153" cy="205" r="16" class="gv-b"/>
-    <circle cx="124" cy="115" r="16" class="gv-b"/>
-    <text x="200" y="60" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="276" y="115" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="247" y="205" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="153" y="205" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
-    <text x="124" y="115" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
-    <text x="200" y="246" class="fsmall" text-anchor="middle">五角星画法：必有一对边相交</text>
-    <text x="420" y="120" class="glab">K₅：V=5, E=10</text>
-    <text x="420" y="140" class="gdim">3V−6 = 9 &lt; 10</text>
-    <text x="420" y="160" class="gdim">所以不是平面图</text>
-  </svg>
-  <figcaption id="b14">$K_5$ 的五角星画法：五条对角线在内部两两相交，红色圆圈标出其中一处。无论怎么重画，总有一对边要相交——边数上界已经替我们证明了这一点：$10\gt3\times5-6=9$。同理 $K_{3,3}$ 有 $V=6$、$E=9\gt2\times6-4=8$，也不是平面图。</figcaption>
-</figure>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：求全树重心并完成第 1 层切分</div>
+    <p id="b34">删去顶点 $3$ 后，剩余四个连通分量分别为 $\{1,2\}$、$\{4,5\}$、$\{6,7\}$、$\{8,9\}$，最大块大小为 $2 \le \lfloor 9/2 \rfloor = 4$，故 $3$ 是全树唯一重心，作为 $\mathcal{D}(T)$ 第 $1$ 层的根（$|V(C(3))| = 9$）。</p>
+    <div class="as-why"><b>为什么</b>　其余任一顶点删去后都会留下含顶点 $3$ 且大小至少为 $7 \gt 4$ 的连通块，故只有 $3$ 满足重心定义。</div>
+  </div>
 
-<div class="warn">
-  <span class="tag">易错</span>
-  <p id="b15">上界只是<b>必要</b>条件：边数不超界的图未必是平面图（例如 Petersen 图 $V=10,E=15$ 满足 $15\le24$，但它不是平面图）。要证明非平面，可以用更细的“围长界”：若最短圈长为 $g$，则 $E\le\frac{g}{g-2}(V-2)$。Petersen 图的围长是 5，代入得 $E\le\frac53\times8\approx13.3$，而它有 15 条边，于是非平面。</p>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：在四个 $2$ 点子块上递归完成第 2、3 层</div>
+    <p id="b35">四个 $2$ 点分量各自任选一点为重心（如选 $2, 4, 6, 8$）挂为 $3$ 的子节点（第 $2$ 层，每个规模为 $2$）；删去后剩下的 $4$ 个单点 $1, 5, 7, 9$ 分别挂为 $2, 4, 6, 8$ 的子节点（第 $3$ 层，每个规模为 $1$）。</p>
+    <div class="as-why"><b>为什么</b>　点分树高度为 $3 \le \lfloor \log_2 9 \rfloor + 1 = 4$；全部连通块规模之和为 $9 + 4\times 2 + 4\times 1 = 21 \le 9 \times 4 = 36$，远优于最坏上界。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：检验路径归属定理</div>
+    <p id="b36">在 $\mathcal{D}(T)$ 中，$\operatorname{lca}_{\mathcal{D}}(1, 7) = 3$，对应原树路径 $1\text{-}2\text{-}3\text{-}6\text{-}7$ 确经 $3$ 且 $3$ 深度最浅；$\operatorname{lca}_{\mathcal{D}}(5, 9) = 3$，对应路径 $5\text{-}4\text{-}3\text{-}8\text{-}9$ 亦经 $3$。而对同一支内的 $1, 2$，$\operatorname{lca}_{\mathcal{D}}(1, 2) = 2$，归属第 $2$ 层中心 $2$。</p>
+    <div class="as-why"><b>为什么</b>　所有跨分支路径都在第 $1$ 层被中心 $3$ 捕获，支内路径下放给第 $2$ 层中心，恰好形成原树全部 $\binom{9}{2}=36$ 条路径的无交划分。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　点分治的静态与动态应用（如点分树维护树上带修邻域查询）全部建立在“高度 $\le \lfloor \log_2 n \rfloor + 1$”与“路径必过 $\operatorname{lca}_{\mathcal{D}}$”两条硬定理之上。
+    <div class="tags"><span>重心对数深度</span><span>路径唯一归属</span><span>同层不交总和 O(n log n)</span></div>
+  </div>
 </div>
 
-<h2 id="s4"><span class="num">四</span>对偶图与四色定理</h2>
+<h2 id="s4"><span class="num">四</span>边分治的三度化平衡引理</h2>
 
-<p id="b16">地图着色可以换一个角度看：在每个区域里放一个点，两个区域共享一段边界就在这两点之间连一条边。得到的图称为原平面图的<b>对偶图</b>。给地图着色，等价于给对偶图的顶点着色；而对偶图仍然是平面图，所以“地图四色”就是“平面图四色”。</p>
+<p id="b37">点分治在删去重心 $g$ 后，可能一下子分出 $\deg(g)$ 个连通块，汇总跨子树信息时往往需要多棵子树依次合并或容斥。如果改成每次删去一条<strong>边</strong> $e$（称为<strong>边分治</strong>），则无论原图长什么样，删去一条边后永远只剩下<strong>恰好两个</strong>连通块，跨块合并退化为纯粹的“左块配右块”！</p>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 280" role="img" aria-label="地图与它的对偶图">
-    <rect x="60" y="40" width="440" height="210" class="fill-b"/>
-    <rect x="220" y="40" width="280" height="100" class="fill-g"/>
-    <rect x="220" y="140" width="160" height="110" class="fill-r"/>
-    <rect x="380" y="140" width="120" height="110" class="fill-a"/>
-    <rect x="60" y="40" width="440" height="210" fill="none" stroke="var(--ink-3)" stroke-width="1.4"/>
-    <line x1="220" y1="40" x2="220" y2="250" stroke="var(--ink-3)" stroke-width="1.4"/>
-    <line x1="220" y1="140" x2="500" y2="140" stroke="var(--ink-3)" stroke-width="1.4"/>
-    <line x1="380" y1="140" x2="380" y2="250" stroke="var(--ink-3)" stroke-width="1.4"/>
-    <circle cx="140" cy="145" r="15" class="gv"/>
-    <circle cx="360" cy="90" r="15" class="gv"/>
-    <circle cx="300" cy="195" r="15" class="gv"/>
-    <circle cx="440" cy="195" r="15" class="gv"/>
-    <path d="M140,145 L200,145 L200,110 L345,90" class="dash"/>
-    <path d="M140,145 L140,200 L285,195" class="dash"/>
-    <path d="M360,90 L360,150 L310,188" class="dash"/>
-    <path d="M315,195 L425,195" class="dash"/>
-    <text x="140" y="145" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="360" y="90" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="300" y="195" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="440" y="195" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
-    <text x="280" y="24" class="fsmall" text-anchor="middle">一张分成 4 个区域的地图</text>
-  </svg>
-  <figcaption id="b17">每个区域取一个点，相邻区域连边（虚线），得到对偶图：$1$ 与 $2,3$ 相邻，$2$ 与 $3$ 相邻，$3$ 与 $1,2,4$ 相邻。给区域上色就是给这四个点正常着色，四个区域需要 3 色（$1,2,3$ 两两相邻，$4$ 可以与 $1$ 同色）。</figcaption>
-</figure>
+<p id="b38">然而，直接对一般树做边分治会遭遇致命反例：在菊花图 $K_{1, n-1}$ 上，删去任何一条边都只能切出大小为 $1$ 和 $n-1$ 的两个连通块，递归深度瞬间退化为 $n - 1$！病根在于顶点度数没有上界。如果先用零权边与虚点把每个高度顶点拆开，使全树最大度满足 $\Delta(T') \le 3$（称为<strong>三度化</strong>），平衡性便奇迹般地恢复了。</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「三度化平衡割边引理」之前</b><span class="dsub">反例 → 三度化计数 → 重心抽屉 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　① 把任意 $n$ 顶点带权树改造成最大度 $\Delta(T') \le 3$ 且保持原顶点两两距离不变的新树，最多需要添入多少个辅助虚点？② 在满足 $\Delta(T') \le 3$ 的 $m$ 顶点树中，是否总能找到一条把树按常数比例切开的平衡割边？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：用握手定理精确算清三度化的辅助点上限</div>
+    <p id="b39">若某顶点 $v$ 的度数 $d_v \ge 4$，我们把 $v$ 展开成一条由 $d_v - 2$ 个新顶点连成的链（链上新边权为 $0$），并将原先连向 $v$ 的 $d_v$ 条边分配到链的两端（各接 $2$ 条）与中间各点（各接 $1$ 条），于是每个拆出的点度数恰为 $3$，且增加了 $d_v - 3$ 个辅助虚点。把所有度数 $\ge 4$ 的点都这样展开，共新增 $\sum_{d_v \ge 4}(d_v - 3)$ 个顶点。</p>
+    <div class="dcheck"><b>为什么</b>　由树的边数公式 $\sum_{v \in V} d_v = 2n - 2$ 得 $\sum_{v \in V}(d_v - 2) = -2$，移项即 $\sum_{d_v \ge 3}(d_v - 2) = L - 2$（$L$ 为叶数）。只要存在度数 $\ge 4$ 的点，就有 $L \le n - 1$ 且至少扣除一个 $|S_4| \ge 1$，故新增虚点数不超过 $L - 3 \le n - 4$！新树总顶点数至多 $2n - 4$（$n \ge 4$）。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：借用重心，从最大度 $\le 3$ 中榨出平衡割边</div>
+    <p id="b40">设新树 $T'$ 有 $m \ge 2$ 个顶点且 $\Delta(T') \le 3$。先取 $T'$ 的一个重心 $g$！删去 $g$ 后，剩下的连通分量个数 $d = \deg(g) \le 3$，它们的顶点数之和为 $m - 1$，且每个分量的顶点数不超过 $\lfloor m/2 \rfloor$。</p>
+    <div class="dcheck"><b>观察</b>　至多 $3$ 个非负整数相加等于 $m - 1$，由抽屉原理，其中最大的那个连通分量 $C_1$ 必然满足 $|C_1| \ge \lceil (m - 1)/3 \rceil$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：切下连向 $C_1$ 的边并检验小图边界</div>
+    <p id="b41">设 $e$ 为连接重心 $g$ 与最大分量 $C_1$ 的边。删去 $e$ 后得到的两个连通分量大小分别为 $m_1 = |C_1|$ 与 $m_2 = m - |C_1|$。既然 $\lceil (m-1)/3 \rceil \le m_1 \le \lfloor m/2 \rfloor$，那么较大块的大小必满足</p>
+    $$m_2 = m - m_1 \le m - \left\lceil \frac{m-1}{3} \right\rceil = \left\lfloor \frac{2m+1}{3} \right\rfloor.$$
+    <div class="dcheck"><b>验证</b>　检验容易写错的边界 $m = 4$（星图 $K_{1,3}$，其 $\Delta = 3$）：删去任一条边得 $1$ 与 $3$，而 $\lfloor (2\times 4 + 1)/3 \rfloor = 3$ 精确命中！（若粗心写成 $\lfloor 2m/3 \rfloor = 2$，在 $K_{1,3}$ 上就会出错！）</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>三度化最多把顶点数翻不到两倍，却彻底封死了菊花图退化，保证每一步都能切出比例近似 $1/3 : 2/3$ 的平衡割边，使边分治深度严格保持 $O(\log_{3/2} n)$。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（四色定理）</span>
-  <p id="b18">每个平面图都是 4-可着色的；且 4 是最优界（$K_4$ 需要 4 色）。</p>
+  <span class="tag">定理（三度化顶点数与平衡割边引理）</span>
+  <p id="b42">(1)（三度化构型界）对任意 $n \ge 4$ 个顶点的带权树 $T$，可通过拆解度数 $\ge 4$ 的顶点并加入零权边，构造出一棵最大度 $\Delta(T') \le 3$ 的新树 $T'$，使得任意两原顶点在 $T'$ 中的距离与在 $T$ 中完全相同，且新树顶点数满足 $|V(T')| \le 2n - 4$（若采用有根化“每点至多 $2$ 子节点”的二叉树展开，则对 $n \ge 3$ 满足 $|V(T')| \le 2n - 3$）。</p>
+  <p id="b43">(2)（平衡割边存在性）设 $T'$ 是满足 $\Delta(T') \le 3$ 且顶点数 $m \ge 2$ 的树，则必存在一条边 $e \in E(T')$，删去 $e$ 后得到的两个连通分量顶点数 $m_1, m_2$ 满足</p>
+  $$\left\lceil \frac{m - 1}{3} \right\rceil \le \min(m_1, m_2) \le \left\lfloor \frac{m}{2} \right\rfloor, \qquad \left\lceil \frac{m}{2} \right\rceil \le \max(m_1, m_2) \le \left\lfloor \frac{2m + 1}{3} \right\rfloor.$$
+  <p id="b44">因而沿平衡割边递归分治的深度为 $O(\log_{3/2} m) = O(\log n)$。</p>
 </div>
 
-<p id="b19">这条定理 1852 年由地图染色问题提出，直到 1976 年才由 Appel 与 Haken 用计算机验证了约 2000 种构型后证明；1996 年 Robertson 等人给出了更简洁的机器证明。它是第一个“本质上依赖计算机”的著名定理，也说明：平面性把色数的上界从“点数”压到了常数 4。</p>
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b45">先证 (1)。若 $\Delta(T) \le 3$，取 $T' = T$ 即可（$|V(T')| = n \le 2n - 4$ 对 $n \ge 4$ 成立）。若集合 $S_4 = \{v \in V(T) : d_v \ge 4\}$ 非空，对每个 $v \in S_4$，将其替换为一条含 $d_v - 2$ 个顶点的零权链（共新增 $d_v - 3$ 个虚点），把原与 $v$ 相邻的 $d_v$ 条边分别挂在链首（$2$ 条）、链尾（$2$ 条）与其余 $d_v - 4$ 个内点（各 $1$ 条），保留原边权。显然新添点度数皆为 $3$，且原树任一路径经过 $v$ 时只在零权链内部平移，距离严格不变。</p>
+  <p id="b46">记 $L$ 为 $T$ 的叶节点数。因 $T$ 是树，$\sum_{v \in V} d_v = 2n - 2$，故 $\sum_{v \in V} (d_v - 2) = -2$。按度数分类展开：</p>
+  $$\sum_{d_v \ge 3} (d_v - 2) = L - 2.$$
+  <p id="b47">因为 $S_4 \neq \emptyset$ 至少含一个非叶点，必有 $L \le n - 1$ 且 $|S_4| \ge 1$，因此新增虚点总数为</p>
+  $$\sum_{v \in S_4} (d_v - 3) = \sum_{v \in S_4} (d_v - 2) - |S_4| \le (L - 2) - 1 = L - 3 \le n - 4,$$
+  <p id="b48">故 $|V(T')| \le n + (n - 4) = 2n - 4$。（若先指定树根并要求每点子节点数 $c_u \le 2$，则每个 $c_u \ge 2$ 的点新增 $c_u - 2$ 个虚点；设 $S_2 = \{u : c_u \ge 2\}$ 非空，因 $\sum c_u = n - 1$，新增点 $\sum_{u \in S_2}(c_u - 2) \le (n - 1) - 2|S_2| \le n - 3$，总点数 $\le 2n - 3$。）</p>
+  <p id="b49">再证 (2)。取 $T'$ 的重心 $g$，删去 $g$ 得 $d = \deg(g) \le 3$ 个连通分量 $C_1, \dots, C_d$，不妨设 $|C_1| \ge |C_2| \ge \dots \ge |C_d|$。由重心性质，$|C_1| \le \lfloor m/2 \rfloor$；由 $\sum_{i=1}^d |C_i| = m - 1$ 及 $d \le 3$，抽屉原理得 $|C_1| \ge \lceil (m-1)/3 \rceil$。取 $e$ 为 $g$ 与 $C_1$ 间的唯一边，删去 $e$ 所得两分量大小为 $m_1 = |C_1|$ 与 $m_2 = m - |C_1|$。因为 $m_1 \le \lfloor m/2 \rfloor \le m_2$，故 $\min(m_1, m_2) = m_1$、$\max(m_1, m_2) = m_2$。又由整数恒等式 $m - \lceil (m-1)/3 \rceil = \lfloor (2m+1)/3 \rfloor$（可按 $m \equiv 0, 1, 2 \pmod 3$ 逐一核验），即得全部不等式。由于对任意 $m \ge 2$ 有 $\lfloor (2m+1)/3 \rfloor \le m - 1$，且对 $m \ge 5$ 有 $\lfloor (2m+1)/3 \rfloor \le \frac{11}{15} m$，递归规模以常数因子衰减，分治深度必为 $O(\log_{3/2} m)$。<span class="qed">∎</span></p>
+</div>
 
-<details class="deep">
-  <summary>进阶 · Kuratowski 定理与平面性判定（West Ch. 6）</summary>
-  <p id="b20">Kuratowski 定理：图 $G$ 是平面图，当且仅当它不含 $K_5$ 或 $K_{3,3}$ 的<b>细分</b>作为子图（细分 = 把一条边换成一条更长的路）。这条定理给出了平面性的完整刻画，但直接检查子图是指数级的；实际判定用 Hopcroft–Tarjan 的 $O(V)$ 算法（DFS 维护可平面结构）。竞赛里通常只用“边数上界 + 围长界”做快速排除。</p>
-</details>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>把菊花图 $K_{1, 5}$ 三度化并找出平衡割边</b><span class="cover">覆盖：定理（三度化顶点数与平衡割边引理）</span></div>
+  <div class="apply-q"><b>问题</b>　考虑以中心 $0$ 连向五个叶 $1, 2, 3, 4, 5$ 的带权菊花图 $K_{1, 5}$（$n = 6$，每条边权为 $1$）。请先执行无根三度化，核验新树顶点数与保距性，再求其平衡割边。</div>
 
-<h2 id="s5"><span class="num">五</span>例题</h2>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：展开唯一高度顶点 $0$（$d_0 = 5$）</div>
+    <p id="b50">将中心 $0$ 替换为一条含 $d_0 - 2 = 3$ 个顶点 $0_a \text{-} 0_b \text{-} 0_c$ 的零权链（$0_a$ 保留原中心标签 $0$，新增 $2$ 个虚点 $0_b, 0_c$），把原边 $(0,1),(0,2)$ 接在 $0_a$，$(0,3)$ 接在 $0_b$，$(0,4),(0,5)$ 接在 $0_c$。</p>
+    <div class="as-why"><b>为什么</b>　新增虚点恰为 $5 - 3 = 2$，新树顶点数 $m = 6 + 2 = 8 = 2 \times 6 - 4$，恰达无根三度化上界，且三处内点度数均为 $3$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：核验保距性并寻觅新树重心</div>
+    <p id="b51">任意两叶（如 $1$ 与 $5$）间路径变为 $1\text{-}0_a\text{-}0_b\text{-}0_c\text{-}5$，边权和 $1 + 0 + 0 + 1 = 2$，与原图严格一致。在新树 $T'$ 中检验顶点 $0_b$：删去 $0_b$ 后，三个连通块分别为 $\{1, 2, 0_a\}$（大小 $3$）、$\{3\}$（大小 $1$）、$\{0_c, 4, 5\}$（大小 $3$），最大块 $3 \le \lfloor 8/2 \rfloor = 4$，故 $0_b$ 是重心。</p>
+    <div class="as-why"><b>为什么</b>　通过重心 $0_b$，抽屉原理保证了最大子块大小至少 $\lceil (8-1)/3 \rceil = 3$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：切下连向最大子块的平衡割边</div>
+    <p id="b52">取边 $e = (0_a, 0_b)$（或 $(0_b, 0_c)$）。删去 $e$ 后，新树裂为 $\{1, 2, 0_a\}$（大小 $3$）与 $\{0_b, 3, 0_c, 4, 5\}$（大小 $5$）两块。核对定理界：$\min = 3 \in [3, 4]$，$\max = 5 \le \lfloor (16+1)/3 \rfloor = 5$。</p>
+    <div class="as-why"><b>为什么</b>　原菊花图任意割边只能分出 $1$ 与 $5$，而三度化后切出了 $3$ 与 $5$ 的平衡分割；后续递归对两块继续切边，最多 $4$ 层即全部分解完毕。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　边分治的最大优势是“每次严格一分为二，无需多子树容斥”；但动笔前必须先检查原树最大度，若无度数上界就必须三度化，且在统计路径端点时只对原顶点计数、忽略虚点。
+    <div class="tags"><span>握手定理上界</span><span>重心抽屉构造</span><span>零权边保距</span></div>
+  </div>
+</div>
+
+<h2 id="s5"><span class="num">五</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 245" role="img" aria-label="原树与虚树对照图">
+    <!-- 左侧：原树 -->
+    <text x="145" y="20" text-anchor="middle" class="ftext-b">原树 T（10 顶点，红点为关键点 S）</text>
+    <line x1="145" y1="45" x2="80" y2="88" class="ge"/>
+    <line x1="145" y1="45" x2="215" y2="88" class="ge"/>
+    <line x1="80" y1="88" x2="45" y2="142" class="ge"/>
+    <line x1="80" y1="88" x2="115" y2="142" class="ge"/>
+    <line x1="45" y1="142" x2="45" y2="200" class="ge"/>
+    <line x1="115" y1="142" x2="115" y2="200" class="ge"/>
+    <line x1="215" y1="88" x2="215" y2="142" class="ge"/>
+    <line x1="215" y1="142" x2="180" y2="200" class="ge"/>
+    <line x1="215" y1="142" x2="250" y2="200" class="ge"/>
+
+    <circle cx="145" cy="45" r="13" class="gv-b"/>
+    <circle cx="80" cy="88" r="13" class="gv-b"/>
+    <circle cx="215" cy="88" r="13" class="gv"/>
+    <circle cx="45" cy="142" r="13" class="gv"/>
+    <circle cx="115" cy="142" r="13" class="gv"/>
+    <circle cx="215" cy="142" r="13" class="gv-b"/>
+    <circle cx="45" cy="200" r="13" class="gv-r"/>
+    <circle cx="115" cy="200" r="13" class="gv-r"/>
+    <circle cx="180" cy="200" r="13" class="gv-r"/>
+    <circle cx="250" cy="200" r="13" class="gv-r"/>
+
+    <text x="145" y="45" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="80" y="88" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="215" y="88" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="45" y="142" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="115" y="142" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+    <text x="215" y="142" text-anchor="middle" dominant-baseline="central" class="vl-b">6</text>
+    <text x="45" y="200" text-anchor="middle" dominant-baseline="central" class="vl-r">8</text>
+    <text x="115" y="200" text-anchor="middle" dominant-baseline="central" class="vl-r">9</text>
+    <text x="180" y="200" text-anchor="middle" dominant-baseline="central" class="vl-r">7</text>
+    <text x="250" y="200" text-anchor="middle" dominant-baseline="central" class="vl-r">10</text>
+    <text x="145" y="232" text-anchor="middle" class="gdim">灰点 3, 4, 5 不在 LCA 闭包中</text>
+
+    <!-- 中间转换箭头 -->
+    <line x1="276" y1="125" x2="322" y2="125" class="ge-b"/>
+    <polygon points="326,125 318,121 318,129" class="arr-b"/>
+    <text x="301" y="114" text-anchor="middle" class="gdim">压缩</text>
+
+    <!-- 右侧：虚树 -->
+    <text x="440" y="20" text-anchor="middle" class="ftext-b">虚树 T[S]（仅 7 = 2k−1 顶点）</text>
+    <line x1="440" y1="52" x2="385" y2="112" class="ge-b"/>
+    <line x1="440" y1="52" x2="495" y2="112" class="ge-b"/>
+    <line x1="385" y1="112" x2="355" y2="188" class="ge-b"/>
+    <line x1="385" y1="112" x2="415" y2="188" class="ge-b"/>
+    <line x1="495" y1="112" x2="465" y2="188" class="ge-b"/>
+    <line x1="495" y1="112" x2="525" y2="188" class="ge-b"/>
+
+    <circle cx="440" cy="52" r="14" class="gv-b"/>
+    <circle cx="385" cy="112" r="14" class="gv-b"/>
+    <circle cx="495" cy="112" r="14" class="gv-b"/>
+    <circle cx="355" cy="188" r="14" class="gv-r"/>
+    <circle cx="415" cy="188" r="14" class="gv-r"/>
+    <circle cx="465" cy="188" r="14" class="gv-r"/>
+    <circle cx="525" cy="188" r="14" class="gv-r"/>
+
+    <text x="440" y="52" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="385" y="112" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="495" y="112" text-anchor="middle" dominant-baseline="central" class="vl-b">6</text>
+    <text x="355" y="188" text-anchor="middle" dominant-baseline="central" class="vl-r">8</text>
+    <text x="415" y="188" text-anchor="middle" dominant-baseline="central" class="vl-r">9</text>
+    <text x="465" y="188" text-anchor="middle" dominant-baseline="central" class="vl-r">7</text>
+    <text x="525" y="188" text-anchor="middle" dominant-baseline="central" class="vl-r">10</text>
+    <text x="440" y="232" text-anchor="middle" class="gdim">蓝点 {1, 2, 6} 由 3 次相邻 LCA 生成</text>
+  </svg>
+  <figcaption id="b53">原树与虚树对照：红点为 $k=4$ 个关键点，按 DFS 序排成 $(8,9,7,10)$ 后仅计算 $3$ 个相邻 LCA 即得全部新增蓝点 $\{2,1,6\}$，无关灰点 $\{3,4,5\}$ 被折叠进虚边中。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 245" role="img" aria-label="点分治重心切分与菊花图三度化边分治对比图">
+    <!-- 左半：点分治 -->
+    <text x="135" y="20" text-anchor="middle" class="ftext-b">点分治：删重心 g，各块 ≤ ⌊n/2⌋</text>
+    <rect x="24" y="96" width="60" height="48" rx="8" class="fill-b"/>
+    <rect x="186" y="96" width="60" height="48" rx="8" class="fill-b"/>
+    <rect x="105" y="168" width="60" height="48" rx="8" class="fill-b"/>
+    <line x1="135" y1="82" x2="66" y2="112" class="ge-d"/>
+    <line x1="135" y1="82" x2="204" y2="112" class="ge-d"/>
+    <line x1="135" y1="82" x2="135" y2="180" class="ge-d"/>
+    <line x1="66" y1="112" x2="42" y2="128" class="ge-b"/>
+    <line x1="204" y1="112" x2="228" y2="128" class="ge-b"/>
+    <line x1="135" y1="180" x2="135" y2="204" class="ge-b"/>
+
+    <circle cx="135" cy="82" r="15" class="gv-r"/>
+    <circle cx="135" cy="82" r="20" class="ring"/>
+    <circle cx="66" cy="112" r="11" class="gv-b"/>
+    <circle cx="42" cy="128" r="11" class="gv-b"/>
+    <circle cx="204" cy="112" r="11" class="gv-b"/>
+    <circle cx="228" cy="128" r="11" class="gv-b"/>
+    <circle cx="135" cy="180" r="11" class="gv-b"/>
+    <circle cx="135" cy="204" r="11" class="gv-b"/>
+    <text x="135" y="82" text-anchor="middle" dominant-baseline="central" class="vl-r">g</text>
+    <text x="54" y="156" text-anchor="middle" class="gdim">C₁ (≤n/2)</text>
+    <text x="216" y="156" text-anchor="middle" class="gdim">C₂ (≤n/2)</text>
+    <text x="135" y="232" text-anchor="middle" class="gdim">C₃ (≤n/2)，递归至多 ⌊log₂n⌋+1 层</text>
+
+    <!-- 分割线 -->
+    <line x1="274" y1="24" x2="274" y2="234" class="ar-d"/>
+
+    <!-- 右半：K_{1,5} 三度化与平衡割边 -->
+    <text x="418" y="20" text-anchor="middle" class="ftext-b">边分治：K₁,₅ 三度化（Δ ≤ 3）与平衡割边</text>
+    <!-- 零权虚链与平衡割边 -->
+    <line x1="348" y1="120" x2="418" y2="120" class="ge-r"/>
+    <line x1="418" y1="120" x2="488" y2="120" class="ge-d"/>
+    <!-- 原边 -->
+    <line x1="348" y1="120" x2="310" y2="70" class="ge"/>
+    <line x1="348" y1="120" x2="310" y2="170" class="ge"/>
+    <line x1="418" y1="120" x2="418" y2="180" class="ge"/>
+    <line x1="488" y1="120" x2="526" y2="70" class="ge"/>
+    <line x1="488" y1="120" x2="526" y2="170" class="ge"/>
+
+    <circle cx="348" cy="120" r="14" class="gv-b"/>
+    <circle cx="418" cy="120" r="14" class="gv-a"/>
+    <circle cx="488" cy="120" r="14" class="gv-a"/>
+    <circle cx="310" cy="70" r="12" class="gv"/>
+    <circle cx="310" cy="170" r="12" class="gv"/>
+    <circle cx="418" cy="180" r="12" class="gv"/>
+    <circle cx="526" cy="70" r="12" class="gv"/>
+    <circle cx="526" cy="170" r="12" class="gv"/>
+
+    <text x="348" y="120" text-anchor="middle" dominant-baseline="central" class="vl-b">0ₐ</text>
+    <text x="418" y="120" text-anchor="middle" dominant-baseline="central" class="vl">0_b</text>
+    <text x="488" y="120" text-anchor="middle" dominant-baseline="central" class="vl">0_c</text>
+    <text x="310" y="70" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="310" y="170" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="418" y="180" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="526" y="70" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="526" y="170" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+
+    <text x="383" y="106" text-anchor="middle" class="glab halo" style="fill:var(--red)">平衡割边 e</text>
+    <text x="383" y="138" text-anchor="middle" class="wgt">w=0</text>
+    <text x="453" y="138" text-anchor="middle" class="wgt">w=0</text>
+    <text x="418" y="218" text-anchor="middle" class="gdim">切去 e 后左块 3 点、右块 5 点（≤ ⌊17/3⌋ = 5）</text>
+  </svg>
+  <figcaption id="b54">树分治对比：左图通过删去重心 $g$ 将树拆成若干大小不超过 $\lfloor n/2 \rfloor$ 的连通块；右图将 $K_{1,5}$ 的中心展开为 $0_a\text{-}0_b\text{-}0_c$（黄点为新增虚点，边权为 $0$），使全树最大度降为 $3$，切去红色平衡割边 $e$ 即可按 $3:5$ 拆分。</figcaption>
+</figure>
 
 <div class="ex">
-  <div class="ex-h">例 1 <span>用 Euler 公式数面</span></div>
-  <p id="b21">一个连通平面图有 7 个顶点、10 条边，它有多少个面？若每个面的长度都至少是 4，这可能吗？</p>
-  <p class="sol" id="b22"><b>解</b>　由 Euler 公式 $F=2-V+E=2-7+10=5$，共 5 个面。若每个面长度至少 4，则 $2E\ge4F$，即 $20\ge20$，恰好取等，于是每个面都必须是四边形。</p>
-  <p class="sol" id="b36">这样的图确实存在：从 $K_{2,3}$ 出发（它的三个面都是四边形），在某个四边形面内放一个新点、连向该面的一对相对顶点，这个面就被分成两个四边形；再重复一次，得到 $7$ 个点、$10$ 条边、五个四边形面的平面图。</p>
+  <div class="ex-h">例 1 <span>虚树 $2k-1$ 等号成立的充要结构刻画</span></div>
+  <p id="b55">设 $S$ 为有根树 $T$ 的 $k$ 元关键点集（$k \ge 1$）。证明：虚树顶点数恰达上界 $|\overline{S}| = 2k - 1$，当且仅当同时满足：① $S$ 中任意两顶点互不为祖先关系；② 虚树 $T[S]$ 中的每个非叶顶点都恰好有 $2$ 个子节点。</p>
+  <p class="sol" id="b56"><b>解</b>　先证必要性。假设 $|\overline{S}| = 2k - 1$。在虚树 $T[S]$ 中，每个非 $S$ 顶点 $w \in \overline{S} \setminus S$ 都是某对 $S$ 中点的严格最近公共祖先，故 $w$ 在 $T[S]$ 中至少有 $2$ 个子节点。记 $T[S]$ 的叶节点数为 $l$，内部节点数为 $I = |\overline{S}| - l$。每个叶节点必属于 $S$（否则删去该叶不改变任何 $S$ 中点的 LCA，矛盾），故 $l \le k$。</p>
+  <p class="sol" id="b57">另一方面，对有根树 $T[S]$ 按内部节点的子节点数 $c_u$ 求和：由于每个 $u \in \overline{S} \setminus S$ 满足 $c_u \ge 2$，其余内部节点满足 $c_u \ge 1$，故总边数满足</p>
+  $$|\overline{S}| - 1 = \sum_{u \text{ 内部}} c_u \ge |\overline{S} \setminus S| + I = (k - 1) + (2k - 1 - l) = 3k - 2 - l.$$
+  <p class="sol" id="b58">将 $|\overline{S}| - 1 = 2k - 2$ 代入得 $l \ge k$！结合 $l \le k$ 立刻迫使 $l = k$（即 $S$ 恰好等于 $T[S]$ 的全部叶节点集，故 $S$ 中任意两点互不为祖先），且上述不等式全部取等，迫使每个内部节点 $u \in \overline{S} \setminus S$ 都满足 $c_u = 2$。</p>
+  <p class="sol" id="b59">再证充分性。若条件 ①② 成立，则 $S$ 恰好是 $T[S]$ 的全部 $k$ 个叶节点，且每个内部节点恰有 $2$ 个子节点。由满二叉树的边数与节点数关系 $|\overline{S}| - 1 = 2(|\overline{S}| - k)$，解得 $|\overline{S}| = 2k - 1$。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>Petersen 图的非平面性</span></div>
-  <p id="b23">Petersen 图有 10 个顶点、15 条边，每个点度数为 3，最短圈长为 5。证明它不是平面图。</p>
-  <p class="sol" id="b24"><b>解</b>　若它是平面图，每个面长度至少 5（因为围长为 5），于是 $5F\le2E=30$，即 $F\le6$。另一方面，由 Euler 公式 $F=2-10+15=7$，与 $F\le6$ 矛盾。</p>
-  <p class="sol" id="b25">更一般地，围长为 $g$ 的平面图满足 $E\le\frac{g}{g-2}(V-2)$，这里 $\frac53\times8\approx13.3\lt15$，同样矛盾。</p>
+  <div class="ex-h">例 2 <span>若只把最大度压到 $\Delta \le 4$，平衡割边的最坏比例是多少？</span></div>
+  <p id="b60">设树 $T'$ 有 $m \ge 2$ 个顶点且满足 $\Delta(T') \le 4$。证明必存在一条边 $e$，删去后较大连通块顶点数不超过 $\lfloor (3m + 1)/4 \rfloor$，并说明该上界可由无限多个 $m$ 精确达到。</p>
+  <p class="sol" id="b61"><b>解</b>　取 $T'$ 的重心 $g$。删去 $g$ 得到 $d = \deg(g) \le 4$ 个连通分量，顶点数之和为 $m - 1$，且各块大小不超过 $\lfloor m/2 \rfloor$。由抽屉原理，最大块 $C_1$ 满足 $|C_1| \ge \lceil (m - 1)/4 \rceil$。取 $e$ 为连向 $C_1$ 的边，删去 $e$ 后两块大小分别为 $|C_1| \le \lfloor m/2 \rfloor$ 与 $m - |C_1|$，较大块满足</p>
+  $$m - |C_1| \le m - \left\lceil \frac{m - 1}{4} \right\rceil = \left\lfloor \frac{3m + 1}{4} \right\rfloor.$$
+  <p class="sol" id="b62">紧性构造：对任意正整数 $t$，取中心点 $g$ 连接 $4$ 条各有 $t$ 个顶点的独立子链，总点数 $m = 4t + 1$。任何一条割边切出的较小块顶点数都不超过 $t$，故较大块至少为 $3t + 1 = \lfloor (3(4t+1)+1)/4 \rfloor$。由此可见，最大度限制越紧，割边比例越接近 $1/2$；而度数 $2$ 只能表示路径，因此 $\Delta \le 3$ 是保持一般树表达能力前提下能取得最优 $2/3$ 割边比例的自然极限。</p>
 </div>
-
-<h2 id="s6"><span class="num">六</span>习题</h2>
-
-<ol class="exs">
-<li id="b26">
-  <div class="q">证明：每个平面图至少有一个度数不超过 5 的顶点。</div>
-  <div class="idea"><b>思路</b>　若所有点度数都至少 6，则 $2E\ge6V$，与 $E\le3V-6$ 比较。</div>
-  <div class="ans"><b>答案</b>　平均度 $2E/V\le(6V-12)/V\lt6$，所以必有一个点度数不超过 5。这条结论是四色定理归纳证明的起点。</div>
-</li>
-<li id="b27">
-  <div class="q">$K_5$ 去掉一条边后有 9 条边，它是平面图吗？</div>
-  <div class="idea"><b>思路</b>　$3V-6=9$，恰好取到上界；试着画出来。</div>
-  <div class="ans"><b>答案</b>　是。画成两个三角形共享一条边即可：外层三点成三角形，内层两点分别连到三个外层点中的两个。它就是“极大平面图”——每个面都是三角形，边数取到 $3V-6$ 的上界。</div>
-</li>
-<li id="b28">
-  <div class="q">对偶图有多少个顶点、多少条边？它与原图的面数、边数是什么关系？</div>
-  <div class="idea"><b>思路</b>　每个面一个点，每条边两侧各一个面。</div>
-  <div class="ans"><b>答案</b>　$V^*=F$，$E^*=E$。对偶图的面数等于原图的顶点数（$F^*=V$），所以对偶的对偶（在连通图上）与原图同构。</div>
-</li>
-<li id="b29">
-  <div class="q">为什么“地图四色”可以化归为“平面图四色”？</div>
-  <div class="idea"><b>思路</b>　构造对偶图，说明它平面且着色等价。</div>
-  <div class="ans"><b>答案</b>　地图的每个区域取一个点、共享边界连边，得到对偶图；对偶图仍是平面图，而地图的合法着色恰好是它的正常顶点着色。反过来，任何平面图的对偶给出地图。两者一一对应。</div>
-</li>
-<li id="b30">
-  <div class="q">一棵树是平面图吗？它的面数是多少？代入 Euler 公式验证。</div>
-  <div class="idea"><b>思路</b>　树没有圈，画在平面上不分割平面。</div>
-  <div class="ans"><b>答案</b>　是平面图。树只有一个面（外部面），$F=1$；$V-E+F=V-(V-1)+1=2$，公式成立。</div>
-</li>
-</ol>
 
 <div class="think">
-  <div class="tq">如果允许边在“三维空间”里画，$K_5$ 与 $K_{3,3}$ 还画得开吗？</div>
-  <div class="ta"><b>引导</b>　三维里任何有限图都能无交叉地画出来：把顶点放在一条直线上，边用绕过其他点的弧线连接即可。平面性限制是“二维”的特产，这也解释了为什么电路板（二维）必须考虑交叉、而三维封装可以任意布线。</div>
+  <div class="tq">构造虚树时必须先按 DFS 先序对关键点排序；如果改成按 BFS 层序（深度从小到大）排序，只算相邻两点的 LCA 还能覆盖整个 $\overline{S}$ 吗？</div>
+  <div class="ta"><b>引导</b>　不能。反例：取深度为 $2$ 的满二叉树（根 $1$，子节点 $2, 3$；$2$ 的子节点 $4, 5$；$3$ 的子节点 $6, 7$），取关键点 $S = \{4, 6, 5\}$。若按层序排成 $(4, 6, 5)$，两个相邻对的 LCA 都是 $\operatorname{lca}(4,6) = 1$ 与 $\operatorname{lca}(6,5) = 1$，直接漏掉了 $\operatorname{lca}(4, 5) = 2$！BFS 层序把同一子树内的点打散，彻底破坏了子树连续区间性质。</div>
 </div>
+
+<div class="think">
+  <div class="tq">在点分治中，重心分治树 $\mathcal{D}(T)$ 与原树 $T$ 拥有完全相同的顶点集，但边集几乎完全不同。点分树中的一条父子边 $(p, c)$ 是否一定在原树 $T$ 中出现？</div>
+  <div class="ta"><b>引导</b>　不一定！在点分树中，$c$ 只是 $C(p) - p$ 某个连通分量的重心，它与 $p$ 在原树中的距离可以远至 $\Theta(n)$（例如在路径 $P_n$ 上，第 $1$ 层重心在中点 $n/2$，第 $2$ 层重心在 $n/4$ 与 $3n/4$，它们在原树中相距 $n/4$）。点分树只记录“嵌套分治的包含关系”，不保留原树邻接关系。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · 辅助理解，可选）</summary>
+  <p id="b63">借助定理 1 的相邻 LCA 生成性质，用单调栈维护从虚树根到当前关键点的右链，可在一次扫描中连出虚树的全部边（这里略去 $\operatorname{lca}$ 查询，可复用 §3.1 重链跳转）。</p>
+  <div class="codebox">
+    <div class="code-h"><span>单调栈构造虚树 · 对应定理 1</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="cm">// S 为关键点集，先按 DFS 先序 dfn 排序；输出虚树有向父子边到 vg</span>
+<span class="ty">void</span> <span class="fn">build_virtual_tree</span>(std::vector&lt;<span class="ty">int</span>&gt; S) {
+    std::sort(S.begin(), S.end(), [](<span class="ty">int</span> a, <span class="ty">int</span> b) { <span class="kw">return</span> dfn[a] &lt; dfn[b]; });
+    <span class="cm">// 补齐全部相邻 LCA 并按 dfn 排序去重，精确得到 LCA 闭包</span>
+    <span class="ty">int</span> k = (<span class="ty">int</span>)S.size();
+    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">0</span>; i + <span class="nu">1</span> &lt; k; ++i) S.push_back(<span class="fn">lca</span>(S[i], S[i + <span class="nu">1</span>]));
+    std::sort(S.begin(), S.end(), [](<span class="ty">int</span> a, <span class="ty">int</span> b) { <span class="kw">return</span> dfn[a] &lt; dfn[b]; });
+    S.erase(std::unique(S.begin(), S.end()), S.end());
+    <span class="cm">// 闭包内相邻点的 LCA 必为其最近严格祖先，直接连边</span>
+    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">0</span>; i + <span class="nu">1</span> &lt; (<span class="ty">int</span>)S.size(); ++i) {
+        <span class="ty">int</span> p = <span class="fn">lca</span>(S[i], S[i + <span class="nu">1</span>]);
+        vg[p].push_back(S[i + <span class="nu">1</span>]);
+    }
+}</code></pre>
+  </div>
+</details>
+
+<h2 id="s6"><span class="num">六</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b64">
+  <div class="q">设以 $1$ 为根的 9 顶点树，其边集包含 $1\text{-}2$、$1\text{-}3$、$2\text{-}4$、$4\text{-}7$、$4\text{-}8$、$3\text{-}5$、$5\text{-}6$ 与 $5\text{-}9$，DFS 按子节点编号从小到大访问。对关键点集 $S = \{2, 7, 8, 9\}$，按定理手算其 DFS 序、相邻 LCA、LCA 闭包 $\overline{S}$ 及虚树 $T[S]$ 的全部边。</div>
+  <div class="idea"><b>思路</b>　先写出完整 DFS 序以排列 $S$，只计算 $3$ 个相邻 LCA；注意 $2$ 是 $7, 8$ 的祖先，因此顶点数将严格小于 $2k - 1 = 7$。</div>
+  <div class="ans"><b>答案</b>　DFS 序为 $1, 2, 4, 7, 8, 3, 5, 6, 9$，故 $S$ 排序为 $(2, 7, 8, 9)$。相邻 LCA 依次为 $\operatorname{lca}(2,7)=2$，$\operatorname{lca}(7,8)=4$，$\operatorname{lca}(8,9)=1$。于是 $\overline{S} = \{1, 2, 4, 7, 8, 9\}$（共 $6$ 个顶点）。连向最近严格祖先得虚树边集：$\{1\text{-}2, 1\text{-}9, 2\text{-}4, 4\text{-}7, 4\text{-}8\}$。</div>
+</li>
+<li id="b65">
+  <div class="q">（虚树与极小连通子树的关系）设 $T_{\min}(S)$ 为原树 $T$ 中包含关键点集 $S$ 的极小连通子树（Steiner 树）。证明：将虚树 $T[S]$ 的每条边 $(y, x)$ 还原为原树 $T$ 中 $y$ 到 $x$ 的唯一路径，所得路径的边集两两不交，且它们的并恰好等于 $E(T_{\min}(S))$。</div>
+  <div class="idea"><b>思路</b>　证明 $T_{\min}(S)$ 的最高顶点是 $\overline{S}$ 的根 $r_S$，且对任意不在 $r_S$ 的虚点 $x$，从 $x$ 向上走到最近祖先 $y \in \overline{S}$ 途中不会碰到任何其他 $\overline{S}$ 顶点，从而不同虚边还原的路径不可能共享任何原树边。</div>
+  <div class="ans"><b>答案</b>　设 $r_S = \operatorname{lca}(S) \in \overline{S}$，则 $T_{\min}(S)$ 恰好是 $r_S$ 与 $S$ 中所有点连线的并，从而每个 $x \in \overline{S} \setminus \{r_S\}$ 均在 $T_{\min}(S)$ 内，故每条虚边 $(y, x)$ 还原的原树路径 $P(y, x)$ 必包含于 $T_{\min}(S)$。若两条不同虚边 $(y_1, x_1)$ 与 $(y_2, x_2)$ 还原的路径共享某条原树边 $(p, u)$（$u$ 为子），则 $x_1, x_2 \in T_u$，于是 $z = \operatorname{lca}(x_1, x_2) \in \overline{S}$ 也位于 $T_u$ 内；由 $x_1 \neq x_2$ 知至少有一点（不妨设 $x_1$）严格在 $z$ 下方，于是 $z \in \overline{S}$ 位于 $x_1$ 到 $y_1$ 的路径内部，与 $y_1$ 是 $x_1$ 的“最近严格祖先”矛盾！反之，$T_{\min}(S)$ 中任一条边 $(p, u)$ 的下端子树 $T_u$ 必含至少一个 $S$ 中点，取其中 $\overline{S}$ 深度最浅者 $x$，则 $(p, u)$ 必落在 $x$ 对应的虚边路径上。故两两不交且并恰好为 $E(T_{\min}(S))$。</div>
+</li>
+<li id="b66">
+  <div class="q">设 $T = P_{15}$ 为 $15$ 个顶点的路径图（顶点依次为 $1, 2, \dots, 15$）。构造其重心分治树 $\mathcal{D}(P_{15})$，求出 $\mathcal{D}(P_{15})$ 的高度，以及全部 $15$ 个分治连通分量顶点数之和的精确值。</div>
+  <div class="idea"><b>思路</b>　每次取奇数长度路径的唯一中点，切出两段相等的奇数子路径，形成一棵 $4$ 层满二叉树。</div>
+  <div class="ans"><b>答案</b>　第 $1$ 层重心为 $8$（$1$ 块，规模 $15$）；第 $2$ 层重心为 $4, 12$（$2$ 块，各规模 $7$）；第 $3$ 层重心为 $2, 6, 10, 14$（$4$ 块，各规模 $3$）；第 $4$ 层为剩余 $8$ 个奇数点（$8$ 块，各规模 $1$）。因此 $\mathcal{D}(P_{15})$ 的高度恰为 $4 = \lfloor \log_2 15 \rfloor + 1$，总分治规模和为 $15 + 2 \times 7 + 4 \times 3 + 8 \times 1 = 15 + 14 + 12 + 8 = 49$。</div>
+</li>
+<li id="b67">
+  <div class="q">比较无根三度化上界 $2n - 4$ 与有根二叉树展开上界 $2n - 3$：为什么在 $K_{1, n-1}$（$n \ge 4$）上两者恰好相差 $1$ 个顶点？如果对任意树都只关心“最大度 $\le 3$”，请说明在有根二叉树展开时如何对根节点稍作微调即可把上界从 $2n - 3$ 降回 $2n - 4$。</div>
+  <div class="idea"><b>思路</b>　有根树中非根节点有一条连向父节点的边，故最多只能有 $2$ 个子节点；但根节点没有父节点！</div>
+  <div class="ans"><b>答案</b>　在有根二叉树展开中，我们统一要求每个顶点至多有 $2$ 个子节点；对非根节点加上父边后度数至多为 $3$，但根节点没有父边，强行限制其子节点数 $\le 2$ 实际上把根节点度数压到了 $\le 2$，白白浪费了 $1$ 个可用度数！若允许根节点保留至多 $3$ 个子节点（即当根子节点数 $c_r \ge 3$ 时仅新增 $c_r - 3$ 个虚点，而非 $c_r - 2$ 个），在 $K_{1, n-1}$ 上以中心为根时新增虚点立刻从 $n - 3$ 减为 $n - 4$，总顶点数由 $2n - 3$ 精确降为 $2n - 4$（若根子节点数本来 $\le 2$，则其余非根节点中至少有某个点 $c_u \ge 2$，且根本身占据了至少 $1$ 条边不计入 $S_2$，代入 $\sum_{u \neq r} c_u \le n - 2$ 同样可得新增点数不超过 $n - 4$）。</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b31">平面图 = 存在一种无交叉画法；面数含外部面。</li>
-    <li id="b32">连通平面图：$V-E+F=2$；$\sum$ 面长 $=2E$。</li>
-    <li id="b33">$V\ge3$ 时 $E\le3V-6$；二分平面图 $E\le2V-4$。</li>
-    <li id="b34">$K_5$、$K_{3,3}$ 非平面；围长界 $E\le\frac{g}{g-2}(V-2)$ 更细。</li>
-    <li id="b35">下一站：一次 DFS 找割点与桥。</li>
+    <li id="b68"><strong>虚树（LCA 闭包）</strong>：按 DFS 先序排列关键点后，只需 $k - 1$ 个相邻 LCA 即可生成完整闭包 $\overline{S}$，顶点数 $\le 2k - 1$，无损保持全部祖先与 LCA 关系。</li>
+    <li id="b69"><strong>点分治（重心分治树）</strong>：重心保证每层连通块折半，点分树高度 $\le \lfloor \log_2 n \rfloor + 1$，总规模和 $\le n(\lfloor \log_2 n \rfloor + 1)$，原树每条路径唯一归属 $\operatorname{lca}_{\mathcal{D}}(u, v)$。</li>
+    <li id="b70"><strong>边分治（三度化平衡边）</strong>：握手定理保证三度化顶点数 $\le 2n - 4$（有根展开 $\le 2n - 3$）；重心加抽屉原理保证 $\Delta \le 3$ 的树必有割边使较大块 $\le \lfloor (2m+1)/3 \rfloor$，分治深度 $O(\log n)$。</li>
   </ul>
 </div>
 </main>

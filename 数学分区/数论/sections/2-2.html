@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2.2 快速幂、Fermat–Euler 与 Wilson 定理 · 数论入门</title>
-<meta name="description" content="数论入门第 2 章：二进制快速幂、Fermat 小定理、Euler 定理、Wilson 定理与 RSA。">
+<title>2.2 中国剩余定理与扩展合并 · 数论</title>
+<meta name="description" content="通过单位开关构造证明中国剩余定理与环同构，并推广至非互素模数的扩展中国剩余定理（exCRT）相容合并理论。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,423 +13,432 @@
 </head>
 <body data-sec="2.2">
 <main class="content">
+
 <header class="sec-head">
-  <h1>快速幂、Fermat–Euler 与 Wilson 定理</h1>
-  <p class="lede" id="b0">用 $O(\log n)$ 次乘法算大指数；学完能算模幂、用 $\varphi$ 降幂、理解 RSA 的解密为何成立，并能用 Wilson 定理处理阶乘同余。</p>
+  <h1>中国剩余定理与扩展合并</h1>
+  <p class="lede" id="b0">把多条不同模数的同余条件合而为一：模数两两互素时用“单位开关”建立环同构，模数不互素时用逐对合并刻画精确相容条件。</p>
   <div class="meta">
     <span>第 2 章 · 同余</span>
     <span>难度 <b>●●○</b></span>
-    <span>前置：<a href="2-1.html">§2.1 同余与逆元</a></span>
-    <span>关键词：<b>快速幂</b> · <b>Fermat 小定理</b> · <b>Wilson 定理</b></span>
+    <span>前置：<a href="1-2.html">§1.2 Euclid 算法与 Bézout 恒等式</a> · <a href="2-1.html">§2.1 同余、剩余类环与模逆元</a></span>
+    <span>关键词：<b>中国剩余定理</b> · <b>环同构</b> · <b>exCRT</b> · <b>非互素合并</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>二进制幂：把指数拆成平方</h2>
+<h2 id="s1"><span class="num">一</span>从《孙子算经》“物不知数”到模世界的坐标分解</h2>
 
-<p id="b1">计算 $a^{13}$ 最直接的办法是乘 $12$ 次。但 $13=8+4+1=1101_2$，而 $a^2,a^4,a^8$ 都可以由前一个平方得到：$a^2=(a^1)^2$，$a^4=(a^2)^2$，$a^8=(a^4)^2$。于是只需 $3$ 次平方和 $2$ 次乘法，就能拼出 $a^{13}$。</p>
+<p id="b1">约公元四世纪的中国数学典籍《孙子算经》记载了一道流传千古的名题：“今有物不知其数，三三数之剩二，五五数之剩三，七七数之剩二，问物几何？”用 <a href="2-1.html">§2.1</a> 的同余记号写出来，就是同时满足三条约束的一次同余方程组：</p>
+
+$$x \equiv 2 \pmod 3, \qquad x \equiv 3 \pmod 5, \qquad x \equiv 2 \pmod 7.$$
+
+<p id="b2">从数轴的几何眼光看，每条同余方程 $x \equiv a_i \pmod{m_i}$ 都在整数轴上圈出一条步长为 $m_i$ 的等差数列点集；解同余方程组，本质上就是求几条不同步长的等差数列的<strong>交集</strong>。立刻有两个核心理论问题摆在面前：</p>
+
+<p id="b3">第一，当模数 $m_1, \dots, m_k$ <strong>两两互素</strong>时（如 $3, 5, 7$），这些等差数列是否一定相交？如果相交，是否在大周期 $M = m_1 \cdots m_k$ 内恰好只交于唯一一点？更深刻地说，知道一个数除以 $3, 5, 7$ 的余数，是不是就完全等同于知道了它除以 $105$ 的余数——就像用 $(x, y, z)$ 三个独立坐标唯一确定空间中的一点？</p>
+
+<p id="b4">第二，如果模数<strong>不再两两互素</strong>呢？比如 $x \equiv 1 \pmod 4$ 要求 $x$ 是奇数，而 $x \equiv 2 \pmod 6$ 要求 $x$ 是偶数，两条等差数列永远擦肩而过、交集为空；但把第二条改成 $x \equiv 5 \pmod 6$，两条数列就都有了公共交点 $x \equiv 5 \pmod{12}$。我们该如何统一刻画非互素同余方程组的有解充要条件，并给出不依赖素因数分解的构造解法？</p>
+
+<h2 id="s2"><span class="num">二</span>中国剩余定理：单位开关构造与环同构</h2>
 
 <div class="derive">
-  <div class="derive-h"><span class="dk">推导</span><b>在知道“二进制幂”之前</b><span class="dsub">暴力太慢 → 拆指数 → 平方复用 → 定理</span></div>
-  <div class="derive-q"><b>问题</b>　要算 $a^{13}$，直接连乘要 $12$ 次。指数再大到 $10^{18}$ 时，连乘根本不可能。能不能利用已经算过的幂，减少乘法次数？</div>
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「中国剩余定理」之前</b><span class="dsub">拆解目标 → 造单位开关 → 线性叠加 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　面对 $x \equiv a_1 \pmod 3,\ x \equiv a_2 \pmod 5,\ x \equiv a_3 \pmod 7$，怎样不靠暴力试探，一次性构造出对任意 $(a_1, a_2, a_3)$ 都通用的显式解公式？</div>
 
   <div class="dstep">
     <div class="dn">1</div>
-    <div class="dh">先看 $13$ 的二进制：$13=8+4+1$</div>
-    <p id="b53">$13=1101_2$。所以 $a^{13}=a^8\cdot a^4\cdot a^1$。指数加法对应幂的乘法，这把“乘 $13$ 次”拆成了“先造出 $a^1,a^4,a^8$，再把选中的乘起来”。</p>
-    <div class="dcheck"><b>观察</b>　$a^4$ 不需要从 $a$ 连乘四次，它可以由 $a^2$ 平方一次得到；$a^8$ 再由 $a^4$ 平方得到。</div>
+    <div class="dh">线性叠加思维：先把目标拆成三个“单位开关”</div>
+    <p id="b5">同时满足三个余数条件看起来互相牵制，但如果能先找到三个特殊的整数 $e_1, e_2, e_3$，让每个开关只“点亮”一个模数、在其余模数下全部归零：</p>
+    $$e_1 \equiv (1, 0, 0), \qquad e_2 \equiv (0, 1, 0), \qquad e_3 \equiv (0, 0, 1) \pmod{(3, 5, 7)},$$
+    <p id="b6">那么对任意给定的余数 $(a_1, a_2, a_3)$，只需把开关按权重线性叠加：$x = a_1 e_1 + a_2 e_2 + a_3 e_3$，就自动同时满足全部三条同余式！</p>
+    <div class="dcheck"><b>观察</b>　这和解析几何里用基向量 $\mathbf{i}, \mathbf{j}, \mathbf{k}$ 拼出任意向量、或多项式里的 Lagrange 插值基完全是同一种“分而治之”的构造哲学。</div>
   </div>
 
   <div class="dstep">
     <div class="dn">2</div>
-    <div class="dh">用“平方”造出所有 $a^{2^i}$</div>
-    <p id="b54">$a^1\to a^2\to a^4\to a^8$，三次平方就够。然后按 $13$ 的二进制位选：$1,0,1,1$ 对应选 $a^1$、不选 $a^2$、选 $a^4$、选 $a^8$。总共 $3$ 次平方 + $2$ 次乘法，共 $5$ 次，而不是 $12$ 次。</p>
-    <div class="dcheck"><b>为什么平方够？</b>　$(a^{2^i})^2=a^{2^{i+1}}$；每平方一次，指数翻倍。二进制每一位正好对应“这个 $2^i$ 要不要乘进答案”。</div>
+    <div class="dh">造出每个开关 $e_i$：两两互素在这里发力</div>
+    <p id="b7">以构造 $e_i$ 为例：要让它对所有 $j \ne i$ 都满足 $e_i \equiv 0 \pmod{m_j}$，只需令 $e_i$ 是其他所有模数之积 $M_i = M / m_i = \prod_{j \ne i} m_j$ 的倍数，写作 $e_i = M_i t_i$。剩下唯一的要求就是 $M_i t_i \equiv 1 \pmod{m_i}$——也就是求 $M_i$ 在模 $m_i$ 下的逆元 $t_i = M_i^{-1} \pmod{m_i}$！</p>
+    <div class="dcheck"><b>为什么</b>　逆元 $t_i$ 为什么一定存在？因为 $m_i$ 与每一个 $m_j$（$j \ne i$）都互素，反复使用 Euclid 引理（<a href="1-3.html">§1.3</a>）知 $\gcd(M_i, m_i) = 1$；再由 <a href="2-1.html">§2.1</a> 模逆元存在定理，$t_i$ 唯一存在！</div>
   </div>
 
   <div class="dstep">
     <div class="dn">3</div>
-    <div class="dh">把“选位”写成一般规则</div>
-    <p id="b55">设 $e=\sum b_i2^i$。从 $a^{2^0}=a$ 开始，维护答案 $r$：若 $b_i=1$，把当前的 $a^{2^i}$ 乘进 $r$；然后平方当前底数，处理下一位。每一位只做常数次乘法，共 $O(\log e)$ 次。</p>
-    <div class="dcheck"><b>验证</b>　$13=1101_2$：$r$ 依次吸收 $a^1,a^4,a^8$，得 $a^{13}$；跳过的 $a^2$ 正好对应二进制中的 $0$。</div>
+    <div class="dh">检验解在模 $M = m_1 \cdots m_k$ 下的唯一性</div>
+    <p id="b8">假如 $x$ 与 $y$ 都是方程组的解，那么对每个 $i$ 都有 $m_i \mid (x - y)$。因为 $m_1, \dots, m_k$ 两两互素，由算术基本定理，它们的乘积 $M = m_1 \cdots m_k$ 必整除 $x - y$，即 $x \equiv y \pmod M$。</p>
+    <div class="dcheck"><b>验证</b>　若去掉“两两互素”，不仅第二步的逆元 $M_i^{-1} \pmod{m_i}$ 会因 $\gcd(M_i, m_i) \gt 1$ 而失效，第三步也只能推出 $\operatorname{lcm}(m_1, \dots, m_k) \mid (x - y)$，而非 $M \mid (x - y)$。</div>
   </div>
 
-  <div class="derive-end"><b>于是我们得到：</b>指数可以按二进制拆成若干个 $2^i$，用反复平方造幂、按位相乘拼答案。下面把它写成定理并证明。</div>
+  <div class="derive-end"><b>于是我们得到：</b>单位开关 $e_i = M_i t_i$ 不仅给出两两互素同余方程组的显式通解，更揭示了剩余类环 $\mathbb{Z}/M\mathbb{Z}$ 到直积 $\prod_{i=1}^k \mathbb{Z}/m_i\mathbb{Z}$ 的完整环同构。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">定理（二进制幂）</span>
-  <p id="b2">设 $e=\sum_{i=0}^{k}b_i2^i$，$b_i\in\{0,1\}$。则</p>
-  $$a^e=\prod_{i:\ b_i=1}a^{2^i}$$
-  <p id="b3">从 $a^{2^0}=a$ 开始反复平方，就能在 $O(\log e)$ 次乘法内得到 $a^e$。</p>
+  <span class="tag">定理（中国剩余定理，CRT）</span>
+  <p id="b9">设正整数 $m_1, m_2, \dots, m_k$ 两两互素（即对任意 $i \ne j$ 均有 $\gcd(m_i, m_j) = 1$），记 $M = \prod_{i=1}^k m_i$，$M_i = M / m_i$。则对任意整数 $a_1, a_2, \dots, a_k$，同余方程组</p>
+  $$x \equiv a_i \pmod{m_i} \qquad (i = 1, 2, \dots, k)$$
+  <p id="b10">在模 $M$ 意义下有唯一解，且显式给出为</p>
+  $$x \equiv \sum_{i=1}^k a_i M_i t_i \pmod M, \qquad \text{其中 } M_i t_i \equiv 1 \pmod{m_i}.$$
+  <p id="b11">等价地，映射 $\Psi: \mathbb{Z}/M\mathbb{Z} \to \mathbb{Z}/m_1\mathbb{Z} \times \cdots \times \mathbb{Z}/m_k\mathbb{Z}$，定义为 $\Psi(x \bmod M) = (x \bmod m_1, \dots, x \bmod m_k)$，是一个<strong>环同构</strong>。</p>
 </div>
 
-<figure class="fig" data-wide>
-  <svg class="dgm" viewBox="0 0 560 270" role="img" aria-label="13 的二进制幂分解">
-    <defs><marker id="ar19" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8d8981"/></marker></defs>
-    <rect x="40" y="64" width="100" height="44" rx="8" class="fnode-r"/>
-    <text x="90" y="82" text-anchor="middle" class="ftext-b">a¹</text>
-    <text x="90" y="98" text-anchor="middle" class="fsmall">b₀=1，选中</text>
-    <rect x="180" y="64" width="100" height="44" rx="8" class="fnode"/>
-    <text x="230" y="82" text-anchor="middle" class="ftext">a²</text>
-    <text x="230" y="98" text-anchor="middle" class="fsmall">b₁=0，跳过</text>
-    <rect x="320" y="64" width="100" height="44" rx="8" class="fnode-r"/>
-    <text x="370" y="82" text-anchor="middle" class="ftext-b">a⁴</text>
-    <text x="370" y="98" text-anchor="middle" class="fsmall">b₂=1，选中</text>
-    <rect x="460" y="64" width="80" height="44" rx="8" class="fnode-r"/>
-    <text x="500" y="82" text-anchor="middle" class="ftext-b">a⁸</text>
-    <text x="500" y="98" text-anchor="middle" class="fsmall">b₃=1</text>
-    <path d="M140 86 L180 86" class="ar" marker-end="url(#ar19)"/>
-    <path d="M280 86 L320 86" class="ar" marker-end="url(#ar19)"/>
-    <path d="M420 86 L460 86" class="ar" marker-end="url(#ar19)"/>
-    <text x="160" y="74" class="fsmall" text-anchor="middle">平方</text>
-    <text x="300" y="74" class="fsmall" text-anchor="middle">平方</text>
-    <text x="440" y="74" class="fsmall" text-anchor="middle">平方</text>
-    <rect x="154" y="180" width="252" height="50" rx="9" class="fnode-g"/>
-    <text x="280" y="202" text-anchor="middle" class="ftext-b">a¹³ = a⁸ · a⁴ · a¹</text>
-    <text x="280" y="218" text-anchor="middle" class="fsmall">13 = 1101₂</text>
-    <path d="M90 108 L90 154 L230 154 L230 180" class="ar-d"/>
-    <path d="M370 108 L370 154 L310 154 L310 180" class="ar-d"/>
-    <path d="M500 108 L500 154 L360 154 L360 180" class="ar-d"/>
-    <text x="280" y="256" text-anchor="middle" class="sm">红色方框是二进制中为 1 的位；只把这些幂乘起来</text>
-  </svg>
-  <figcaption id="b40">快速幂的两个动作交替进行：<b>平方</b>把 $a^{2^i}$ 升到 $a^{2^{i+1}}$，<b>乘法</b>把当前二进制位为 $1$ 的幂累乘进答案。$13$ 的二进制 $1101$ 决定了选中 $a^1,a^4,a^8$。</figcaption>
-</figure>
-
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · 迭代快速幂（64 位模乘）</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="kw">using</span> u64 = <span class="ty">uint64_t</span>;
-<span class="kw">using</span> u128 = <span class="ty">__uint128_t</span>;
-
-u64 <span class="fn">pow_mod</span>(u64 a, u64 e, u64 m) {
-    u64 r = 1 % m;
-    <span class="kw">while</span> (e) {
-        <span class="kw">if</span> (e % 2) r = (u128)r * a % m;  <span class="cm">// 当前位为 1：乘进答案</span>
-        a = (u128)a * a % m;                  <span class="cm">// 平方，准备下一位</span>
-        e /= 2;
-    }
-    <span class="kw">return</span> r;
-}</code></pre>
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b12"><strong>（1）存在性：</strong>固定 $i \in \{1, \dots, k\}$。因对一切 $j \ne i$ 有 $\gcd(m_i, m_j) = 1$，故 $m_i$ 与乘积 $M_i = \prod_{j \ne i} m_j$ 没有公共素因子，即 $\gcd(M_i, m_i) = 1$。由 <a href="2-1.html">§2.1</a> 的模逆元存在定理，存在整数 $t_i$ 满足 $M_i t_i \equiv 1 \pmod{m_i}$。令 $x_0 = \sum_{j=1}^k a_j M_j t_j$。对任意固定的 $i$，凡 $j \ne i$ 均有 $m_i \mid M_j$，故 $a_j M_j t_j \equiv 0 \pmod{m_i}$；仅保留 $j = i$ 一项得</p>
+  $$x_0 \equiv a_i M_i t_i \equiv a_i \cdot 1 = a_i \pmod{m_i}.$$
+  <p id="b13">因此 $x_0$ 同时满足全部 $k$ 条同余方程。</p>
+  <p id="b14"><strong>（2）唯一性：</strong>设 $x, y$ 均为方程组的解，则对每个 $i$ 有 $m_i \mid (x - y)$。设素数幂 $p^\alpha \parallel M$，由两两互素性，$p^\alpha$ 必恰好整除唯一一个 $m_i$，从而 $p^\alpha \mid m_i \mid (x - y)$。对 $M$ 的每个素数幂因子皆然，故由算术基本定理得 $M \mid (x - y)$，即 $x \equiv y \pmod M$。</p>
+  <p id="b15"><strong>（3）环同构：</strong>若 $x \equiv y \pmod M$，则因 $m_i \mid M$ 必有 $x \equiv y \pmod{m_i}$，故 $\Psi$ 良定义；对分量逐项取模显然保持加法、乘法与乘法单位元 $\bar{1}$，因此 $\Psi$ 是环同态。由（1）与（2），对直积中的任意元素 $(a_1 \bmod m_1, \dots, a_k \bmod m_k)$，在 $\mathbb{Z}/M\mathbb{Z}$ 中存在唯一原像 $x_0 \bmod M$，故 $\Psi$ 是双射，即为环同构。<span class="qed">∎</span></p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 340" role="img" aria-label="快速幂流程图">
-    <defs><marker id="ar20" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8d8981"/></marker></defs>
-    <rect x="218" y="18" width="126" height="42" rx="8" class="fnode-b"/>
-    <text x="281" y="38" text-anchor="middle" class="ftext">r=1, e 给定</text>
-    <text x="281" y="53" text-anchor="middle" class="fsmall">底数 a</text>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用单位开关法解《孙子算经》“物不知数”</b><span class="cover">覆盖：定理（中国剩余定理，CRT）</span></div>
+  <div class="apply-q"><b>问题</b>　求解同余方程组 $x \equiv 2 \pmod 3,\ x \equiv 3 \pmod 5,\ x \equiv 2 \pmod 7$，求出其最小正整数解与全部通解。</div>
 
-    <polygon points="281,82 371,122 281,162 191,122" class="fnode-a"/>
-    <text x="281" y="118" text-anchor="middle" class="ftext">e &gt; 0 ?</text>
-    <text x="281" y="136" text-anchor="middle" class="fsmall">还有二进制位</text>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>核对两两互素条件并计算 $M$ 与 $M_i$</div>
+    <p id="b16">验证 $\gcd(3, 5) = \gcd(3, 7) = \gcd(5, 7) = 1$，满足 CRT 前提。计算总模数与各部分乘积：</p>
+    $$M = 3 \times 5 \times 7 = 105, \qquad M_1 = 35, \qquad M_2 = 21, \qquad M_3 = 15.$$
+    <div class="as-why"><b>为什么</b>　先核对两两互素是铁律；每个 $M_i$ 自动消去了除第 $i$ 个之外的所有模数约束。</div>
+  </div>
 
-    <rect x="438" y="98" width="102" height="48" rx="8" class="fnode-b"/>
-    <text x="489" y="118" text-anchor="middle" class="ftext">返回 r</text>
-    <text x="489" y="134" text-anchor="middle" class="fsmall">循环结束</text>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>求逆元 $t_i = M_i^{-1} \pmod{m_i}$ 并组装三个单位开关</div>
+    <ul>
+      <li id="b17">$M_1 = 35 \equiv 2 \pmod 3 \implies t_1 \equiv 2 \pmod 3$，开关 $e_1 = 35 \times 2 = 70$；</li>
+      <li id="b18">$M_2 = 21 \equiv 1 \pmod 5 \implies t_2 \equiv 1 \pmod 5$，开关 $e_2 = 21 \times 1 = 21$；</li>
+      <li id="b19">$M_3 = 15 \equiv 1 \pmod 7 \implies t_3 \equiv 1 \pmod 7$，开关 $e_3 = 15 \times 1 = 15$。</li>
+    </ul>
+    <div class="as-why"><b>为什么</b>　中国古代流传的歌诀“三人同行七十稀，五树梅花廿一枝，七子团圆正半月，除百零五便得知”中的 $70, 21, 15$，正是这三个单位开关！</div>
+  </div>
 
-    <polygon points="281,190 371,230 281,270 191,230" class="fnode-a"/>
-    <text x="281" y="226" text-anchor="middle" class="ftext">e % 2 = 1 ?</text>
-    <text x="281" y="244" text-anchor="middle" class="fsmall">当前位为 1</text>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>线性组合并回代原方程组验证</div>
+    <p id="b20">代入 $(a_1, a_2, a_3) = (2, 3, 2)$：</p>
+    $$x \equiv 2 \times 70 + 3 \times 21 + 2 \times 15 = 140 + 63 + 30 = 233 \equiv 233 - 2 \times 105 = 23 \pmod{105}.$$
+    <p id="b21">回代验证：$23 = 7 \times 3 + 2 \equiv 2 \pmod 3$，$23 = 4 \times 5 + 3 \equiv 3 \pmod 5$，$23 = 3 \times 7 + 2 \equiv 2 \pmod 7$，三条全中。最小正整数解为 $23$，通解为 $x = 23 + 105k$（$k \in \mathbb{Z}$）。</p>
+    <div class="as-why"><b>为什么</b>　最后一步回代极廉价却最可靠：只要三条余数同时吻合，就彻底排除了求逆元或加权求和中的笔误。</div>
+  </div>
 
-    <rect x="32" y="208" width="126" height="44" rx="8" class="fnode-g"/>
-    <text x="95" y="228" text-anchor="middle" class="ftext">r = r·a</text>
-    <text x="95" y="243" text-anchor="middle" class="fsmall">乘进答案</text>
+  <div class="apply-use"><b>思维与用法</b>　CRT 有“合”与“拆”两个方向：正向（合）把多个互素模的局部余数拼回大模数的唯一解；逆向（拆）利用环同构把合数模 $M = \prod p_i^{\alpha_i}$ 上的高次同余方程、乘积计数甚至算术函数全部拆成互不干扰的素数幂分量分别求解。
+    <div class="tags"><span>单位开关</span><span>环同构拆模</span><span>素数幂独立</span></div>
+  </div>
+</div>
 
-    <rect x="204" y="296" width="154" height="42" rx="8" class="fnode"/>
-    <text x="281" y="316" text-anchor="middle" class="ftext">a = a²，e = e/2</text>
-    <text x="281" y="331" text-anchor="middle" class="fsmall">准备下一位</text>
+<div class="insight">
+  <span class="tag">读法</span>
+  <p id="b22">环同构 $\mathbb{Z}/M\mathbb{Z} \cong \mathbb{Z}/m_1\mathbb{Z} \times \cdots \times \mathbb{Z}/m_k\mathbb{Z}$ 是一把极强的结构利器：它说明对任意整系数多项式 $f(x)$，方程 $f(x) \equiv 0 \pmod M$ 的解与各分量方程组 $f(x) \equiv 0 \pmod{m_i}$ 的解一一对应！因此，模 $M$ 下的解数恰好等于各个互素因子模下解数的乘积。</p>
+</div>
 
-    <path d="M281 60 L281 82" class="ar" marker-end="url(#ar20)"/>
-    <path d="M371 122 L438 122" class="ar" marker-end="url(#ar20)"/>
-    <text x="394" y="114" class="flab">否</text>
-    <path d="M281 162 L281 190" class="ar" marker-end="url(#ar20)"/>
-    <text x="293" y="180" class="flab">是</text>
-    <path d="M281 270 L281 296" class="ar" marker-end="url(#ar20)"/>
-    <text x="293" y="288" class="flab">否</text>
-    <path d="M191 230 L158 230" class="ar" marker-end="url(#ar20)"/>
-    <text x="170" y="222" class="flab">是</text>
-    <path d="M95 252 L95 316 L204 316" class="ar" marker-end="url(#ar20)"/>
-    <path d="M204 316 L176 316 L176 122 L191 122" class="ar-d"/>
-    <text x="186" y="300" class="fsmall">回到 while</text>
-  </svg>
-  <figcaption id="b41">流程图的循环体只有三步：看当前位是否乘、平方底数、指数右移一位。$r$ 始终保存“已经处理过的低位所贡献的乘积”，循环结束时它就是 $a^e$。</figcaption>
-</figure>
+<h2 id="s3"><span class="num">三</span>当模数不再互素：扩展中国剩余定理（exCRT）</h2>
 
-<h2 id="s2"><span class="num">二</span>Fermat 小定理与 Euler 定理</h2>
+<p id="b23">一旦模数出现公因子，经典 CRT 的单位开关公式立刻瘫痪：比如求解 $x \equiv 3 \pmod 8$ 与 $x \equiv 11 \pmod{12}$ 时，$\gcd(8, 12) = 4 \gt 1$，既不存在 $12^{-1} \pmod 8$，也不能保证方程组一定有解。但两条同余方程本身很简单——我们完全可以绕开“一次性拼全部”，转而问：<strong>怎么把任意两条同余方程合并成一条等价的同余方程？</strong>只要能合并两条，反复合并就能处理任意 $k$ 条！</p>
 
 <div class="derive">
-  <div class="derive-h"><span class="dk">推导</span><b>在知道 Fermat / Euler / Wilson 之前</b><span class="dsub">实验 → 置换 → 单位群 → 配对</span></div>
-  <div class="derive-q"><b>问题</b>　算 $2^{2024}\bmod13$ 时，指数太大。能不能找到一个“周期”，把指数压小？又为什么模 $p$ 的非零元乘起来会回到 $1$？</div>
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「exCRT 相容合并定理」之前</b><span class="dsub">参数代换 → 线性同余 → 回代得 lcm → 归纳推广</span></div>
+  <div class="derive-q"><b>问题</b>　给定两条模数未必互素的同余方程 $x \equiv a_1 \pmod{m_1}$ 与 $x \equiv a_2 \pmod{m_2}$，它们何时有公共解？有解时通解的最小周期是什么？</div>
 
   <div class="dstep">
     <div class="dn">1</div>
-    <div class="dh">先看 $3$ 的幂在模 $7$ 下怎么走</div>
-    <p id="b48">$3,3^2,3^3,\dots$ 模 $7$ 得到 $3,2,6,4,5,1$，六步回到 $1$；$3^6\equiv1$，而 $6=p-1$。换 $a=2$ 也成立。于是猜：只要 $p\nmid a$，就有 $a^{p-1}\equiv1\pmod p$。</p>
-    <div class="dcheck"><b>观察</b>　轨道长度整除 $p-1$，但这只是实验；要证明对所有 $a$ 成立，得找结构。</div>
+    <div class="dh">把第一条方程参数化，代入第二条方程</div>
+    <p id="b24">满足第一条方程的全部整数恰好写作 $x = a_1 + m_1 u$（$u \in \mathbb{Z}$）。把它代入第二条方程 $x \equiv a_2 \pmod{m_2}$，立刻得到关于整数 $u$ 的一条单变量线性同余方程：</p>
+    $$a_1 + m_1 u \equiv a_2 \pmod{m_2} \iff m_1 u \equiv a_2 - a_1 \pmod{m_2}.$$
+    <div class="dcheck"><b>观察</b>　两个方程的联立被瞬间化成了 <a href="2-1.html">§2.1</a> 已经彻底掌握的单条线性同余方程！</div>
   </div>
 
   <div class="dstep">
     <div class="dn">2</div>
-    <div class="dh">乘以 $a$ 只是把非零剩余类“重新排队”</div>
-    <p id="b49">考虑 $1,2,\dots,p-1$。每个都乘 $a$ 后仍是非零剩余类，而且两两不同：若 $ai\equiv aj$，则 $p\mid a(i-j)$，因 $p\nmid a$ 得 $i=j$。所以这是一组排列。把排列前后的乘积相等：</p>
-    $$a^{p-1}(p-1)!\equiv(p-1)!\pmod p$$
-    <p id="b50">$(p-1)!$ 与 $p$ 互素，可以约去，于是 $a^{p-1}\equiv1$。</p>
-    <div class="dcheck"><b>为什么“排列”就够了？</b>　乘积不关心顺序；重新排队后整体乘积不变。因子 $a$ 一共出现 $p-1$ 次，正好凑成 $a^{p-1}$。</div>
+    <div class="dh">调用 §2.1 线性同余定理，直接读出相容条件与 $u$ 的周期</div>
+    <p id="b25">记 $d = \gcd(m_1, m_2)$。由 <a href="2-1.html">§2.1</a>，方程 $m_1 u \equiv a_2 - a_1 \pmod{m_2}$ 有解的充要条件正是</p>
+    $$d \mid (a_2 - a_1), \qquad \text{即 } a_1 \equiv a_2 \pmod d.$$
+    <p id="b26">当条件满足时，两边同除以 $d$ 得到 $\frac{m_1}{d} u \equiv \frac{a_2 - a_1}{d} \pmod{\frac{m_2}{d}}$。因 $\gcd(m_1/d, m_2/d) = 1$，该方程在模 $m_2 / d$ 下有唯一解 $u \equiv u_0 \pmod{m_2 / d}$，即全部合法的 $u$ 为 $u = u_0 + k \cdot \frac{m_2}{d}$。</p>
+    <div class="dcheck"><b>为什么</b>　直观地说，$d = \gcd(m_1, m_2)$ 是两条方程共同约束的“重叠模数”；两条方程必须在这个重叠部分意见一致（$a_1 \equiv a_2 \pmod d$），否则必然矛盾。</div>
   </div>
 
   <div class="dstep">
     <div class="dn">3</div>
-    <div class="dh">把“非零元”换成“与 $m$ 互素的元”，得到 Euler 定理</div>
-    <p id="b51">模 $m$ 下不是所有非零元都能当分母；能当分母的恰好是与 $m$ 互素的 $\varphi(m)$ 个剩余类。乘以 $a$（要求 $\gcd(a,m)=1$）仍把它们排成同一集合，乘积相等后约去，得到 $a^{\varphi(m)}\equiv1\pmod m$。</p>
-    <div class="dcheck"><b>验证</b>　$m=p$ 时 $\varphi(p)=p-1$，Euler 定理退化为 Fermat；所以 Fermat 是 Euler 的特例。</div>
+    <div class="dh">把 $u$ 代回 $x = a_1 + m_1 u$，自动浮现新周期 $\operatorname{lcm}(m_1, m_2)$</div>
+    <p id="b27">将 $u = u_0 + k \cdot \frac{m_2}{d}$ 代回 $x = a_1 + m_1 u$，得</p>
+    $$x = (a_1 + m_1 u_0) + k \cdot \frac{m_1 m_2}{d} = x_0 + k \cdot \operatorname{lcm}(m_1, m_2).$$
+    <p id="b28">原本的两条同余方程，被无损地压缩成了<strong>单一一条</strong>同余方程 $x \equiv x_0 \pmod{\operatorname{lcm}(m_1, m_2)}$！</p>
+    <div class="dcheck"><b>验证</b>　当 $m_1, m_2$ 互素时 $d = 1$，相容条件 $1 \mid (a_2 - a_1)$ 恒成立，新模数 $\operatorname{lcm}(m_1, m_2) = m_1 m_2$，自动退回经典 CRT！</div>
   </div>
 
   <div class="dstep">
     <div class="dn">4</div>
-    <div class="dh">再看整个阶乘：把互逆的因子配成对</div>
-    <p id="b52">在 $1,\dots,p-1$ 中，$a$ 与 $a^{-1}$ 配对，乘积为 $1$；只有 $a^2\equiv1$ 的 $1$ 与 $-1$ 不配对。把全部因子乘起来，成对的全是 $1$，只剩 $1\cdot(-1)$，于是 $(p-1)!\equiv-1\pmod p$。</p>
-    <div class="dcheck"><b>为什么只有 $1,-1$ 自逆？</b>　$a^2\equiv1$ 即 $(a-1)(a+1)\equiv0$；模素数 $p$ 没有零因子，所以 $a\equiv\pm1$。</div>
+    <div class="dh">追问 $k \ge 3$ 条方程：两两相容足以保证整体有解吗？</div>
+    <p id="b29">有公共解显然要求任意两条方程两两相容（$\gcd(m_i, m_j) \mid (a_i - a_j)$）。反过来，会不会出现“每两条都有解，但三条合在一起无解”的怪现象？在归纳合并第 $k$ 条方程时，检查任意整除 $\gcd(L_{k-1}, m_k)$ 的素数幂 $p^\alpha$：由于 $L_{k-1} = \operatorname{lcm}(m_1, \dots, m_{k-1})$，必存在某个 $i \lt k$ 使得 $p^\alpha \mid m_i$，于是 $p^\alpha$ 既整除 $x_{k-1} - a_i$ 又整除 $a_i - a_k$，从而整除 $x_{k-1} - a_k$！</p>
+    <div class="dcheck"><b>验证</b>　逐素数幂看，约束链是全序嵌套的（最高次幂涵盖所有低次幂），因此不会产生高阶冲突——两两相容不仅是必要条件，更是充分条件！</div>
   </div>
 
-  <div class="derive-end"><b>于是我们得到三件礼物：</b>Fermat 给周期，Euler 把周期推广到合数模，Wilson 把整个阶乘压成 $-1$。下面依次写成定理并证明。</div>
+  <div class="derive-end"><b>于是我们得到：</b>两方程合并给出了非互素同余方程组的构造性求解法（exCRT），而按素数幂归纳则证明了“整体有解 $\iff$ 两两相容”。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">定理（Fermat 小定理）</span>
-  <p id="b4">设 $p$ 是素数，$a$ 是不被 $p$ 整除的整数。则</p>
-  $$a^{p-1}\equiv1\pmod p$$
-  <p id="b5">等价地，对任意整数 $a$，都有 $a^p\equiv a\pmod p$。</p>
+  <span class="tag">定理（扩展中国剩余定理 / 非互素模相容合并定理）</span>
+  <ol>
+    <li id="b30"><strong>（两方程合并）</strong>同余方程组 $x \equiv a_1 \pmod{m_1}$ 与 $x \equiv a_2 \pmod{m_2}$ 有公共解的充要条件是 $d = \gcd(m_1, m_2) \mid (a_2 - a_1)$。条件成立时，设 $u_0$ 是 $\frac{m_1}{d} u \equiv \frac{a_2 - a_1}{d} \pmod{\frac{m_2}{d}}$ 的唯一解，则原方程组等价于单条同余方程
+      $$x \equiv a_1 + m_1 u_0 \pmod{\operatorname{lcm}(m_1, m_2)}.$$
+    </li>
+    <li id="b31"><strong>（一般方程组相容性）</strong>$k$ 条同余方程 $x \equiv a_i \pmod{m_i}$（$1 \le i \le k$）有公共解的充要条件是它们<strong>两两相容</strong>，即对任意 $1 \le i \lt j \le k$ 均有 $\gcd(m_i, m_j) \mid (a_i - a_j)$；此时方程组在模 $L = \operatorname{lcm}(m_1, m_2, \dots, m_k)$ 意义下有唯一解。</li>
+  </ol>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b6">考虑 $1,2,\dots,p-1$ 这 $p-1$ 个非零剩余类。乘以 $a$ 后，它们仍然是这 $p-1$ 个剩余类的一个排列：若 $ai\equiv aj\pmod p$，则 $p\mid a(i-j)$；因 $p\nmid a$，得 $p\mid i-j$，而 $1\le i,j\le p-1$，故 $i=j$。</p>
-  <p id="b7">把排列前后的乘积相等：</p>
-  $$a^{p-1}(p-1)!\equiv(p-1)!\pmod p$$
-  <p id="b8">因为 $\gcd((p-1)!,p)=1$，可以约去 $(p-1)!$，得到 $a^{p-1}\equiv1\pmod p$。<span class="qed">∎</span></p>
+  <p id="b32"><strong>（1）两方程合并：</strong>整数 $x$ 同时满足两条方程，当且仅当存在整数 $u$ 使 $x = a_1 + m_1 u$ 且 $a_1 + m_1 u \equiv a_2 \pmod{m_2}$，即 $m_1 u \equiv a_2 - a_1 \pmod{m_2}$。设 $d = \gcd(m_1, m_2)$，由 <a href="2-1.html">§2.1</a> 的线性同余定理，该方程有解当且仅当 $d \mid (a_2 - a_1)$。此时同除以 $d$ 等价于 $\frac{m_1}{d} u \equiv \frac{a_2 - a_1}{d} \pmod{\frac{m_2}{d}}$，因 $\gcd(m_1/d, m_2/d) = 1$，全部解为 $u = u_0 + k \cdot \frac{m_2}{d}$（$k \in \mathbb{Z}$）。代回 $x = a_1 + m_1 u$ 并利用 $\frac{m_1 m_2}{d} = \operatorname{lcm}(m_1, m_2)$，即得全部公共解恰为 $x \equiv a_1 + m_1 u_0 \pmod{\operatorname{lcm}(m_1, m_2)}$。</p>
+  <p id="b33"><strong>（2）一般相容性：</strong>必要性显然——若存在公共解 $x$，则对任意 $i \lt j$，记 $d_{ij} = \gcd(m_i, m_j)$，由 $d_{ij} \mid m_i \mid (x - a_i)$ 与 $d_{ij} \mid m_j \mid (x - a_j)$ 立刻得 $d_{ij} \mid \bigl((x - a_j) - (x - a_i)\bigr) = a_i - a_j$。</p>
+  <p id="b34">下对 $k$ 用数学归纳法证充分性与唯一性。$k = 1$ 平凡，$k = 2$ 已由（1）证毕。设对 $k - 1$ 条方程结论成立，即前 $k - 1$ 条方程等价于单条同余方程 $x \equiv r \pmod{L_{k-1}}$，其中 $L_{k-1} = \operatorname{lcm}(m_1, \dots, m_{k-1})$。按（1），它与第 $k$ 条方程 $x \equiv a_k \pmod{m_k}$ 可以合并为模 $\operatorname{lcm}(L_{k-1}, m_k) = L$ 的唯一解，当且仅当</p>
+  $$D = \gcd(L_{k-1}, m_k) \;\Big|\; (r - a_k).$$
+  <p id="b35">任取整除 $D$ 的素数幂 $p^\alpha \parallel D$（即 $p^\alpha \mid D$ 且 $p^{\alpha+1} \nmid D$）。由 $p^\alpha \mid D$ 得 $p^\alpha \mid m_k$ 且 $p^\alpha \mid L_{k-1} = \operatorname{lcm}(m_1, \dots, m_{k-1})$。根据最小公倍数的 $v_p$ 刻画（<a href="1-3.html">§1.3</a>），$v_p(L_{k-1}) = \max_{1 \le i \le k-1} v_p(m_i) \ge \alpha$，故必存在某个 $i \in \{1, \dots, k-1\}$ 使 $p^\alpha \mid m_i$。于是 $p^\alpha \mid \gcd(m_i, m_k)$。一方面，因 $r$ 是前 $k - 1$ 条方程的解，有 $p^\alpha \mid m_i \mid (r - a_i)$；另一方面，由两两相容假设，有 $p^\alpha \mid \gcd(m_i, m_k) \mid (a_i - a_k)$。两式相加得 $p^\alpha \mid (r - a_k)$。</p>
+  <p id="b36">由于上述论证对 $D$ 的每个素数幂因子均成立，由算术基本定理必有 $D \mid (r - a_k)$。再由（1），整个 $k$ 元方程组等价于模 $\operatorname{lcm}(L_{k-1}, m_k) = L$ 的单条同余方程，在模 $L$ 意义下有唯一解。<span class="qed">∎</span></p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="3 的幂模 7 的循环">
-    <defs><marker id="ar21" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8d8981"/></marker></defs>
-    <circle cx="280" cy="152" r="94" fill="none" stroke="var(--line)" stroke-width="1.3"/>
-    <circle cx="280" cy="58" r="5" class="dot"/><circle cx="361" cy="105" r="5" class="dot"/>
-    <circle cx="361" cy="199" r="5" class="dot"/><circle cx="280" cy="246" r="5" class="dot"/>
-    <circle cx="199" cy="199" r="5" class="dot"/><circle cx="199" cy="105" r="5" class="dot"/>
-    <text x="280" y="48" text-anchor="middle" class="ftext-b">1</text>
-    <text x="378" y="101" text-anchor="middle" class="ftext-b">3</text>
-    <text x="378" y="207" text-anchor="middle" class="ftext-b">2</text>
-    <text x="280" y="270" text-anchor="middle" class="ftext-b">6</text>
-    <text x="181" y="207" text-anchor="middle" class="ftext-b">4</text>
-    <text x="181" y="101" text-anchor="middle" class="ftext-b">5</text>
-    <path d="M289 61 L350 96" class="ar" marker-end="url(#ar21)"/>
-    <path d="M367 114 L367 188" class="ar" marker-end="url(#ar21)"/>
-    <path d="M350 205 L292 239" class="ar" marker-end="url(#ar21)"/>
-    <path d="M268 239 L210 205" class="ar" marker-end="url(#ar21)"/>
-    <path d="M193 188 L193 116" class="ar" marker-end="url(#ar21)"/>
-    <path d="M210 96 L268 62" class="ar" marker-end="url(#ar21)"/>
-    <text x="280" y="152" text-anchor="middle" class="sm">乘以 3</text>
-    <text x="280" y="172" text-anchor="middle" class="sm">mod 7</text>
-    <text x="280" y="294" text-anchor="middle" class="fsmall">3, 2, 6, 4, 5, 1，六步回到 1；3⁶ ≡ 1 (mod 7)</text>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 exCRT 逐步合并三条非互素同余方程</b><span class="cover">覆盖：定理（扩展中国剩余定理 / 非互素模相容合并定理）</span></div>
+  <div class="apply-q"><b>问题</b>　求解同余方程组 $x \equiv 3 \pmod 8,\ x \equiv 11 \pmod{12},\ x \equiv 8 \pmod{15}$，写出最小正整数解与通解。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>合并前两条方程：$x \equiv 3 \pmod 8$ 与 $x \equiv 11 \pmod{12}$</div>
+    <p id="b37">令 $x = 3 + 8u$，代入第二条方程得 $8u \equiv 11 - 3 = 8 \pmod{12}$。计算 $d_1 = \gcd(8, 12) = 4$，检验 $4 \mid 8$ 相容！同除以 $4$ 得</p>
+    $$2u \equiv 2 \pmod 3 \implies u \equiv 1 \pmod 3.$$
+    <p id="b38">取特解 $u_0 = 1$，得 $x_1 = 3 + 8 \times 1 = 11$，新模数 $L_1 = \operatorname{lcm}(8, 12) = \frac{8 \times 12}{4} = 24$，即前两条方程等价于 $x \equiv 11 \pmod{24}$。</p>
+    <div class="as-why"><b>为什么</b>　$\gcd(8, 12) = 4 \gt 1$，经典 CRT 无法下手；参数代换立刻把它化成了模 $12$ 的单条线性同余，并把新模数精确收束到 $\operatorname{lcm}(8, 12) = 24$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>把合并结果与第三条方程 $x \equiv 8 \pmod{15}$ 合并</div>
+    <p id="b39">令 $x = 11 + 24v$，代入第三条方程得 $24v \equiv 8 - 11 = -3 \pmod{15}$。计算 $d_2 = \gcd(24, 15) = 3$，检验 $3 \mid (-3)$ 相容！同除以 $3$ 得</p>
+    $$8v \equiv -1 \pmod 5 \iff 3v \equiv 4 \pmod 5.$$
+    <p id="b40">在模 $5$ 下 $3^{-1} \equiv 2$，故 $v \equiv 2 \times 4 = 8 \equiv 3 \pmod 5$。取特解 $v_0 = 3$，得 $x_2 = 11 + 24 \times 3 = 83$，最终模数 $L_2 = \operatorname{lcm}(24, 15) = \frac{24 \times 15}{3} = 120$。</p>
+    <div class="as-why"><b>为什么</b>　只要每一步都把当前的合并方程与下一条方程配对，就永远只需调用同一套“两方程合并”公式，全程不需要对模数做素因数分解。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>写出通解并逐条回代原方程组验算</div>
+    <p id="b41">通解为 $x \equiv 83 \pmod{120}$，最小正整数解为 $83$。逐条检验：</p>
+    <ul>
+      <li id="b42">$83 = 10 \times 8 + 3 \equiv 3 \pmod 8$；</li>
+      <li id="b43">$83 = 6 \times 12 + 11 \equiv 11 \pmod{12}$；</li>
+      <li id="b44">$83 = 5 \times 15 + 8 \equiv 8 \pmod{15}$。</li>
+    </ul>
+    <div class="as-why"><b>为什么</b>　三条原方程全部吻合且 $120 = \operatorname{lcm}(8, 12, 15)$，确保既无算术错误也没有弄错最小周期。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　面对一般同余方程组（无论模数是否互素），exCRT 逐对合并是“一招通吃”的统一武器：每步求 $d = \gcd(M, m_i)$，先检 $d \mid (a_i - r)$（不整除立刻判无解），再解线性同余更新特解与最小公倍数模数。
+    <div class="tags"><span>逐对合并</span><span>相容性检验</span><span>最小公倍数周期</span></div>
+  </div>
+</div>
+
+<div class="warn">
+  <span class="tag">易错</span>
+  <p id="b45">判定 $k \ge 3$ 条方程是否相容时，必须满足<strong>任意两两相容</strong>，绝不能只检查相邻的两对！反例：$x \equiv 0 \pmod 2$、$x \equiv 1 \pmod 3$、$x \equiv 1 \pmod 4$。相邻对 $(2, 3)$ 与 $(3, 4)$ 各自互素、都相容，但第 1 条要求偶数、第 3 条要求奇数，在 $\gcd(2, 4) = 2$ 上直接冲突而无解。</p>
+</div>
+
+<h2 id="s4"><span class="num">四</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 225" role="img" aria-label="数轴上同余周期交集示意图：x≡2(mod 3) 与 x≡3(mod 5)">
+    <text x="300" y="22" class="ftext-b" text-anchor="middle">数轴视角：x ≡ 2 (mod 3) 与 x ≡ 3 (mod 5) 的等差数列交集（合周期 15）</text>
+
+    <!-- 轨道 1：x ≡ 2 (mod 3) -->
+    <text x="16" y="64" class="ftext-b">≡ 2 (mod 3)</text>
+    <line x1="100" y1="60" x2="575" y2="60" class="ar"/>
+    <polygon points="579,60 571,56 571,64" class="arr-ink"/>
+    <!-- 刻度 0..25: x_pos = 110 + k*18 -->
+    <circle cx="146" cy="60" r="4.5" class="fdot"/>
+    <text x="146" y="48" class="fsmall" text-anchor="middle">2</text>
+    <circle cx="200" cy="60" r="4.5" class="fdot"/>
+    <text x="200" y="48" class="fsmall" text-anchor="middle">5</text>
+    <circle cx="254" cy="60" r="5.5" class="dot-p"/>
+    <text x="254" y="48" class="ftext-b" text-anchor="middle">8</text>
+    <circle cx="308" cy="60" r="4.5" class="fdot"/>
+    <text x="308" y="48" class="fsmall" text-anchor="middle">11</text>
+    <circle cx="362" cy="60" r="4.5" class="fdot"/>
+    <text x="362" y="48" class="fsmall" text-anchor="middle">14</text>
+    <circle cx="416" cy="60" r="4.5" class="fdot"/>
+    <text x="416" y="48" class="fsmall" text-anchor="middle">17</text>
+    <circle cx="470" cy="60" r="4.5" class="fdot"/>
+    <text x="470" y="48" class="fsmall" text-anchor="middle">20</text>
+    <circle cx="524" cy="60" r="5.5" class="dot-p"/>
+    <text x="524" y="48" class="ftext-b" text-anchor="middle">23</text>
+
+    <!-- 轨道 2：x ≡ 3 (mod 5) -->
+    <text x="16" y="124" class="ftext">≡ 3 (mod 5)</text>
+    <line x1="100" y1="120" x2="575" y2="120" class="ar"/>
+    <polygon points="579,120 571,116 571,124" class="arr-ink"/>
+    <circle cx="164" cy="120" r="4.5" class="dot-g"/>
+    <text x="164" y="108" class="fsmall" text-anchor="middle">3</text>
+    <circle cx="254" cy="120" r="5.5" class="dot-p"/>
+    <text x="254" y="108" class="ftext-b" text-anchor="middle">8</text>
+    <circle cx="344" cy="120" r="4.5" class="dot-g"/>
+    <text x="344" y="108" class="fsmall" text-anchor="middle">13</text>
+    <circle cx="434" cy="120" r="4.5" class="dot-g"/>
+    <text x="434" y="108" class="fsmall" text-anchor="middle">18</text>
+    <circle cx="524" cy="120" r="5.5" class="dot-p"/>
+    <text x="524" y="108" class="ftext-b" text-anchor="middle">23</text>
+
+    <!-- 竖向对齐交点线 -->
+    <line x1="254" y1="66" x2="254" y2="174" class="purple" stroke-dasharray="4 3"/>
+    <line x1="524" y1="66" x2="524" y2="174" class="purple" stroke-dasharray="4 3"/>
+
+    <!-- 轨道 3：交集 x ≡ 8 (mod 15) -->
+    <text x="16" y="184" class="flab">交集 mod 15</text>
+    <line x1="100" y1="180" x2="575" y2="180" class="ar"/>
+    <polygon points="579,180 571,176 571,184" class="arr-ink"/>
+    <circle cx="254" cy="180" r="6" class="dot-p"/>
+    <text x="254" y="201" class="ftext-b" text-anchor="middle">8</text>
+    <circle cx="524" cy="180" r="6" class="dot-p"/>
+    <text x="524" y="201" class="ftext-b" text-anchor="middle">23</text>
+
+    <!-- 周期标注箭头 8 -> 23 (+15) -->
+    <line x1="264" y1="196" x2="514" y2="196" class="vec-p"/>
+    <polygon points="516,196 508,192 508,200" class="arr-p"/>
+    <polygon points="262,196 270,192 270,200" class="arr-p"/>
+    <rect x="342" y="185" width="96" height="22" rx="5" class="fnode-p"/>
+    <text x="390" y="200" class="ftext" text-anchor="middle">合周期 +15</text>
   </svg>
-  <figcaption id="b42">从 $1$ 出发反复乘 $3$，在模 $7$ 下走过 $6$ 个非零剩余类后回到 $1$。Fermat 小定理保证这条轨道长度整除 $p-1=6$，所以 $3^6\equiv1$。</figcaption>
+  <figcaption id="b46">看图要点：步长为 $3$ 与步长为 $5$ 的两条等差数列在 $x = 8$ 处首次重合，之后每走 $\operatorname{lcm}(3, 5) = 15$ 步（$8, 23, 38, \dots$）再次同时对齐，在任意长度为 $15$ 的区间内恰有一个交点。</figcaption>
 </figure>
 
-<div class="def">
-  <span class="tag">定义（Euler 函数）</span>
-  <p id="b9">对正整数 $m$，$\varphi(m)$ 表示 $1,2,\dots,m$ 中与 $m$ 互素的整数个数。若 $m=p_1^{a_1}\cdots p_k^{a_k}$，则</p>
-  $$\varphi(m)=m\prod_{i=1}^k\left(1-\frac1{p_i}\right)$$
-</div>
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 240" role="img" aria-label="exCRT 逐对合并同余方程的逻辑流程图">
+    <text x="300" y="22" class="ftext-b" text-anchor="middle">exCRT 逐对合并流程：当前方程 x ≡ r (mod M) 合并新方程 x ≡ aᵢ (mod mᵢ)</text>
 
-<div class="thm">
-  <span class="tag">定理（Euler 定理）</span>
-  <p id="b10">若 $\gcd(a,m)=1$，则 $a^{\varphi(m)}\equiv1\pmod m$。</p>
-</div>
+    <!-- 步骤 1：算 gcd -->
+    <rect x="20" y="54" width="136" height="50" rx="8" class="fnode-b"/>
+    <text x="88" y="75" class="ftext-b" text-anchor="middle">1. 求公因子</text>
+    <text x="88" y="93" class="fsmall" text-anchor="middle">d = gcd(M, mᵢ)</text>
 
-<div class="prf">
-  <span class="tag">证明</span>
-  <p id="b11">取模 $m$ 的一个缩剩余系 $r_1,\dots,r_{\varphi(m)}$，即与 $m$ 互素的全部剩余类。因为 $\gcd(a,m)=1$，乘以 $a$ 仍把这些剩余类排列成同一个集合。把两边的乘积相等：</p>
-  $$a^{\varphi(m)}r_1\cdots r_{\varphi(m)}\equiv r_1\cdots r_{\varphi(m)}\pmod m$$
-  <p id="b12">乘积与 $m$ 互素，故可约去，得到 $a^{\varphi(m)}\equiv1\pmod m$。<span class="qed">∎</span></p>
-</div>
+    <line x1="156" y1="79" x2="192" y2="79" class="vec"/>
+    <polygon points="196,79 188,75 188,83" class="arr-b"/>
 
-<div class="insight">
-  <span class="tag">降幂公式</span>
-  <p id="b13">当 $\gcd(a,m)=1$ 时，$a^e\equiv a^{e\bmod\varphi(m)}\pmod m$。这把指数从 $10^{18}$ 压到 $\varphi(m)$ 以内。注意：<b>底数与模数不互素时不能直接用</b>，因为 Euler 定理的前提不成立；此时要用 CRT 分拆模数，或利用具体周期。</p>
-</div>
+    <!-- 步骤 2：判相容 -->
+    <rect x="198" y="54" width="144" height="50" rx="8" class="fnode-a"/>
+    <text x="270" y="75" class="ftext" text-anchor="middle">2. 相容性判定</text>
+    <text x="270" y="93" class="flab" text-anchor="middle">d | (aᵢ − r) ?</text>
 
-<h2 id="s3"><span class="num">三</span>Wilson 定理与阶乘同余</h2>
+    <!-- 否分支 -> 无解 -->
+    <line x1="270" y1="104" x2="270" y2="146" class="vec-r"/>
+    <polygon points="270,150 266,142 274,142" class="arr-r"/>
+    <text x="282" y="132" class="flab">否</text>
+    <rect x="208" y="152" width="124" height="40" rx="8" class="fnode-r"/>
+    <text x="270" y="176" class="ftext" text-anchor="middle">方程组无解（终止）</text>
 
-<div class="thm">
-  <span class="tag">定理（Wilson）</span>
-  <p id="b14">设 $p$ 是素数，则</p>
-  $$(p-1)!\equiv-1\pmod p$$
-  <p id="b15">反之，若整数 $n\gt1$ 满足 $(n-1)!\equiv-1\pmod n$，则 $n$ 是素数。</p>
-</div>
+    <!-- 是分支 -> 解线性同余 -->
+    <line x1="342" y1="79" x2="386" y2="79" class="vec-g"/>
+    <polygon points="390,79 382,75 382,83" class="arr-g"/>
+    <text x="364" y="71" class="fsmall" text-anchor="middle">是</text>
 
-<div class="prf">
-  <span class="tag">证明</span>
-  <p id="b16">对 $p=2$，$(2-1)!=1\equiv-1\pmod2$。设 $p$ 为奇素数。把 $1,\dots,p-1$ 中的数按乘法逆元配对：$a$ 与 $a^{-1}$ 成对，乘积为 $1$。只有满足 $a\equiv a^{-1}$ 的数需要单独留下，即 $a^2\equiv1$，解得 $a\equiv1$ 或 $a\equiv-1$。</p>
-  <p id="b17">因此所有数乘起来，成对的贡献 $1$，单独的贡献 $1\cdot(-1)=-1$：</p>
-  $$(p-1)!\equiv1\cdot(-1)\equiv-1\pmod p$$
-  <p id="b18">反过来，若 $n\gt4$ 是合数，则 $n$ 有真因子 $d$ 满足 $1\lt d\lt n$，且 $n\mid(n-1)!$，于是 $(n-1)!\equiv0\not\equiv-1\pmod n$。$n=4$ 时 $3!=6\equiv2\pmod4$。故满足同余的 $n$ 只能是素数。<span class="qed">∎</span></p>
-</div>
+    <rect x="392" y="48" width="188" height="62" rx="8" class="fnode-g"/>
+    <text x="486" y="70" class="ftext" text-anchor="middle">3. 解约化后的互素同余</text>
+    <text x="486" y="88" class="fsmall" text-anchor="middle">(M/d)·u ≡ (aᵢ−r)/d (mod mᵢ/d)</text>
+    <text x="486" y="103" class="fsmall" text-anchor="middle">用 exgcd 得唯一解 u₀</text>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 280" role="img" aria-label="模 11 的逆元配对">
-    <text x="280" y="24" text-anchor="middle" class="ftext">模 11：把 2…9 配成逆元对，1 与 10 自逆</text>
-    <g class="ftext">
-      <rect x="42" y="52" width="54" height="34" rx="5" class="fnode-g"/><text x="69" y="74" text-anchor="middle">2</text>
-      <text x="112" y="74" text-anchor="middle" class="sm">×</text>
-      <rect x="128" y="52" width="54" height="34" rx="5" class="fnode-g"/><text x="155" y="74" text-anchor="middle">6</text>
-      <text x="198" y="74" text-anchor="middle" class="sm">≡ 1</text>
-      <rect x="42" y="106" width="54" height="34" rx="5" class="fnode-g"/><text x="69" y="128" text-anchor="middle">3</text>
-      <text x="112" y="128" text-anchor="middle" class="sm">×</text>
-      <rect x="128" y="106" width="54" height="34" rx="5" class="fnode-g"/><text x="155" y="128" text-anchor="middle">4</text>
-      <text x="198" y="128" text-anchor="middle" class="sm">≡ 1</text>
-      <rect x="42" y="160" width="54" height="34" rx="5" class="fnode-g"/><text x="69" y="182" text-anchor="middle">5</text>
-      <text x="112" y="182" text-anchor="middle" class="sm">×</text>
-      <rect x="128" y="160" width="54" height="34" rx="5" class="fnode-g"/><text x="155" y="182" text-anchor="middle">9</text>
-      <text x="198" y="182" text-anchor="middle" class="sm">≡ 1</text>
-      <rect x="42" y="214" width="54" height="34" rx="5" class="fnode-g"/><text x="69" y="236" text-anchor="middle">7</text>
-      <text x="112" y="236" text-anchor="middle" class="sm">×</text>
-      <rect x="128" y="214" width="54" height="34" rx="5" class="fnode-g"/><text x="155" y="236" text-anchor="middle">8</text>
-      <text x="198" y="236" text-anchor="middle" class="sm">≡ 1</text>
-    </g>
-    <rect x="272" y="86" width="68" height="46" rx="6" class="fnode-b"/>
-    <text x="306" y="108" text-anchor="middle" class="ftext-b">1</text>
-    <text x="306" y="124" text-anchor="middle" class="fsmall">自逆</text>
-    <rect x="368" y="86" width="68" height="46" rx="6" class="fnode-r"/>
-    <text x="402" y="108" text-anchor="middle" class="ftext-b">10</text>
-    <text x="402" y="124" text-anchor="middle" class="fsmall">≡ −1，自逆</text>
-    <text x="354" y="174" text-anchor="middle" class="ftext">10! ≡ 1 · 10 ≡ −1 (mod 11)</text>
-    <text x="354" y="202" text-anchor="middle" class="sm">所有成对因子贡献 1，只剩 1 与 −1</text>
+    <!-- 下接步骤 4：更新 r 与 M -->
+    <line x1="486" y1="110" x2="486" y2="144" class="vec-p"/>
+    <polygon points="486,148 482,140 490,140" class="arr-p"/>
+
+    <rect x="368" y="150" width="212" height="50" rx="8" class="fnode-p"/>
+    <text x="474" y="171" class="ftext" text-anchor="middle">4. 更新合并后的等价方程</text>
+    <text x="474" y="189" class="fsmall" text-anchor="middle">r ← r + M·u₀， M ← M·(mᵢ/d)</text>
+
+    <!-- 回环提示箭头：从步骤 4 下方绕过无解框回到步骤 1 -->
+    <path d="M 474 200 L 474 220 L 88 220 L 88 110" class="ar-d"/>
+    <polygon points="88,106 84,114 92,114" class="arr-ink"/>
+    <text x="270" y="214" class="fsmall" text-anchor="middle">继续合并下一条方程（i ← i + 1）</text>
   </svg>
-  <figcaption id="b43">Wilson 定理的证明就是一页配对表：每个数都和自己的逆元相乘得 $1$，只有 $1$ 与 $-1$ 的逆元是自身，于是整个阶乘只剩 $-1$。</figcaption>
+  <figcaption id="b47">看图要点：每一轮合并都只依赖单次 $\gcd$ 判定与一次约化后的互素线性同余求解；一旦某步不整除即刻暴露冲突，全部通过则自动收束为模 $\operatorname{lcm}(m_1, \dots, m_k)$ 的唯一解。</figcaption>
 </figure>
 
-<h2 id="s4"><span class="num">四</span>RSA 与例题</h2>
-
-<p id="b19">RSA 把“模幂容易、分解难”变成一把锁。取两个大素数 $p,q$，令 $n=pq$，$\varphi(n)=(p-1)(q-1)$。选 $e$ 与 $\varphi(n)$ 互素，公钥是 $(n,e)$；私钥 $d\equiv e^{-1}\pmod{\varphi(n)}$。加密 $c\equiv m^e\pmod n$，解密 $c^d\equiv m\pmod n$。正确性来自 $ed=1+k\varphi(n)$ 与 Euler 定理。</p>
-
 <div class="ex">
-  <div class="ex-h">例 1 <span>用周期降幂</span></div>
-  <p id="b20">计算 $2^{2024}\bmod13$。</p>
-  <p class="sol" id="b21"><b>解</b>　$13$ 是素数，$2^{12}\equiv1\pmod{13}$。$2024=12\cdot168+8$，所以</p>
-  $$2^{2024}\equiv2^8=256\equiv9\pmod{13}$$
-  <p class="sol" id="b22">答案是 $9$。</p>
+  <div class="ex-h">例 1 <span>环同构拆模：求 $x^2 \equiv 1 \pmod{105}$ 的全部解</span></div>
+  <p id="b48">求同余方程 $x^2 \equiv 1 \pmod{105}$ 在模 $105$ 下的解的个数，并写出全部解。</p>
+  <p class="sol" id="b49"><b>解</b>　分解模数 $105 = 3 \times 5 \times 7$，三个因子两两互素。由中国剩余定理的环同构 $\mathbb{Z}/105\mathbb{Z} \cong \mathbb{Z}/3\mathbb{Z} \times \mathbb{Z}/5\mathbb{Z} \times \mathbb{Z}/7\mathbb{Z}$，原方程等价于三条独立的素数模方程：</p>
+  $$x^2 \equiv 1 \pmod 3, \qquad x^2 \equiv 1 \pmod 5, \qquad x^2 \equiv 1 \pmod 7.$$
+  <p class="sol" id="b50">由 <a href="2-1.html">§2.1</a> 例 2，每个奇素数模下 $x^2 \equiv 1$ 恰有 $2$ 个解 $x \equiv \pm 1$，因此模 $105$ 下的解的总数为 $2 \times 2 \times 2 = 8$ 个！直接复用前文算好的单位开关 $e_1 = 70,\ e_2 = 21,\ e_3 = 15$，全部 $8$ 个解就是</p>
+  $$x \equiv \pm 70 \pm 21 \pm 15 \pmod{105}.$$
+  <p class="sol" id="b51">列出四种独立正负组合及其相反数（模 $105$）：$70+21+15 \equiv 1$（配 $104$），$70+21-15 = 76$（配 $29$），$70-21+15 = 64$（配 $41$），$-70+21+15 = -34 \equiv 71$（配 $34$）。因此全部 $8$ 个解为 $x \equiv 1, 29, 34, 41, 64, 71, 76, 104 \pmod{105}$。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>手算一组 RSA</span></div>
-  <p id="b23">取 $p=61$，$q=53$，$e=17$，明文 $m=65$。求密文并验证解密。</p>
-  <p class="sol" id="b24"><b>解</b>　$n=61\cdot53=3233$，$\varphi(n)=60\cdot52=3120$。$17$ 模 $3120$ 的逆元是 $d=2753$，因为 $17\cdot2753=46801=15\cdot3120+1$。</p>
-  <p class="sol" id="b25">加密与解密：</p>
-  $$65^{17}\bmod3233=2790,\qquad 2790^{2753}\bmod3233=65$$
-  <p class="sol" id="b26">密文为 $2790$，解密回到 $65$。<span class="ref">Burton Ch. 10</span></p>
-</div>
-
-<div class="ex">
-  <div class="ex-h">例 3 <span>Wilson 定理算阶乘</span></div>
-  <p id="b27">求 $10!\bmod11$。</p>
-  <p class="sol" id="b28"><b>解</b>　$11$ 是素数，由 Wilson 定理，$10!\equiv-1\equiv10\pmod{11}$。</p>
-  <p class="sol" id="b29">不用逐个乘，就能直接得到结果；这也是 Wilson 定理在“模素数阶乘”问题中的典型用法。<span class="ref">Burton Ch. 5</span></p>
-</div>
-
-<h3 id="w-pow">算法落地：快速幂、降幂、Wilson 与 RSA 是同一条链</h3>
-
-<div class="walk">
-  <div class="walk-h"><span class="wk">算法落地</span><b>从 $2^{2024}\bmod13$ 到一组 RSA</b><span class="cover">覆盖：二进制幂 / Fermat / Euler / Wilson</span></div>
-  <div class="walk-req"><b>需求</b>　依次解决：① $2^{2024}\bmod13$；② $10!\bmod11$；③ 用 $p=61,q=53,e=17$ 加密 $m=65$ 并解密。</div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">1</span>先把指数写成二进制，用“平方 + 乘法”算幂</div>
-    <p id="b44">$2024$ 不需要真的乘 $2023$ 次；快速幂只做约 $\log_2 2024\approx11$ 轮，每轮一次平方，当前位为 $1$ 时再乘一次底数。</p>
-    <pre class="snip"><code><span class="ty">long long</span> <span class="fn">pow_mod</span>(<span class="ty">long long</span> a, <span class="ty">long long</span> e, <span class="ty">long long</span> m) {
-    <span class="ty">long long</span> r = 1 % m;
-    <span class="kw">while</span> (e) {
-        <span class="kw">if</span> (e % 2) r = (<span class="ty">__int128</span>)r * a % m;
-        a = (<span class="ty">__int128</span>)a * a % m;
-        e /= 2;
-    }
-    <span class="kw">return</span> r;
-}</code></pre>
-    <div class="ws-why"><b>为什么平方能省时间？</b>　$a^{2^k}$ 可以由 $a^{2^{k-1}}$ 平方一次得到。把指数拆成二进制，就是把“重复乘 $e$ 次”换成“重复平方 $\log e$ 次，再挑出为 $1$ 的位相乘”。</div>
-  </div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">2</span>用 Fermat 把指数从 $2024$ 压到 $8$</div>
-    <p id="b45">$13$ 是素数，$2^{12}\equiv1$。所以 $2^{2024}\equiv2^{2024\bmod12}=2^8=256\equiv9$。</p>
-    <pre class="snip"><code><span class="ty">long long</span> e = 2024;
-<span class="kw">if</span> (<span class="fn">gcd</span>(a, p) == 1) e %= (p - 1);
-cout &lt;&lt; <span class="fn">pow_mod</span>(2, e, 13);   <span class="cm">// 9</span></code></pre>
-    <div class="ws-why"><b>为什么可以只保留指数余数？</b>　因为 $a^{p-1}\equiv1$，指数每增加 $p-1$ 就多乘一个 $1$。这把“巨大指数”变成了“模 $p-1$ 的余数”；但前提是 $\gcd(a,p)=1$，否则 Fermat 不成立。</div>
-  </div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">3</span>Wilson：把 $10!$ 的配对一次性消掉</div>
-    <p id="b46">模 $11$ 时，$2,\dots,9$ 可以配成逆元对，乘积都是 $1$；只剩 $1$ 与 $10\equiv-1$，所以 $10!\equiv-1$。</p>
-    <pre class="snip"><code><span class="ty">long long</span> fact = 1;
-<span class="kw">for</span> (<span class="ty">int</span> i = 1; i &lt; 11; ++i) fact = fact * i % 11;
-<span class="cm">// fact = 10 ≡ -1 (mod 11)</span></code></pre>
-    <div class="ws-why"><b>为什么配对能省掉所有中间项？</b>　每个 $a$ 与 $a^{-1}$ 的乘积是 $1$；只有满足 $a=a^{-1}$ 的 $1$ 和 $-1$ 不配对。Wilson 定理把一整串阶乘压缩成“两个自逆元之积”，这是“用结构替代计算”的典型。</div>
-  </div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">4</span>RSA：加密和解密其实是同一次模幂</div>
-    <p id="b47">$n=3233$，$\varphi(n)=3120$，$d=2753$。加密 $c=65^{17}\bmod3233=2790$；解密 $2790^{2753}\bmod3233=65$。</p>
-    <pre class="snip"><code><span class="ty">long long</span> c = <span class="fn">pow_mod</span>(m, e, n);   <span class="cm">// 2790</span>
-<span class="ty">long long</span> back = <span class="fn">pow_mod</span>(c, d, n); <span class="cm">// 65</span></code></pre>
-    <div class="ws-why"><b>为什么解密一定回到明文？</b>　$ed=1+k\varphi(n)$，所以 $c^d=m^{ed}=m(m^{\varphi(n)})^k$。当 $\gcd(m,n)=1$ 时 Euler 定理把括号变成 $1$；不互素时按 $p,q$ 分开用 Fermat，再用 CRT 合并，同样成立。</div>
-  </div>
-
-  <div class="walk-oi"><b>竞赛用法</b>　快速幂是所有模运算的底座；Fermat/Euler 用来降幂、求逆、判素；Wilson 多用于“模素数阶乘”与组合数推导；RSA 是“公钥加密 = 模幂，安全性 = 分解难”的经典模型。注意降幂只在 $\gcd(a,m)=1$ 时可直接用，否则要拆分模数或用扩展 Euler 公式。
-    <div class="tags"><span>快速幂</span><span>降幂</span><span>Wilson</span><span>RSA</span></div>
-  </div>
+  <div class="ex-h">例 2 <span>冲突定位与修正：剖析非互素同余组的无解原因</span></div>
+  <p id="b52">判定同余方程组 $x \equiv 4 \pmod{12},\ x \equiv 7 \pmod{18},\ x \equiv 10 \pmod{15}$ 是否有解；若无解，指出具体是哪个素数上的约束发生了冲突，并说明将第二条改为 $x \equiv 10 \pmod{18}$ 后的通解。</p>
+  <p class="sol" id="b53"><b>解</b>　检验前两条的相容性：$\gcd(12, 18) = 6$，但 $7 - 4 = 3$，显然 $6 \nmid 3$，故原方程组<strong>无解</strong>。把三条约束拆到素数幂看原因：$x \equiv 4 \pmod{12} \implies x \equiv 0 \pmod 4,\ x \equiv 1 \pmod 3$；$x \equiv 7 \pmod{18} \implies x \equiv 1 \pmod 2,\ x \equiv 7 \pmod 9$；$x \equiv 10 \pmod{15} \implies x \equiv 1 \pmod 3,\ x \equiv 0 \pmod 5$。可见模 $3$ 上三者均余 $1$（完全和谐），冲突恰发生在素数 $2$ 上（第一条要求偶数，第二条要求奇数）。</p>
+  <p class="sol" id="b54">若将第二条改为 $x \equiv 10 \pmod{18}$，重新检验两两相容：$\gcd(12, 18) = 6 \mid (10 - 4)$，$\gcd(18, 15) = 3 \mid (10 - 10)$，$\gcd(12, 15) = 3 \mid (10 - 4)$，全部相容！按 exCRT 合并：由 $x = 10 + 18k \equiv 4 \pmod{12}$ 得 $6k \equiv -6 \pmod{12} \implies k \equiv 1 \pmod 2$，合并为 $x \equiv 28 \pmod{36}$；再令 $x = 28 + 36t \equiv 10 \pmod{15}$，即 $6t \equiv -18 \pmod{15} \iff 2t \equiv -6 \equiv 4 \pmod 5 \implies t \equiv 2 \pmod 5$，得 $x \equiv 28 + 36 \times 2 = 100 \pmod{180}$。回代验算：$100 \equiv 4 \pmod{12}$，$100 \equiv 10 \pmod{18}$，$100 \equiv 10 \pmod{15}$，全部成立。</p>
 </div>
 
 <div class="think">
-  <div class="tq">若 $\gcd(a,m)\gt1$，还能用 $a^{e}\equiv a^{e\bmod\varphi(m)}$ 吗？</div>
-  <div class="ta"><b>引导</b>　不能直接套。比如 $2^3\equiv0\pmod8$，但 $\varphi(8)=4$，$2^{3\bmod4}=2^3$ 恰好一样只是巧合；换一个指数就会坏。正确做法是把 $m$ 分解成素幂，分别用 Fermat/Euler 处理，再用 CRT 合并，或找出具体的预周期。</div>
+  <div class="tq">观察 CRT 中的单位开关 $e_i = M_i t_i \pmod M$，它们在环 $\mathbb{Z}/M\mathbb{Z}$ 中满足三条极漂亮的代数恒等式：$e_i^2 \equiv e_i \pmod M$、$e_i e_j \equiv 0 \pmod M$（$i \ne j$）以及 $\sum_{i=1}^k e_i \equiv 1 \pmod M$。为什么？请用环同构 $\Psi$ 一句话解释！</div>
+  <div class="ta"><b>引导</b>　在同构映射 $\Psi$ 下，$e_i$ 的像就是第 $i$ 位为 $1$、其余位全为 $0$ 的标准单位向量 $(0, \dots, 1, \dots, 0)$！在分量乘法下，这个向量平方等于自身、不同向量相乘全为零、全部加起来等于全 $1$ 向量 $(1, \dots, 1)$；既然 $\Psi$ 是环同构，这三条等式搬回 $\mathbb{Z}/M\mathbb{Z}$ 自然原封不动成立（代数上称 $\{e_i\}$ 为一组<strong>完备正交幂等元</strong>）。</div>
 </div>
 
-<h2 id="s5"><span class="num">五</span>习题</h2>
+<div class="think">
+  <div class="tq">比较两种处理非互素同余方程组的思路：（A）把每个模数 $m_i$ 素因数分解，拆成一堆素数幂方程后删重再做经典 CRT；（B）直接用 exCRT 逐对合并。为什么思路（B）在计算构造上往往更优，而思路（A）在理论证明中依然不可或缺？</div>
+  <div class="ta"><b>引导</b>　思路（B）只需要做辗转相除（对数级步数），完全避开了“大整数素因数分解”这一计算难题；而思路（A）在理论上能一眼看清“两两相容何以推出整体相容”，也能立刻把任意多项式同余方程 $f(x) \equiv 0 \pmod M$ 约化到素数幂模 $p^\alpha$ 上去分析。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · exCRT 逐对合并核心逻辑，辅助理解）</summary>
+  <p id="b55">以下二十行核心函数把定理（exCRT 逐对合并）的四步流程原样落地；工程上防范大数乘积溢出（如 `__int128`）等细节详见算法分区《算竞教程》。</p>
+  <div class="codebox">
+    <div class="code-h"><span>exCRT · 逐步将 (r, M) 与 (a[i], m[i]) 合并</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="ty">long long</span> <span class="fn">exgcd</span>(<span class="ty">long long</span> a, <span class="ty">long long</span> b, <span class="ty">long long</span> &amp;x, <span class="ty">long long</span> &amp;y) {
+    <span class="kw">if</span> (b == <span class="nu">0</span>) { x = <span class="nu">1</span>; y = <span class="nu">0</span>; <span class="kw">return</span> a; }
+    <span class="ty">long long</span> d = <span class="fn">exgcd</span>(b, a % b, y, x);
+    y -= (a / b) * x;
+    <span class="kw">return</span> d;
+}
+<span class="cm">// 解 x ≡ a[i] (mod m[i])，无解返回 {-1, -1}，有解返回 {最小非负解, lcm}</span>
+<span class="ty">pair</span>&lt;<span class="ty">long long</span>, <span class="ty">long long</span>&gt; <span class="fn">excrt</span>(<span class="kw">const</span> <span class="ty">vector</span>&lt;<span class="ty">long long</span>&gt; &amp;a, <span class="kw">const</span> <span class="ty">vector</span>&lt;<span class="ty">long long</span>&gt; &amp;m) {
+    <span class="ty">long long</span> r = <span class="nu">0</span>, M = <span class="nu">1</span>;                          <span class="cm">// 初始平凡方程：x ≡ 0 (mod 1)</span>
+    <span class="kw">for</span> (<span class="ty">size_t</span> i = <span class="nu">0</span>; i &lt; a.<span class="fn">size</span>(); ++i) {
+        <span class="ty">long long</span> u, v, d = <span class="fn">exgcd</span>(M, m[i], u, v);    <span class="cm">// 步骤 1：求 d = gcd(M, m_i)</span>
+        <span class="ty">long long</span> diff = (a[i] - r) % m[i];
+        <span class="kw">if</span> (diff % d != <span class="nu">0</span>) <span class="kw">return</span> {-<span class="nu">1</span>, -<span class="nu">1</span>};          <span class="cm">// 步骤 2：d ∤ (a_i - r) =&gt; 无解</span>
+        <span class="ty">long long</span> mod = m[i] / d;
+        u = (u * (diff / d) % mod + mod) % mod;      <span class="cm">// 步骤 3：解 (M/d)·u ≡ (a_i-r)/d</span>
+        r += M * u;                                  <span class="cm">// 步骤 4：更新特解与最小公倍数</span>
+        M *= mod;
+        r %= M;
+    }
+    <span class="kw">return</span> {r, M};
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 从数论 CRT 到多项式 Lagrange 插值与抽象环论</summary>
+  <p id="b56">把整数环 $\mathbb{Z}$ 换成域上的多项式环 $\mathbb{R}[x]$，你会惊奇地发现：余数定理说 $f(x) \equiv y_i \pmod{x - x_i}$ 等价于 $f(x_i) = y_i$！当节点 $x_1, \dots, x_k$ 两两不同时，一次多项式 $x - x_1, \dots, x - x_k$ 两两互素。此时“求次数小于 $k$ 的多项式 $f(x)$ 使其在 $x_i$ 处取值为 $y_i$”，就是多项式环里的中国剩余定理——而对应的单位开关 $e_i(x)$，一字不差正是大家熟悉的 <strong>Lagrange 插值基多项式</strong> $\ell_i(x) = \prod_{j \ne i} \frac{x - x_j}{x_i - x_j}$！在更一般的交换环 $R$ 中，只要理想 $I_1, \dots, I_k$ 两两互素（$I_i + I_j = R$），同样有经典的环同构 $R / \bigcap I_i \cong \prod (R / I_i)$。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
 
 <ol class="exs">
-<li id="b30">
-  <div class="q">计算 $3^{2024}\bmod17$。</div>
-  <div class="idea"><b>思路</b>　$17$ 是素数，$\varphi(17)=16$，先把指数对 $16$ 取余。</div>
-  <div class="ans"><b>答案</b>　$2024\equiv8\pmod{16}$，$3^8=(3^4)^2=81^2\equiv(-4)^2=16\equiv-1\pmod{17}$，答案为 $16$。</div>
+<li id="b57">
+  <div class="q">用中国剩余定理的单位开关法求解同余方程组：$x \equiv 1 \pmod 4,\ x \equiv 2 \pmod 5,\ x \equiv 3 \pmod 7$，写出三个单位开关、最小正整数解与通解。</div>
+  <div class="idea"><b>思路</b>　验证 $4, 5, 7$ 两两互素，算出 $M = 140$ 与 $M_1 = 35, M_2 = 28, M_3 = 20$，分别求模逆元组装开关。</div>
+  <div class="ans"><b>答案</b>　$M = 140$。$M_1 = 35 \equiv 3 \pmod 4 \implies t_1 = 3,\ e_1 = 105$；$M_2 = 28 \equiv 3 \pmod 5 \implies t_2 = 2,\ e_2 = 56$；$M_3 = 20 \equiv 6 \equiv -1 \pmod 7 \implies t_3 = 6,\ e_3 = 120$。代入得 $x \equiv 1 \cdot 105 + 2 \cdot 56 + 3 \cdot 120 = 577 = 4 \times 140 + 17 \equiv 17 \pmod{140}$。最小正整数解为 $17$，通解为 $x = 17 + 140k$（$k \in \mathbb{Z}$）。验算：$17 \equiv 1 \pmod 4$，$17 \equiv 2 \pmod 5$，$17 \equiv 3 \pmod 7$。</div>
 </li>
-<li id="b31">
-  <div class="q">求 $\varphi(1000)$。</div>
-  <div class="idea"><b>思路</b>　$1000=2^3\cdot5^3$，用 $\varphi(p^a)=p^a-p^{a-1}$。</div>
-  <div class="ans"><b>答案</b>　$\varphi(1000)=1000(1-\frac12)(1-\frac15)=1000\cdot\frac12\cdot\frac45=400$。</div>
+<li id="b58">
+  <div class="q">用扩展中国剩余定理（exCRT）逐对合并求解同余方程组：$x \equiv 3 \pmod 6,\ x \equiv 9 \pmod{10},\ x \equiv 1 \pmod{14}$。</div>
+  <div class="idea"><b>思路</b>　先合并前两条求出模 $\operatorname{lcm}(6, 10) = 30$ 的等价方程，再与第三条合并至模 $\operatorname{lcm}(30, 14) = 210$。</div>
+  <div class="ans"><b>答案</b>　第一步：$x = 3 + 6u \equiv 9 \pmod{10} \iff 6u \equiv 6 \pmod{10}$，$\gcd(6, 10) = 2 \mid 6$，同除 $2$ 得 $3u \equiv 3 \pmod 5 \implies u \equiv 1 \pmod 5$，合并为 $x \equiv 9 \pmod{30}$。第二步：$x = 9 + 30v \equiv 1 \pmod{14} \iff 2v \equiv -8 \equiv 6 \pmod{14}$，$\gcd(2, 14) = 2 \mid 6$，同除 $2$ 得 $v \equiv 3 \pmod 7$，故 $x = 9 + 30 \times 3 = 99$，新模数 $\operatorname{lcm}(30, 14) = 210$。通解为 $x \equiv 99 \pmod{210}$（验算：$99 \equiv 3 \pmod 6$，$99 \equiv 9 \pmod{10}$，$99 \equiv 1 \pmod{14}$）。</div>
 </li>
-<li id="b32">
-  <div class="q">用 Wilson 定理的逆命题证明：若 $n\gt4$ 是合数，则 $(n-1)!\not\equiv-1\pmod n$。</div>
-  <div class="idea"><b>思路</b>　说明 $n\mid(n-1)!$，所以同余只能是 $0$。</div>
-  <div class="ans"><b>答案</b>　合数 $n\gt4$ 有真因子 $d$，且 $d$ 与 $n/d$ 都出现在 $1,\dots,n-1$ 中（$n=4$ 单独检查），故 $n\mid(n-1)!$，同余为 $0\ne-1$。</div>
+<li id="b59">
+  <div class="q">求剩余类环 $\mathbb{Z}/30\mathbb{Z}$ 中的全部<strong>幂等元</strong>，即求解同余方程 $x^2 \equiv x \pmod{30}$ 在模 $30$ 下的全部解。</div>
+  <div class="idea"><b>思路</b>　分解 $30 = 2 \times 3 \times 5$，用 CRT 环同构把 $x(x - 1) \equiv 0 \pmod{30}$ 拆到三个素数模下分别求解（每个素数模下恰有 $0, 1$ 两解），再拼回模 $30$。</div>
+  <div class="ans"><b>答案</b>　在模 $2, 3, 5$ 下，$x(x-1) \equiv 0$ 各自仅有两解 $x \equiv 0$ 或 $1$，由 CRT 同构共有 $2^3 = 8$ 个解。求单位开关：$M_1 = 15 \equiv 1 \pmod 2 \implies e_1 = 15$；$M_2 = 10 \equiv 1 \pmod 3 \implies e_2 = 10$；$M_3 = 6 \equiv 1 \pmod 5 \implies e_3 = 6$。取 $c_1 e_1 + c_2 e_2 + c_3 e_3 \pmod{30}$（$c_i \in \{0, 1\}$），得全部 $8$ 个幂等元：$0,\ 1,\ 6,\ 10,\ 15,\ 16,\ 21,\ 25$。</div>
 </li>
-<li id="b33">
-  <div class="q">取 $p=5,q=11,e=3$，明文 $m=7$。求 $n,d$、密文，并验证解密。</div>
-  <div class="idea"><b>思路</b>　$n=55$，$\varphi=40$；求 $3$ 模 $40$ 的逆元，再算两次模幂。</div>
-  <div class="ans"><b>答案</b>　$n=55$，$d=27$（$3\cdot27=81\equiv1$）；$c=7^3\bmod55=13$，$13^{27}\bmod55=7$。</div>
-</li>
-<li id="b34">
-  <div class="q">求 $3^{2024}$ 的末两位数字。</div>
-  <div class="idea"><b>思路</b>　末两位就是模 $100$；$\varphi(100)=40$，指数对 $40$ 取余。</div>
-  <div class="ans"><b>答案</b>　$2024\equiv24\pmod{40}$，$3^{24}=(3^8)^3\equiv61^3\equiv81\pmod{100}$，末两位是 $81$。</div>
+<li id="b60">
+  <div class="q">在 <a href="1-4.html">§1.4</a> 中我们用阶乘构造了任意长的连续合数。请利用中国剩余定理证明一个更强的结论：对任意正整数 $k$，都存在 $k$ 个连续的正整数，其中<strong>每一个数都能被某个素数的平方整除</strong>（即连续 $k$ 个都不是无平方因子数）。</div>
+  <div class="idea"><b>思路</b>　取前 $k$ 个互不相同的素数 $p_1, p_2, \dots, p_k$，考虑同余方程组 $x + i \equiv 0 \pmod{p_i^2}$（$i = 1, 2, \dots, k$），核验模数两两互素。</div>
+  <div class="ans"><b>答案</b>　由 <a href="1-3.html">§1.3</a> 素数无穷多，任取 $k$ 个两两不同的素数 $p_1, p_2, \dots, p_k$。显然 $p_1^2, p_2^2, \dots, p_k^2$ 两两互素。由中国剩余定理，同余方程组 $x \equiv -i \pmod{p_i^2}$（$i = 1, 2, \dots, k$）在模 $M = \prod_{i=1}^k p_i^2$ 下有唯一解，因而必存在正整数解 $x_0 \ge 1$。此时连续的 $k$ 个正整数 $x_0 + 1, x_0 + 2, \dots, x_0 + k$ 满足 $p_i^2 \mid (x_0 + i)$（$1 \le i \le k$），每一个都能被某个素数的平方整除，证毕。</div>
 </li>
 </ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b35">快速幂：反复平方底数，按指数的二进制位决定是否乘入答案，$O(\log e)$。</li>
-    <li id="b36">Fermat：$p\nmid a\Rightarrow a^{p-1}\equiv1\pmod p$。</li>
-    <li id="b37">Euler：$\gcd(a,m)=1\Rightarrow a^{\varphi(m)}\equiv1\pmod m$；可降幂。</li>
-    <li id="b38">Wilson：$p$ 素数 $\iff(p-1)!\equiv-1\pmod p$（$p\gt1$）。</li>
-    <li id="b39">RSA：$ed\equiv1\pmod{\varphi(n)}$，加解密互为逆运算。</li>
+    <li id="b61"><strong>中国剩余定理（CRT）：</strong>当 $m_1, \dots, m_k$ 两两互素时，利用单位开关 $e_i = M_i t_i$（$M_i t_i \equiv 1 \pmod{m_i}$）给出模 $M = \prod m_i$ 的唯一显式解，本质上是环同构 $\mathbb{Z}/M\mathbb{Z} \cong \prod_{i=1}^k \mathbb{Z}/m_i\mathbb{Z}$。</li>
+    <li id="b62"><strong>扩展中国剩余定理（exCRT）：</strong>一般同余方程组有解 $\iff$ 任意两两相容（$\gcd(m_i, m_j) \mid (a_i - a_j)$），解在模 $\operatorname{lcm}(m_1, \dots, m_k)$ 下唯一；计算上通过参数代换化为单条线性同余逐对合并，无需分解模数。</li>
+    <li id="b63"><strong>衔接后续章节：</strong>至此，模世界里的加法、乘法、除法（逆元）与多模合并均已完备；下一节将进入同余的“乘幂世界”，探索 Fermat–Euler 定理、Wilson 定理与高次降幂规律。</li>
   </ul>
 </div>
 </main>

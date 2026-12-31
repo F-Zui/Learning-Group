@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7.1 最大流最小割定理与分层网络 · 图论</title>
+<meta name="description" content="建立流网络、残量网络与增广路概念，严格证明最大流最小割定理、整性定理以及 Dinic 分层网络的距离严格递增定理。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="7.1">
+<main class="content">
+
+<header class="sec-head">
+  <h1>最大流最小割定理与分层网络</h1>
+  <p class="lede" id="b0">把“最多能从源点运多少到汇点”写成流，把“最细的瓶颈在哪里”写成割——残量网络让这两个极值严格相等，而分层图让增广距离单调抬升。</p>
+  <div class="meta">
+    <span>第 7 章 · 网络流与组合优化建模</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="1-2.html">§1.2 路、圈、连通性与二分图</a></span>
+    <span>关键词：<b>残量网络</b> · <b>最大流最小割</b> · <b>分层图</b> · <b>阻塞流</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>流、割与弱对偶：为什么贪心会卡住</h2>
+
+<p id="b1">想象一张带方向和上限的管道网：源点 $s$ 源源不断地注水，汇点 $t$ 负责收集，每条有向管道 $e=(u,v)$ 最多允许通过 $c(e)\ge 0$ 单位流量，而所有中间节点既不蓄水也不凭空造水。我们要问一个既直观又深刻的问题：<strong>从 $s$ 到 $t$ 最多能同时送出多少流量？</strong></p>
+
+<div class="def">
+  <span class="tag">定义（流网络、可行流与 $s$-$t$ 割）</span>
+  <p id="b2">一个<strong>流网络</strong>（flow network）是五元组 $N=(V,E,s,t,c)$，其中 $(V,E)$ 为有限有向图，$s,t\in V$ ($s\ne t$) 分别为<strong>源点</strong>与<strong>汇点</strong>，$c:E\to \mathbb{R}_{\ge 0}$ 为边容量函数。为方便记号，若 $(u,v)\notin E$，约定 $c(u,v)=0$。</p>
+  <p id="b3">函数 $f:E\to \mathbb{R}$ 称为 $N$ 上的一个<strong>可行流</strong>（feasible flow），若同时满足：</p>
+  <ul>
+    <li id="b4"><strong>容量限制</strong>：对每条弧 $e\in E$，有 $0\le f(e)\le c(e)$；</li>
+    <li id="b5"><strong>流量守恒</strong>：对每个中间顶点 $v\in V\setminus\{s,t\}$，流入量等于流出量，即 $\sum_{(u,v)\in E} f(u,v) = \sum_{(v,w)\in E} f(v,w)$。</li>
+  </ul>
+  <p id="b6">流 $f$ 的<strong>流量值</strong>定义为源点的净流出：$|f| = \sum_{(s,v)\in E} f(s,v) - \sum_{(v,s)\in E} f(v,s)$。</p>
+  <p id="b7">顶点集的一个二划分 $(S,T)$（即 $S\cup T=V$、$S\cap T=\emptyset$）若满足 $s\in S$ 且 $t\in T$，称为一个 <strong>$s$-$t$ 割</strong>。定义割的<strong>容量</strong>为所有从 $S$ 指向 $T$ 的弧的容量之和：</p>
+  $$c(S,T) = \sum_{\substack{(u,v)\in E\\ u\in S,\; v\in T}} c(u,v).$$
+</div>
+
+<p id="b8">直觉告诉我们，任何把 $s$ 与 $t$ 隔开的截面 $(S,T)$ 都是传输瓶颈：无论流怎样绕行，总流量都不可能超过截面的总容量。下面用一次简短的求和把这一直觉写成精确恒等式。</p>
+
+<p id="b9">对任意 $s$-$t$ 割 $(S,T)$，把 $S$ 中所有顶点的净流出相加。除 $s$ 外，每个 $v\in S\setminus\{s\}$ 都满足流量守恒（净流出为 $0$），而两端点都在 $S$ 内部的弧 $(u,v)$ 对 $u$ 贡献 $+f(u,v)$、对 $v$ 贡献 $-f(u,v)$，恰好两两抵消。于是得到<strong>净流量恒等式</strong>：</p>
+
+$$|f| = \sum_{v\in S}\Bigl(\sum_{(v,w)\in E} f(v,w) - \sum_{(u,v)\in E} f(u,v)\Bigr) = f(S,T) - f(T,S),$$
+
+<p id="b10">其中 $f(A,B) = \sum_{u\in A, v\in B, (u,v)\in E} f(u,v)$。由容量限制 $f(S,T)\le c(S,T)$ 与非负性 $f(T,S)\ge 0$，立刻得到<strong>弱对偶不等式</strong>：</p>
+
+$$|f| = f(S,T) - f(T,S) \le c(S,T).$$
+
+<p id="b11">这个不等式不仅给出上界 $\max_f |f| \le \min_{(S,T)} c(S,T)$，还暴露了<strong>等号成立的精确条件</strong>：$|f| = c(S,T)$ 当且仅当每一条从 $S$ 跨向 $T$ 的弧都满载（$f(e)=c(e)$），且每一条从 $T$ 跨回 $S$ 的弧都空载（$f(e)=0$）。</p>
+
+<p id="b12">然而，仅凭“沿着还有剩余容量的原图有向边反复找路增广”并不能保证达到最大流。设想四点菱形网络 $V=\{s,u,v,t\}$，有弧 $(s,u),(s,v),(u,v),(u,t),(v,t)$ 且容量全为 $1$。若第一步贪心沿对角线 $s\to u\to v\to t$ 推送 $1$ 单位流，则原图中剩余容量为正的弧只剩 $(s,v)$ 和 $(u,t)$，已经找不到任何 $s\to t$ 的正向路——可实际最大流显然是 $2$（分别走 $s\to u\to t$ 与 $s\to v\to t$）。要修补早期的“错误决定”，就必须允许算法<strong>反悔</strong>。</p>
+
+<h2 id="s2"><span class="num">二</span>残量网络与最大流最小割定理</h2>
+
+<div class="def">
+  <span class="tag">定义（残量网络与增广路）</span>
+  <p id="b13">给定流网络 $N=(V,E,s,t,c)$ 及其上的可行流 $f$，构造<strong>残量网络</strong>（residual network）$G_f=(V,E_f)$，边容量 $c_f$ 按如下规则由每条原弧 $e=(u,v)\in E$ 生成：</p>
+  <ul>
+    <li id="b14"><strong>正向残量弧</strong>：若 $c(u,v)-f(u,v)\gt 0$，则加入弧 $(u,v)$，残量容量 $c_f(u,v)=c(u,v)-f(u,v)$，表示还可追加的流量；</li>
+    <li id="b15"><strong>反向残量弧</strong>：若 $f(u,v)\gt 0$，则加入反向弧 $(v,u)$，残量容量 $c_f(v,u)=f(u,v)$，表示可退回（撤销）的已有流量。</li>
+  </ul>
+  <p id="b16">（若原图同时存在反向平行弧，可将正向与反向残量弧视为平行边或按弧对象独立存储。）残量网络 $G_f$ 中任意一条从 $s$ 到 $t$ 的简单有向路 $P$ 称为 $f$ 的一条<strong>增广路</strong>（augmenting path），其<strong>瓶颈容量</strong>为 $\Delta(P)=\min_{a\in P} c_f(a)\gt 0$。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「最大流最小割定理」之前</b><span class="dsub">反悔机制 → 增广终止 → 构造紧割</span></div>
+  <div class="derive-q"><b>问题</b>　在四点菱形网 $c(s,u)=c(s,v)=c(u,v)=c(u,t)=c(v,t)=1$ 中，贪心流 $f_1$ 沿 $s\to u\to v\to t$ 推了 $1$ 单位后被卡死。如何让系统自动“撤回”对角线上的流，并证明一旦再也推不动，就必然已经最优？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">引入反向边表达“退流”，解除局部卡死</div>
+    <p id="b17">对已有流量 $f_1(u,v)=1$ 的弧 $(u,v)$，在残量网络 $G_{f_1}$ 中放入反向弧 $(v,u)$（容量 $1$）。此时从 $s$ 出发出现新路径 $P: s\to v\to u\to t$。沿 $P$ 推送 $1$ 单位时，正向弧 $(s,v),(u,t)$ 的流增 $1$，反向弧 $(v,u)$ 对应的原弧 $(u,v)$ 的流减 $1$。顶点 $v$ 处“流入增 $1$ 且流出减 $1$”恰好抵消（或者说来自 $s$ 的 $1$ 单位流顶替了原先来自 $u$ 的 $1$ 单位流），$u$ 处同理，流量守恒严格保持，总流量跃升至 $2$。</p>
+    <div class="dcheck"><b>观察</b>　走反向弧 $(v,u)$ 并不是让水倒流，而是把原本经过 $(u,v)$ 的流改道，腾出 $u$ 的入流去走其他出口。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">当残量网络再无 $s$-$t$ 路时，观察 $s$ 的可达点集</div>
+    <p id="b18">若在 $G_f$ 中已经不存在任何从 $s$ 到 $t$ 的有向路，令 $S = \{v\in V : G_f\text{ 中存在 }s\to v\text{ 的有向路}\}$，令 $T = V\setminus S$。显然 $s\in S$ 且 $t\in T$，因此 $(S,T)$ 天然构成一个 $s$-$t$ 割。</p>
+    <div class="dcheck"><b>为什么</b>　因为 $S$ 是从 $s$ 出发的极大可达集，所以 $G_f$ 中绝不可能存在任何从 $S$ 指向 $T$ 的残量弧。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">把“无跨割残量弧”翻译回原流 $f$，撞上弱对偶等号</div>
+    <p id="b19">任取原图弧 $e=(u,v)\in E$：若 $u\in S, v\in T$，因为正向残量弧 $(u,v)\notin E_f$，必有 $c(u,v)-f(u,v)=0$，即 $f(e)=c(e)$；若 $u\in T, v\in S$，因为反向残量弧 $(v,u)\notin E_f$，必有 $f(u,v)=0$。代回净流量恒等式 $|f|=f(S,T)-f(T,S)$，立刻得到 $|f|=c(S,T)$！</p>
+    <div class="dcheck"><b>验证</b>　弱对偶早已说明对任意流 $f'$ 与割 $(S',T')$ 都有 $|f'|\le c(S',T')$。一旦找到一组 $(f,(S,T))$ 使得 $|f|=c(S,T)$，则 $f$ 必为最大流且 $(S,T)$ 必为最小割。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>“最大流”、“残量网无增广路”与“存在容量等于流值的割”三件事完全等价——这正是网络流理论的基石。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 1（最大流最小割定理 · Ford–Fulkerson 定理）</span>
+  <p id="b20">设 $f$ 是流网络 $N=(V,E,s,t,c)$ 上的一个可行流，则下列三个命题等价：</p>
+  <ol>
+    <li id="b21">$f$ 是 $N$ 的一个最大流；</li>
+    <li id="b22">残量网络 $G_f$ 中不存在从 $s$ 到 $t$ 的增广路；</li>
+    <li id="b23">存在 $s$-$t$ 割 $(S,T)$，使得 $|f| = c(S,T)$。</li>
+  </ol>
+  <p id="b24">由此立得强对偶等式 $\max_f |f| = \min_{(S,T)} c(S,T)$。此外，若所有弧容量 $c(e)$ 均为非负整数，则存在所有边流值 $f(e)$ 均为整数的最大流（<strong>整性定理</strong>）。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b25">采用循环论证 $(1)\Rightarrow(2)\Rightarrow(3)\Rightarrow(1)$。</p>
+  <p id="b26"><strong>$(1)\Rightarrow(2)$（反证法）</strong>：假设 $G_f$ 中存在 $s$-$t$ 增广路 $P$，其瓶颈容量为 $\Delta=\min_{a\in P} c_f(a)\gt 0$。定义新函数 $f'$：对 $P$ 上的每条正向残量弧 $(u,v)$，置 $f'(u,v)=f(u,v)+\Delta$；对 $P$ 上的每条反向残量弧 $(v,u)$，置 $f'(u,v)=f(u,v)-\Delta$；其余弧流值不变。由 $\Delta$ 的选取，正向弧满足 $f'(u,v)\le f(u,v)+c_f(u,v)=c(u,v)$，反向弧满足 $f'(u,v)\ge f(u,v)-c_f(v,u)=0$，故容量限制成立。对 $P$ 上每个中间顶点 $v$，进入 $v$ 与离开 $v$ 的两条弧无非是（正正、正反、反正、反反）四种组合，逐一核验可知 $v$ 的净流出变化量均为 $0$，故流量守恒成立。在源点 $s$ 处，$P$ 的首弧若是正向弧则出流增 $\Delta$，若是反向弧则入流减 $\Delta$，净流出均严格增加 $\Delta$，即 $|f'|=|f|+\Delta\gt |f|$，与 $f$ 为最大流矛盾。</p>
+  <p id="b27"><strong>$(2)\Rightarrow(3)$（构造性证明）</strong>：假设 $G_f$ 无 $s$-$t$ 路。令 $S=\{v\in V : G_f\text{ 中 }s\text{ 可达 }v\}$，$T=V\setminus S$。由于 $s\in S$ 且 $t\notin S$，$(S,T)$ 是一个 $s$-$t$ 割。对任意原弧 $(u,v)\in E$：</p>
+  <ul>
+    <li id="b28">若 $u\in S, v\in T$，则 $(u,v)\notin E_f$（否则 $v$ 可达），故 $f(u,v)=c(u,v)$；</li>
+    <li id="b29">若 $u\in T, v\in S$，则反向残量弧 $(v,u)\notin E_f$（否则 $u$ 可达），故 $f(u,v)=0$。</li>
+  </ul>
+  <p id="b30">代入净流量恒等式得 $|f| = f(S,T) - f(T,S) = c(S,T) - 0 = c(S,T)$。</p>
+  <p id="b31"><strong>$(3)\Rightarrow(1)$（弱对偶夹逼）</strong>：若 $|f|=c(S,T)$，则对任意可行流 $f'$，由弱对偶有 $|f'|\le c(S,T)=|f|$，故 $f$ 是最大流，同时 $(S,T)$ 是最小割。</p>
+  <p id="b32"><strong>整性定理</strong>：当所有 $c(e)\in\mathbb{Z}_{\ge 0}$ 时，从零流 $f_0\equiv 0$ 出发，每次增广的瓶颈 $\Delta=\min_{a\in P} c_f(a)$ 均为正整数，因而流值严格递增至少 $1$ 且始终保持整数。由于 $|f|\le \sum_{(s,v)\in E} c(s,v)\lt \infty$，增广必在有限步内终止，终止时 $G_f$ 无增广路，由 $(2)\Rightarrow(1)$ 所得整数流即为最大流。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 5 点流网络上走一遍残量退流与最小割读出</b><span class="cover">覆盖：定理 1（最大流最小割）</span></div>
+  <div class="apply-q"><b>问题</b>　设网络 $V=\{s,u,v,w,t\}$，六条有向弧及容量为 $(s,u):4$、$(s,v):4$、$(u,v):3$、$(u,w):3$、$(v,t):3$、$(w,t):4$。已知当前流 $f_1$ 为沿 $s\to u\to v\to t$ 推 $3$、沿 $s\to u\to w\to t$ 推 $1$（总流量 $4$）。用定理 1 求出最大流与最小割。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>构造当前残量网络 $G_{f_1}$，定位反向残量弧</div>
+    <p id="b33">在 $f_1$ 下，各弧流量为 $f_1(s,u)=4$、$f_1(s,v)=0$、$f_1(u,v)=3$、$f_1(u,w)=1$、$f_1(v,t)=3$、$f_1(w,t)=1$。可见正向残量弧中 $(s,u)$、$(u,v)$、$(v,t)$ 均已满载，原图正向边已无 $s$-$t$ 路。但在 $G_{f_1}$ 中存在反向残量弧 $(v,u)$（残量 $3$），且正向弧 $(s,v)$ 残量 $4$、$(u,w)$ 残量 $2$、$(w,t)$ 残量 $3$。</p>
+    <div class="as-why"><b>为什么</b>　定理 1 的判据检验的是残量网络 $G_f$ 而非原图剩余边，只有补全反向弧才能判断是否真无增广路。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>沿含反向边的增广路退流增广</div>
+    <p id="b34">在 $G_{f_1}$ 中取增广路 $P: s\to v\to u\to w\to t$，其瓶颈容量 $\Delta = \min(4, 3, 2, 3) = 2$。更新后得到新流 $f_2$：$f_2(s,v)=2$、$f_2(u,v)=3-2=1$、$f_2(u,w)=1+2=3$、$f_2(w,t)=1+2=3$，其余不变，总流量升至 $|f_2|=4+2=6$。</p>
+    <div class="as-why"><b>为什么</b>　走反向弧 $(v,u)$ 将 $u\to v$ 的 $2$ 单位流改由 $s\to v$ 承担，释放出 $u$ 的 $2$ 单位入流改走 $u\to w\to t$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>求 $G_{f_2}$ 的 $s$-可达集并验证最大流 = 最小割</div>
+    <p id="b35">在 $G_{f_2}$ 中从 $s$ 做搜索：$(s,u)$ 已满，但 $(s,v)$ 尚有残量 $2$，故 $v$ 可达；由 $v$ 经反向弧 $(v,u)$（残量 $f_2(u,v)=1$）可达 $u$；而从 $u$ 到 $w$ 的弧 $(u,w)$（$3/3$）与从 $v$ 到 $t$ 的弧 $(v,t)$（$3/3$）均已满载。因此可达集 $S=\{s,u,v\}$，$T=\{w,t\}$。计算割容量：$c(S,T) = c(u,w) + c(v,t) = 3 + 3 = 6 = |f_2|$。由定理 1，最大流为 $6$，$(S,T)=(\{s,u,v\},\{w,t\})$ 为最小割。</p>
+    <div class="as-why"><b>为什么</b>　不仅验证了 $G_{f_2}$ 无增广路，更直接用非平凡割 $(S,T)$ 的容量 $6$ 与流值 $6$ 交叉封口。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　证明某个流最大时，不要枚举所有可能流方案，只需构造一个容量等于当前流值的 $s$-$t$ 割作为“证书”；反之，读出最小割只需在最终残量网中从 $s$ 跑一次可达性搜索。
+    <div class="tags"><span>残量退流</span><span>强对偶证书</span><span>非平凡最小割</span></div>
+  </div>
+</div>
+
+<div class="warn">
+  <span class="tag">易错</span>
+  <p id="b36">计算割容量 $c(S,T)$ 时，<strong>只累加从 $S$ 指向 $T$ 的正向弧容量</strong>，绝不累加也不减去从 $T$ 指回 $S$ 的弧容量。反向跨割弧影响的是流量 $f(T,S)$（在最优割上必满足 $f(T,S)=0$），不影响割的定义容量 $c(S,T)$。</p>
+</div>
+
+<h2 id="s3"><span class="num">三</span>分层网络与 Dinic 层次严格递增定理</h2>
+
+<p id="b37">定理 1 的证明虽然对整数容量保证了有限步终止，却没有承诺增广次数与容量大小无关。如果在四点菱形网络中把外侧四条边容量设为 $M=10^9$、中间对角边 $(u,v)$ 容量设为 $1$，交替沿 $s\to u\to v\to t$ 与 $s\to v\to u\to t$ 增广，每步只增 $1$，需要整整 $2\times 10^9$ 次！更有甚者，当边容量允许无理数时，任选增广路甚至可能无限循环且收敛到严格小于最大流的值。</p>
+
+<p id="b38">根源在于：任意挑选增广路允许流量在残量网里绕远路来回折返。如果每轮都强迫只沿<strong>边数最少的最短路</strong>增广，格局就会彻底改观。</p>
+
+<div class="def">
+  <span class="tag">定义（分层网络与阻塞流）</span>
+  <p id="b39">设 $f$ 为流网络 $N$ 的可行流，记 $\operatorname{dist}_f(v)$ 为残量网络 $G_f$ 中从 $s$ 到 $v$ 的最少边数距离（不可达时为 $+\infty$）。称只保留满足 $\operatorname{dist}_f(v)=\operatorname{dist}_f(u)+1$ 的残量弧 $(u,v)\in E_f$ 所构成的子图 $L_f=(V, E_{L_f})$ 为 $G_f$ 的<strong>分层网络</strong>（level graph）。显然 $L_f$ 是有向无环图（DAG），且 $L_f$ 中的每条 $s$-$t$ 路恰好对应 $G_f$ 中的一条最短 $s$-$t$ 增广路。</p>
+  <p id="b40">若 $L_f$ 上的可行流 $g$ 满足：$L_f$ 中<strong>每一条</strong>从 $s$ 到 $t$ 的有向路上都至少有一条弧被 $g$ 饱和（即 $g(e)=c_f(e)$），则称 $g$ 为 $L_f$ 的一个<strong>阻塞流</strong>（blocking flow）。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Dinic 层次严格递增定理」之前</b><span class="dsub">最短路增广 → 新反向边方向 → 距离必抬升</span></div>
+  <div class="derive-q"><b>问题</b>　在分层网络 $L_f$ 中一次性推完一个阻塞流 $g$ 后，令 $f'=f+g$。由于新残量网 $G_{f'}$ 里凭空多出了一批反向残量弧，从 $s$ 到 $t$ 的最短距离 $\operatorname{dist}_{f'}(t)$ 有可能变短或原地踏步吗？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">追踪新残量网络 $G_{f'}$ 相比 $G_f$ 多出了什么边</div>
+    <p id="b41">$g$ 只在 $L_f$ 的弧上推送正流量。因此，每一条在 $G_{f'}$ 中新诞生的残量弧 $(x,y)\in E_{f'}\setminus E_f$，必然是某条 $L_f$ 弧 $(y,x)$ 的反向边！既然 $(y,x)\in E_{L_f}$，就有 $\operatorname{dist}_f(x) = \operatorname{dist}_f(y)+1$，也就是 $\operatorname{dist}_f(y) = \operatorname{dist}_f(x) - 1$。</p>
+    <div class="dcheck"><b>观察</b>　所有新增加的残量弧全都是“从高层退回低层”的逆层边！它们永远不能帮人跨层提速。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">沿 $G_{f'}$ 中任意最短路做层号求和，证明距离绝不缩短</div>
+    <p id="b42">对 $G_{f'}$ 中任意一条弧 $(x,y)$，无论它原本就在 $E_f$ 中（由三角不等式有 $\operatorname{dist}_f(y)\le \operatorname{dist}_f(x)+1$），还是新增的反向弧（满足 $\operatorname{dist}_f(y)=\operatorname{dist}_f(x)-1 \lt \operatorname{dist}_f(x)+1$），一律满足层号增幅不超过 $1$：$\operatorname{dist}_f(y) - \operatorname{dist}_f(x) \le 1$。沿 $G_{f'}$ 中从 $s$ 到 $v$ 的最短路累加，立刻得 $\operatorname{dist}_f(v) \le \operatorname{dist}_{f'}(v)$。</p>
+    <div class="dcheck"><b>为什么</b>　每走一步，旧层号至多加 $1$，因此走 $\operatorname{dist}_{f'}(v)$ 步不可能跨越超过 $\operatorname{dist}_{f'}(v)$ 层。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">排除 $\operatorname{dist}_{f'}(t) = \operatorname{dist}_f(t)$ 的可能</div>
+    <p id="b43">假设在 $G_{f'}$ 中仍存在长度恰好为 $\operatorname{dist}_f(t)$ 的 $s$-$t$ 路 $P$。要让总层号恰好爬升 $\operatorname{dist}_f(t)$，路上<strong>每一条弧</strong>都必须把旧层号严格加 $1$，不能有平层边，更不能有新生的逆层反向弧！于是 $P$ 的所有弧都原本就属于 $L_f$ 且推完 $g$ 后仍未饱和——但这恰好与“$g$ 是 $L_f$ 的阻塞流”矛盾！</p>
+    <div class="dcheck"><b>验证</b>　只需 $g$ 是阻塞流（极小饱和），根本不必求 $L_f$ 的最大流，距离就已经被强制严格抬高至少 $1$。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>每推送一次分层阻塞流，源汇最短距离严格增加至少 $1$，因此总阶段数绝不超过 $|V|-1$，彻底摆脱对容量数值大小的依赖。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（Dinic 分层距离严格递增定理）</span>
+  <p id="b44">设 $f$ 是流网络 $N=(V,E,s,t,c)$ 的可行流，$L_f$ 为其分层网络，$g$ 为 $L_f$ 上的任意阻塞流，令 $f'=f+g$。则：</p>
+  <ol>
+    <li id="b45">对所有顶点 $v\in V$，均有 $\operatorname{dist}_{f'}(v) \ge \operatorname{dist}_f(v)$；</li>
+    <li id="b46">若 $t$ 在 $G_{f'}$ 中仍从 $s$ 可达，则 $\operatorname{dist}_{f'}(t) \ge \operatorname{dist}_f(t) + 1$。</li>
+  </ol>
+  <p id="b47">从而 Dinic 过程至多经历 $|V|-1$ 轮分层即可终止并得到最大流。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b48">先证第一条。若 $\operatorname{dist}_{f'}(v)=\infty$，不等式平凡成立。否则取 $G_{f'}$ 中一条从 $s$ 到 $v$ 的最短路 $P=(v_0,v_1,\dots,v_k)$，其中 $v_0=s$，$v_k=v$，$k=\operatorname{dist}_{f'}(v)$。对每条弧 $(v_{i-1},v_i)\in E_{f'}$，分两种情况：</p>
+  <ul>
+    <li id="b49">若 $(v_{i-1},v_i)\in E_f$，由 $G_f$ 中最短路三角不等式知 $\operatorname{dist}_f(v_i) \le \operatorname{dist}_f(v_{i-1}) + 1$；</li>
+    <li id="b50">若 $(v_{i-1},v_i)\in E_{f'}\setminus E_f$，则该弧必因阻塞流 $g$ 在反向弧 $(v_i,v_{i-1})\in E_{L_f}$ 上推送了正流量而生成。由分层图定义得 $\operatorname{dist}_f(v_{i-1}) = \operatorname{dist}_f(v_i) + 1$，故 $\operatorname{dist}_f(v_i) = \operatorname{dist}_f(v_{i-1}) - 1$，严格小于 $\operatorname{dist}_f(v_{i-1}) + 1$。</li>
+  </ul>
+  <p id="b51">两种情形均有 $\operatorname{dist}_f(v_i) - \operatorname{dist}_f(v_{i-1}) \le 1$。将 $i=1,\dots,k$ 累加并利用 $\operatorname{dist}_f(s)=0$，得</p>
+  $$\operatorname{dist}_f(v) = \sum_{i=1}^k \bigl(\operatorname{dist}_f(v_i) - \operatorname{dist}_f(v_{i-1})\bigr) \le k = \operatorname{dist}_{f'}(v).$$
+  <p id="b52">再证第二条（反证法）。假设 $\operatorname{dist}_{f'}(t) = \operatorname{dist}_f(t) = d \lt \infty$，取 $G_{f'}$ 中长度为 $d$ 的 $s$-$t$ 路 $P=(v_0,v_1,\dots,v_d)$。将上述求和应用于 $v=t$，两侧皆等于 $d$，故每一项的不等号都必须取等：</p>
+  $$\operatorname{dist}_f(v_i) - \operatorname{dist}_f(v_{i-1}) = 1 \quad (\forall\, 1\le i\le d).$$
+  <p id="b53">由上面分类讨论的严格不等式知，任何新增反向弧都不满足等号，因此每条弧 $(v_{i-1},v_i)$ 原本就在 $E_f$ 中且满足层号恰增 $1$，即 $(v_{i-1},v_i)\in E_{L_f}$。同时它们又出现在 $E_{f'}$ 中，意味着推送 $g$ 后它们在 $L_f$ 中仍未被饱和。于是 $P$ 是 $L_f$ 中一条全未饱和的 $s$-$t$ 路，与 $g$ 为阻塞流矛盾。故 $\operatorname{dist}_{f'}(t) \ge \operatorname{dist}_f(t)+1$。</p>
+  <p id="b54">由于简单路长度不超过 $|V|-1$，每次分层至少使 $\operatorname{dist}_f(t)$ 增加 $1$，至多 $|V|-1$ 轮后 $t$ 必然不再可达，此时由定理 1 已获最大流。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 6 点单位容量网络上追踪阻塞流与层次跃迁</b><span class="cover">覆盖：定理 2（分层距离严格递增）</span></div>
+  <div class="apply-q"><b>问题</b>　设 $V=\{s,u_1,u_2,v_1,v_2,t\}$，七条单位容量有向弧为 $(s,u_1)$、$(s,u_2)$、$(u_1,v_1)$、$(u_1,v_2)$、$(u_2,v_1)$、$(v_1,t)$、$(v_2,t)$。追踪 Dinic 两轮分层过程，观察“阻塞流不等于分层图最大流”以及最短距离如何从 $3$ 跃升至 $5$。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第 1 轮分层：构造 $L_0$ 并推送一个非最大的阻塞流</div>
+    <p id="b55">初始零流 $f_0\equiv 0$ 时，BFS 得层号 $\operatorname{dist}_0(s)=0$，$\operatorname{dist}_0(u_1)=\operatorname{dist}_0(u_2)=1$，$\operatorname{dist}_0(v_1)=\operatorname{dist}_0(v_2)=2$，$\operatorname{dist}_0(t)=3$，七条弧全部位于 $L_0$。若沿路 $s\to u_1\to v_1\to t$ 推送 $1$ 单位流得 $g_1$，则 $(s,u_1)$、$(u_1,v_1)$、$(v_1,t)$ 均饱和。剩余 $L_0$ 弧只有 $(s,u_2)$、$(u_2,v_1)$、$(u_1,v_2)$、$(v_2,t)$：从 $s$ 只能走到 $u_2\to v_1$ 而停死，再无 $s$-$t$ 路。故 $|g_1|=1$ 已是 $L_0$ 的阻塞流（尽管 $L_0$ 本身的最大流为 $2$）。</p>
+    <div class="as-why"><b>为什么</b>　阻塞流只要求“每条 $s$-$t$ 路至少有一边饱和”，允许用单次 DFS 贪心饱和，而无需在分层图内部回溯退流。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第 2 轮分层：借助逆层反向弧 $(v_1,u_1)$ 构造 $L_{f_1}$</div>
+    <p id="b56">在残量网络 $G_{f_1}$ 中，原弧留下正向弧 $(s,u_2)$、$(u_2,v_1)$、$(u_1,v_2)$、$(v_2,t)$，并新增反向弧 $(u_1,s)$、$(v_1,u_1)$、$(t,v_1)$。从 $s$ 重新 BFS 得唯一前进序列：$s(0)\to u_2(1)\to v_1(2)\to u_1(3)\to v_2(4)\to t(5)$。源汇距离从 $\operatorname{dist}_0(t)=3$ 严格跃升至 $\operatorname{dist}_{f_1}(t)=5$。</p>
+    <div class="as-why"><b>为什么</b>　弧 $(v_1,u_1)$ 在旧层号中从 $2$ 退回 $1$，这正是定理 2 证明中“新反向弧不能维持原最短距离”的直观再现。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>推送第 2 轮阻塞流并终止验证</div>
+    <p id="b57">沿 $L_{f_1}$ 的唯一路径 $s\to u_2\to v_1\to u_1\to v_2\to t$ 推送 $1$ 单位流，撤销 $(u_1,v_1)$ 上的流量并改为两条不相交路径 $s\to u_1\to v_2\to t$ 与 $s\to u_2\to v_1\to t$，总流量达 $2$。此时 $s$ 的两条出边全饱和，第 3 轮 BFS 中 $t$ 不可达，算法结束；割 $(\{s\}, V\setminus\{s\})$ 容量为 $2$，验证最优。</p>
+    <div class="as-why"><b>为什么</b>　两轮即完成最大流，符合定理 2 的轮数上界 $|V|-1=5$。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　理解 Dinic 复杂度 $O(|V|^2|E|)$ 的关键拆解为两层：外层分层次数 $\le |V|-1$（定理 2），内层在无环图 $L_f$ 上借当前弧剪枝求一次阻塞流耗时 $O(|V||E|)$。
+    <div class="tags"><span>阻塞流 ≠ 分层最大流</span><span>逆层反向弧</span><span>$O(V^2E)$ 证明骨架</span></div>
+  </div>
+</div>
+
+<div class="insight">
+  <span class="tag">读法</span>
+  <p id="b58">如果只每次找一条最短路增广（而不是推满整轮阻塞流），就是 <strong>Edmonds–Karp 定理</strong>：由定理 2 证明的第一步同样可知各点距离单调不降，且每条弧成为瓶颈边后，要再次成为瓶颈边其起点距离至少增加 $2$，从而总增广次数至多 $O(|V||E|)$，整体复杂度 $O(|V||E|^2)$。Dinic 的精妙在于把同一距离下的全部增广打包成一次阻塞流。</p>
+</div>
+
+<h2 id="s4"><span class="num">四</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 225" role="img" aria-label="残量网络与最小割示意图">
+    <rect x="20" y="22" width="320" height="178" rx="14" class="fill-b"/>
+    <rect x="364" y="22" width="216" height="178" rx="14" class="fill-a"/>
+    <line x1="352" y1="14" x2="352" y2="210" class="ge-r" stroke-dasharray="6 5"/>
+    <text x="115" y="42" text-anchor="middle" class="glab">S = {s, u, v}（G_f 可达）</text>
+    <text x="474" y="42" text-anchor="middle" class="glab">T = {w, t}</text>
+    <text x="352" y="220" text-anchor="middle" class="vl-r">最小割 c(S,T) = 3 + 3 = 6</text>
+    <!-- 边 -->
+    <line x1="86" y1="115" x2="220" y2="75" class="ge-b"/>
+    <polygon points="224,74 214,72 217,80" class="arr-b"/>
+    <line x1="86" y1="115" x2="220" y2="155" class="ge-g"/>
+    <polygon points="224,156 217,150 214,158" class="arr-g"/>
+    <line x1="242" y1="86" x2="242" y2="142" class="ge"/>
+    <polygon points="242,146 238,138 246,138" class="arr-ink"/>
+    <path d="M 228 148 Q 204 115 228 84" class="ge-p" stroke-dasharray="4 3"/>
+    <polygon points="230,81 222,85 229,90" class="arr-p"/>
+    <line x1="258" y1="70" x2="394" y2="70" class="ge-r"/>
+    <polygon points="398,70 390,66 390,74" class="arr-r"/>
+    <line x1="258" y1="160" x2="516" y2="122" class="ge-r"/>
+    <polygon points="520,121 511,118 513,126" class="arr-r"/>
+    <line x1="430" y1="76" x2="518" y2="108" class="ge-g"/>
+    <polygon points="522,109 515,103 513,111" class="arr-g"/>
+    <!-- 顶点 -->
+    <circle cx="70" cy="115" r="16" class="gv-b"/>
+    <circle cx="242" cy="70" r="16" class="gv-b"/>
+    <circle cx="242" cy="160" r="16" class="gv-b"/>
+    <circle cx="414" cy="70" r="16" class="gv-a"/>
+    <circle cx="536" cy="115" r="16" class="gv-a"/>
+    <text x="70" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="242" y="70" text-anchor="middle" dominant-baseline="central" class="vl-b">u</text>
+    <text x="242" y="160" text-anchor="middle" dominant-baseline="central" class="vl-b">v</text>
+    <text x="414" y="70" text-anchor="middle" dominant-baseline="central" class="vl">w</text>
+    <text x="536" y="115" text-anchor="middle" dominant-baseline="central" class="vl">t</text>
+    <!-- 标注 f/c -->
+    <text x="148" y="84" text-anchor="middle" class="wgt halo">4/4</text>
+    <text x="148" y="154" text-anchor="middle" class="wgt halo">2/4</text>
+    <text x="262" y="118" text-anchor="middle" class="wgt halo">1/3</text>
+    <text x="192" y="118" text-anchor="middle" class="wgt halo">退流边</text>
+    <text x="320" y="60" text-anchor="middle" class="wgt halo">3/3</text>
+    <text x="400" y="152" text-anchor="middle" class="wgt halo">3/3</text>
+    <text x="480" y="84" text-anchor="middle" class="wgt halo">3/4</text>
+  </svg>
+  <figcaption id="b59">图 1（对应例题应用 1 的最终流 $f_2$）：绿色边仍有正向残量，紫色虚弧 $(v,u)$ 为残量 $1$ 的反向边，使 $s\to v\to u$ 全部纳入 $S$；跨割红边 $(u,w)$ 与 $(v,t)$ 全部满载（$3/3$），割容量 $3+3=6$ 恰好等于总流量。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 225" role="img" aria-label="Dinic 分层图距离跃迁示意">
+    <!-- 左：第 1 轮 L0 (dist=3) -->
+    <text x="150" y="20" text-anchor="middle" class="ftext-b">第 1 轮分层 L₀（dist = 3）</text>
+    <line x1="56" y1="115" x2="112" y2="75" class="ge-r"/>
+    <polygon points="116,72 107,74 111,81" class="arr-r"/>
+    <line x1="56" y1="115" x2="112" y2="155" class="ge"/>
+    <polygon points="116,158 111,149 107,156" class="arr-ink"/>
+    <line x1="142" y1="68" x2="196" y2="68" class="ge-r"/>
+    <polygon points="200,68 192,64 192,72" class="arr-r"/>
+    <line x1="140" y1="78" x2="198" y2="148" class="ge-d"/>
+    <polygon points="201,152 199,143 193,148" class="arr-ink"/>
+    <line x1="140" y1="152" x2="198" y2="82" class="ge"/>
+    <polygon points="201,78 193,82 199,87" class="arr-ink"/>
+    <line x1="226" y1="76" x2="270" y2="106" class="ge-r"/>
+    <polygon points="274,109 270,101 265,107" class="arr-r"/>
+    <line x1="226" y1="154" x2="270" y2="124" class="ge-d"/>
+    <polygon points="274,121 265,123 270,129" class="arr-ink"/>
+    <circle cx="42" cy="115" r="14" class="gv-b"/>
+    <circle cx="128" cy="68" r="14" class="gv"/>
+    <circle cx="128" cy="162" r="14" class="gv"/>
+    <circle cx="214" cy="68" r="14" class="gv"/>
+    <circle cx="214" cy="162" r="14" class="gv"/>
+    <circle cx="284" cy="115" r="14" class="gv-a"/>
+    <text x="42" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="128" y="68" text-anchor="middle" dominant-baseline="central" class="vl">u₁</text>
+    <text x="128" y="162" text-anchor="middle" dominant-baseline="central" class="vl">u₂</text>
+    <text x="214" y="68" text-anchor="middle" dominant-baseline="central" class="vl">v₁</text>
+    <text x="214" y="162" text-anchor="middle" dominant-baseline="central" class="vl">v₂</text>
+    <text x="284" y="115" text-anchor="middle" dominant-baseline="central" class="vl">t</text>
+    <text x="42" y="198" text-anchor="middle" class="gdim">d=0</text>
+    <text x="128" y="198" text-anchor="middle" class="gdim">d=1</text>
+    <text x="214" y="198" text-anchor="middle" class="gdim">d=2</text>
+    <text x="284" y="198" text-anchor="middle" class="gdim">d=3</text>
+    <!-- 分隔线 -->
+    <line x1="316" y1="16" x2="316" y2="210" class="ar-d"/>
+    <!-- 右：第 2 轮 Lf1 (dist=5) -->
+    <text x="458" y="20" text-anchor="middle" class="ftext-b">第 2 轮分层 L_f₁（dist = 5）</text>
+    <line x1="358" y1="115" x2="386" y2="115" class="ge-g"/>
+    <polygon points="390,115 382,111 382,119" class="arr-g"/>
+    <line x1="416" y1="115" x2="444" y2="115" class="ge-g"/>
+    <polygon points="448,115 440,111 440,119" class="arr-g"/>
+    <line x1="474" y1="115" x2="502" y2="115" class="ge-p"/>
+    <polygon points="506,115 498,111 498,119" class="arr-p"/>
+    <line x1="518" y1="129" x2="518" y2="156" class="ge-g"/>
+    <polygon points="518,160 514,152 522,152" class="arr-g"/>
+    <line x1="532" y1="174" x2="560" y2="174" class="ge-g"/>
+    <polygon points="564,174 556,170 556,178" class="arr-g"/>
+    <circle cx="344" cy="115" r="14" class="gv-b"/>
+    <circle cx="402" cy="115" r="14" class="gv-g"/>
+    <circle cx="460" cy="115" r="14" class="gv-g"/>
+    <circle cx="518" cy="115" r="14" class="gv-p"/>
+    <circle cx="518" cy="174" r="14" class="gv-g"/>
+    <circle cx="576" cy="174" r="14" class="gv-a"/>
+    <text x="344" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="402" y="115" text-anchor="middle" dominant-baseline="central" class="vl-g">u₂</text>
+    <text x="460" y="115" text-anchor="middle" dominant-baseline="central" class="vl-g">v₁</text>
+    <text x="518" y="115" text-anchor="middle" dominant-baseline="central" class="vl-p">u₁</text>
+    <text x="518" y="174" text-anchor="middle" dominant-baseline="central" class="vl-g">v₂</text>
+    <text x="576" y="174" text-anchor="middle" dominant-baseline="central" class="vl">t</text>
+    <text x="488" y="95" text-anchor="middle" class="wgt halo">反向弧</text>
+    <text x="344" y="144" text-anchor="middle" class="gdim">0</text>
+    <text x="402" y="144" text-anchor="middle" class="gdim">1</text>
+    <text x="460" y="144" text-anchor="middle" class="gdim">2</text>
+    <text x="518" y="88" text-anchor="middle" class="gdim">3</text>
+    <text x="518" y="200" text-anchor="middle" class="gdim">4</text>
+    <text x="576" y="200" text-anchor="middle" class="gdim">5</text>
+  </svg>
+  <figcaption id="b60">图 2（对应例题应用 2）：左图红色路径构成阻塞流后，剩余边无法连通 $s$ 与 $t$；右图借助第 1 轮产生的紫色反向弧 $(v_1,u_1)$ 重新分层，源汇最短距离从 $3$ 严格跃升至 $5$。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>Menger 边连通定理：最大流最小割的组合化身</span></div>
+  <p id="b61">证明：在任意有向图 $D=(V,A)$ 中，设 $s,t\in V$（$s\ne t$），则从 $s$ 到 $t$ 的最多<strong>边不相交有向路</strong>条数，等于断开所有 $s$-$t$ 有向路至少需要删除的弧数（最小 $s$-$t$ 边割大小）。</p>
+  <p class="sol" id="b62"><b>解</b>　给 $D$ 的每条弧赋予单位容量 $c(e)=1$，构成流网络 $N$。一方面，任意 $k$ 条边不相交的 $s$-$t$ 路在各自弧上赋值 $1$ 即给出一个流值为 $k$ 的可行流；另一方面，若 $f$ 是整值最大流（存在性由整性定理保证），因为每条弧容量为 $1$，故 $f(e)\in\{0,1\}$。只需反复从 $s$ 出发沿 $f(e)=1$ 的弧行走：除 $s,t$ 外各点入度等于出度，故必可到达 $t$ 剥离出一条简单 $s$-$t$ 路，并将其上的边流量清零，总流值恰减 $1$。如此可剥离出恰好 $|f|$ 条边不相交的 $s$-$t$ 路。再注意到 $N$ 中 $s$-$t$ 割 $(S,T)$ 的容量 $c(S,T)$ 恰好是从 $S$ 指向 $T$ 的弧数，而任意最小 $s$-$t$ 边割 $F\subseteq A$ 对应的可达集 $(S_F, V\setminus S_F)$ 满足 $c(S_F, V\setminus S_F)\le |F|$。由定理 1 得</p>
+  $$\text{最多边不相交 }s\text{-}t\text{ 路条数} = \max_f |f| = \min_{(S,T)} c(S,T) = \text{最小 }s\text{-}t\text{ 边割大小}.$$
+  <p class="sol" id="b63">对无向图，只需把每条无向边 $\{u,v\}$ 拆成两条容量为 $1$ 的对称有向弧 $(u,v),(v,u)$（同一边上双向各流 $1$ 可直接抵消为 $0$），结论同样成立。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>任意增广路的病态反例与无理容量警钟</span></div>
+  <p id="b64">构造一个仅含 $4$ 个顶点的整数容量流网络，使得若按最坏顺序选取增广路，增广次数高达 $2M$（$M$ 可任意大）；再说明为什么在无理容量下，非最短路增广甚至未必收敛到最大流。</p>
+  <p class="sol" id="b65"><b>解</b>　取 $V=\{s,u,v,t\}$，弧容量为 $c(s,u)=c(s,v)=c(u,t)=c(v,t)=M$，$c(u,v)=1$。最大流显然为 $2M$。若第奇数次选增广路 $s\to u\to v\to t$（增广 $1$，饱和 $(u,v)$），第偶数次选含反向边的增广路 $s\to v\to u\to t$（增广 $1$，退回 $(u,v)$ 上的流），则总流量每次只增 $1$，整整需要 $2M$ 次增广！</p>
+  <p class="sol" id="b66">而一旦采用 Dinic 分层（或最短路增广），第 1 轮分层 $L_0$ 的最短距离为 $2$，只含 $(s,u),(u,t),(s,v),(v,t)$ 四条弧，中间边 $(u,v)$ 根本不在分层图中！仅需 $1$ 轮分层即可直接推出最大流 $2M$。至于无理容量，Ford 与 Fulkerson 曾构造含黄金分割比 $r=(\sqrt{5}-1)/2$（满足 $r^2=1-r$）的 $10$ 点网络，若不限制路径长度，反复按特定顺序增广的流值序列收敛于 $1+2\sum_{k=0}^\infty r^k = 3+\sqrt{5}$，严格小于实际最大流 $4M$——而定理 2 的证明不依赖容量是否为有理数，故分层网络对任意实数容量仍在至多 $|V|-1$ 轮内终止。</p>
+</div>
+
+<div class="think">
+  <div class="tq">例 1 用流网络证明了 Menger 的“边不相交路径”定理。如果题目改成<strong>内部顶点不相交</strong>的 $s$-$t$ 路（假设 $(s,t)\notin A$），应如何改造网络来套用定理 1？</div>
+  <div class="ta"><b>引导</b>　把每个中间顶点 $v\in V\setminus\{s,t\}$ 拆成入点 $v_{\text{in}}$ 与出点 $v_{\text{out}}$，连容量为 $1$ 的有向弧 $(v_{\text{in}}, v_{\text{out}})$；原图的每条弧 $(u,v)$ 改连 $(u_{\text{out}}, v_{\text{in}})$ 并赋容量 $+\infty$（其中 $s_{\text{out}}=s, t_{\text{in}}=t$）。此时有限容量最小割只可能切断拆点弧，恰好对应最小 $s$-$t$ 点割，从而推出点形式 Menger 定理。</div>
+</div>
+
+<div class="think">
+  <div class="tq">最小割未必唯一。设 $f^*$ 是任意一个最大流，在最终残量网络 $G_{f^*}$ 中，$s$ 可达的点集 $S_{\min}$ 与能到达 $t$ 的点集 $T_{\min}$ 分别构成什么样的最小割？如何判断某条边是否属于“所有最小割的交集”？</div>
+  <div class="ta"><b>引导</b>　因为任何最小割 $(S,T)$ 在 $G_{f^*}$ 中都不允许有从 $S$ 到 $T$ 的残量弧，故任何最小割的 $S$ 侧必然包含 $S_{\min}$，且与 $T_{\min}$ 不交（即 $S_{\min}\subseteq S \subseteq V\setminus T_{\min}$）。换言之，$(S_{\min}, V\setminus S_{\min})$ 是 $S$ 侧包含关系极小的最小割，$(V\setminus T_{\min}, T_{\min})$ 是 $S$ 侧极大的最小割。满载弧 $(u,v)$ 必属于全部最小割当且仅当 $u\in S_{\min}$ 且 $v\in T_{\min}$。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · Dinic 分层与阻塞流骨架）</summary>
+  <p id="b67">以下精简代码直接对应定理 2 的两层结构：<code>bfs()</code> 构造分层图 $L_f$，<code>dfs()</code> 借助当前弧指针在 $L_f$ 上推送阻塞流；完整工程优化详见算法分区《算竞教程》。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Dinic 核心骨架 · 对应定理 1 与定理 2</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">struct</span> <span class="ty">Edge</span> { <span class="ty">int</span> to, rev; <span class="ty">long long</span> cap; };
+<span class="ty">vector</span>&lt;<span class="ty">vector</span>&lt;<span class="ty">Edge</span>&gt;&gt; g; <span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; lv, cur;
+
+<span class="ty">bool</span> <span class="fn">bfs</span>(<span class="ty">int</span> s, <span class="ty">int</span> t) {                  <span class="cm">// 构造分层图 L_f</span>
+    fill(lv.begin(), lv.end(), -<span class="nu">1</span>);
+    <span class="ty">queue</span>&lt;<span class="ty">int</span>&gt; q; lv[s] = <span class="nu">0</span>; q.push(s);
+    <span class="kw">while</span> (!q.empty()) {
+        <span class="ty">int</span> u = q.front(); q.pop();
+        <span class="kw">for</span> (<span class="kw">auto</span>&amp; e : g[u])
+            <span class="kw">if</span> (e.cap &gt; <span class="nu">0</span> &amp;&amp; lv[e.to] == -<span class="nu">1</span>) { lv[e.to] = lv[u] + <span class="nu">1</span>; q.push(e.to); }
+    }
+    <span class="kw">return</span> lv[t] != -<span class="nu">1</span>;                   <span class="cm">// 返回 false ⇔ G_f 无增广路</span>
+}
+<span class="ty">long long</span> <span class="fn">dfs</span>(<span class="ty">int</span> u, <span class="ty">int</span> t, <span class="ty">long long</span> f) { <span class="cm">// 在 L_f 上推送阻塞流</span>
+    <span class="kw">if</span> (u == t || f == <span class="nu">0</span>) <span class="kw">return</span> f;
+    <span class="ty">long long</span> pushed = <span class="nu">0</span>;
+    <span class="kw">for</span> (<span class="ty">int</span>&amp; i = cur[u]; i &lt; (<span class="ty">int</span>)g[u].size(); ++i) {
+        <span class="kw">auto</span>&amp; e = g[u][i];
+        <span class="kw">if</span> (e.cap &gt; <span class="nu">0</span> &amp;&amp; lv[e.to] == lv[u] + <span class="nu">1</span>) {
+            <span class="ty">long long</span> d = <span class="fn">dfs</span>(e.to, t, min(f - pushed, e.cap));
+            e.cap -= d; g[e.to][e.rev].cap += d; pushed += d;
+            <span class="kw">if</span> (pushed == f) <span class="kw">break</span>;       <span class="cm">// 当前顶点入流已耗尽，保留当前弧</span>
+        }
+    }
+    <span class="kw">return</span> pushed;
+}
+<span class="ty">long long</span> <span class="fn">maxflow</span>(<span class="ty">int</span> s, <span class="ty">int</span> t) {
+    <span class="ty">long long</span> ans = <span class="nu">0</span>;
+    <span class="kw">while</span> (<span class="fn">bfs</span>(s, t)) { fill(cur.begin(), cur.end(), <span class="nu">0</span>); ans += <span class="fn">dfs</span>(s, t, <span class="nu">1e18</span>); }
+    <span class="kw">return</span> ans;
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 单位容量网络与二分图匹配的更紧分层界</summary>
+  <p id="b68">在一般网络中定理 2 给出分层轮数上界 $|V|-1$，但在特殊结构下分层轮数远少于 $|V|$。若每条弧容量均为 $1$，当经过 $k$ 轮分层后，$\operatorname{dist}_f(t)\ge k$。把剩余最大流 $f^*-f$ 分解为 $|f^*-f|$ 条边不相交的 $s$-$t$ 路，每条路至少含 $k$ 条弧，故 $|f^*-f|\le |E|/k$；因此最多再增广 $|E|/k$ 轮即终止。取 $k=\sqrt{|E|}$ 得总轮数 $O(\sqrt{|E|})$。若还是简单图，相邻两层间边数受两层点数乘积约束，用抽屉原理可得总轮数 $O(|V|^{2/3})$。特别地，对二分图最大匹配网络（每个中间点入度或出度至多为 $1$），剩余流路径点不相交，故 $|f^*-f|\le |V|/k$，取 $k=\sqrt{|V|}$ 即得 Hopcroft–Karp 的 $O(\sqrt{|V|})$ 轮与 $O(|E|\sqrt{|V|})$ 复杂度。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b69">
+  <div class="q">设流网络 $V=\{s,a,b,c,d,t\}$，弧容量为 $(s,a):6$、$(s,b):4$、$(a,b):2$、$(a,c):3$、$(b,d):5$、$(c,b):1$、$(c,t):4$、$(d,c):2$、$(d,t):3$。手算求一个最大流，并写出一个容量等于该流值的最小割 $(S,T)$。</div>
+  <div class="idea"><b>思路</b>　先沿明显路径送出整数流，再检查残量网络从 $s$ 的可达集 $S$；若 $t\in S$ 则继续增广，否则 $(S, V\setminus S)$ 即为最小割。</div>
+  <div class="ans"><b>答案</b>　最大流为 $7$。一种实现为：$s\to a\to c\to t$ 推 $3$，$s\to b\to d\to t$ 推 $3$，$s\to b\to d\to c\to t$ 推 $1$，各弧流量 $f(s,a)=3, f(s,b)=4, f(a,c)=3, f(b,d)=4, f(d,c)=1, f(c,t)=4, f(d,t)=3$，其余为 $0$。此时 $(c,t)$ 与 $(d,t)$ 均满载，割 $S=\{s,a,b,c,d\}, T=\{t\}$ 的容量为 $c(c,t)+c(d,t)=4+3=7=|f|$，故最大流为 $7$。</div>
+</li>
+<li id="b70">
+  <div class="q"><strong>流量分解定理（Flow Decomposition）</strong>：证明任意可行流 $f$ 都可以分解为至多 $|E|$ 个简单 $s$-$t$ 路径流与有向圈流的正线性组合，即存在简单 $s$-$t$ 路 $P_1,\dots,P_p$ 和简单有向圈 $C_1,\dots,C_q$（$p+q\le |E|$）以及正实数 $\alpha_i, \beta_j$，使得 $f = \sum \alpha_i \mathbf{1}_{P_i} + \sum \beta_j \mathbf{1}_{C_j}$ 且 $|f|=\sum \alpha_i$。</div>
+  <div class="idea"><b>思路</b>　对支撑边集 $E^+=\{e\in E : f(e)\gt 0\}$ 的大小做归纳。每步从 $s$ 或任意正流边出发，按瓶颈剥离一条路或圈，使 $|E^+|$ 至少减少 $1$。</div>
+  <div class="ans"><b>答案</b>　若 $|f|\gt 0$，则 $s$ 必有正流出的弧。从 $s$ 出发不断沿 $E^+$ 的弧行走，因顶点有限，要么到达 $t$ 得简单路 $P$，要么首次重访某点得简单圈 $C$。若得到 $P$（或 $C$），取其上最小流值 $\delta=\min_{e\in P} f(e)\gt 0$，从 $f$ 中减去 $\delta\mathbf{1}_P$（或 $\delta\mathbf{1}_C$），则流仍可行且至少一条弧流量降为 $0$。当 $|f|$ 降至 $0$ 后若仍有 $E^+\ne\emptyset$，从任意 $e\in E^+$ 出发，因所有点（包括 $s,t$）入流等于出流，必能走到重复点剥出一个简单圈 $C$，同样令至少一条弧归零。每步至少消灭一条 $E^+$ 中的弧，故总步数 $p+q\le |E|$，且剥圈不改变 $|f|$，故 $|f|=\sum\alpha_i$。</div>
+</li>
+<li id="b71">
+  <div class="q"><strong>最小割的次模性与格结构</strong>：证明在任意流网络中，若 $(S_1,T_1)$ 与 $(S_2,T_2)$ 都是最小 $s$-$t$ 割，则 $(S_1\cap S_2, T_1\cup T_2)$ 与 $(S_1\cup S_2, T_1\cap T_2)$ 也都是最小 $s$-$t$ 割。</div>
+  <div class="idea"><b>思路</b>　验证割容量函数满足次模不等式 $c(S_1,T_1)+c(S_2,T_2) \ge c(S_1\cap S_2, T_1\cup T_2) + c(S_1\cup S_2, T_1\cap T_2)$，再结合最小割的极小性。</div>
+  <div class="ans"><b>答案</b>　对任意有向弧 $e=(u,v)$，逐一检查 $u,v$ 落入 $S_1\cap S_2$、$S_1\setminus S_2$、$S_2\setminus S_1$、$T_1\cap T_2$ 四块区域的 $16$ 种情况：在左端 $c(S_1,T_1)+c(S_2,T_2)$ 与右端 $c(S_1\cap S_2,T_1\cup T_2)+c(S_1\cup S_2,T_1\cap T_2)$ 中，$e$ 的出现次数仅在 $u\in S_1\setminus S_2, v\in S_2\setminus S_1$ 或 $u\in S_2\setminus S_1, v\in S_1\setminus S_2$ 时为“左 $1$ 右 $0$”，其余 $14$ 种情况左右完全相等。因容量非负，次模不等式成立。又因 $s\in S_1\cap S_2\subseteq S_1\cup S_2$ 且 $t\notin S_1\cup S_2$，交与并均是合法 $s$-$t$ 割，容量皆 $\ge c_{\min}$。于是 $2c_{\min} = c(S_1,T_1)+c(S_2,T_2) \ge c(S_1\cap S_2,\cdot)+c(S_1\cup S_2,\cdot)\ge 2c_{\min}$，故两者必均等于 $c_{\min}$。</div>
+</li>
+<li id="b72">
+  <div class="q">证明：若一个流网络的所有最小割都相同（即最小割唯一），则对任意最大流 $f^*$，残量网络 $G_{f^*}$ 中源点可达点集 $S_{\min}$ 与能到达汇点的点集 $T_{\min}$ 恰好构成 $V$ 的一个划分（$S_{\min}\cup T_{\min}=V$）。其逆命题是否成立？给出证明或反例。</div>
+  <div class="idea"><b>思路</b>　利用第二个思考点中 $(S_{\min}, V\setminus S_{\min})$ 与 $(V\setminus T_{\min}, T_{\min})$ 都是最小割的性质。</div>
+  <div class="ans"><b>答案</b>　<strong>正命题成立</strong>：已知 $(S_{\min}, V\setminus S_{\min})$ 与 $(V\setminus T_{\min}, T_{\min})$ 均为最小割（后者对称于把全图边反向后从 $t$ 搜可达集），若最小割唯一则必有 $S_{\min} = V\setminus T_{\min}$，又因 $S_{\min}\cap T_{\min}=\emptyset$（无增广路），故 $S_{\min}\cup T_{\min}=V$。<strong>逆命题也成立</strong>：因为任意最小割 $(S,T)$ 都满足 $S_{\min}\subseteq S \subseteq V\setminus T_{\min}$，若 $S_{\min}\cup T_{\min}=V$，则 $S_{\min}=V\setminus T_{\min}$，夹逼得 $S$ 只能等于 $S_{\min}$，故最小割唯一。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b73"><strong>最大流最小割定理</strong>：流最大 $\iff$ 残量网无增广路 $\iff$ 存在满载且无回流的割使 $|f|=c(S,T)$；整数容量下必存在整数最大流。</li>
+    <li id="b74"><strong>Dinic 分层定理</strong>：每次推送阻塞流后，新生残量弧均为旧层号降 $1$ 的逆层边，因此最短距离 $\operatorname{dist}_f(t)$ 严格递增，总轮数 $\le |V|-1$。</li>
+    <li id="b75"><strong>易错与衔接</strong>：割容量只算 $S\to T$ 正向弧；阻塞流不等于分层图最大流。下一节为每条弧加上单位费用，进入最小费用最大流与对偶势函数理论。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

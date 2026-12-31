@@ -223,7 +223,7 @@ def index_html(items_by_chapter, total, omitted_count, dup_count):
 <link rel="stylesheet" href="assets/workbook.css">
 </head><body data-lesson="index">
 <div class="topbar"><div class="inner">
-  <a href="index.html">← 目录</a><span class="spacer"></span>
+  <a href="../../index.html">← 总目录</a><a href="../index.html">算法分区</a><span class="spacer"></span>
   <span id="pageMark" class="page-mark"></span>
   <span>全部 8 章 · {total} 题</span><span class="spacer"></span><a href="index.html">{title}</a>
   <button class="theme-btn" data-theme-toggle type="button" aria-label="切换深浅色" title="切换深浅色">◐</button>
@@ -243,7 +243,7 @@ def index_html(items_by_chapter, total, omitted_count, dup_count):
 <p>题解默认折叠；顶部检索可用题目名、题号、算法或正文关键词定位。页面不依赖网络，题目外链与 MathJax 所需脚本都已放在本地。</p></div>
 <h2 id="all-problems">全部题目清单</h2>
 {chapter_blocks}
-<div class="nav"><a class="disabled">已经在这一页了</a></div>
+<div class="nav"><a href="../index.html">← 返回算法分区</a><a href="../../index.html">返回总目录 →</a></div>
 <footer>{footer}</footer>
 </div>
 <script src="assets/toc.js"></script><script src="assets/app.js"></script>
