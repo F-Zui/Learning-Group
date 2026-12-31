@@ -1301,8 +1301,9 @@ def render_portal(p):
 
 
 def fmt_page(**kw):
-    """PAGE.format 的包装：extra_scripts 默认为空，避免漏传。"""
+    """PAGE.format 的包装：extra_scripts 与 back_links 默认值，避免漏传。"""
     kw.setdefault("extra_scripts", "")
+    kw.setdefault("back_links", '<a href="%sindex.html">← 目录</a>' % kw.get("root", ""))
     return PAGE.format(**kw)
 
 
