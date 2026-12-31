@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.3 杜教筛与 Min_25 筛的数学思想 · 数论</title>
+<meta name="description" content="推导杜教筛的狄利克雷卷积前缀和恒等式与 O(n^(2/3)) 平衡界，建立 Min_25 筛按素数与最小素因子分层递推的完整数学框架。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="5.3">
+<main class="content">
+
+<header class="sec-head">
+  <h1>杜教筛与 Min_25 筛的数学思想</h1>
+  <p class="lede" id="b0">不再逐个筛出每一项，而是用卷积恒等式与最小素因子分层递推，只在根号级关键点上突破积性函数前缀和的线性壁垒。</p>
+  <div class="meta">
+    <span>第 5 章 · 数论函数</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="5-1.html">§5.1 积性函数</a> · <a href="5-2.html">§5.2 狄利克雷卷积、Möbius 反演与整除分块</a></span>
+    <span>关键词：<b>杜教筛</b> · <b>Min_25 筛</b> · <b>亚线性前缀和</b> · <b>嵌套取整封闭性</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>跨越线性壁垒：为什么能不逐项展开而求前缀和</h2>
+
+<p id="b1">在 <a href="5-2.html">§5.2</a> 中，我们用整除分块把反演和式 $\sum_{d=1}^{n} \mu(d)\lfloor n/d \rfloor^2$ 的求和步数压到了 $O(\sqrt{n})$。但这里藏着一个隐蔽前提：为了对每个块 $[l, r]$ 算出 $\sum_{d=l}^{r} \mu(d)$，我们必须能快速查询前缀和 $M(x) = \sum_{i=1}^{x} \mu(i)$ 在各个分块端点 $x = \lfloor n/k \rfloor$ 处的值。</p>
+
+<p id="b2">如果仍然用欧拉线性筛把 $1$ 到 $n$ 的所有 $\mu(i)$ 逐一算出来再做前缀和，时间复杂度就会重新退回 $\Theta(n)$——当 $n = 10^{10}$ 时，整除分块省下的工作瞬间付诸东流。于是数论计算提出了一个极具启发性的问题：<strong>能否跳过单个函数值 $f(i)$，直接利用积性函数的全局结构，在严格低于 $O(n)$ 的亚线性运算量内算出前缀和 $S_f(n) = \sum_{i=1}^{n} f(i)$？</strong></p>
+
+<p id="b3">现代初等数论给出了两条思路迥异却同样精妙的道路：<strong>杜教筛</strong>立足于外部代数配对，借一个巧妙选出的卷积伙伴 $g$ 把 $S_f(n)$ 卷成闭合递推；<strong>Min_25 筛</strong>则立足于内部素数结构，先把所有素数贡献按完全积性函数筛出，再按最小素因子幂次逐层拼回全部合数。</p>
+
+<h2 id="s2"><span class="num">二</span>杜教筛：用狄利克雷卷积配对构造前缀和递推</h2>
+
+<p id="b4">直接观察 $\mu(i)$ 的前缀和 $M(n) = \sum_{i=1}^{n} \mu(i)$，它的正负振荡看似杂乱无章。可一旦把 $\mu$ 与常值函数 $1$ 做狄利克雷卷积，结果却瞬间塌缩成最简单的单位函数 $\varepsilon = \mu * 1$，其前缀和恒等于 $1$！能不能把这种“卷积后前缀和极简”的代数奇迹，倒推成 $S_f(n)$ 自身的递推方程？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「杜教筛恒等式」之前</b><span class="dsub">配函数 → 换序 → 拆首项 → 估复杂度</span></div>
+  <div class="derive-q"><b>问题</b>　给定算术函数 $f$，记其前缀和 $S(n) = \sum_{i=1}^{n} f(i)$。已知存在某个辅助函数 $g$，使得 $g$ 与 $f*g$ 的前缀和都很容易直接写出，如何导出关于 $S(n)$ 的递推式？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">把卷积的前缀和按因子 $d$ 重新分组</div>
+    <p id="b5">写开 $f * g$ 的前 $n$ 项之和，并把内部变量写成满足 $dq \le n$ 的有序正整数对 $(d, q)$：</p>
+    $$\sum_{i=1}^{n} (f * g)(i) = \sum_{i=1}^{n} \sum_{d \mid i} g(d)\, f\!\left(\frac{i}{d}\right) = \sum_{d=1}^{n} g(d) \sum_{q=1}^{\lfloor n/d \rfloor} f(q) = \sum_{d=1}^{n} g(d)\, S\!\left(\left\lfloor \frac{n}{d} \right\rfloor\right).$$
+    <div class="dcheck"><b>观察</b>　交换求和次序后，原本杂乱的 $f(q)$ 自动聚合成了我们想求的前缀和 $S(\lfloor n/d \rfloor)$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">把 $d = 1$ 项移到等号一侧，形成整除分块递推</div>
+    <p id="b6">在右端把 $d = 1$ 单独拆出来，即得 $g(1)S(n)$ 与所有更小规模 $S(\lfloor n/d \rfloor)$（$d \ge 2$）的关系：</p>
+    $$g(1)\, S(n) = \sum_{i=1}^{n} (f * g)(i) - \sum_{d=2}^{n} g(d)\, S\!\left(\left\lfloor \frac{n}{d} \right\rfloor\right).$$
+    <p id="b7">只要 $g(1)\ne 0$，就可以除以 $g(1)$ 得到 $S(n)$；右端的求和恰好适配 <a href="5-2.html">§5.2</a> 的整除分块，只需递归访问至多 $2\lfloor\sqrt{n}\rfloor$ 个子状态。</p>
+    <div class="dcheck"><b>为什么</b>　关键要问：对子状态 $m = \lfloor n/d \rfloor$ 再递归一次，会不会产生无穷多杂乱的新状态？</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">验证嵌套取整封闭性与预处理阈值平衡</div>
+    <p id="b8">对任意正整数 $a, b$，总有 $\lfloor \lfloor n/a \rfloor / b \rfloor = \lfloor n/(ab) \rfloor$！这意味着无论递归展开多少层，访问到的全部自变量始终封闭在集合 $Q_n = \{\lfloor n/k \rfloor : 1\le k\le n\}$ 内部，总数不超过 $2\lfloor\sqrt{n}\rfloor$。若预先用线性筛算出前 $B$ 项（$B \ge \sqrt{n}$），则仅需对满足 $m = \lfloor n/k \rfloor \gt B$ 的状态（即 $k \lt n/B$）展开分块，每步耗费 $O(\sqrt{n/k})$，总运算量约为 $B + \sum_{k=1}^{n/B} \sqrt{n/k} \asymp B + \frac{n}{\sqrt{B}}$，在 $B = n^{2/3}$ 时达到最优平衡 $O(n^{2/3})$。</p>
+    <div class="dcheck"><b>验证</b>　如果不做任何线性预处理（$B=1$），记住每个状态只展开一次，总运算量仍为 $O(n^{3/4})$，已经严格优于 $O(n)$；预处理到 $n^{2/3}$ 再进一步降到 $O(n^{2/3})$。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>通过配函数 $g$ 的卷积换序与嵌套取整封闭性，杜教筛把积性函数前缀和的运算量压缩到了 $O(n^{2/3})$。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 1（杜教筛恒等式与 $O(n^{2/3})$ 复杂度界）</span>
+  <p id="b9">设 $f, g$ 为算术函数，$g(1)\ne 0$，记 $S(n) = \sum_{i=1}^{n} f(i)$，则对一切 $n\in\mathbb{Z}^+$ 成立</p>
+  $$g(1)\, S(n) = \sum_{i=1}^{n} (f * g)(i) - \sum_{d=2}^{n} g(d)\, S\!\left(\left\lfloor \frac{n}{d} \right\rfloor\right).$$
+  <p id="b10">进一步，若 $g$ 与 $f*g$ 的任意前缀和均可按 $O(1)$ 次算术运算求得，且已用 $O(B)$ 运算预处理出 $S(1),\dots,S(B)$（其中 $\sqrt{n} \le B \le n$），则带记忆化的整除分块递归计算 $S(n)$ 所需的总运算量为 $O\!\left(B + \frac{n}{\sqrt{B}}\right)$；当取阈值 $B = \Theta(n^{2/3})$ 时，总运算量达到极小阶 $O(n^{2/3})$。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b11"><strong>第一部分（递推恒等式）。</strong>令集合 $E_n = \{(d, q) \in \mathbb{Z}^+ \times \mathbb{Z}^+ : dq \le n\}$。一方面按乘积 $i = dq$ 分组，得 $\sum_{(d,q)\in E_n} g(d)f(q) = \sum_{i=1}^{n}\sum_{d\mid i} g(d)f(i/d) = \sum_{i=1}^{n}(f*g)(i)$；另一方面按 $d$ 分组，对固定 $d$ 变量 $q$ 跑遍 $1,\dots,\lfloor n/d \rfloor$，故上式又等于 $\sum_{d=1}^{n} g(d)S(\lfloor n/d \rfloor)$。将 $d=1$ 项移至左侧即得恒等式。</p>
+  <p id="b12"><strong>第二部分（嵌套取整封闭性）。</strong>对任意正整数 $n, a, b$，用带余除法写 $n = q(ab) + r$，其中 $0 \le r \lt ab$。两边同除以 $a$ 取整，因 $0 \le \lfloor r/a \rfloor \lt b$，有 $\lfloor n/a \rfloor = qb + \lfloor r/a \rfloor$；再除以 $b$ 取整即得</p>
+  $$\left\lfloor \frac{\lfloor n/a \rfloor}{b} \right\rfloor = \left\lfloor q + \frac{\lfloor r/a \rfloor}{b} \right\rfloor = q = \left\lfloor \frac{n}{ab} \right\rfloor.$$
+  <p id="b13">归纳可知，从 $n$ 出发经任意次整除跳转到达的状态必形如 $\lfloor n/k \rfloor$，属于 $Q_n$。</p>
+  <p id="b14"><strong>第三部分（复杂度积分估计）。</strong>因为 $B \ge \sqrt{n}$，集合 $Q_n$ 中严格大于 $B$ 的状态必对应 $k = 1, 2, \dots, \lfloor n/B \rfloor$，且两两互异（$m = \lfloor n/k \rfloor$）。借助记忆化，每个满足 $m \gt B$ 的状态至多展开一次整除分块，由 <a href="5-2.html">§5.2</a> 定理 3，状态 $m$ 的块数不超过 $2\sqrt{m}$，每次块转移耗费 $O(1)$ 运算，于是全部递归展开的总运算量满足</p>
+  $$T_{\mathrm{rec}}(n) = O\!\left(\sum_{k=1}^{\lfloor n/B \rfloor} \sqrt{\frac{n}{k}}\right) = O\!\left(\sqrt{n}\int_{0}^{n/B} x^{-1/2}\, dx\right) = O\!\left(\sqrt{n}\cdot 2\sqrt{\frac{n}{B}}\right) = O\!\left(\frac{n}{\sqrt{B}}\right).$$
+  <p id="b15">加上预处理开销 $O(B)$，总运算量为 $O(B + n/\sqrt{B})$。令两项同阶 $B = n/\sqrt{B}$ 解得 $B = n^{2/3}$，代入即得最优界 $O(n^{2/3})$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用杜教筛手算 Mertens 函数 $M(10) = \sum_{i=1}^{10} \mu(i)$</b><span class="cover">覆盖：定理 1（杜教筛恒等式）</span></div>
+  <div class="apply-q"><b>问题</b>　不逐项分解 $1$ 到 $10$，只选定配函数 $g = 1$ 并沿关键状态集 $Q_{10} = \{1, 2, 3, 5, 10\}$ 递推算出 $M(10) = \sum_{i=1}^{10}\mu(i)$。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>选取配函数 $g = 1$，写出特化后的递推式</div>
+    <p id="b16">因为 $\mu * 1 = \varepsilon$，且 $\sum_{i=1}^{n}\varepsilon(i) = 1$、$g(1)=1$、$g(d)=1$，代入定理 1 立刻得到极为干净的递推：</p>
+    $$M(n) = 1 - \sum_{d=2}^{n} M\!\left(\left\lfloor \frac{n}{d} \right\rfloor\right).$$
+    <div class="as-why"><b>为什么</b>　$g=1$ 既满足 $g(1)\ne 0$，又使 $g$ 与 $\mu*g$ 的前缀和皆为常数或一次式，无需任何额外计算。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>按从小到大顺序计算 $Q_{10} = \{1, 2, 3, 5, 10\}$ 上的取值</div>
+    <p id="b17">初值 $M(1) = \mu(1) = 1$，随后把每个状态按商值合并计算：</p>
+    $$\begin{aligned}
+    M(2) &amp;= 1 - M(1) = 0, \\
+    M(3) &amp;= 1 - 2\cdot M(1) = -1, \\
+    M(5) &amp;= 1 - \big(1\cdot M(2) + 3\cdot M(1)\big) = 1 - (0 + 3) = -2, \\
+    M(10) &amp;= 1 - \big(1\cdot M(5) + 1\cdot M(3) + 2\cdot M(2) + 5\cdot M(1)\big) = 1 - (-2 - 1 + 0 + 5) = -1.
+    \end{aligned}$$
+    <div class="as-why"><b>为什么</b>　计算 $M(10)$ 时，$d=2,3,[4,5],[6,10]$ 对应的商分别为 $5,3,2,1$，全部落在已算好的 $Q_{10}$ 中，未曾触碰 $4,6,7,8,9$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>逐项展开 $\mu(1),\dots,\mu(10)$ 回代校验</div>
+    <p id="b18">前 $10$ 项 $\mu$ 值依次为 $1, -1, -1, 0, -1, 1, -1, 0, 0, 1$，求和得 $1-1-1+0-1+1-1+0+0+1 = -1$，与杜教筛结果完全一致。</p>
+    <div class="as-why"><b>为什么</b>　验证不仅确认数值无误，更直观展示了“跳过了 5 个中间状态却得到精确总和”的代数威力。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　使用杜教筛的关键不是套公式，而是<strong>配函数构造</strong>：见到 $\mu$ 配 $1$（得 $\varepsilon$），见到 $\varphi$ 配 $1$（得 $\mathrm{id}$），见到 $n^k \mu(n)$ 配 $\mathrm{id}_k$（得 $\varepsilon$），见到 $n^k \varphi(n)$ 配 $\mathrm{id}_k$（得 $\mathrm{id}_{k+1}$）。
+    <div class="tags"><span>配函数构造</span><span>嵌套取整封闭</span><span>阈值平衡</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>Min_25 筛：从“素数幂多项式”到“最小素因子分层递推”</h2>
+
+<p id="b19">杜教筛虽然优雅，却有一个天然瓶颈：如果面对的积性函数 $f$ 满足 $f(p^k) = p^k(p^k - 1)$ 或 $f(p^k) = (k+1)^2$，我们很难找到一个卷积前缀和简单易求的配函数 $g$。这时必须换一个完全不同的维度——<strong>直接按整数的最小素因子把求和拆成“素数段”和“合数段”</strong>。</p>
+
+<div class="def">
+  <span class="tag">定义（最小素因子记号与关键筛集）</span>
+  <p id="b20">记 $p_1 \lt p_2 \lt p_3 \lt \cdots$ 为全体素数，并约定 $p_0 = 1$。对任意整数 $i \ge 2$，记 $\mathrm{lpf}(i)$ 为 $i$ 的最小素因子。对正整数 $n$ 与非负整数 $j$，定义筛集</p>
+  $$A(n, j) = \{2 \le i \le n : i \text{ 为素数，或 } \mathrm{lpf}(i) \gt p_j\}.$$
+  <p id="b21">通俗地说，$A(n, j)$ 就是用前 $j$ 个素数 $p_1,\dots,p_j$ 执行埃拉托斯特尼筛法之后，在 $[2,n]$ 中仍然存活下来的全体整数（所有素数永远不会被划去）。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Min_25 筛两段递推定理」之前</b><span class="dsub">埃氏筛抽象 → 完全积性拆解 → 最小素因子拼合</span></div>
+  <div class="derive-q"><b>问题</b>　设积性函数 $f$ 在素数处可表为有限个完全积性函数（典型如 $p^c$）的线性组合，且 $f(p^k)$ 容易直接求值。如何不依赖杜教筛配函数，仅凭素数分布与积性求出 $\sum_{i=1}^{n} f(i)$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一段：把“筛掉合数”的过程翻译成和式递推</div>
+    <p id="b22">先假设待求和的函数 $h$ 是<strong>完全积性函数</strong>（例如 $h(x) = x^c$），定义 $g(n, j) = \sum_{i\in A(n, j)} h(i)$。观察 $A(n, j-1)$ 过渡到 $A(n, j)$ 时到底删掉了哪些数：恰好是所有<strong>最小素因子等于 $p_j$ 的合数</strong>！若 $p_j^2 \gt n$，这样的合数不存在，故 $g(n, j) = g(n, j-1)$；若 $p_j^2 \le n$，每个被删合数均可唯一写成 $i = p_j \cdot t$，其中 $2 \le t \le \lfloor n/p_j \rfloor$ 且 $\mathrm{lpf}(t) \ge p_j$。</p>
+    <div class="dcheck"><b>观察</b>　满足 $\mathrm{lpf}(t)\ge p_j$ 的整数 $t$，恰好等于 $A(\lfloor n/p_j \rfloor, j-1)$ 减去前 $j-1$ 个素数 $\{p_1,\dots,p_{j-1}\}$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">看清“完全积性”为何是第一段的硬前提</div>
+    <p id="b23">因为 $t$ 可能仍然含有因子 $p_j$（即 $\gcd(p_j, t)$ 未必为 $1$），要把被删合数之和 $\sum h(p_j t)$ 提出公因子 $h(p_j)$，<strong>必须</strong>要求 $h(p_j t) = h(p_j)h(t)$ 恒成立——这正是 $h$ 必须完全积性的原因！于是立刻得到递推</p>
+    $$g(n, j) = g(n, j-1) - h(p_j)\!\left(g\!\left(\left\lfloor \frac{n}{p_j} \right\rfloor, j-1\right) - \sum_{k=1}^{j-1} h(p_k)\right).$$
+    <p id="b24">当 $p_m \le \sqrt{n} \lt p_{m+1}$ 时，所有合数都被筛尽，剩下的 $g(n, m)$ 恰好是素数前缀和 $\sum_{p\le n} h(p)$！把若干个 $h(x)=x^c$ 的结果线性组合，就能在全部关键点 $m \in Q_n$ 处得到 $P(m) = \sum_{p\le m} f(p)$。</p>
+    <div class="dcheck"><b>为什么</b>　虽然在合数上 $h$ 只是“假扮”成 $f$，但在素数上两者线性吻合；筛到 $\sqrt{n}$ 后合数全部退场，留下的恰是真正的素数贡献 $P(m)$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第二段：把合数按最小素因子的“最大幂次”拆成互素乘积</div>
+    <p id="b25">有了所有 $m\in Q_n$ 上的素数和 $P(m)$，现在定义真正的目标状态 $S(n, j) = \sum_{2\le i\le n,\, \mathrm{lpf}(i)\gt p_j} f(i)$。其中每个整数 $i$ 只有两种归宿：要么是大于 $p_j$ 的素数，贡献之和为 $P(n) - \sum_{k=1}^{j} f(p_k)$；要么是合数，设其最小素因子为 $p_k$（必有 $k\gt j$ 且 $p_k^2 \le n$），且 $p_k$ 的最高次幂为 $p_k^e$（$e\ge 1$），写作 $i = p_k^e \cdot t$。若 $t=1$，则为纯素数幂 $p_k^e$（$e\ge 2$）；若 $t\gt 1$，则 $t$ 的最小素因子严格大于 $p_k$，从而 $\gcd(p_k^e, t)=1$，只需 $f$ 的普通积性就能拆成 $f(p_k^e) f(t)$！</p>
+    <div class="dcheck"><b>验证</b>　将 $t\gt 1$ 的项与 $t=1$（即 $p_k^{e+1}$）配对合并，恰好都在条件 $p_k^{e+1}\le n$ 下不重不漏地出现一次。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>Min_25 筛先用完全积性函数在 $Q_n$ 上筛出素数前缀和，再按最小素因子最高幂次把普通积性函数的合数部分无重无漏地递归拼回。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（Min_25 筛两段递推定理）</span>
+  <p id="b26">设 $f$ 为积性函数，在素数处可写为若干完全积性函数 $h$ 的线性组合，记 $p_m$ 为不超过 $\sqrt{n}$ 的最大素数。则：</p>
+  <ol>
+    <li id="b27"><strong>第一段（素数前缀和）：</strong>对每个完全积性函数 $h$，令 $g(x, j) = \sum_{i\in A(x, j)} h(i)$，初值 $g(x, 0) = \sum_{i=2}^{x} h(i)$。则对任意 $x\in Q_n$ 与 $1\le j\le m$，
+      $$g(x, j) = \begin{cases} g(x, j-1), &amp; p_j^2 \gt x, \\ g(x, j-1) - h(p_j)\!\left(g\!\left(\left\lfloor \dfrac{x}{p_j} \right\rfloor, j-1\right) - \displaystyle\sum_{k=1}^{j-1} h(p_k)\right), &amp; p_j^2 \le x, \end{cases}$$
+      且终点满足 $g(x, m) = \sum_{p\le x} h(p)$。</li>
+    <li id="b28"><strong>第二段（全整数前缀和）：</strong>由第一段线性组合出 $P(x) = \sum_{p\le x} f(p)$（$x\in Q_n$），定义 $S(x, j) = \sum_{2\le i\le x,\, \mathrm{lpf}(i)\gt p_j} f(i)$（当 $x \le p_j$ 时 $S(x,j)=0$），则
+      $$S(x, j) = \left(P(x) - \sum_{k=1}^{j} f(p_k)\right) + \sum_{\substack{k\gt j \\ p_k^2 \le x}} \sum_{\substack{e\ge 1 \\ p_k^{e+1} \le x}} \Big( f(p_k^e)\, S\!\left(\left\lfloor \frac{x}{p_k^e} \right\rfloor, k\right) + f(p_k^{e+1}) \Big),$$
+      最终有 $\sum_{i=1}^{n} f(i) = f(1) + S(n, 0)$。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b29"><strong>第一段：</strong>由定义，$A(x, j) \subseteq A(x, j-1)$，且差集为 $D = A(x, j-1) \setminus A(x, j) = \{2\le i\le x : i \text{ 为合数且 } \mathrm{lpf}(i) = p_j\}$。任意合数 $i\le x$ 的最小素因子必满足 $\mathrm{lpf}(i)^2 \le i \le x$，故当 $p_j^2 \gt x$ 时 $D = \varnothing$，即 $g(x,j) = g(x,j-1)$。当 $p_j^2 \le x$ 时，映射 $i \mapsto t = i/p_j$ 给出 $D$ 到集合 $T = \{2\le t\le \lfloor x/p_j \rfloor : \mathrm{lpf}(t) \ge p_j\}$ 的双射（若 $t=1$ 则 $i=p_j$ 为素数不在 $D$ 中；反之 $t\ge 2$ 且 $\mathrm{lpf}(t)\ge p_j$ 保证 $p_j t$ 为合数且最小素因子恰为 $p_j$）。又 $A(\lfloor x/p_j \rfloor, j-1)$ 中的元素仅比 $T$ 多出严格小于 $p_j$ 的素数 $\{p_1,\dots,p_{j-1}\}$（因 $p_j^2 \le x \implies p_{j-1} \lt p_j \le \lfloor x/p_j \rfloor$，这些素数全部落在区间内），故 $T = A(\lfloor x/p_j \rfloor, j-1) \setminus \{p_1,\dots,p_{j-1}\}$。利用 $h$ 的完全积性 $h(p_j t) = h(p_j)h(t)$ 即得第一段递推式。最后，因为 $p_m \le \sqrt{n} \lt p_{m+1}$，对任意 $x\le n$，$A(x,m)$ 中不再有最小素因子 $\le \sqrt{x}$ 的合数，从而 $A(x,m)$ 恰为不超过 $x$ 的全体素数集合。</p>
+  <p id="b30"><strong>第二段：</strong>记 $U(x, j) = \{2\le i\le x : \mathrm{lpf}(i)\gt p_j\}$。若 $x \le p_j$ 则 $U(x,j)=\varnothing$，和为 $0$。当 $x \gt p_j$ 时，按 $i$ 是素数还是合数作不相交划分：</p>
+  <p id="b31">(a) $i$ 为素数且 $p_j \lt i \le x$，贡献之和恰为 $P(x) - \sum_{k=1}^{j} f(p_k)$；</p>
+  <p id="b32">(b) $i$ 为合数，设其最小素因子为 $p_k$（由 $\mathrm{lpf}(i)\gt p_j$ 及合数性质必有 $k\gt j$ 且 $p_k^2 \le x$），再设 $p_k^e \parallel i$（即 $p_k^e \mid i$ 且 $p_k^{e+1}\nmid i$），写 $i = p_k^e \cdot t$。若 $t = 1$，则必有 $e\ge 2$，令 $e' = e-1 \ge 1$，则 $i = p_k^{e'+1}$ 满足 $p_k^{e'+1} \le x$，贡献 $f(p_k^{e'+1})$；若 $t \gt 1$，则 $\mathrm{lpf}(t) \gt p_k$，从而 $p_k^{e+1} \lt p_k^e \cdot \mathrm{lpf}(t) \le p_k^e \cdot t \le x$，且 $t$ 跑遍 $U(\lfloor x/p_k^e \rfloor, k)$。因为 $\gcd(p_k^e, t)=1$，由 $f$ 的积性有 $f(i) = f(p_k^e) f(t)$，对该类求和得 $f(p_k^e) S(\lfloor x/p_k^e \rfloor, k)$。两种情形按 $(k, e)$ 合并，不重不漏地覆盖全部合数；最后补上 $i=1$ 的贡献 $f(1)$ 即得总前缀和。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 Min_25 两段递推手算 $\sum_{i=1}^{12} \varphi(i)$</b><span class="cover">覆盖：定理 2（Min_25 两段递推）</span></div>
+  <div class="apply-q"><b>问题</b>　欧拉函数在素数处满足 $\varphi(p) = p - 1$，在素数幂处满足 $\varphi(p^k) = p^k - p^{k-1}$。在 $n=12$ 上完整演练 Min_25 的第一段与第二段递推，算出 $\sum_{i=1}^{12}\varphi(i)$。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一段：对 $h_0(x)=1$ 与 $h_1(x)=x$ 筛出素数前缀和</div>
+    <p id="b33">关键点集合 $Q_{12} = \{1,2,3,4,6,12\}$，不超过 $\sqrt{12}$ 的素数为 $p_1=2, p_2=3$。初值 $g_0(x,0)=x-1$，$g_1(x,0)=\frac{x(x+1)}{2}-1$。</p>
+    <p id="b34">对 $j=1$（$p_1=2$，更新 $x \ge 4$）：$g_0(12,1)=11-5=6$，$g_0(6,1)=5-2=3$，$g_0(4,1)=3-1=2$；$g_1(12,1)=77-2\cdot 20=37$，$g_1(6,1)=20-2\cdot 5=10$，$g_1(4,1)=9-2\cdot 2=5$。</p>
+    <p id="b35">对 $j=2$（$p_2=3$，仅更新 $x=12 \ge 9$）：$g_0(12,2) = 6 - (g_0(4,1)-1) = 5$；$g_1(12,2) = 37 - 3(g_1(4,1)-2) = 28$。相减立得 $P(x) = g_1(x,2) - g_0(x,2)$：$P(12)=23, P(6)=7, P(4)=3, P(3)=3, P(2)=1$。</p>
+    <div class="as-why"><b>为什么</b>　拆成两个完全积性函数 $x$ 与 $1$ 分别筛，再作差得 $P(x) = \sum_{p\le x}(p-1)$，完美避开了 $\varphi$ 非完全积性的限制。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二段：按最小素因子幂次计算 $S(12, 0)$</div>
+    <p id="b36">代入定理 2(2)，需要枚举的最小素因子仅有 $p_1=2$（$e=1,2$）与 $p_2=3$（$e=1$）：</p>
+    $$\begin{aligned}
+    S(12,0) &amp;= P(12) + \big[\varphi(2)S(6,1)+\varphi(4)\big] + \big[\varphi(4)S(3,1)+\varphi(8)\big] + \big[\varphi(3)S(4,2)+\varphi(9)\big] \\
+    &amp;= 23 + \big[1\cdot (P(6)-\varphi(2)) + 2\big] + \big[2\cdot (P(3)-\varphi(2)) + 4\big] + \big[2\cdot (P(4)-3) + 6\big] \\
+    &amp;= 23 + (6 + 2) + (4 + 4) + (0 + 6) = 45.
+    \end{aligned}$$
+    <div class="as-why"><b>为什么</b>　在 $S(6,1)$ 中因 $3^2\gt 6$ 不再有合数，直接退化为素数差 $P(6)-\varphi(2)=6$（即 $\varphi(3)+\varphi(5)$），递归非常浅。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>加上 $\varphi(1)$ 并逐项回代检验</div>
+    <p id="b37">最终总和为 $\sum_{i=1}^{12}\varphi(i) = \varphi(1) + S(12,0) = 1 + 45 = 46$。直接累加 $\varphi(1),\dots,\varphi(12) = 1,1,2,2,4,2,6,4,6,4,10,4$，同样得 $46$。</p>
+    <div class="as-why"><b>为什么</b>　因为 $S(n,0)$ 只包含 $i\ge 2$ 的项，最后补回 $f(1)$ 是 Min_25 筛最不能漏掉的收尾一步。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　当积性函数 $f(p)$ 是关于 $p$ 的低次多项式（或少量完全积性函数之和），但又找不到简单卷积配函数 $g$ 时，Min_25 筛是一把通用的“万能钥匙”：第一段甚至可以单独拿来求 $\pi(n)$（素数个数）和 $\sum_{p\le n} p^c$。
+    <div class="tags"><span>两段解耦</span><span>完全积性拆分</span><span>素数前缀和</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>结构图示、方法对比与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 235" role="img" aria-label="杜教筛递归依赖与阈值截断示意图">
+    <!-- 阈值虚线 -->
+    <line x1="25" y1="138" x2="555" y2="138" class="ar-d"/>
+    <text x="548" y="130" class="flab" text-anchor="end">预处理阈值 B = n^(2/3)</text>
+
+    <!-- 上半区：大状态整除分块 -->
+    <rect x="230" y="18" width="120" height="36" rx="8" class="fnode-p"/>
+    <text x="290" y="40" class="ftext" text-anchor="middle" style="fill:var(--purple);font-weight:600">S(n)（根节点）</text>
+
+    <rect x="75" y="82" width="110" height="34" rx="8" class="fnode-b"/>
+    <text x="130" y="103" class="ftext-b" text-anchor="middle">S(⌊n/2⌋)</text>
+
+    <rect x="235" y="82" width="110" height="34" rx="8" class="fnode-b"/>
+    <text x="290" y="103" class="ftext-b" text-anchor="middle">S(⌊n/3⌋)</text>
+
+    <rect x="395" y="82" width="110" height="34" rx="8" class="fnode-b"/>
+    <text x="450" y="103" class="ftext-b" text-anchor="middle">S(⌊n/k⌋) &gt; B</text>
+
+    <!-- 箭头：根到第二层 -->
+    <line x1="255" y1="54" x2="145" y2="79" class="vec"/>
+    <polygon points="141,80 150,74 152,82" class="arr-b"/>
+    <line x1="290" y1="54" x2="290" y2="78" class="vec"/>
+    <polygon points="290,81 286,73 294,73" class="arr-b"/>
+    <line x1="325" y1="54" x2="435" y2="79" class="vec"/>
+    <polygon points="439,80 428,82 430,74" class="arr-b"/>
+
+    <!-- 下半区：线性筛直接查表 -->
+    <rect x="55" y="160" width="470" height="54" rx="10" class="fnode-g"/>
+    <text x="290" y="182" class="ftext" text-anchor="middle" style="fill:var(--green);font-weight:600">线性筛预处理表 S(1), S(2), …, S(B)（O(1) 直接返回，不再展开）</text>
+    <text x="290" y="202" class="fsmall" text-anchor="middle">上方仅有 O(n/B) 个状态需要分块，耗时 O(n/√B)；与下方 O(B) 平衡于 B = n^(2/3)</text>
+
+    <!-- 箭头：跨过阈值进入查表区 -->
+    <line x1="130" y1="116" x2="130" y2="155" class="vec-g"/>
+    <polygon points="130,159 126,151 134,151" class="arr-g"/>
+    <line x1="290" y1="116" x2="290" y2="155" class="vec-g"/>
+    <polygon points="290,159 286,151 294,151" class="arr-g"/>
+    <line x1="450" y1="116" x2="450" y2="155" class="vec-g"/>
+    <polygon points="450,159 446,151 454,151" class="arr-g"/>
+  </svg>
+  <figcaption id="b38">看图要点：嵌套取整封闭性把所有递归箭头锁在 $Q_n$ 中；阈值线 $B = n^{2/3}$ 将高代价的小状态截停在线性筛查表区，使上下两部分开销同步降到 $O(n^{2/3})$。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 245" role="img" aria-label="Min_25 筛两段递推逻辑框架图">
+    <!-- 左箱：第一段 -->
+    <rect x="18" y="20" width="256" height="205" rx="10" class="fnode-b"/>
+    <text x="146" y="44" class="ftext-b" text-anchor="middle">第一段：筛出素数前缀和 P(x)</text>
+
+    <rect x="38" y="60" width="216" height="36" rx="6" class="fnode"/>
+    <text x="146" y="82" class="ftext" text-anchor="middle">拆成完全积性项 h(x) = xᶜ</text>
+
+    <line x1="146" y1="96" x2="146" y2="114" class="vec"/>
+    <polygon points="146,118 142,110 150,110" class="arr-b"/>
+
+    <rect x="38" y="120" width="216" height="40" rx="6" class="fnode-a"/>
+    <text x="146" y="137" class="ftext" text-anchor="middle">按 p₁, …, pₘ 逐层筛去</text>
+    <text x="146" y="153" class="fsmall" text-anchor="middle">lpf(i) = pⱼ 的合数（仅用 Qₙ 状态）</text>
+
+    <line x1="146" y1="160" x2="146" y2="176" class="vec"/>
+    <polygon points="146,180 142,172 150,172" class="arr-b"/>
+
+    <rect x="38" y="182" width="216" height="30" rx="6" class="fnode-g"/>
+    <text x="146" y="201" class="ftext" text-anchor="middle" style="fill:var(--green);font-weight:600">线性组合得 P(x) = ∑_{p≤x} f(p)</text>
+
+    <!-- 连接箭头 -->
+    <line x1="274" y1="197" x2="318" y2="122" class="vec-g"/>
+    <polygon points="321,117 313,122 320,126" class="arr-g"/>
+    <text x="296" y="178" class="flab" text-anchor="middle">喂入</text>
+
+    <!-- 右箱：第二段 -->
+    <rect x="322" y="20" width="260" height="205" rx="10" class="fnode-p"/>
+    <text x="452" y="44" class="ftext" text-anchor="middle" style="fill:var(--purple);font-weight:600">第二段：按最小素因子拼回合数</text>
+
+    <rect x="342" y="60" width="220" height="36" rx="6" class="fnode"/>
+    <text x="452" y="82" class="ftext" text-anchor="middle">S(x, j)：lpf(i) &gt; pⱼ 的 f(i) 之和</text>
+
+    <line x1="452" y1="96" x2="395" y2="118" class="vec-p"/>
+    <polygon points="391,120 400,120 397,113" class="arr-p"/>
+    <line x1="452" y1="96" x2="509" y2="118" class="vec-p"/>
+    <polygon points="513,120 507,113 504,120" class="arr-p"/>
+
+    <rect x="336" y="122" width="110" height="44" rx="6" class="fnode-g"/>
+    <text x="391" y="141" class="ftext" text-anchor="middle">素数贡献</text>
+    <text x="391" y="157" class="fsmall" text-anchor="middle">P(x) − ∑ f(pₖ)</text>
+
+    <rect x="456" y="122" width="114" height="44" rx="6" class="fnode-a"/>
+    <text x="513" y="141" class="ftext" text-anchor="middle">合数 pₖᵉ · t</text>
+    <text x="513" y="157" class="fsmall" text-anchor="middle">f(pₖᵉ)S(⌊x/pₖᵉ⌋,k)</text>
+
+    <line x1="391" y1="166" x2="438" y2="182" class="vec-p"/>
+    <line x1="513" y1="166" x2="466" y2="182" class="vec-p"/>
+
+    <rect x="342" y="182" width="220" height="30" rx="6" class="fnode-b"/>
+    <text x="452" y="201" class="ftext-b" text-anchor="middle">总前缀和 = f(1) + S(n, 0)</text>
+  </svg>
+  <figcaption id="b39">看图要点：Min_25 筛通过“两段解耦”绕开了完全积性壁垒——左半段只管素数（借完全积性递推），右半段只管合数拼装（借互素因子 $p_k^e$ 与 $t$ 的普通积性）。</figcaption>
+</figure>
+
+<table class="tbl">
+  <thead>
+    <tr><th id="b40">筛法 / 求和框架</th><th id="b41">核心数学工具</th><th id="b42">适用前提</th><th id="b43">典型运算量</th></tr>
+  </thead>
+  <tbody>
+    <tr><td id="b44">欧拉线性筛</td><td id="b45">最小素因子唯一划去</td><td id="b46">任意积性函数（素数幂递推可算）</td><td id="b47">$O(n)$</td></tr>
+    <tr><td id="b48">杜教筛</td><td id="b49">狄利克雷卷积换序 + 整除分块</td><td id="b50">能构造 $g$ 使 $g$ 与 $f*g$ 前缀和 $O(1)$ 可求</td><td id="b51">$O(n^{2/3})$</td></tr>
+    <tr><td id="b52">Min_25 筛</td><td id="b53">完全积性筛素数 + 最小素因子拆分</td><td id="b54">$f(p)$ 为低次多项式，$f(p^k)$ 易直接求值</td><td id="b55">$O\!\left(\dfrac{n^{3/4}}{\ln n}\right)$（第一段）</td></tr>
+  </tbody>
+</table>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>杜教筛配函数构造：带幂权重的积性函数</span></div>
+  <p id="b56">为 $f_1(n) = n\varphi(n)$ 与 $f_2(n) = n^2 \mu(n)$ 分别构造杜教筛配函数 $g$，并写出两者前缀和的递推恒等式。</p>
+  <p class="sol" id="b57"><b>解</b>　先证一条非常实用的“完全积性分配律”：若 $h$ 是完全积性函数，则对任意算术函数 $u, v$ 有 $((h\cdot u)*(h\cdot v))(n) = \sum_{d\mid n} h(d)u(d)h(n/d)v(n/d) = h(n)\sum_{d\mid n} u(d)v(n/d) = h(n)(u*v)(n)$。</p>
+  <p class="sol" id="b58">对 $f_1 = \mathrm{id}\cdot \varphi$，取 $h = \mathrm{id}$、$g = \mathrm{id}\cdot 1 = \mathrm{id}$，则 $f_1 * g = \mathrm{id}\cdot (\varphi * 1) = \mathrm{id}\cdot \mathrm{id} = \mathrm{id}_2$！已知 $\sum_{i=1}^{n} i^2 = \frac{n(n+1)(2n+1)}{6}$ 与 $\sum_{i=1}^{n} i = \frac{n(n+1)}{2}$，故记 $S_1(n) = \sum_{i=1}^{n} i\varphi(i)$ 得</p>
+  $$S_1(n) = \frac{n(n+1)(2n+1)}{6} - \sum_{d=2}^{n} d\, S_1\!\left(\left\lfloor \frac{n}{d} \right\rfloor\right).$$
+  <p class="sol" id="b59">对 $f_2 = \mathrm{id}_2 \cdot \mu$，取 $g = \mathrm{id}_2$，则 $f_2 * g = \mathrm{id}_2 \cdot (\mu * 1) = \mathrm{id}_2 \cdot \varepsilon = \varepsilon$，于是记 $S_2(n) = \sum_{i=1}^{n} i^2 \mu(i)$ 得</p>
+  $$S_2(n) = 1 - \sum_{d=2}^{n} d^2\, S_2\!\left(\left\lfloor \frac{n}{d} \right\rfloor\right).$$
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>Min_25 筛框架：处理无明显卷积配函数的积性函数</span></div>
+  <p id="b60">设积性函数 $f$ 在素数幂处定义为 $f(p^k) = p^k(p^k - 1)$。请写出它接入 Min_25 筛第一段的完全积性拆分方式，并用第二段递推算出 $\sum_{i=1}^{6} f(i)$。</p>
+  <p class="sol" id="b61"><b>解</b>　在素数处有 $f(p) = p(p-1) = p^2 - p$，故第一段拆为两个完全积性函数 $h_2(x)=x^2$ 与 $h_1(x)=x$，分别筛出素数平方和与素数和后相减，即得 $P(x) = \sum_{p\le x}(p^2 - p)$。具体算出关键点：$P(6) = (4-2)+(9-3)+(25-5) = 28$，$P(3) = 2 + 6 = 8$。</p>
+  <p class="sol" id="b62">在第二段中，不超过 $\sqrt{6}$ 的素数仅有 $p_1 = 2$（且 $2^2 = 4 \le 6 \lt 2^3$），代入定理 2(2) 得</p>
+  $$S(6, 0) = P(6) + \big(f(2)S(3, 1) + f(4)\big) = 28 + \big(2\cdot (P(3) - f(2)) + 12\big) = 28 + (2\cdot 6 + 12) = 52.$$
+  <p class="sol" id="b63">补回 $f(1) = 1$ 得总和 $1 + 52 = 53$。（直接验证：$f(1)+f(2)+f(3)+f(4)+f(5)+f(6) = 1+2+6+12+20+12 = 53$。）</p>
+</div>
+
+<div class="think">
+  <div class="tq">在杜教筛定理 1 中，如果完全不做前 $B$ 项的线性预处理（即 $B = 1$），只依靠对 $Q_n$ 中每个状态记忆化展开整除分块，总运算量会退化回 $O(n)$ 吗？</div>
+  <div class="ta"><b>引导</b>　不会退化到 $O(n)$，而是精确停在 $O(n^{3/4})$！原因在于 $Q_n$ 中的状态分成两半：不超过 $\sqrt{n}$ 的状态 $m = 1,\dots,\lfloor\sqrt{n}\rfloor$ 贡献 $\sum_{m=1}^{\sqrt{n}} \sqrt{m} = O(n^{3/4})$；大于 $\sqrt{n}$ 的状态 $m = \lfloor n/k \rfloor$（$1\le k\le \sqrt{n}$）贡献 $\sum_{k=1}^{\sqrt{n}} \sqrt{n/k} = O(n^{3/4})$。引入阈值 $B \ge \sqrt{n}$ 正是为了进一步把上界从 $n^{3/4}$ 压到 $n^{2/3}$。</div>
+</div>
+
+<div class="think">
+  <div class="tq">在 Min_25 筛的第一段中，为什么不能直接对普通积性函数 $\varphi$ 写 $g(x, j) = g(x, j-1) - \varphi(p_j)\big(g(\lfloor x/p_j \rfloor, j-1) - \sum_{k=1}^{j-1}\varphi(p_k)\big)$？</div>
+  <div class="ta"><b>引导</b>　因为当被删合数 $i = p_j \cdot t$ 中 $p_j$ 仍整除 $t$ 时，$\gcd(p_j, t) \ne 1$，普通积性函数不满足 $f(p_j t) = f(p_j)f(t)$！例如 $p_1 = 2, t = 2$ 时，$\varphi(4) = 2 \ne 1 = \varphi(2)\varphi(2)$，直接提公因子会把 $4, 8, 12,\dots$ 的贡献全部算错。这正是第一段必须先拆为完全积性函数的根本原因。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · 杜教筛递归求 Mertens 函数 $M(n)$）</summary>
+  <p id="b64">下面十余行代码展示定理 1 中“预处理小表 + 整除分块记忆化递归”的核心结构，跳过大表初始化与工程优化细节。</p>
+  <div class="codebox">
+    <div class="code-h"><span>杜教筛核心递推 · 对应定理 1（$f=\mu,\, g=1$）</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="ty">long long</span> <span class="fn">sum_mu</span>(<span class="ty">long long</span> n) {
+    <span class="kw">if</span> (n &lt;= B) <span class="kw">return</span> pre_mu[n];              <span class="cm">// 低于阈值 B：O(1) 查线性筛前缀和表</span>
+    <span class="kw">auto</span> it = memo.find(n);
+    <span class="kw">if</span> (it != memo.end()) <span class="kw">return</span> it-&gt;second;  <span class="cm">// 记忆化：Q_n 中每个状态至多展开一次</span>
+    <span class="ty">long long</span> res = <span class="nu">1</span>;                         <span class="cm">// ∑_{i=1}^n (μ*1)(i) = ∑ ε(i) = 1</span>
+    <span class="kw">for</span> (<span class="ty">long long</span> l = <span class="nu">2</span>, r; l &lt;= n; l = r + <span class="nu">1</span>) {
+        r = n / (n / l);                       <span class="cm">// 整除分块右端点</span>
+        res -= (r - l + <span class="nu">1</span>) * <span class="fn">sum_mu</span>(n / l);   <span class="cm">// 减去 ∑ g(d) M(⌊n/d⌋)</span>
+    }
+    <span class="kw">return</span> memo[n] = res;
+}</code></pre>
+  </div>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b65">
+  <div class="q">证明：若 $h$ 是完全积性函数，则对任意算术函数 $f, g$ 成立 $(h\cdot f) * (h\cdot g) = h\cdot (f*g)$；再说明当 $h$ 仅为普通积性函数时该等式是否成立（给出反例）。</div>
+  <div class="idea"><b>思路</b>　展开左端卷积，利用完全积性 $h(d)h(n/d) = h(n)$ 提出公因子；寻找反例时只需令 $f=g=1$ 并挑一个非完全积性的 $h$（如 $\varphi$ 或 $\tau$）在 $n=4$ 处检验。</div>
+  <div class="ans"><b>答案</b>　若 $h$ 完全积性，则 $((h\cdot f)*(h\cdot g))(n) = \sum_{d\mid n} h(d)f(d)h(n/d)g(n/d) = h(n)\sum_{d\mid n} f(d)g(n/d) = h(n)(f*g)(n)$。当 $h$ 仅普通积性时不成立：取 $h = \varphi$，$f = g = 1$，$n = 4$，左端 $= \varphi(1)\varphi(4)+\varphi(2)\varphi(2)+\varphi(4)\varphi(1) = 2+1+2 = 5$，右端 $= \varphi(4)\tau(4) = 2\cdot 3 = 6$，两者不等。</div>
+</li>
+<li id="b66">
+  <div class="q">独立证明嵌套取整恒等式 $\left\lfloor \frac{\lfloor n/a \rfloor}{b} \right\rfloor = \left\lfloor \frac{n}{ab} \right\rfloor$（其中 $n, a, b \in \mathbb{Z}^+$），并说明为什么它不要求 $a, b$ 互素，但在 $a, b$ 为一般正实数时未必成立。</div>
+  <div class="idea"><b>思路</b>　利用实数不等式 $k \le \lfloor x \rfloor \iff k \le x$（对任意整数 $k$）可一行证明整数情形；对实数反例只需令 $b$ 为非整数使 $kb$ 不再是整数即可。</div>
+  <div class="ans"><b>答案</b>　对任意整数 $k$，因 $b\in\mathbb{Z}^+$ 故 $kb$ 仍为整数，从而 $k\le \lfloor \lfloor n/a \rfloor / b \rfloor \iff kb \le \lfloor n/a \rfloor$，等价于 $kb \le n/a \iff k \le n/(ab) \iff k \le \lfloor n/(ab) \rfloor$（全过程仅需 $b\in\mathbb{Z}^+$，不要求 $\gcd(a,b)=1$）。若 $b$ 非整数则第二步等价失效，例如取 $n=3, a=2, b=0.7$，有 $\lfloor \lfloor 3/2 \rfloor / 0.7 \rfloor = \lfloor 1/0.7 \rfloor = 1$，而 $\lfloor 3/(2\cdot 0.7) \rfloor = \lfloor 3/1.4 \rfloor = 2 \ne 1$。</div>
+</li>
+<li id="b67">
+  <div class="q">取配函数 $g = 1$，用杜教筛恒等式在状态集 $Q_{10} = \{1, 2, 3, 5, 10\}$ 上手算欧拉函数前缀和 $\Phi(10) = \sum_{i=1}^{10} \varphi(i)$，并与直接枚举的结果核对。</div>
+  <div class="idea"><b>思路</b>　由 $\varphi * 1 = \mathrm{id}$ 得 $\Phi(n) = \frac{n(n+1)}{2} - \sum_{d=2}^{n} \Phi(\lfloor n/d \rfloor)$，按从小到大顺序依次算出 $Q_{10}$ 中各点。</div>
+  <div class="ans"><b>答案</b>　$\Phi(1) = 1$；$\Phi(2) = 3 - \Phi(1) = 2$；$\Phi(3) = 6 - 2\Phi(1) = 4$；$\Phi(5) = 15 - (\Phi(2) + 3\Phi(1)) = 15 - 5 = 10$；$\Phi(10) = 55 - (\Phi(5) + \Phi(3) + 2\Phi(2) + 5\Phi(1)) = 55 - (10 + 4 + 4 + 5) = 32$。直接验证：$1+1+2+2+4+2+6+4+6+4 = 32$。</div>
+</li>
+<li id="b68">
+  <div class="q">利用 Min_25 筛第一段递推公式（取 $h(x) = 1$），在状态集 $Q_{20} = \{1,2,3,4,5,6,10,20\}$ 上列出 $j = 0, 1, 2$ 的演化过程，算出素数计数 $\pi(20)$ 并与实际素数表核对。</div>
+  <div class="idea"><b>思路</b>　不超过 $\sqrt{20}$ 的素数为 $p_1 = 2, p_2 = 3$；初值 $g(x,0) = x-1$，每轮仅更新 $x \ge p_j^2$ 的状态。</div>
+  <div class="ans"><b>答案</b>　初值 $g(\cdot,0)$ 在 $(20,10,6,5,4,3,2,1)$ 上依次为 $(19,9,5,4,3,2,1,0)$。$j=1$（$p_1=2$，更新 $x\ge 4$）：$g(20,1)=19-9=10$，$g(10,1)=9-4=5$，$g(6,1)=5-2=3$，$g(5,1)=4-1=3$，$g(4,1)=3-1=2$。$j=2$（$p_2=3$，更新 $x\ge 9$，减 $g(\lfloor x/3 \rfloor,1)-1$）：$g(20,2)=10-(g(6,1)-1)=10-2=8$，$g(10,2)=5-(g(3,1)-1)=5-1=4$。故 $\pi(20)=8$（实际素数为 $2,3,5,7,11,13,17,19$，确有 $8$ 个）。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b69"><strong>杜教筛核心：</strong>靠卷积恒等式 $g(1)S(n) = \sum (f*g) - \sum_{d\ge 2} g(d)S(\lfloor n/d \rfloor)$ 搭配 $B = n^{2/3}$ 线性预处理，将前缀和压至 $O(n^{2/3})$；关键技巧是构造恰当的配函数 $g$。</li>
+    <li id="b70"><strong>Min_25 筛核心：</strong>两段解耦——第一段拆为完全积性函数按埃氏筛思想筛出 $Q_n$ 上的素数前缀和，第二段按最小素因子最高幂次 $p_k^e$ 凭普通积性拼回全部合数。</li>
+    <li id="b71"><strong>共同基石：</strong>两者之所以都能跳过绝大多数整数，全凭嵌套取整封闭性 $\lfloor \lfloor n/a \rfloor / b \rfloor = \lfloor n/(ab) \rfloor$ 把全部子问题锁死在规模不超过 $2\lfloor\sqrt{n}\rfloor$ 的集合 $Q_n$ 内。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

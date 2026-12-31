@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>5.1 Turán 定理与 Ramsey 数 · 图论入门</title>
-<meta name="description" content="图论入门第 5 章：Mantel 定理、Turán 定理、Turán 图与 Ramsey 数 R(3,3)=6。">
+<title>5.1 有向无环图（DAG）与拓扑排序 · 图论</title>
+<meta name="description" content="证明有限有向无环图与存在拓扑序的充要等价定理，建立偏序线性扩张、唯一拓扑序的哈密顿有向路刻画，以及 DAG 上的无后效性递推与最长路结构。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,220 +13,464 @@
 </head>
 <body data-sec="5.1">
 <main class="content">
+
 <header class="sec-head">
-  <h1>Turán 定理与 Ramsey 数</h1>
-  <p class="lede" id="b0">回答“边多到一定程度，某种子图必然出现”：无三角形图最多有多少条边，完全图任意二染色为什么必然出现同色三角形。学完能用 Mantel 定理与抽屉原理做极值估计。</p>
+  <h1>有向无环图（DAG）与拓扑排序</h1>
+  <p class="lede" id="b0">把错综复杂的先后依赖拉直成一条从左到右的单行线：证明“无有向圈 $\iff$ 存在拓扑序”，并沟通偏序线性扩张、唯一序刻画与 DAG 最长路递推。</p>
   <div class="meta">
-    <span>第 5 章 · 远方</span>
-    <span>难度 <b>●●●</b></span>
-    <span>前置：<a href="1-1.html">§1.1 度与握手定理</a></span>
-    <span>关键词：<b>Turán 定理</b> · <b>Ramsey 数</b> · <b>极值图论</b></span>
+    <span>第 5 章 · 深度优先搜索、连通性与 2-SAT</span>
+    <span>难度 <b>●●○</b></span>
+    <span>前置：§1.2 路、圈、连通性与二分图</span>
+    <span>关键词：<b>有向无环图</b> · <b>拓扑排序</b> · <b>偏序线性扩张</b> · <b>DAG 最长路</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>边多到一定程度</h2>
+<h2 id="s1"><span class="num">一</span>把先后依赖拉直成一条直线</h2>
 
-<p id="b1">一个班里要保证“有三个人两两认识”，至少需要多少人？一个图要有多少条边，才能保证一定出现三角形？这类问题的问法都一样：<b>在避免某种子图的条件下，边数最多能有多少？</b></p>
+<p id="b1">在无向图中，没有圈的连通图是<strong>树</strong>——它是一切图骨架中最规整的结构。转向有向图后，对应的最规整结构是什么？不是“忽略方向后无圈”，而是<strong>不含任何有向圈的有向图</strong>，称为<strong>有向无环图</strong>（Directed Acyclic Graph, 简记 <strong>DAG</strong>）。例如课程先修关系、软件模块编译依赖、项目工序网络，以及动态规划中状态转移的无后效性结构，本质上都是 DAG。</p>
 
-<p id="b2">这就是极值图论。它和前面几章的方向相反：前面问“给定图能做什么”，这里问“要逼出某种结构，最少需要多少边”。答案往往由一种对称的构造达到——所有部件一样大的完全多部图。</p>
+<p id="b2">面对一张表示“$u$ 必须在 $v$ 之前完成”的有向图，最自然的问题是：能否把全部 $n$ 个顶点排成一个线性序列 $v_1,v_2,\dots,v_n$，使得图里<strong>每一条有向边都严格从排在前面的顶点指向排在后面的顶点</strong>？容易一眼看出，如果图中存在一个有向圈 $a\to b\to c\to a$，这种排法绝无可能，因为不可能同时让 $a$ 在 $b$ 前、$b$ 在 $c$ 前、$c$ 又在 $a$ 前。</p>
 
-<h2 id="s2"><span class="num">二</span>Mantel 定理：无三角形最多几条边</h2>
+<p id="b3">真正深刻的问题是反方向：<strong>只要没有有向圈，是不是就一定能排出来？</strong>如果能排出来，排法是否唯一？它与集合论里的偏序关系、以及有向图上的最长路递推之间又有怎样紧密的对应？本节逐一给出严格解答。</p>
 
-<div class="thm">
-  <span class="tag">定理（Mantel）</span>
-  <p id="b3">若 $n$ 阶简单图 $G$ 不含三角形，则 $|E|\le\left\lfloor\dfrac{n^2}{4}\right\rfloor$，等号由完全二分图 $K_{\lfloor n/2\rfloor,\lceil n/2\rceil}$ 取到。</p>
-</div>
-
-<div class="prf">
-  <span class="tag">证明</span>
-  <p id="b4">对每条边 $uv$，因为不含三角形，$u$ 与 $v$ 的邻居集合不能有公共点（否则那个公共点与 $u,v$ 构成三角形），所以 $\deg(u)+\deg(v)\le n$。</p>
-  <p id="b5">把所有边对应的不等式相加，左边每条边被数两次端点：</p>
-  $$\sum_{uv\in E}\bigl(\deg(u)+\deg(v)\bigr)=\sum_{v\in V}\deg(v)^2\le n|E|$$
-  <p id="b6">由 Cauchy–Schwarz 不等式，$\sum_v\deg(v)^2\ge\frac{(\sum_v\deg(v))^2}{n}=\frac{4|E|^2}{n}$。代入得 $\frac{4|E|^2}{n}\le n|E|$，即 $|E|\le\frac{n^2}{4}$，取整得 $\lfloor n^2/4\rfloor$。等号要求所有边都满足 $\deg(u)+\deg(v)=n$ 且各度尽量相等，完全二分图正好做到。<span class="qed">∎</span></p>
-</div>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="无三角形的极图 K3,3">
-    <path d="M100,80 L260,80 M100,80 L260,160 M100,80 L260,240 M100,160 L260,80 M100,160 L260,160 M100,160 L260,240 M100,240 L260,80 M100,240 L260,160 M100,240 L260,240" class="ge-b"/>
-    <path d="M100,80 L100,160" class="ge-r" stroke-dasharray="6 4"/>
-    <circle cx="100" cy="80" r="15" class="gv"/>
-    <circle cx="100" cy="160" r="15" class="gv"/>
-    <circle cx="100" cy="240" r="15" class="gv"/>
-    <circle cx="260" cy="80" r="15" class="gv-g"/>
-    <circle cx="260" cy="160" r="15" class="gv-g"/>
-    <circle cx="260" cy="240" r="15" class="gv-g"/>
-    <text x="100" y="80" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
-    <text x="100" y="160" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
-    <text x="100" y="240" text-anchor="middle" dominant-baseline="central" class="vl">c</text>
-    <text x="260" y="80" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="260" y="160" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="260" y="240" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="180" y="272" class="glab" text-anchor="middle">K₃,₃：9 条边，没有三角形</text>
-    <text x="420" y="130" class="gdim">⌊6²/4⌋ = 9</text>
-    <text x="420" y="150" class="gdim">再加一条边</text>
-    <text x="420" y="170" class="gdim">必出三角形</text>
-  </svg>
-  <figcaption id="b7">$K_{3,3}$ 有 9 条边、不含三角形，恰好取到 Mantel 上界 $\lfloor 6^2/4\rfloor=9$。它已经“满”了：任意再加一条边只能加在同一侧的两点之间（红色虚线），而这两点有公共邻居，立刻形成三角形。所以 $K_{3,3}$ 是 6 个点时无三角形图的极图。</figcaption>
-</figure>
-
-<div class="insight">
-  <span class="tag">读法</span>
-  <p id="b8">证明里最关键的一步是 $\deg(u)+\deg(v)\le n$：无三角形等价于“每条边的两个端点没有共同邻居”。这把局部条件变成了度数的不等式，再配合 Cauchy–Schwarz 把度数平方和与边数连起来——两个工具都是第 1 章握手定理的直接延伸。</p>
-</div>
-
-<h2 id="s3"><span class="num">三</span>Turán 定理：把三角形换成 $K_r$</h2>
+<h2 id="s2"><span class="num">二</span>DAG 与拓扑序的充要等价定理</h2>
 
 <div class="def">
-  <span class="tag">定义（Turán 图）</span>
-  <p id="b9">把 $n$ 个点尽量平均地分成 $r$ 份，同一份内不连边、不同份之间全部连边，得到的完全 $r$ 部图记作 $T(n,r)$，称为 <b>Turán 图</b>。各份大小相差不超过 1，边数为 $\left(1-\frac1r\right)\frac{n^2}{2}$ 取整。</p>
+  <span class="tag">定义（有向无环图与拓扑序）</span>
+  <p id="b4">若有限有向图 $G=(V,E)$ 不含任何长度大于等于 $1$ 的有向圈（特别地，不含自环），则称 $G$ 为<strong>有向无环图（DAG）</strong>。称双射 $\pi: V\to\{1,2,\dots,n\}$ 为 $G$ 的一个<strong>拓扑序</strong>（topological ordering，也常等价地写为顶点排列 $v_1,v_2,\dots,v_n$，其中 $\pi(v_i)=i$），如果对每一条有向边 $(u,v)\in E$ 均有：</p>
+  $$\pi(u) \lt \pi(v).$$
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「DAG 与拓扑序等价定理」之前</b><span class="dsub">找第一个点 → 极长路反证 → 逐个剥离 → 边界检验</span></div>
+  <div class="derive-q"><b>问题</b>　给定任意一张 $n$ 个顶点的有限有向无环图 $G$，怎样一步步构造出所有顶点的合法线性排列？第一个位置 $v_1$ 必须满足什么条件，又如何确保这样的顶点一定存在？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">锁定排在最前面的顶点：入度必须为 $0$</div>
+    <p id="b5">若排列 $v_1,v_2,\dots,v_n$ 满足所有边均从左指向右，则没有任何边能指向 $v_1$，即 $v_1$ 的入度必满足 $d^-(v_1)=0$（称作<strong>源点</strong>）。由此把构造的瓶颈缩成了一个纯存在性问题：<strong>任意有限非空 DAG 是否必定至少有一个入度为 $0$ 的顶点？</strong></p>
+    <div class="dcheck"><b>观察</b>　把“排整张图”降维成“先找一个入度为 $0$ 的点”，只要找得到，剩下的工作就能交由数学归纳法接力完成。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">用极长有向路（或逆向行走）证明源点必然存在</div>
+    <p id="b6">在有限非空 DAG 中任取一条包含边数最多的有向简单路 $P: u_0\to u_1\to\dots\to u_k$（因图有限且无环，有向路最多经过 $n$ 个顶点，故极长路必存在）。断言 $d^-(u_0)=0$：倘若存在入边 $(x,u_0)\in E$，则 $x$ 若已出现在 $P$ 上（设为 $u_j$），就会立刻闭合出有向圈 $u_0\to\dots\to u_j\to u_0$；若 $x\notin V(P)$，则 $x\to u_0\to\dots\to u_k$ 是一条更长的有向路，与极长性矛盾！对称地，终点 $u_k$ 必满足出度 $d^+(u_k)=0$。</p>
+    <div class="dcheck"><b>为什么</b>　极值法（取最长路）一步同时证明了入度为 $0$ 的源点与出度为 $0$ 的汇点在有限非空 DAG 中双双存在。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">归纳剥离（Kahn 构造）并检验无限图边界</div>
+    <p id="b7">既然能找到源点 $v_1$，把它排到第 $1$ 位并从图中删去 $v_1$ 及它连出的所有边。删去顶点绝不会制造新环，因此剩余图 $G-v_1$ 仍是 $n-1$ 阶 DAG，按归纳假设可排出 $v_2,\dots,v_n$；再把 $v_1$ 接在最前，即得 $G$ 的完整拓扑序。检验条件必要性：若图是<strong>无限图</strong>（例如顶点为整数 $\mathbb{Z}$，边为 $k\to k+1$），虽无有向圈，却没有任何入度为 $0$ 的顶点，可见“有限”条件对源点引理不可或缺。</p>
+    <div class="dcheck"><b>验证</b>　这套逐层剥去入度为 $0$ 顶点的构造性证明，正是著名的 <strong>Kahn 拓扑排序算法</strong>的数学本质：能剥完 $n$ 个点 $\iff$ 无环；若中途卡死，剩余非空子图中每个点入度均 $\ge 1$，必含至少一个有向圈。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>有限有向图无环、任意非空导出子图含源点、以及存在拓扑序三者完全等价。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">定理（Turán）</span>
-  <p id="b10">若 $n$ 阶图不含完全子图 $K_{r+1}$，则它的边数不超过 $T(n,r)$ 的边数，且 $T(n,r)$ 是唯一的极图。写成极值函数就是 $\mathrm{ex}(n,K_{r+1})=e(T(n,r))$。</p>
-</div>
-
-<div class="prf">
-  <span class="tag">证明（Zykow 对称化，梗概）</span>
-  <p id="b11">在所有不含 $K_{r+1}$ 的 $n$ 阶图中取边数最多的一张。若有两个不相邻的点 $u,v$ 且 $\deg(u)\lt\deg(v)$，把 $u$ 的边全部删掉、改为连到 $v$ 的所有邻居（让 $u$ 复制 $v$ 的邻域）。因为 $u,v$ 不相邻，任何新出现的 $K_{r+1}$ 只要用到 $u$，把 $u$ 换成 $v$ 就得到原图中已有的 $K_{r+1}$，矛盾；而边数严格增加，与最大性矛盾。故不相邻的两点度数相等，反复操作后“不相邻”成为等价关系，图必是完全多部图；再用 AM–GM 把各部件调成尽量平均，即得 $T(n,r)$。<span class="qed">∎</span></p>
-</div>
-
-<p id="b12">取 $r=2$ 就回到 Mantel 定理：$T(n,2)=K_{\lfloor n/2\rfloor,\lceil n/2\rceil}$。取 $n=7,r=3$，得 $T(7,3)$ 是三部分 $3,2,2$，边数 $3\cdot2+3\cdot2+2\cdot2=16$——任何 7 个点、17 条边的图必含三角形。</p>
-
-<h2 id="s4"><span class="num">四</span>Ramsey：染色下的必然</h2>
-
-<p id="b13">换一个问法：把 $K_n$ 的每条边染成红或蓝，要 $n$ 多大才能保证<b>无论怎么染</b>都出现红色三角形或蓝色三角形？这个最小的 $n$ 称为 <b>Ramsey 数</b> $R(3,3)$。</p>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="K5 的红蓝二染色没有单色三角形">
-    <path d="M280,55 L370,121 M370,121 L336,234 M336,234 L224,234 M224,234 L190,121 M190,121 L280,55" class="ge-r"/>
-    <path d="M280,55 L336,234 M336,234 L190,121 M190,121 L370,121 M370,121 L224,234 M224,234 L280,55" class="ge-b"/>
-    <circle cx="280" cy="55" r="15" class="gv"/>
-    <circle cx="370" cy="121" r="15" class="gv"/>
-    <circle cx="336" cy="234" r="15" class="gv"/>
-    <circle cx="224" cy="234" r="15" class="gv"/>
-    <circle cx="190" cy="121" r="15" class="gv"/>
-    <text x="280" y="55" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="370" y="121" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="336" y="234" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="224" y="234" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
-    <text x="190" y="121" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
-    <text x="430" y="150" class="glab">红：五边形</text>
-    <text x="430" y="170" class="gdim">蓝：五角星</text>
-    <text x="430" y="190" class="gdim">两边都无三角形</text>
-  </svg>
-  <figcaption id="b14">$K_5$ 的一种二染色：红色边连成正五边形（一个 $C_5$），蓝色边连成五角星（也是一个 $C_5$）。两个颜色都没有三角形，所以 $R(3,3)\gt5$。这张图说明“5 个点还不够”。</figcaption>
-</figure>
-
-<div class="thm">
-  <span class="tag">定理</span>
-  <p id="b15">$R(3,3)=6$。</p>
+  <span class="tag">定理 1（DAG 与拓扑排序等价定理）</span>
+  <p id="b8">设 $G=(V,E)$ 为有限有向图，则以下三条陈述等价：</p>
+  <p id="b9">(1) $G$ 是有向无环图（不含任何有向圈）；</p>
+  <p id="b10">(2) $G$ 的每一个非空导出子图 $H$ 都至少包含一个入度为 $0$ 的顶点（对称地，也至少包含一个出度为 $0$ 的顶点）；</p>
+  <p id="b11">(3) $G$ 存在至少一个拓扑序 $\pi: V\to\{1,\dots,n\}$。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b16">先证 $R(3,3)\gt5$：上面 $K_5$ 的染色给出了反例，两种颜色都没有单色三角形。</p>
-  <p id="b17">再证 $R(3,3)\le6$：任取 $K_6$ 的一种红蓝染色与一个顶点 $v$。$v$ 引出 5 条边，只有两种颜色，由抽屉原理至少 3 条同色，设 $v$ 与 $a,b,c$ 的三条边都是红色。若 $a,b,c$ 之间有任何一条红边（比如 $ab$），则 $v,a,b$ 构成红色三角形；若一条红边都没有，则 $ab,bc,ca$ 全是蓝边，$a,b,c$ 构成蓝色三角形。两种情况都出现单色三角形，故 $R(3,3)\le6$。合起来 $R(3,3)=6$。<span class="qed">∎</span></p>
+  <p id="b12">按循环链 $(1)\Rightarrow(2)\Rightarrow(3)\Rightarrow(1)$ 证明。</p>
+  <p id="b13">$(1)\Rightarrow(2)$：设 $G$ 无有向圈，任取非空导出子图 $H$，则 $H$ 亦无有向圈。因 $H$ 有限，任何有向简单路最多含 $|V(H)|$ 个顶点，故存在一条边数最多的有向简单路 $P: u_0\to u_1\to\dots\to u_k$（$k\ge 0$）。若 $u_0$ 在 $H$ 中有入邻点 $x$，则当 $x=u_j\in V(P)$ 时 $u_0\to\dots\to u_j\to u_0$ 构成有向圈，矛盾；当 $x\notin V(P)$ 时 $x\to u_0\to\dots\to u_k$ 构成更长的有向简单路，与 $P$ 的极长性矛盾。故 $d^-_H(u_0)=0$。对称地，对终点 $u_k$ 可得 $d^+_H(u_k)=0$。</p>
+  <p id="b14">$(2)\Rightarrow(3)$：对顶点数 $n=|V|$ 施数学归纳法。当 $n=1$ 时唯一双射即为拓扑序。设结论对 $n-1$ 阶图成立，考虑 $n$ 阶图 $G$。由 (2) 取 $v_1\in V$ 使 $d^-_G(v_1)=0$。导出子图 $G'=G-v_1$ 的每个非空导出子图也是 $G$ 的非空导出子图，故 $G'$ 仍满足 (2)。由归纳假设，$G'$ 有拓扑序 $v_2,\dots,v_n$。因 $d^-_G(v_1)=0$，不存在从 $\{v_2,\dots,v_n\}$ 指向 $v_1$ 的边，从而排列 $v_1,v_2,\dots,v_n$ 满足全部边均从左指向右，即 $G$ 的拓扑序。</p>
+  <p id="b15">$(3)\Rightarrow(1)$：设 $\pi$ 是 $G$ 的拓扑序。反设 $G$ 含有向圈 $w_0\to w_1\to\dots\to w_k=w_0$（$k\ge 1$），由拓扑序定义得严格不等链</p>
+  $$\pi(w_0) \lt \pi(w_1) \lt \dots \lt \pi(w_k) = \pi(w_0),$$
+  <p id="b16">导出 $\pi(w_0)\lt\pi(w_0)$，矛盾。故 $G$ 为有向无环图。<span class="qed">∎</span></p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="R(3,3) 的抽屉原理证明">
-    <path d="M280,150 L280,50" class="ge-r"/>
-    <path d="M280,150 L382,116" class="ge-r"/>
-    <path d="M280,150 L344,242" class="ge-r"/>
-    <path d="M280,150 L216,242" class="ge-b"/>
-    <path d="M280,150 L178,116" class="ge-b"/>
-    <path d="M280,50 L382,116 M382,116 L344,242 M344,242 L280,50" class="ge-d"/>
-    <circle cx="280" cy="150" r="16" class="gv-a"/>
-    <circle cx="280" cy="50" r="14" class="gv"/>
-    <circle cx="382" cy="116" r="14" class="gv"/>
-    <circle cx="344" cy="242" r="14" class="gv"/>
-    <circle cx="216" cy="242" r="14" class="gv"/>
-    <circle cx="178" cy="116" r="14" class="gv"/>
-    <text x="280" y="150" text-anchor="middle" dominant-baseline="central" class="vl">v</text>
-    <text x="280" y="50" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
-    <text x="382" y="116" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
-    <text x="344" y="242" text-anchor="middle" dominant-baseline="central" class="vl">c</text>
-    <text x="216" y="242" text-anchor="middle" dominant-baseline="central" class="vl">d</text>
-    <text x="178" y="116" text-anchor="middle" dominant-baseline="central" class="vl">e</text>
-    <text x="440" y="80" class="glab">3 条红边</text>
-    <text x="440" y="100" class="gdim">2 条蓝边</text>
-    <text x="440" y="140" class="gdim">a,b,c 中若有红边</text>
-    <text x="440" y="158" class="gdim">→ 红三角形</text>
-    <text x="440" y="186" class="gdim">若全无红边</text>
-    <text x="440" y="204" class="gdim">→ 蓝三角形</text>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 Kahn 剥源法分层排出 6 顶点 DAG 的拓扑序</b><span class="cover">覆盖：定理 1（DAG 与拓扑排序等价定理）</span></div>
+  <div class="apply-q"><b>问题</b>　有向图 $G$ 顶点集 $\{1,2,3,4,5,6\}$，有向边为 $1\to 3, 1\to 4, 2\to 4, 2\to 5, 4\to 3, 4\to 6, 3\to 6, 5\to 6$。用入度剥离法判定 $G$ 是否为 DAG，并构造一个拓扑序。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>统计初始入度，找出第 0 层源点</div>
+    <p id="b17">各点初始入度为 $d^-(1)=0, d^-(2)=0, d^-(3)=2, d^-(4)=2, d^-(5)=1, d^-(6)=3$。当前入度为 $0$ 的源点集为 $\{1,2\}$。</p>
+    <div class="as-why"><b>为什么</b>　定理 1 指出只要是 DAG 必存在入度为 $0$ 的点；若初始无一顶点入度为 $0$，即可立刻判定含环。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>逐层剥去源点并扣减其出邻点的入度</div>
+    <p id="b18">剥去 $1$（$d^-(3)\to 1, d^-(4)\to 1$）与 $2$（$d^-(4)\to 0, d^-(5)\to 0$），新源点为 $\{4,5\}$。接着剥去 $4$（$d^-(3)\to 0, d^-(6)\to 2$）与 $5$（$d^-(6)\to 1$），新源点为 $\{3\}$。剥去 $3$（$d^-(6)\to 0$），最后剥去 $6$。</p>
+    <div class="as-why"><b>为什么</b>　每次删去 $u$ 并让其出邻点入度减 $1$，正好对应证明 $(2)\Rightarrow(3)$ 中转入导出子图 $G-u$ 的归纳步。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>读出拓扑序并逐边验证单向性</div>
+    <p id="b19">全部 6 个顶点均被剥出，确认 $G$ 为 DAG，得到拓扑序 $(1,2,4,5,3,6)$。核验全部 8 条边：$1\to 3, 1\to 4, 2\to 4, 2\to 5, 4\to 3, 4\to 6, 3\to 6, 5\to 6$ 的起点位置均严格小于终点位置，无一逆行。</p>
+    <div class="as-why"><b>为什么</b>　在同一层（如 $\{1,2\}$ 或 $\{4,5\}$）内部顶点互无边相连，交换其先后次序（如改为 $(2,1,5,4,3,6)$）仍得合法拓扑序。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　剥源过程天然附带两项副产品：一是按“同时变为入度 $0$ 的轮次”把 DAG 自动分层，层数恰好刻画最长路边数；二是若中途队列为空但仍有剩余顶点，即可精确判定原图必含至少一个有向圈。
+    <div class="tags"><span>入度剥离</span><span>极长路证明</span><span>判环副产品</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 225" role="img" aria-label="DAG 拓扑分层与线性展开对照图">
+    <!-- 左半：原始 DAG 与剥源分层 -->
+    <rect x="12" y="14" width="246" height="196" rx="10" class="fnode"/>
+    <text x="135" y="34" text-anchor="middle" class="ftext-b">原 DAG（按剥源层着色）</text>
+
+    <!-- 节点：1(52,82), 2(52,158), 4(122,120), 5(122,178), 3(178,78), 6(224,132) -->
+    <!-- 1->3 -->
+    <line x1="68" y1="81" x2="154" y2="79" class="ge"/>
+    <polygon points="162,78 154,75 154,83" class="arr-ink"/>
+    <!-- 1->4 -->
+    <line x1="66" y1="90" x2="101" y2="109" class="ge"/>
+    <polygon points="108,113 103,105 99,112" class="arr-ink"/>
+    <!-- 2->4 -->
+    <line x1="66" y1="150" x2="101" y2="131" class="ge"/>
+    <polygon points="108,127 99,128 103,135" class="arr-ink"/>
+    <!-- 2->5 -->
+    <line x1="67" y1="162" x2="99" y2="171" class="ge"/>
+    <polygon points="106,173 100,167 98,175" class="arr-ink"/>
+    <!-- 4->3 -->
+    <line x1="134" y1="110" x2="160" y2="91" class="ge"/>
+    <polygon points="166,87 157,88 162,95" class="arr-ink"/>
+    <!-- 4->6 -->
+    <line x1="138" y1="122" x2="200" y2="129" class="ge"/>
+    <polygon points="208,130 200,125 199,133" class="arr-ink"/>
+    <!-- 3->6 -->
+    <line x1="189" y1="90" x2="208" y2="113" class="ge"/>
+    <polygon points="213,119 211,110 205,115" class="arr-ink"/>
+    <!-- 5->6 -->
+    <line x1="137" y1="171" x2="202" y2="142" class="ge"/>
+    <polygon points="209,139 200,138 203,146" class="arr-ink"/>
+
+    <circle cx="52" cy="82" r="15" class="gv-b"/>
+    <circle cx="52" cy="158" r="15" class="gv-b"/>
+    <circle cx="122" cy="120" r="15" class="gv-g"/>
+    <circle cx="122" cy="178" r="15" class="gv-g"/>
+    <circle cx="178" cy="78" r="15" class="gv-a"/>
+    <circle cx="224" cy="132" r="15" class="gv-p"/>
+    <text x="52" y="82" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="52" y="158" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="122" y="120" text-anchor="middle" dominant-baseline="central" class="vl-g">4</text>
+    <text x="122" y="178" text-anchor="middle" dominant-baseline="central" class="vl-g">5</text>
+    <text x="178" y="78" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="224" y="132" text-anchor="middle" dominant-baseline="central" class="vl-p">6</text>
+
+    <!-- 中间展开箭头 -->
+    <line x1="264" y1="112" x2="290" y2="112" class="ge-b"/>
+    <polygon points="297,112 289,108 289,116" class="arr-b"/>
+    <text x="280" y="99" text-anchor="middle" class="fsmall">拓扑拉直</text>
+
+    <!-- 右半：线性拓扑序 1, 2, 4, 5, 3, 6 -->
+    <rect x="302" y="14" width="286" height="196" rx="10" class="fnode-b"/>
+    <text x="445" y="34" text-anchor="middle" class="ftext-b">拓扑序：全部有向边严格从左指向右</text>
+
+    <!-- 线性节点 x: 326, 374, 422, 470, 518, 566, y=132 -->
+    <!-- 上弧边：1->3, 1->4, 2->4, 4->3, 4->6 -->
+    <path d="M 332,118 Q 422,42 508,115" class="ge-b"/>
+    <polygon points="513,119 509,111 504,117" class="arr-b"/>
+    <path d="M 334,120 Q 374,78 411,116" class="ge"/>
+    <polygon points="415,120 412,112 407,117" class="arr-ink"/>
+    <line x1="389" y1="132" x2="399" y2="132" class="ge"/>
+    <polygon points="407,132 399,128 399,136" class="arr-ink"/>
+    <path d="M 432,120 Q 470,84 507,116" class="ge"/>
+    <polygon points="511,120 508,112 503,118" class="arr-ink"/>
+    <path d="M 430,118 Q 494,58 556,115" class="ge-b"/>
+    <polygon points="560,119 557,111 552,117" class="arr-b"/>
+    <!-- 下弧边：2->5, 5->6, 3->6 -->
+    <path d="M 382,144 Q 422,182 460,148" class="ge-g"/>
+    <polygon points="464,144 456,146 461,152" class="arr-g"/>
+    <path d="M 478,144 Q 518,182 556,148" class="ge-g"/>
+    <polygon points="560,144 552,146 557,152" class="arr-g"/>
+    <line x1="533" y1="132" x2="543" y2="132" class="ge"/>
+    <polygon points="551,132 543,128 543,136" class="arr-ink"/>
+
+    <circle cx="326" cy="132" r="14" class="gv-b"/>
+    <circle cx="374" cy="132" r="14" class="gv-b"/>
+    <circle cx="422" cy="132" r="14" class="gv-g"/>
+    <circle cx="470" cy="132" r="14" class="gv-g"/>
+    <circle cx="518" cy="132" r="14" class="gv-a"/>
+    <circle cx="566" cy="132" r="14" class="gv-p"/>
+    <text x="326" y="132" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="374" y="132" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="422" y="132" text-anchor="middle" dominant-baseline="central" class="vl-g">4</text>
+    <text x="470" y="132" text-anchor="middle" dominant-baseline="central" class="vl-g">5</text>
+    <text x="518" y="132" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="566" y="132" text-anchor="middle" dominant-baseline="central" class="vl-p">6</text>
+
+    <text x="445" y="196" text-anchor="middle" class="fsmall">层 0:{1,2} → 层 1:{4,5} → 层 2:{3} → 层 3:{6}</text>
   </svg>
-  <figcaption id="b18">从 $v$ 出发的 5 条边中至少有 3 条同色（图中红色）。这 3 个邻居 $a,b,c$ 之间的三条边（虚线）无论怎么染：只要有一条红，就与 $v$ 组成红三角形；若一条红都没有，三条全蓝，$a,b,c$ 自己就是蓝三角形。抽屉原理只用了一次，结论就到位了。</figcaption>
+  <figcaption id="b20">DAG 拓扑拉直示意图：按入度为 $0$ 逐层剥离后排成一行，全部 8 条有向边无一例外地从左向右延伸，彻底消除循环依赖。</figcaption>
 </figure>
 
+<h2 id="s3"><span class="num">三</span>偏序线性扩张与唯一拓扑序定理</h2>
+
+<p id="b21">集合论与组合数学里有一个极为基本的概念——<strong>偏序</strong>（partial order）：有些元素之间可以比较先后（如整除关系 $2\mid 6$），有些元素之间不可比较（如 $2$ 与 $3$ 互不整除）。拓扑排序正是把“部分有序”扩充成“两两皆可比的全序”的标准桥梁。</p>
+
+<div class="def">
+  <span class="tag">定义（严格偏序与线性扩张）</span>
+  <p id="b22">设 $P$ 为有限集，二元关系 $\prec$ 满足<strong>非自反性</strong>（对任意 $x\in P$，$x\nprec x$）与<strong>传递性</strong>（$x\prec y$ 且 $y\prec z\implies x\prec z$），则称 $(P,\prec)$ 为<strong>严格偏序集</strong>。若全序 $\prec^*$ 满足：对所有 $x,y\in P$，$x\prec y\implies x\prec^* y$，则称 $\prec^*$ 是 $\prec$ 的一个<strong>线性扩张</strong>（linear extension）。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「唯一拓扑序充要定理」之前</b><span class="dsub">偏序转 DAG → 相邻交换扰动 → 哈密顿有向路</span></div>
+  <div class="derive-q"><b>问题</b>　什么时候一张 DAG 的拓扑序是<strong>唯一</strong>的？对比两张 4 顶点 DAG：一条有向链 $1\to 2\to 3\to 4$（唯一拓扑序）与一个菱形 $1\to 2, 1\to 3, 2\to 4, 3\to 4$（两个拓扑序 $1,2,3,4$ 与 $1,3,2,4$），决定唯一性的临界结构是什么？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">对拓扑序中的任意一对相邻顶点尝试“局部交换”</div>
+    <p id="b23">设 $v_1,v_2,\dots,v_n$ 是 DAG $G$ 的一个拓扑序。考察紧挨在一起的两个顶点 $v_i$ 和 $v_{i+1}$。由拓扑序知，图中一定没有逆向边 $(v_{i+1},v_i)$。现在试着把 $v_i$ 和 $v_{i+1}$ 对调，变成 $v_1,\dots,v_{i+1},v_i,\dots,v_n$。</p>
+    <div class="dcheck"><b>观察</b>　这次相邻交换只改变了唯一一对顶点 $\{v_i,v_{i+1}\}$ 的相对先后，其余所有点对的左右关系原封不动！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">发现唯一性障碍：相邻点间必须存在有向边</div>
+    <p id="b24">因此，只要图中<strong>不存在</strong>有向边 $(v_i,v_{i+1})$，交换后的新排列就依然满足所有边从左指向右，从而产生第二个不同的拓扑序！反过来，如果 $G$ 的拓扑序唯一，那就绝不能允许任何一对相邻点交换，于是对所有 $i=1,\dots,n-1$ 都<strong>必须</strong>有 $(v_i,v_{i+1})\in E$——这些边连起来恰好是一条经过全部 $n$ 个顶点的<strong>哈密顿有向路</strong>！</p>
+    <div class="dcheck"><b>为什么</b>　只要存在哈密顿有向路 $v_1\to v_2\to\dots\to v_n$，任意拓扑序 $\pi$ 都被锁死为 $\pi(v_1)\lt\pi(v_2)\lt\dots\lt\pi(v_n)$，迫使排序唯一。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">核对与 Kahn 剥源及偏序线性扩张的对应</div>
+    <p id="b25">若存在哈密顿有向路 $v_1\to\dots\to v_n$，则在 Kahn 剥源的第 $i$ 步，剩余顶点中 $v_{i+1},\dots,v_n$ 都至少有一条来自前驱的入边，唯一入度为 $0$ 的点就是 $v_i$；反之只要每步源点唯一，就无任何分支自由度。同时，有限偏序集 $(P,\prec)$ 对应的有向图由非自反与传递性自然无环，从而其拓扑序恰为线性扩张。</p>
+    <div class="dcheck"><b>验证</b>　一般有向图的“判定是否存在哈密顿路”是 NP-完全问题，但在 DAG 上它退化成了极其简单的“拓扑序是否唯一”，线性时间 $O(n+m)$ 即可判定！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>有限偏序总有线性扩张；而一张 DAG 拓扑序唯一当且仅当它包含一条哈密顿有向路。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（偏序线性扩张与唯一拓扑序定理）</span>
+  <p id="b26">(1) <strong>有限 Szpilrajn 定理</strong>：任意有限严格偏序集 $(P,\prec)$ 均存在至少一个线性扩张 $\prec^*$。</p>
+  <p id="b27">(2) <strong>唯一拓扑序刻画</strong>：有限有向图 $G=(V,E)$ 存在<strong>唯一</strong>拓扑序，当且仅当 $G$ 是 DAG 且包含一条经过全部 $n$ 个顶点的<strong>哈密顿有向路</strong>（等价地，在 Kahn 剥源过程的每一步中，剩余图的入度为 $0$ 顶点恰有 $1$ 个）。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b28">先证 (1)。以 $P$ 为顶点集构造有向图 $G=(P,E)$，连边 $(x,y)\in E$ 当且仅当 $x\prec y$。若 $G$ 含某有向圈 $x_0\to x_1\to\dots\to x_k=x_0$（$k\ge 1$），则由传递性反复推得 $x_0\prec x_0$，与非自反性矛盾。故 $G$ 为 DAG。由定理 1，$G$ 存在拓扑序 $\pi: P\to\{1,\dots,n\}$。定义全序 $x\prec^* y\iff \pi(x)\lt\pi(y)$，则 $x\prec y\implies (x,y)\in E\implies \pi(x)\lt\pi(y)\implies x\prec^* y$，故 $\prec^*$ 是 $\prec$ 的线性扩张。</p>
+  <p id="b29">再证 (2)。充分性：设 $G$ 是 DAG 且含哈密顿有向路 $v_1\to v_2\to\dots\to v_n$。由定理 1 知 $G$ 存在拓扑序，而对 $G$ 的任意拓扑序 $\pi$，沿哈密顿路必有 $1\le \pi(v_1)\lt\pi(v_2)\lt\dots\lt\pi(v_n)\le n$，故只能有 $\pi(v_i)=i$（$1\le i\le n$），拓扑序唯一。</p>
+  <p id="b30">必要性：设 $G$ 存在唯一拓扑序 $v_1,v_2,\dots,v_n$。由定理 1 知 $G$ 为 DAG。若存在某个 $1\le i\le n-1$ 使得 $(v_i,v_{i+1})\notin E$，由于 $v_1,\dots,v_n$ 已是拓扑序，$(v_{i+1},v_i)$ 亦不在 $E$ 中。交换 $v_i$ 与 $v_{i+1}$ 得到新排列 $v'_1,\dots,v'_n$，由于其余所有顶点对的相对次序不变且 $v_i,v_{i+1}$ 之间无边，新排列仍是 $G$ 的合法拓扑序，与唯一性矛盾！故对所有 $1\le i\le n-1$ 皆有 $(v_i,v_{i+1})\in E$，构成一条哈密顿有向路。至于 Kahn 剥源等价性：若某步存在两个入度为 $0$ 的顶点 $a,b$，分别先剥 $a$ 或先剥 $b$ 即可导出两个不同拓扑序；反之每步唯一则只产生唯一拓扑序。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>剖析整除偏序 $\{1,2,3,4,6,12\}$ 的全部线性扩张</b><span class="cover">覆盖：定理 2（偏序线性扩张与唯一拓扑序）</span></div>
+  <div class="apply-q"><b>问题</b>　在集合 $P=\{1,2,3,4,6,12\}$ 上定义严格整除偏序 $a\prec b\iff (a\mid b\text{ 且 }a\neq b)$。画出其 Hasse 图对应的 DAG，判断线性扩张是否唯一，并精确计数全部线性扩张的个数。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>写出 Hasse 图（极小覆盖关系）的有向边</div>
+    <p id="b31">省去可由传递性推出的捷径（如 $1\to 4, 1\to 6, 1\to 12, 2\to 12, 3\to 12$），极小覆盖边为 $1\to 2, 1\to 3, 2\to 4, 2\to 6, 3\to 6, 4\to 12, 6\to 12$。任一线性扩张都是该 Hasse DAG 的拓扑序。</p>
+    <div class="as-why"><b>为什么</b>　传递边不改变拓扑序集合：只要 $\pi(a)\lt\pi(b)$ 且 $\pi(b)\lt\pi(c)$，必然自动满足 $\pi(a)\lt\pi(c)$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>用定理 2(2) 判定非唯一性</div>
+    <p id="b32">先构造一个线性扩张 $(1,2,3,4,6,12)$。检查相邻对：$(2,3)$ 与 $(4,6)$ 均无整除关系（非边），故图中不含哈密顿有向路，线性扩张绝不唯一；交换 $2,3$ 或交换 $4,6$ 立即可得新序。</p>
+    <div class="as-why"><b>为什么</b>　任何不可比元素对在拓扑序中相邻时都能自由翻转，印证了定理 2(2) 的相邻交换论证。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>分类计数全部线性扩张并检验</div>
+    <p id="b33">最小元 $1$ 必居首位，最大元 $12$ 必居末位；中间 4 元 $\{2,3,4,6\}$ 仅受 $2\prec 4$、$2\prec 6$、$3\prec 6$ 约束。按 $2,3$ 相对次序分两类：① $3$ 在 $2$ 前，则排列形如 $(1,3,2,\cdot,\cdot,12)$，末两位 $4,6$ 任意排有 $2$ 种；② $2$ 在 $3$ 前，则 $2$ 必在第 2 位，余下 $\{3,4,6\}$ 的 $3!=6$ 种排列中恰有一半满足 $3$ 在 $6$ 前，共 $3$ 种。合计 $2+3=5$ 种线性扩张。</p>
+    <div class="as-why"><b>为什么</b>　逐一列出：$(1,3,2,4,6,12)$、$(1,3,2,6,4,12)$、$(1,2,3,4,6,12)$、$(1,2,3,6,4,12)$、$(1,2,4,3,6,12)$，无遗漏无重复。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　在组合计数与排期问题中，遇到“若干先后制约，问能否唯一确定顺序”时，立刻化为判定 DAG 是否存在哈密顿有向路（即 Kahn 剥源是否每步恰有一个源点）。
+    <div class="tags"><span>偏序 Hasse 图</span><span>线性扩张计数</span><span>哈密顿有向路</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 220" role="img" aria-label="整除偏序 Hasse 图与带权 DAG 关键路径对照图">
+    <!-- 左半：整除偏序 Hasse 图 -->
+    <rect x="14" y="14" width="256" height="192" rx="10" class="fnode"/>
+    <text x="142" y="34" text-anchor="middle" class="ftext-b">偏序 ({1,2,3,4,6,12}, |) 的 Hasse 图</text>
+
+    <!-- 节点坐标：1(142,186), 2(94,142), 3(190,142), 4(94,92), 6(190,92), 12(142,52) -->
+    <!-- 1->2, 1->3 -->
+    <line x1="131" y1="176" x2="108" y2="155" class="ge"/>
+    <polygon points="103,150 106,158 111,152" class="arr-ink"/>
+    <line x1="153" y1="176" x2="176" y2="155" class="ge"/>
+    <polygon points="181,150 173,152 178,158" class="arr-ink"/>
+    <!-- 2->4, 2->6, 3->6 -->
+    <line x1="94" y1="128" x2="94" y2="112" class="ge"/>
+    <polygon points="94,106 90,113 98,113" class="arr-ink"/>
+    <line x1="106" y1="135" x2="172" y2="101" class="ge"/>
+    <polygon points="178,98 169,98 173,105" class="arr-ink"/>
+    <line x1="190" y1="128" x2="190" y2="112" class="ge"/>
+    <polygon points="190,106 186,113 194,113" class="arr-ink"/>
+    <!-- 4->12, 6->12 -->
+    <line x1="105" y1="83" x2="127" y2="65" class="ge"/>
+    <polygon points="132,61 124,62 129,69" class="arr-ink"/>
+    <line x1="179" y1="83" x2="157" y2="65" class="ge"/>
+    <polygon points="152,61 155,69 160,62" class="arr-ink"/>
+    <!-- 不可比虚线标注 -->
+    <line x1="110" y1="142" x2="174" y2="142" class="ge-d" style="stroke:var(--amber)"/>
+    <text x="142" y="137" text-anchor="middle" class="flab">可交换</text>
+
+    <circle cx="142" cy="186" r="13" class="gv-b"/>
+    <circle cx="94" cy="142" r="13" class="gv-a"/>
+    <circle cx="190" cy="142" r="13" class="gv-a"/>
+    <circle cx="94" cy="92" r="13" class="gv"/>
+    <circle cx="190" cy="92" r="13" class="gv"/>
+    <circle cx="142" cy="52" r="13" class="gv-p"/>
+    <text x="142" y="186" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="94" y="142" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="190" y="142" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="94" y="92" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="190" y="92" text-anchor="middle" dominant-baseline="central" class="vl">6</text>
+    <text x="142" y="52" text-anchor="middle" dominant-baseline="central" class="vl-p">12</text>
+
+    <!-- 右半：带权 DAG 最长路 / 关键路径（例 1） -->
+    <rect x="290" y="14" width="296" height="192" rx="10" class="fnode-g"/>
+    <text x="438" y="34" text-anchor="middle" class="ftext-b" style="fill:var(--green)">带权 DAG 最长路（关键路径长 10）</text>
+
+    <!-- 节点：1(322,114), 2(396,72), 3(396,154), 4(480,72), 5(480,154), 6(554,114) -->
+    <!-- 1->2(3) -->
+    <line x1="335" y1="107" x2="377" y2="83" class="ge"/>
+    <polygon points="383,79 374,80 378,87" class="arr-ink"/>
+    <text x="352" y="86" text-anchor="end" class="wgt halo">3</text>
+    <!-- 1->3(2) 关键边 -->
+    <line x1="335" y1="121" x2="377" y2="144" class="ge-r" style="stroke-width:2.4"/>
+    <polygon points="383,147 378,140 374,147" class="arr-r"/>
+    <text x="352" y="144" text-anchor="end" class="wgt halo" style="fill:var(--red)">2</text>
+    <!-- 2->4(4) -->
+    <line x1="411" y1="72" x2="458" y2="72" class="ge"/>
+    <polygon points="465,72 457,68 457,76" class="arr-ink"/>
+    <text x="438" y="63" text-anchor="middle" class="wgt halo">4</text>
+    <!-- 3->4(6) 关键边 -->
+    <line x1="407" y1="143" x2="465" y2="87" class="ge-r" style="stroke-width:2.4"/>
+    <polygon points="470,82 462,84 467,90" class="arr-r"/>
+    <text x="444" y="122" text-anchor="middle" class="wgt halo" style="fill:var(--red)">6</text>
+    <!-- 3->5(3) 关键边 -->
+    <line x1="411" y1="154" x2="458" y2="154" class="ge-r" style="stroke-width:2.4"/>
+    <polygon points="465,154 457,150 457,158" class="arr-r"/>
+    <text x="438" y="168" text-anchor="middle" class="wgt halo" style="fill:var(--red)">3</text>
+    <!-- 4->6(2) 关键边 -->
+    <line x1="493" y1="79" x2="535" y2="103" class="ge-r" style="stroke-width:2.4"/>
+    <polygon points="541,107 536,100 532,107" class="arr-r"/>
+    <text x="524" y="86" text-anchor="start" class="wgt halo" style="fill:var(--red)">2</text>
+    <!-- 5->6(5) 关键边 -->
+    <line x1="493" y1="147" x2="535" y2="124" class="ge-r" style="stroke-width:2.4"/>
+    <polygon points="541,121 532,121 536,128" class="arr-r"/>
+    <text x="524" y="144" text-anchor="start" class="wgt halo" style="fill:var(--red)">5</text>
+
+    <circle cx="322" cy="114" r="14" class="gv-r"/>
+    <circle cx="396" cy="72" r="14" class="gv"/>
+    <circle cx="396" cy="154" r="14" class="gv-r"/>
+    <circle cx="480" cy="72" r="14" class="gv-r"/>
+    <circle cx="480" cy="154" r="14" class="gv-r"/>
+    <circle cx="554" cy="114" r="14" class="gv-r"/>
+    <text x="322" y="114" text-anchor="middle" dominant-baseline="central" class="vl-r">1</text>
+    <text x="396" y="72" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="396" y="154" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="480" y="72" text-anchor="middle" dominant-baseline="central" class="vl-r">4</text>
+    <text x="480" y="154" text-anchor="middle" dominant-baseline="central" class="vl-r">5</text>
+    <text x="554" y="114" text-anchor="middle" dominant-baseline="central" class="vl-r">6</text>
+
+    <text x="438" y="194" text-anchor="middle" class="fsmall">两条关键路径：1→3→4→6 与 1→3→5→6</text>
+  </svg>
+  <figcaption id="b34">左图展示偏序 Hasse 图中的不可比对 $(2,3)$ 与 $(4,6)$ 破坏了唯一拓扑序；右图展示在带权 DAG 上沿拓扑序递推算出的两条关键路径（红色粗边）。</figcaption>
+</figure>
+
+<h2 id="s4"><span class="num">四</span>DAG 最长路、无后效性与典型例题</h2>
+
 <div class="insight">
-  <span class="tag">读法</span>
-  <p id="b19">Ramsey 定理说的是：<b>足够大的完全图，无论怎么染色，都躲不开单色小块</b>。这里的“颜色”可以是任何二元关系（认识/不认识、赢/输、同班/不同班），所以 6 人聚会问题只是它的一个化身。$R(3,3)=6$ 是最小的非平凡例子；$R(4,4)=18$ 已经要靠计算，$R(5,5)$ 至今未知。</p>
-</div>
-
-<h2 id="s5"><span class="num">五</span>例题</h2>
-
-<div class="ex">
-  <div class="ex-h">例 1 <span>用 Mantel 定理估计</span></div>
-  <p id="b20">一个 10 人的聚会，若要求“必有 3 人两两认识”，那么至少要有多少对互相认识的人？</p>
-  <p class="sol" id="b21"><b>解</b>　把“认识”画成边，要求的是图中必有三角形。由 Mantel 定理，不含三角形最多有 $\lfloor10^2/4\rfloor=25$ 条边，对应 $K_{5,5}$。所以只要边数达到 $26$，就必然出现三角形。</p>
-  <p class="sol" id="b22">注意这里问的是“边数够多就必然”，而不是“10 人里一定有”——10 人完全可以分成两组各 5 人、组内全认识，恰好 25 条边而无三角形。</p>
+  <span class="tag">读法（为什么说“动态规划本质上就是 DAG 上的递推”）</span>
+  <p id="b35">在任意动态规划模型中，把每个状态看作顶点，若状态 $v$ 的转移依赖状态 $u$ 就连有向边 $u\to v$，则所谓<strong>无后效性</strong>（不存在循环依赖）恰恰等价于状态转移图是一张 DAG！按拓扑序 $v_1,\dots,v_n$ 依次推进时，计算 $v_i$ 所依赖的全部前驱 $u$ 都满足 $\pi(u)\lt\pi(v_i)$，早已定值。因此，无论是带负权的最短路、关键路径（最长路），还是路径计数，在 DAG 上都只需按拓扑序线性扫描一遍，在 $O(n+m)$ 内一步到位。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>六人聚会</span></div>
-  <p id="b23">证明：任意 6 个人中，必有 3 个人互相认识，或 3 个人互相不认识。</p>
-  <p class="sol" id="b24"><b>解</b>　把人作为顶点，两人认识则连红边、不认识连蓝边，得到 $K_6$ 的一个二染色。由 $R(3,3)=6$，必存在单色三角形：红三角形对应 3 人互相认识，蓝三角形对应 3 人互相不认识。</p>
+  <div class="ex-h">例 1 <span>带权 DAG 上的关键路径与路径计数</span></div>
+  <p id="b36">设 6 顶点带权 DAG（见上方右图）的有向边权为 $1\to 2(3)$、$1\to 3(2)$、$2\to 4(4)$、$3\to 4(6)$、$3\to 5(3)$、$4\to 6(2)$、$5\to 6(5)$。按拓扑序求出从 $1$ 到每个顶点的最长路长 $L(v)$、所有达到最大长度的 $1\leadsto 6$ 关键路径，以及从 $1$ 到 $6$ 的路径总数 $C(6)$。</p>
+  <p class="sol" id="b37"><b>解</b>　取拓扑序 $(1,2,3,4,5,6)$。最长路满足 $L(1)=0$ 及 $L(v)=\max_{(u,v)\in E}(L(u)+w(u,v))$，路径数满足 $C(1)=1$ 及 $C(v)=\sum_{(u,v)\in E}C(u)$。沿拓扑序逐点计算：</p>
+  $$L(2)=3,\quad L(3)=2,\quad L(4)=\max(3+4,2+6)=8,\quad L(5)=2+3=5,\quad L(6)=\max(8+2,5+5)=10.$$
+  <p class="sol" id="b38">对应路径计数依次为 $C(2)=1, C(3)=1, C(4)=1+1=2, C(5)=1, C(6)=2+1=3$。回溯取到最大值的入边可知，从 $1$ 到 $6$ 共有 $3$ 条路径，其中 $1\to 3\to 4\to 6$ 与 $1\to 3\to 5\to 6$ 均为长度为 $10$ 的关键路径（另一条 $1\to 2\to 4\to 6$ 长度为 $9$）。</p>
 </div>
 
-<h2 id="s6"><span class="num">六</span>习题</h2>
-
-<ol class="exs">
-<li id="b25">
-  <div class="q">$n=5$ 时，不含三角形最多有几条边？给出一个取到上界的图。</div>
-  <div class="idea"><b>思路</b>　代入 $\lfloor n^2/4\rfloor$。</div>
-  <div class="ans"><b>答案</b>　$\lfloor25/4\rfloor=6$，例如 $K_{2,3}$：2 个点与 3 个点全连，共 $2\times3=6$ 条边，不含三角形。</div>
-</li>
-<li id="b26">
-  <div class="q">证明：若 $n$ 阶图不含三角形，则存在一个点度数不超过 $n/2$。</div>
-  <div class="idea"><b>思路</b>　平均度 $2m/n\le(n^2/2)/n=n/2$。</div>
-  <div class="ans"><b>答案</b>　由 Mantel 定理 $m\le n^2/4$，平均度为 $2m/n\le n/2$，故至少有一个点度数不超过平均值 $n/2$。</div>
-</li>
-<li id="b27">
-  <div class="q">$K_6$ 的边染成红蓝两色，能否保证同色三角形一定出现？这与 $R(3,3)$ 的关系是什么？</div>
-  <div class="idea"><b>思路</b>　$R(3,3)\le6$ 的含义就是“$K_6$ 一定出现”。</div>
-  <div class="ans"><b>答案</b>　能，且 $R(3,3)=6$ 说的正是这件事；$K_5$ 则存在反例（红五边形、蓝五角星），所以 6 是最小值。</div>
-</li>
-<li id="b28">
-  <div class="q">$T(7,3)$ 的各部分大小是多少？边数是多少？</div>
-  <div class="idea"><b>思路</b>　把 7 平均分成 3 份。</div>
-  <div class="ans"><b>答案</b>　$3,2,2$，边数 $3\cdot2+3\cdot2+2\cdot2=16$。任何 7 点、17 条边的图必含三角形。</div>
-</li>
-<li id="b29">
-  <div class="q">用概率方法说明为什么 $R(k,k)$ 增长得很快（不要求精确）。</div>
-  <div class="idea"><b>思路</b>　随机染色，算“存在单色 $K_k$”的概率上界。</div>
-  <div class="ans"><b>答案</b>　随机给 $K_n$ 的每条边独立染红蓝。固定一个 $k$ 点集，它单色的概率是 $2\cdot2^{-\binom{k}{2}}$；共有 $\binom{n}{k}$ 个 $k$ 点集，故出现单色 $K_k$ 的概率不超过 $\binom{n}{k}2^{1-\binom{k}{2}}$。当 $n=2^{k/2}$ 时该值小于 1，说明存在一种染色没有单色 $K_k$，即 $R(k,k)\gt2^{k/2}$。</div>
-</li>
-</ol>
+<div class="ex">
+  <div class="ex-h">例 2 <span>竞赛图的无环刻画：唯一拓扑序与出度排列</span></div>
+  <p id="b39"><strong>竞赛图</strong>（tournament）是指任意两个不同顶点之间恰有一条有向边的有向图（相当于 $n$ 支队伍单循环赛的胜负图）。证明：$n$ 阶竞赛图 $T$ 是 DAG，当且仅当 $T$ 存在唯一拓扑序，也当且仅当 $T$ 的出度序列是 $\{0,1,\dots,n-1\}$ 的一个排列。</p>
+  <p class="sol" id="b40"><b>解</b>　先证“$T$ 为 DAG $\implies$ 唯一拓扑序且出度为 $\{0,\dots,n-1\}$ 排列”。若 $T$ 是 DAG，取其拓扑序 $v_1,v_2,\dots,v_n$。对任意 $1\le i\lt j\le n$，因 $v_i,v_j$ 间必有一条边且不能指向左侧，故必有 $(v_i,v_j)\in E$！特别地 $(v_i,v_{i+1})\in E$ 构成哈密顿有向路，由定理 2(2) 知拓扑序唯一；同时 $v_i$ 恰向其右侧全部 $n-i$ 个顶点连出边，故 $d^+(v_i)=n-i$，出度序列正是 $\{0,1,\dots,n-1\}$ 的排列。</p>
+  <p class="sol" id="b41">再证“出度为 $\{0,\dots,n-1\}$ 排列 $\implies T$ 为 DAG”。对 $n$ 施数学归纳法：$n=1$ 显然。设对 $n-1$ 成立，令 $v_1$ 为 $T$ 中出度等于 $n-1$ 的顶点，则 $v_1$ 向其余全部 $n-1$ 个顶点连出边（故 $d^-(v_1)=0$）。删去 $v_1$ 所得 $n-1$ 阶竞赛图 $T-v_1$ 中每个顶点的出度均未改变，因此其出度序列恰为 $\{0,1,\dots,n-2\}$ 的排列。由归纳假设 $T-v_1$ 有拓扑序 $v_2,\dots,v_n$，前端拼上入度为 $0$ 的 $v_1$ 即得 $T$ 的拓扑序，由定理 1 知 $T$ 为 DAG。</p>
+</div>
 
 <div class="think">
-  <div class="tq">Turán 定理能推广到“不含 $K_{r+1}$ 作为子图”以外的情形吗？</div>
-  <div class="ta"><b>引导</b>　能，但只有少数图有精确公式。Erdős–Stone 定理说：$\mathrm{ex}(n,H)=\left(1-\frac{1}{\chi(H)-1}+o(1)\right)\frac{n^2}{2}$，也就是说极值主要由 $H$ 的色数决定。偶数长的圈、$K_{r+1}$ 都有精确结果；而 $K_{3,3}$、$C_4$ 这类二分图对应的极值问题至今仍有大量未解。</div>
+  <div class="tq">把“有限有向图”放宽为<strong>无限有向图</strong>，无有向圈是否一定存在入度为 $0$ 的顶点？如果允许把拓扑序的定义放宽为“向某个全序集的保序映射”，无限无环图还能否做线性扩张？</div>
+  <div class="ta"><b>引导</b>　入度为 $0$ 的顶点不一定存在（如整数链 $\dots\to -1\to 0\to 1\to 2\to\dots$ 无环且每个点入度都是 $1$）。但在选择公理（Zorn 引理）下，一般 Szpilrajn 定理保证任何偏序——包括无限偏序——依然存在全序线性扩张。</div>
+</div>
+
+<div class="think">
+  <div class="tq">一般有向图（允许含圈）上求“最长简单路”是著名的 NP-难问题，为什么把图限制为 DAG 后，只需 $O(n+m)$ 的简单递推就能精确求解？</div>
+  <div class="ta"><b>引导</b>　一般图求最长简单路时，最优子结构遭到破坏：从 $u$ 到 $v$ 的最长简单路若要接上 $v\to w$，必须避开此前已走过的全部顶点，从而状态必须记住“已访问点集”（指数级状态）。而在 DAG 中任何路径天然不可能重复顶点，因此根本无需记录历史点集，只凭当前顶点即可满足无后效性！</div>
 </div>
 
 <details class="deep">
-  <summary>进阶 · 概率方法与 Ramsey 界的现状（West Ch. 8）</summary>
-  <p id="b30">Erdős 1947 年用“随机染色 + 期望”证明 $R(k,k)\gt2^{k/2}$，开创了概率方法。此后上界长期停留在 $4^k$ 量级，2023 年 Campos–Griffiths–Morris–Sahasrabudhe 把上界改进到 $(3.993)^k$。精确值目前只知道 $R(3,3)=6$、$R(3,4)=9$、$R(4,4)=18$ 等少数几个；$R(5,5)$ 介于 43 与 46 之间（截至 2024 年）。</p>
+  <summary>参考代码（C++17 · Kahn 剥源法与 DAG 最长路递推，辅助理解）</summary>
+  <p id="b42">借助队列维护当前剩余图中入度为 $0$ 的顶点，每弹出一个点便扣减其出邻点入度并同步松弛最长路；若最终弹出顶点数小于 $n$，则图含环。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Kahn 拓扑排序与 DAG 最长路 · 对应定理 1 与第四节递推</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="ty">bool</span> <span class="fn">kahn_dag_longest</span>(<span class="ty">int</span> n, <span class="kw">const</span> <span class="ty">vector</span>&lt;<span class="ty">vector</span>&lt;<span class="ty">pair</span>&lt;<span class="ty">int</span>,<span class="ty">int</span>&gt;&gt;&gt;&amp; g,
+                      <span class="ty">vector</span>&lt;<span class="ty">int</span>&gt;&amp; order, <span class="ty">vector</span>&lt;<span class="ty">long long</span>&gt;&amp; dp) {
+    <span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; indeg(n + <span class="nu">1</span>, <span class="nu">0</span>);
+    <span class="kw">for</span> (<span class="ty">int</span> u = <span class="nu">1</span>; u &lt;= n; ++u)
+        <span class="kw">for</span> (<span class="kw">auto</span> [v, w] : g[u]) ++indeg[v];
+    <span class="ty">queue</span>&lt;<span class="ty">int</span>&gt; q;
+    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">1</span>; i &lt;= n; ++i)
+        <span class="kw">if</span> (indeg[i] == <span class="nu">0</span>) q.<span class="fn">push</span>(i);
+    dp.<span class="fn">assign</span>(n + <span class="nu">1</span>, <span class="nu">0</span>); <span class="cm">// dp[v] 表示以 v 结尾的全局最长路权和</span>
+    <span class="kw">while</span> (!q.<span class="fn">empty</span>()) {
+        <span class="ty">int</span> u = q.<span class="fn">front</span>(); q.<span class="fn">pop</span>();
+        order.<span class="fn">push_back</span>(u);
+        <span class="kw">for</span> (<span class="kw">auto</span> [v, w] : g[u]) {
+            dp[v] = <span class="fn">max</span>(dp[v], dp[u] + w); <span class="cm">// 沿拓扑序无后效松弛</span>
+            <span class="kw">if</span> (--indeg[v] == <span class="nu">0</span>) q.<span class="fn">push</span>(v);
+        }
+    }
+    <span class="kw">return</span> (<span class="ty">int</span>)order.<span class="fn">size</span>() == n; <span class="cm">// 未能剥完 n 个点 ⇔ 存在有向圈</span>
+}</code></pre>
+  </div>
 </details>
+
+<details class="deep">
+  <summary>进阶视角 · 字典序最小拓扑序与 DFS 完成逆序</summary>
+  <p id="b43">在 Kahn 剥源过程中，当前队列里所有顶点都是此刻可以合法放置的候选源点。若把普通队列替换成<strong>最小堆</strong>，每步贪心挑出编号最小的可用源点，即可构造出<strong>字典序最小</strong>的拓扑序（容易用交换论证证明：在第一个出现分歧的位置，最小堆选出的顶点编号不可能大于任何其他合法拓扑序在该位置选出的顶点）。另一方面，除 Kahn 剥源外，对 DAG 执行一次 DFS 并按<strong>完成时间戳从大到小</strong>排列所有顶点，同样构成合法拓扑序——这一点将作为下一节“强连通分量与完成时间单调定理”的直接特例被严格证明。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b44">
+  <div class="q">判断如下 6 顶点有向图是否为 DAG：边集为 $1\to 2, 2\to 3, 3\to 4, 4\to 2, 1\to 5, 5\to 6, 4\to 6$。用 Kahn 剥源法逐步执行，写出被剥出的顶点序列以及最终滞留在非零入度子图中的所有顶点与有向圈。</div>
+  <div class="idea"><b>思路</b>　先列初始入度，每次删去入度为 $0$ 的顶点并更新入度，观察队列变空时剩余的诱导子图。</div>
+  <div class="ans"><b>答案</b>　初始入度 $d^-=(0,2,1,1,1,2)$。依次剥出 $1$（$d^-(2)\to 1, d^-(5)\to 0$）与 $5$（$d^-(6)\to 1$）后，剩余顶点 $\{2,3,4,6\}$ 的入度分别为 $(1,1,1,1)$，无源点可剥，故原图<strong>不是 DAG</strong>。滞留顶点为 $\{2,3,4,6\}$，其中 $\{2,3,4\}$ 构成有向圈 $2\to 3\to 4\to 2$（顶点 $6$ 虽不在圈上，但因依赖 $4\to 6$ 而被连带锁死）。</div>
+</li>
+<li id="b45">
+  <div class="q">（Mirsky 定理的 DAG 形式）设 $G$ 是有限 DAG，其最长有向路包含 $L$ 个顶点（即 $L-1$ 条边）。称顶点子集 $A\subseteq V(G)$ 为<strong>反链</strong>，若 $A$ 中任意两不同顶点之间不存在有向路径。证明：$V(G)$ 可以划分为 $L$ 个互不相交的反链，且不可能划分为少于 $L$ 个反链。</div>
+  <div class="idea"><b>思路</b>　对每个顶点 $v$，定义 $h(v)$ 为以 $v$ 结尾的最长有向路所含顶点数，验证 $1\le h(v)\le L$ 且沿任意有向边 $h$ 严格递增；下界则用抽屉原理作用在最长有向路的 $L$ 个顶点上。</div>
+  <div class="ans"><b>答案</b>　对每个 $v\in V(G)$，令 $h(v)$ 为以 $v$ 为终点的最长有向路所含顶点数，显然 $1\le h(v)\le L$。对任意有向边 $(u,v)\in E$，将以 $u$ 结尾的最长有向路延长一步到 $v$ 可得至少含 $h(u)+1$ 个顶点的路径，故 $h(v)\ge h(u)+1\gt h(u)$。由归纳知，若存在从 $x$ 到 $y$ 的非平凡有向路径，必有 $h(x)\lt h(y)$。因此将顶点按层划分为 $A_i=\{v\in V: h(v)=i\}$（$i=1,\dots,L$），同一层 $A_i$ 内任意两点不可达，故每个 $A_i$ 都是反链（特别地也是独立集）。反之，设 $V(G)$ 被划分为 $k$ 个反链，取一条含 $L$ 个顶点的最长有向路 $v_1\to v_2\to\dots\to v_L$；路中任意两点 $v_i,v_j$（$i\lt j$）均有有向路 $v_i\leadsto v_j$，故不能落入同一反链，由抽屉原理必有 $k\ge L$。综上，最小反链划分数恰为 $L$。</div>
+</li>
+<li id="b46">
+  <div class="q">设 5 顶点 DAG 的边集为 $1\to 2, 1\to 3, 2\to 4, 3\to 4, 3\to 5$。(a) 求该图所有不同拓扑序的总数；(b) 在保持无环的前提下，至少需要添加几条有向边才能使拓扑序唯一？给出一种添加方案。</div>
+  <div class="idea"><b>思路</b>　顶点 $1$ 必排首位，余下 $\{2,3,4,5\}$ 按 $2$ 的位置或 $(2,3)$ 相对顺序分类计数；唯一性由定理 2(2) 只需补出一条穿过全部 5 点的哈密顿有向路。</div>
+  <div class="ans"><b>答案</b>　(a) 顶点 $1$ 必在第 $1$ 位；余下 4 点满足 $2\prec 4, 3\prec 4, 3\prec 5$。若 $2$ 在第 $2$ 位，则 $\{3,4,5\}$ 中只要 $3$ 在 $4,5$ 之前即可，有 $2$ 种（$3,4,5$ 与 $3,5,4$）；若 $3$ 在第 $2$ 位，则 $\{2,4,5\}$ 中只要 $2$ 在 $4$ 之前即可，在 $3!=6$ 种排列中占一半，共 $3$ 种（$2,4,5$、$2,5,4$、$5,2,4$）。合计 $2+3=5$ 种拓扑序。(b) 最少添加 $2$ 条边，例如添加 $2\to 3$ 与 $4\to 5$，形成哈密顿有向路 $1\to 2\to 3\to 4\to 5$（易验无环；仅加 $1$ 条边无法同时消除 $2$ 与 $3$、$4$ 与 $5$ 的两个不可比分支，因为已有出度或入度至多把两段链连成一段，而当前最长有向路只有 $3$ 个点 $1\to 2\to 4$，要把 $5$ 个点串成 $4$ 条首尾相连的边至少需从 $3$ 个无相邻关联的断口中补齐 $2$ 条边）。</div>
+</li>
+<li id="b47">
+  <div class="q">设 $(P,\prec)$ 是有限严格偏序集。证明：对任意不同元素 $x,y\in P$，$x\prec y$ 成立当且仅当在 $P$ 的<strong>每一个</strong>线性扩张 $\prec^*$ 中都有 $x\prec^* y$。（即：任意有限偏序等于其全部线性扩张的交集。）</div>
+  <div class="idea"><b>思路</b>　正向由线性扩张定义平凡成立；反向采用逆否命题：若 $x\nprec y$，尝试在偏序中强行添加新关系 $y\prec x$ 再取传递闭包，证明不会产生有向圈，从而由定理 2(1) 得到一个使 $y\prec^* x$ 的线性扩张。</div>
+  <div class="ans"><b>答案</b>　正向由线性扩张定义即得。反向只需证：若 $x\neq y$ 且 $x\nprec y$，则存在线性扩张使 $y\prec^* x$。在 $(P,\prec)$ 对应的 DAG $G$ 中加入新边 $(y,x)$ 得图 $G'$。若 $G'$ 含某有向圈，该圈必经过新边 $(y,x)$，删去 $(y,x)$ 即得原图 $G$ 中一条从 $x$ 到 $y$ 的有向路；由 $\prec$ 的传递性推出 $x\prec y$，与假设矛盾！故 $G'$ 仍是 DAG。由定理 1 取 $G'$ 的一个拓扑序 $\pi$，它诱导的全序 $\prec^*$ 既是 $\prec$ 的线性扩张，又满足 $\pi(y)\lt\pi(x)$ 即 $y\prec^* x$，证毕。</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b31">Mantel：无三角形图最多 $\lfloor n^2/4\rfloor$ 条边，极图是平衡完全二分图。</li>
-    <li id="b32">Turán：不含 $K_{r+1}$ 的极图是平衡完全 $r$ 部图 $T(n,r)$。</li>
-    <li id="b33">证明套路：无三角形 $\Rightarrow$ 每条边两端度数之和 $\le n$，再用 Cauchy–Schwarz。</li>
-    <li id="b34">$R(3,3)=6$：5 点可用双 $C_5$ 染色反例，6 点用抽屉原理。</li>
-    <li id="b35">概率方法给出 $R(k,k)\gt2^{k/2}$——存在性证明不必构造。</li>
+    <li id="b48"><b>核心等价</b>：有限有向图是 DAG $\iff$ 每个非空导出子图都有入度 $0$ 源点 $\iff$ 存在拓扑序；Kahn 剥源法同步完成排序与判环。</li>
+    <li id="b49"><b>偏序与唯一性</b>：有限偏序集总有线性扩张，且等于全部线性扩张之交；DAG 拓扑序唯一 $\iff$ 存在哈密顿有向路（Kahn 每步恰一个源点）。</li>
+    <li id="b50"><b>递推与衔接</b>：DAG 是动态规划无后效性的图论形态，最短路、最长路与路径计数均可沿拓扑序 $O(n+m)$ 求解；下一节将把<strong>任意含环有向图</strong>缩点成 DAG！</li>
   </ul>
 </div>
 </main>

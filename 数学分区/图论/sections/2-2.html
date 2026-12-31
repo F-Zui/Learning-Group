@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>2.2 二分图最大匹配：Kuhn 算法 · 图论入门</title>
-<meta name="description" content="图论入门第 2 章：Kuhn 增广路算法、让位机制、O(VE) 复杂度与匹配应用。">
+<title>2.2 最小生成树理论与次小生成树 · 图论</title>
+<meta name="description" content="由切分性质与环性质严格建立最小生成树理论，证明严格次小生成树的单边替换定理，并阐述 Kruskal 重构树的瓶颈边权与超度量刻画。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,216 +13,485 @@
 </head>
 <body data-sec="2.2">
 <main class="content">
+
 <header class="sec-head">
-  <h1>二分图最大匹配：Kuhn 算法</h1>
-  <p class="lede" id="b0">把“找增广路”写成一个递归函数：左边点逐个尝试，右边点被占了就让它原来的搭档去别处试试。学完能默写 Kuhn 模板、分析 $O(VE)$ 复杂度，并把问题改写成匹配。</p>
+  <h1>最小生成树理论与次小生成树</h1>
+  <p class="lede" id="b0">在所有生成树里寻找总权最小者，为什么每一步只看局部最轻边的贪心竟然永远不会后悔？答案藏在切分与环的对偶替换里，并自然延展出严格次小生成树与超度量重构树。</p>
   <div class="meta">
-    <span>第 2 章 · 匹配与网络流</span>
+    <span>第 2 章 · 树与生成树理论</span>
     <span>难度 <b>●●○</b></span>
-    <span>前置：<a href="2-1.html">§2.1 匹配与 Hall 定理</a></span>
-    <span>关键词：<b>Kuhn</b> · <b>增广路</b> · <b>二分图</b></span>
+    <span>前置：<a href="2-1.html">§2.1 树的等价刻画、直径与重心</a></span>
+    <span>关键词：<b>最小生成树</b> · <b>切分性质</b> · <b>严格次小生成树</b> · <b>Kruskal 重构树</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>从“存在”到“算出来”</h2>
+<h2 id="s1"><span class="num">一</span>为什么局部贪心在生成树问题里不会短视</h2>
 
-<p id="b1">Hall 定理能回答“完美匹配存不存在”，但它是一个存在性判据：要检查全部 $2^{|X|}$ 个子集，根本没法直接跑。真正要写进程序的，是<b>构造</b>——给定一张二分图，输出最多能配多少对，以及具体怎么配。</p>
+<p id="b1">给定一张连通的带权无向图 $G=(V,E,w)$，它的<strong>生成树（spanning tree）</strong>是指包含全部顶点 $V$ 的树形子图（由 §2.1 定理 2.1，恰好含 $n-1$ 条边且无圈）。所有生成树中边权之和最小的一棵称为<strong>最小生成树（Minimum Spanning Tree，MST）</strong>。</p>
 
-<p id="b2">暴力贪心不行：2.1 的例子已经说明，先来先得会卡在次优解。出路是 Berge 定理——只要还能找到增广路，就说明当前匹配不是最大；把增广路翻过来，匹配就变大。于是问题变成：<b>给定一个左点，如何找一条从它出发的增广路？</b></p>
+<p id="b2">在组合优化里，贪心策略大多是危险的：最短路遇到负权会失灵，背包问题按性价比贪心会错过最优解。然而求最小生成树时，无论你是把所有边从小到大逐条尝试加入（Kruskal），还是从单个顶点出发每次向外抓最轻的邻边扩张（Prim），局部最优竟然总能拼出全局最优。这绝非巧合，而是因为生成树家族拥有两条极为优雅的交换公理——<strong>切分性质</strong>与<strong>环性质</strong>。</p>
 
-<h2 id="s2"><span class="num">二</span>让位：增广路的递归写法</h2>
+<h2 id="s2"><span class="num">二</span>切分性质、环性质与 MST 唯一性</h2>
 
-<p id="b3">从左边未匹配的点 $u$ 出发，沿一条非匹配边走到右边的 $v$。如果 $v$ 还空着，太好了，直接配上；如果 $v$ 已经被 $u'$ 占了，就试着让 $u'$ 去别处——这等价于从 $u'$ 继续找增广路。如果 $u'$ 找到了新位置，$v$ 就腾出来给 $u$；如果找不到，$u$ 换下一条边再试。</p>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 280" role="img" aria-label="Kuhn 算法让位过程">
-    <path d="M110,70 L330,70" class="ge-b"/>
-    <path d="M110,200 L330,70" class="ge-r"/>
-    <path d="M110,70 L330,200" class="ge-r"/>
-    <circle cx="110" cy="70" r="16" class="gv-b"/>
-    <circle cx="110" cy="200" r="16" class="gv-a"/>
-    <circle cx="330" cy="70" r="16" class="gv-b"/>
-    <circle cx="330" cy="200" r="16" class="gv"/>
-    <text x="110" y="70" text-anchor="middle" dominant-baseline="central" class="vl">u₁</text>
-    <text x="110" y="200" text-anchor="middle" dominant-baseline="central" class="vl">u₂</text>
-    <text x="330" y="70" text-anchor="middle" dominant-baseline="central" class="vl">v₁</text>
-    <text x="330" y="200" text-anchor="middle" dominant-baseline="central" class="vl">v₂</text>
-    <text x="220" y="58" text-anchor="middle" class="gdim">已匹配</text>
-    <circle cx="165" cy="168" r="10" class="fnode-a"/>
-    <text x="165" y="168" text-anchor="middle" dominant-baseline="central" class="fsmall">1</text>
-    <circle cx="165" cy="103" r="10" class="fnode-a"/>
-    <text x="165" y="103" text-anchor="middle" dominant-baseline="central" class="fsmall">2</text>
-    <text x="424" y="86" class="glab">u₁ → v₂ 空着</text>
-    <text x="424" y="104" class="gdim">u₁ 挪过去，v₁ 腾给 u₂</text>
-    <text x="424" y="122" class="gdim">匹配数 +1</text>
-  </svg>
-  <figcaption id="b4">初始匹配只有 $u_1v_1$，现在轮到 $u_2$。它想连 $v_1$，但 $v_1$ 被占；于是递归地问 $u_1$ 能不能换到别处。$u_1$ 发现 $v_2$ 空闲，搬过去；$v_1$ 腾出来给 $u_2$。整条路 $u_2\to v_1\to u_1\to v_2$ 就是一条增广路，翻转后两条边都配上。</figcaption>
-</figure>
-
-<div class="insight">
-  <span class="tag">读法</span>
-  <p id="b5">递归函数 <code>dfs(u)</code> 的含义可以一句话概括：<b>“请给 $u$ 找个位置，必要时让别人挪一挪。”</b>它的返回值是“找到了没有”。每个右点在一次 <code>dfs</code> 中只访问一次（用 <code>used</code> 标记），保证不会绕圈，所以单次 <code>dfs</code> 是 $O(E)$ 的。</p>
+<div class="def">
+  <span class="tag">定义（割、横跨边与基本圈）</span>
+  <p id="b3">将顶点集 $V$ 划分为两个非空不相交子集 $(S, V \setminus S)$ 称为图 $G$ 的一个<strong>割（cut）</strong>；两端点分属 $S$ 与 $V \setminus S$ 的边称为该割的<strong>横跨边</strong>。若边集 $F \subseteq E$ 中不含任何横跨 $(S, V\setminus S)$ 的边，则称该割<strong>尊重（respect）</strong> $F$。</p>
+  <p id="b4">若 $T$ 是 $G$ 的一棵生成树，$e = uv \notin T$，则 $T \cup \{e\}$ 中存在唯一一个圈，称为 $e$ 关于 $T$ 的<strong>基本圈（fundamental cycle）</strong>，记为 $C_T(e)$。</p>
 </div>
 
-<h2 id="s3"><span class="num">三</span>代码与逻辑图</h2>
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「切分性质与环性质」之前</b><span class="dsub">反证替换 → 割边配对 → 圈边比较 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　假设你把顶点分成两堆 $S$ 和 $V \setminus S$，并选中了两堆之间权值最小的一条桥边 $e$。万一某棵真正的最小生成树 $T^*$ 偏偏没选 $e$，我们能不能硬把 $e$ 换进 $T^*$ 而不让总权变大？</div>
 
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · Kuhn 求二分图最大匹配</span><span class="lang">C++17</span></div>
-  <pre class="code"><code>vector&lt;<span class="ty">int</span>&gt; g[N];          <span class="cm">// 只存「左点 → 右点」的边</span>
-<span class="ty">int</span> matchR[N];           <span class="cm">// matchR[v] = 与右点 v 配对的左点，0 表示空</span>
-<span class="ty">bool</span> used[N];            <span class="cm">// 本轮 dfs 中右点 v 是否已访问</span>
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">把 $e$ 强行塞进 $T^*$，借唯一基本圈找替死鬼</div>
+    <p id="b5">既然 $T^*$ 是生成树且 $e \notin T^*$，加入 $e$ 后立得唯一基本圈 $C_{T^*}(e)$。沿着圈从 $e$ 的一端（在 $S$ 中）出发，不走 $e$ 而绕回另一端（在 $V \setminus S$ 中），沿途必然至少有另一条属于 $T^*$ 的边 $e'$ 也横跨了割 $(S, V \setminus S)$。</p>
+    <div class="dcheck"><b>观察</b>　删去 $e'$ 换成 $e$，打破了唯一的圈且仍保持连通，$T' = (T^* \setminus \{e'\}) \cup \{e\}$ 依然是一棵生成树。</div>
+  </div>
 
-<span class="ty">bool</span> <span class="fn">dfs</span>(<span class="ty">int</span> u) {
-    <span class="kw">for</span> (<span class="ty">int</span> v : g[u]) {
-        <span class="kw">if</span> (used[v]) <span class="kw">continue</span>;   <span class="cm">// 同一轮不走回头路</span>
-        used[v] = <span class="kw">true</span>;
-        <span class="kw">if</span> (matchR[v] == <span class="nu">0</span> || <span class="fn">dfs</span>(matchR[v])) {
-            matchR[v] = u;          <span class="cm">// v 空着，或原搭档成功让位</span>
-            <span class="kw">return</span> <span class="kw">true</span>;
-        }
-    }
-    <span class="kw">return</span> <span class="kw">false</span>;              <span class="cm">// 所有邻居都试过，u 配不上</span>
-}
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">比较新旧权值，并确保不破坏已选安全边集 $F$</div>
+    <p id="b6">因为 $e$ 是横跨该割的最轻边，所以 $w(e) \le w(e')$，从而 $w(T') = w(T^*) + w(e) - w(e') \le w(T^*)$。再加上 $T^*$ 本身已是最小生成树，新树 $T'$ 也必是最小生成树！更重要的是，若该割尊重已经选出的子集 $F \subseteq T^*$，则横跨边 $e'$ 绝不可能属于 $F$，因此 $T'$ 完整保留了 $F$ 并且额外吸纳了 $e$。</p>
+    <div class="dcheck"><b>为什么</b>　这一步保证了贪心可以一步步“安全扩张”：每步加入的边都不会迫使我们撤回之前选好的边。</div>
+  </div>
 
-<span class="ty">int</span> <span class="fn">maxMatching</span>(<span class="ty">int</span> n) {
-    <span class="ty">int</span> ans = <span class="nu">0</span>;
-    <span class="kw">for</span> (<span class="ty">int</span> u = <span class="nu">1</span>; u &lt;= n; ++u) {
-        memset(used, <span class="nu">0</span>, <span class="kw">sizeof</span> used);   <span class="cm">// 每个左点重新开始</span>
-        <span class="kw">if</span> (<span class="fn">dfs</span>(u)) ++ans;
-    }
-    <span class="kw">return</span> ans;
-}</code></pre>
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">把同样思想翻过来：圈上最重边永远不可能进 MST</div>
+    <p id="b7">如果在任意圈 $C$ 上有一条边 $e$ 的权值<strong>严格大于</strong>圈上其余所有边，而某棵 MST 却包含了 $e$：删去 $e$ 会把这棵 MST 劈成一个割，而圈 $C$ 的剩余部分必有另一条更轻的横跨边 $e'$ 把两半重新粘起来，总权严格下降，直接矛盾！</p>
+    <div class="dcheck"><b>验证</b>　注意这里的“严格”二字：如果圈上有两条并列最重的边，它们各自都可能出现在不同的最小生成树里。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>割上最轻边一定安全（切分性质），圈上唯一最重边一定废弃（环性质），一“纳”一“弃”互为对偶。</div>
 </div>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 360" role="img" aria-label="Kuhn 算法流程图">
-    <defs><marker id="a22" markerWidth="10" markerHeight="10" refX="8" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,3.5 L0,7 Z"/></marker></defs>
-    <rect x="200" y="12" width="160" height="34" rx="8" class="fnode-b"/>
-    <text x="280" y="34" text-anchor="middle" class="ftext">dfs(u) 开始</text>
-    <rect x="200" y="62" width="160" height="34" rx="8" class="fnode"/>
-    <text x="280" y="84" text-anchor="middle" class="ftext">取 u 的下一条边 (u, v)</text>
-    <rect x="420" y="62" width="120" height="34" rx="8" class="fnode-r"/>
-    <text x="480" y="84" text-anchor="middle" class="ftext">返回 false</text>
-    <polygon points="280,106 360,130 280,154 200,130" class="fnode-a"/>
-    <text x="280" y="127" text-anchor="middle" class="ftext">v 已访问？</text>
-    <text x="280" y="143" text-anchor="middle" class="fsmall">used[v] 为真</text>
-    <rect x="210" y="180" width="140" height="32" rx="8" class="fnode"/>
-    <text x="280" y="201" text-anchor="middle" class="ftext">used[v] = true</text>
-    <polygon points="280,224 366,252 280,280 194,252" class="fnode-a"/>
-    <text x="280" y="248" text-anchor="middle" class="ftext">v 空闲 或可让位？</text>
-    <text x="280" y="264" text-anchor="middle" class="fsmall">dfs(match[v]) 成功</text>
-    <rect x="180" y="310" width="200" height="34" rx="8" class="fnode-g"/>
-    <text x="280" y="332" text-anchor="middle" class="ftext">match[v] = u，返回 true</text>
-    <path d="M280 46 L280 62" class="ar" marker-end="url(#a22)"/>
-    <path d="M280 96 L280 106" class="ar" marker-end="url(#a22)"/>
-    <path d="M360 79 L420 79" class="ar" marker-end="url(#a22)"/>
-    <path d="M280 154 L280 180" class="ar" marker-end="url(#a22)"/>
-    <path d="M280 212 L280 224" class="ar" marker-end="url(#a22)"/>
-    <path d="M280 280 L280 310" class="ar" marker-end="url(#a22)"/>
-    <path d="M360 130 L400 130 L400 108 L300 108 L300 96" class="ar" marker-end="url(#a22)"/>
-    <path d="M194 252 L160 252 L160 108 L260 108 L260 96" class="ar" marker-end="url(#a22)"/>
-    <text x="370" y="122" class="flab">是</text>
-    <text x="292" y="172" class="flab">否</text>
-    <text x="292" y="300" class="flab">是</text>
-    <text x="204" y="246" class="flab">否</text>
-    <text x="392" y="70" text-anchor="middle" class="gdim">无下一条边</text>
-  </svg>
-  <figcaption id="b6">两条虚线的含义都是“换下一条边”：<b>v 已访问</b>与<b>让位失败</b>都不会让当前尝试成功。真正的成功只有一条路——右点空闲，或它的原搭档成功挪走。左侧主链是递归进入，右侧 <code>return false</code> 表示这条分支彻底失败。</figcaption>
-</figure>
-
-<div class="warn">
-  <span class="tag">易错</span>
-  <p id="b7">三个坑：第一，<code>used</code> 必须在<b>每个左点</b>开始前清空，而不是每次 <code>dfs</code> 清空，否则递归会让位失败；第二，<code>matchR</code> 只记录右点的搭档，左点不需要单独记录；第三，无向边要按二分图定向，存成“左→右”单向边，否则会把右侧点当左侧点搜索，逻辑全乱。</p>
-</div>
-
-<h2 id="s4"><span class="num">四</span>正确性与复杂度</h2>
 
 <div class="thm">
-  <span class="tag">定理（Kuhn 的正确性）</span>
-  <p id="b8">按任意顺序处理左侧点，每次调用 <code>dfs</code> 尽可能匹配它，最终得到的匹配是最大匹配。</p>
+  <span class="tag">定理 2.4（切分性质、环性质与 MST 唯一性）</span>
+  <p id="b8">设 $G=(V,E,w)$ 是连通带权无向图：</p>
+  <ol>
+    <li id="b9"><strong>切分性质</strong>：设 $F \subseteq E$ 包含于某棵最小生成树 $T^*$ 中，割 $(S, V \setminus S)$ 尊重 $F$。若 $e$ 是横跨 $(S, V \setminus S)$ 的权值最小边，则存在一棵最小生成树包含 $F \cup \{e\}$。</li>
+    <li id="b10"><strong>环性质</strong>：若边 $e$ 在某圈 $C$ 上具有<strong>严格最大</strong>的权值，则 $e$ 不属于任何最小生成树。</li>
+    <li id="b11"><strong>推论（算法正确性与唯一性）</strong>：Kruskal 算法与 Prim 算法总能输出最小生成树；若 $G$ 中所有边权互不相同，则最小生成树唯一。</li>
+  </ol>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b9">对内层做归纳：设处理完前 $k$ 个左点后，当前匹配 $M$ 是“只允许这 $k$ 个左点”的子图上的最大匹配。加入第 $k+1$ 个左点 $u$ 时，若 <code>dfs(u)</code> 成功，匹配数增加 1，且 $u$ 已被匹配，故仍最大。</p>
-  <p id="b10">若失败，假设新图存在比 $M$ 更大的匹配，由 Berge 定理存在 $M$-增广路 $P$。$P$ 的两个端点都未被饱和；右侧端点一定空闲，左侧端点只能是 $u$（前 $k$ 个左点在 $M$ 中都被饱和，而增广路翻转不会让已饱和的点变空）。于是 $P$ 是从 $u$ 出发的增广路，但 <code>dfs(u)</code> 已经穷尽了从 $u$ 出发的所有交替路径，矛盾。故 $M$ 仍最大。<span class="qed">∎</span></p>
+  <p id="b12"><strong>切分性质：</strong>若 $e \in T^*$，取 $T^*$ 本身即可。若 $e \notin T^*$，则 $T^* \cup \{e\}$ 含唯一基本圈 $C$。因为 $e$ 横跨割 $(S, V \setminus S)$，圈 $C$ 从 $S$ 出发经 $e$ 进入 $V \setminus S$ 后，必经 $C \setminus \{e\}$ 中的至少一条边 $e' \in T^*$ 返回 $S$，故 $e'$ 也横跨 $(S, V \setminus S)$。由于割尊重 $F$，有 $e' \notin F$；由于 $e$ 是横跨边中权最小者，有 $w(e) \le w(e')$。令 $T' = (T^* \setminus \{e'\}) \cup \{e\}$，则 $T'$ 仍连通且含 $n-1$ 条边，由定理 2.1 是生成树，且</p>
+  $$w(T') = w(T^*) + w(e) - w(e') \le w(T^*).$$
+  <p id="b13">结合 $T^*$ 的最优性得 $w(T') = w(T^*)$，且 $F \cup \{e\} \subseteq T'$。</p>
+  <p id="b14"><strong>环性质：</strong>反证，设某最小生成树 $T^*$ 包含圈 $C$ 的严格最大权边 $e$。删去 $e$ 将 $T^*$ 分裂为两个连通分量 $(S, V \setminus S)$。路径 $C - e$ 连接 $e$ 的两端点，故必含至少一条横跨 $(S, V \setminus S)$ 的边 $e'$。于是 $(T^* \setminus \{e\}) \cup \{e'\}$ 是生成树，但其权和为 $w(T^*) - w(e) + w(e') \lt w(T^*)$，矛盾。</p>
+  <p id="b15"><strong>推论：</strong>Kruskal 每步加入连接两个不同连通分量的最轻边 $e$，取 $S$ 为其一端点当前所在的连通分量，则割 $(S, V \setminus S)$ 尊重已选边集 $F$，且因边按权值升序扫描，$e$ 必是横跨该割的最轻边；Prim 每步取已扩展点集为 $S$，同样直接满足切分性质。数学归纳即知两者均输出 MST。</p>
+  <p id="b16">最后证边权互异时的唯一性：若存在两棵不同 MST $T_1 \neq T_2$，取对称差 $T_1 \triangle T_2$ 中权值最小的边 $e$，不妨设 $e \in T_1 \setminus T_2$。在 $T_2 \cup \{e\}$ 中取基本圈 $C$，因 $T_1$ 无圈，$C$ 必含一条边 $e' \in T_2 \setminus T_1 \subseteq T_1 \triangle T_2$。由边权互异与 $e$ 的极小性有 $w(e') \gt w(e)$，于是 $(T_2 \setminus \{e'\}) \cup \{e\}$ 的权和严格小于 $w(T_2)$，矛盾。<span class="qed">∎</span></p>
 </div>
 
-<p id="b11">外层循环 $n$ 次，每次 <code>dfs</code> 至多访问每条边一次，所以总复杂度 $O(VE)$，即 $O(nm)$。对 $n,m\le 10^4$ 的题已经够用；若规模再大，要换 Hopcroft–Karp（$O(E\sqrt V)$）。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用切分与环性质无需跑完整算法直接定夺边去留</b><span class="cover">覆盖：定理 2.4（切分性质、环性质与 MST 唯一性）</span></div>
+  <div class="apply-q"><b>问题</b>　$5$ 阶连通图 $G$ 的边与权值为：$(1,2,2)$、$(2,3,4)$、$(3,4,3)$、$(4,1,5)$、$(1,3,6)$、$(2,4,4)$、$(4,5,1)$、$(3,5,7)$。不用列举全部生成树，请利用定理 2.4 判定哪些边必在 MST 中、哪些边必不在，并写出全部 MST。</div>
 
-<table class="tbl">
-  <thead><tr><th id="b12">算法</th><th id="b13">复杂度</th><th id="b14">适用</th></tr></thead>
-  <tbody>
-    <tr><td id="b15">Kuhn（匈牙利）</td><td id="b16">$O(VE)$</td><td id="b17">模板短，$10^4$ 量级</td></tr>
-    <tr><td id="b18">Hopcroft–Karp</td><td id="b19">$O(E\sqrt V)$</td><td id="b20">$10^5$ 量级，按层同时增广</td></tr>
-    <tr><td id="b21">Dinic 建流</td><td id="b22">$O(E\sqrt V)$</td><td id="b23">需要带权/多源时统一处理</td></tr>
-  </tbody>
-</table>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>用环性质先筛除必废弃的重边</div>
+    <p id="b17">检查含大权边的圈：圈 $1\text{-}2\text{-}3\text{-}1$ 上边权为 $2, 4, 6$，故 $(1,3,6)$ 严格最大，必不在任何 MST 中；圈 $3\text{-}4\text{-}5\text{-}3$ 上边权为 $3, 1, 7$，故 $(3,5,7)$ 必废弃；圈 $1\text{-}2\text{-}4\text{-}1$ 上边权为 $2, 4, 5$，故 $(4,1,5)$ 必废弃。</p>
+    <div class="as-why"><b>为什么</b>　定理 2.4 的环性质允许我们在任意局部圈上直接淘汰严格最重边，瞬间把图瘦身。</div>
+  </div>
 
-<h2 id="s5"><span class="num">五</span>例题</h2>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>用切分性质锁定必入选的轻边</div>
+    <p id="b18">看割 $(\{5\}, \{1,2,3,4\})$：唯一最轻横跨边是 $(4,5,1)$；看割 $(\{1\}, \{2,3,4,5\})$：淘汰 $(4,1,5)$ 与 $(1,3,6)$ 后（甚至直接看原图），最轻横跨边唯一为 $(1,2,2)$；再看割 $(\{3\}, \{1,2,4,5\})$：最轻横跨边唯一为 $(3,4,3)$。这三条边必属于所有 MST。</p>
+    <div class="as-why"><b>为什么</b>　单点割的唯一最轻关联边在任何情况下都是严格最小的横跨边，由切分性质反证可知它必在所有 MST 中。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>处理剩余并列边并验算总权</div>
+    <p id="b19">已选边 $(4,5,1),\, (1,2,2),\, (3,4,3)$ 将点集分成两个分量 $\{1,2\}$ 与 $\{3,4,5\}$。在剩下的边里，横跨此割的边恰为 $(2,3,4)$ 与 $(2,4,4)$，两者权值并列最小均为 $4$。任选其一即得全部两棵 MST，总权均为 $1 + 2 + 3 + 4 = 10$。</p>
+    <div class="as-why"><b>为什么</b>　此处边权不互异（出现两个 $4$），恰好展示了为什么唯一性推论需要“边权互异”的前提。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　证明某边必在或必不在 MST 中时，不要模拟算法步骤，而是构造一个让它成为唯一最轻边的割，或找一个让它成为唯一最重边的圈。
+    <div class="tags"><span>割找最轻</span><span>圈删最重</span><span>同权不唯一</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 215" role="img" aria-label="切分性质与环性质示意图">
+    <!-- 左图：切分性质 -->
+    <ellipse cx="95" cy="112" rx="68" ry="74" class="fill-b"/>
+    <ellipse cx="222" cy="112" rx="56" ry="74" class="fill-g"/>
+    <path d="M 164 26 Q 152 112 164 198" class="ge-d"/>
+    <text x="164" y="18" text-anchor="middle" class="glab">割 (S, V \ S)</text>
+    <!-- S 内部与 V\S 内部安全边 -->
+    <line x1="65" y1="78" x2="115" y2="146" class="ge-b"/>
+    <line x1="226" y1="78" x2="226" y2="146" class="ge-g"/>
+    <!-- 横跨边 -->
+    <line x1="65" y1="78" x2="226" y2="78" class="ge-r"/>
+    <line x1="115" y1="146" x2="226" y2="146" class="ge"/>
+    <text x="148" y="69" text-anchor="middle" class="wgt halo">最轻横跨边 e (w=2)</text>
+    <text x="172" y="164" text-anchor="middle" class="wgt halo">e' (w=5)</text>
+    <!-- 左图顶点 -->
+    <circle cx="65" cy="78" r="14" class="gv-b"/>
+    <circle cx="115" cy="146" r="14" class="gv-b"/>
+    <circle cx="226" cy="78" r="14" class="gv-g"/>
+    <circle cx="226" cy="146" r="14" class="gv-g"/>
+    <text x="65" y="78" text-anchor="middle" dominant-baseline="central" class="vl-b">u</text>
+    <text x="115" y="146" text-anchor="middle" dominant-baseline="central" class="vl-b">a</text>
+    <text x="226" y="78" text-anchor="middle" dominant-baseline="central" class="vl-g">v</text>
+    <text x="226" y="146" text-anchor="middle" dominant-baseline="central" class="vl-g">b</text>
+    <text x="95" y="198" text-anchor="middle" class="glab">切分性质：用 e 替换 e' 不增权</text>
+
+    <!-- 分隔虚线 -->
+    <line x1="302" y1="20" x2="302" y2="200" class="ar-d"/>
+
+    <!-- 右图：环性质与基本圈 -->
+    <line x1="360" y1="148" x2="432" y2="62" class="ge-b"/>
+    <line x1="432" y1="62" x2="508" y2="148" class="ge-b"/>
+    <line x1="360" y1="148" x2="508" y2="148" class="ge-r"/>
+    <text x="382" y="96" class="wgt halo">3</text>
+    <text x="480" y="96" class="wgt halo">4</text>
+    <text x="434" y="168" text-anchor="middle" class="wgt halo">唯一最重边 w=7（必弃）</text>
+    <circle cx="360" cy="148" r="14" class="gv-b"/>
+    <circle cx="432" cy="62" r="14" class="gv-b"/>
+    <circle cx="508" cy="148" r="14" class="gv-b"/>
+    <text x="360" y="148" text-anchor="middle" dominant-baseline="central" class="vl-b">x</text>
+    <text x="432" y="62" text-anchor="middle" dominant-baseline="central" class="vl-b">y</text>
+    <text x="508" y="148" text-anchor="middle" dominant-baseline="central" class="vl-b">z</text>
+    <text x="434" y="198" text-anchor="middle" class="glab">环性质：圈上唯一最重边绝不入 MST</text>
+  </svg>
+  <figcaption id="b20">切分性质与环性质的几何对偶：左图把最轻横跨边 $e$ 换入树中顶替同割的较重边 $e'$；右图在任意圈中淘汰权值严格最大的边。</figcaption>
+</figure>
+
+<h2 id="s3"><span class="num">三</span>次小生成树与严格次小生成树</h2>
+
+<p id="b21">如果一张图的最小生成树权和是 $W^*$，但我们需要一套备用骨架——即总权第二小的生成树（允许并列称<strong>非严格次小生成树</strong>，要求总权严格大于 $W^*$ 称<strong>严格次小生成树</strong>）——它与最小生成树 $T^*$ 之间可能差多少条边？有没有可能任何一棵严格次小生成树都必须同时换掉两三条树边？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「单边替换定理」之前</b><span class="dsub">多边差异 → 双向交换 → 压缩差异 → 严格次大边权</span></div>
+  <div class="derive-q"><b>问题</b>　设 $T^*$ 是最小生成树，$T$ 是一棵严格次小生成树（$w(T) \gt w(T^*)$）。如果 $T$ 和 $T^*$ 竟然差了 $k \ge 2$ 条边，我们能造出另一棵与 $T^*$ 差异更小、却仍严格重于 $T^*$ 的生成树吗？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">任挑一条非树边 $e \in T \setminus T^*$，构造配对树边 $f$</div>
+    <p id="b22">把 $e = uv$ 从 $T$ 中删去，将顶点集劈成两个连通块 $(A, B)$。在最小生成树 $T^*$ 中，唯一路径 $P_{T^*}(u,v)$ 从 $A$ 走到 $B$，必然至少有一条边 $f \in P_{T^*}(u,v)$ 横跨 $(A, B)$。显然 $f \notin T$，而且把 $e$ 与 $f$ 互换，会同时诞生两棵合法生成树：</p>
+    $$T_1 = (T \setminus \{e\}) \cup \{f\},\qquad T_2 = (T^* \setminus \{f\}) \cup \{e\}.$$
+    <div class="dcheck"><b>观察</b>　$T_1$ 与 $T^*$ 恰差 $k-1$ 条边；而 $T_2$ 与 $T^*$ 恰只差 $1$ 条边！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">两棵候选树总有一棵接棒成为“更近的严格次小生成树”</div>
+    <p id="b23">因为 $T^*$ 是 MST，有 $w(T_2) \ge w(T^*)$，即 $w(e) \ge w(f)$，从而 $w(T^*) \le w(T_1) = w(T) - (w(e) - w(f)) \le w(T)$。分两种情况：若 $w(T_1) \gt w(T^*)$，那么 $T_1$ 也是严格次小生成树，但与 $T^*$ 只差 $k-1$ 条边；若 $w(T_1) = w(T^*)$，则 $w(e) - w(f) = w(T) - w(T^*)$，代入即得 $w(T_2) = w(T)$——此时 $T_2$ 直接就是与 $T^*$ 恰差 $1$ 条边的严格次小生成树！</p>
+    <div class="dcheck"><b>为什么</b>　只要 $T$ 取所有严格次小生成树里 $|T \setminus T^*|$ 最小者，上述两分支必然都推出矛盾，迫使 $k = 1$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">枚举单边替换时的关键陷阱：等权碰撞</div>
+    <p id="b24">确定只需单边替换后，加入非树边 $e = uv \notin T^*$，能删去的边 $f$ 恰好是树路径 $P_{T^*}(u,v)$ 上的边，权值增量为 $w(e) - w(f) \ge 0$。若求非严格次小，直接删路径最大权边 $M_1(u,v)$ 即可；若求<strong>严格</strong>次小，一旦遇到 $w(e) = M_1(u,v)$，删最大边增量是 $0$（得到另一棵同权 MST），此时必须退而求其次，删去路径上<strong>严格小于 $M_1(u,v)$ 的最大边权</strong>（即严格次大边权 $M_2(u,v)$）！</p>
+    <div class="dcheck"><b>验证</b>　路径上若存在两条并列最大边权，记“次大”时绝不能取成和最大权相等的另一条边，必须记录“严格次大边权”。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>无论是次小还是严格次小生成树，总存在一棵与给定 MST 恰差一条边，且严格次小情形只需在树路径上维护最大权与严格次大权。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2.5（次小与严格次小生成树的单边替换定理）</span>
+  <p id="b25">设 $T^*$ 是连通带权图 $G$ 的一棵最小生成树。对每条非树边 $e = uv \notin T^*$，记 $M_1(u,v)$ 为路径 $P_{T^*}(u,v)$ 上的最大边权，$M_2(u,v)$ 为路径 $P_{T^*}(u,v)$ 上严格小于 $M_1(u,v)$ 的最大边权（不存在时记为 $-\infty$）。则：</p>
+  <ol>
+    <li id="b26">若 $G$ 存在不同于 $T^*$ 的生成树，则必存在一棵非严格次小生成树与 $T^*$ 恰差一条边，其权和为 $w(T^*) + \min_{e=uv \notin T^*} \bigl(w(e) - M_1(u,v)\bigr)$；</li>
+    <li id="b27">若 $G$ 存在权和严格大于 $w(T^*)$ 的生成树，则必存在一棵严格次小生成树与 $T^*$ 恰差一条边，其权和为</li>
+  </ol>
+  $$w_{\text{strict}} = w(T^*) + \min_{e=uv \notin T^*} \bigl(w(e) - M^*(e)\bigr),\quad M^*(e) = \begin{cases} M_1(u,v), &amp; \text{若 } w(e) \gt M_1(u,v), \\ M_2(u,v), &amp; \text{若 } w(e) = M_1(u,v). \end{cases}$$
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b28">先证严格次小情形。在所有满足 $w(T) \gt w(T^*)$ 且权和最小的生成树中，选取使差边数 $k = |T \setminus T^*|$ 最小的一棵 $T$。显然 $k \ge 1$；反设 $k \ge 2$。</p>
+  <p id="b29">任取一条边 $e = uv \in T \setminus T^*$。删去 $e$ 使 $T$ 分裂为两个连通块 $A, B$（$u \in A,\, v \in B$）。因为 $P_{T^*}(u,v)$ 在 $T^*$ 中连接 $u$ 与 $v$，该路径必含至少一条横跨 $(A, B)$ 的边 $f$。因 $T \setminus \{e\}$ 无边横跨 $(A,B)$，故 $f \in T^* \setminus T$。于是：</p>
+  <ul>
+    <li id="b30">$T_1 = (T \setminus \{e\}) \cup \{f\}$ 是生成树，且 $|T_1 \setminus T^*| = k - 1$；</li>
+    <li id="b31">$T_2 = (T^* \setminus \{f\}) \cup \{e\}$ 是生成树（因为 $f \in P_{T^*}(u,v)$ 位于 $e$ 的基本圈上），且 $|T_2 \setminus T^*| = 1$。</li>
+  </ul>
+  <p id="b32">由 $T^*$ 的最优性有 $w(T_2) \ge w(T^*)$，即 $w(e) \ge w(f)$，故 $w(T^*) \le w(T_1) = w(T) - (w(e) - w(f)) \le w(T)$。若 $w(T_1) \gt w(T^*)$，结合 $T$ 的极小性必有 $w(T_1) = w(T)$，即 $T_1$ 也是严格次小生成树且 $|T_1 \setminus T^*| = k - 1 \lt k$，矛盾；若 $w(T_1) = w(T^*)$，则 $w(e) - w(f) = w(T) - w(T^*)$，从而 $w(T_2) = w(T^*) + w(e) - w(f) = w(T)$，即 $T_2$ 是严格次小生成树且 $|T_2 \setminus T^*| = 1 \lt k$，同样矛盾。因此必有 $k = 1$。</p>
+  <p id="b33">既然存在严格次小生成树形如 $(T^* \setminus \{f\}) \cup \{e\}$（$e = uv \notin T^*,\, f \in P_{T^*}(u,v)$），其增量为 $w(e) - w(f) \gt 0$。因 $T^*$ 是 MST，由环性质的非严格版本恒有 $w(e) \ge M_1(u,v)$。欲使正增量 $w(e) - w(f)$ 最小，必须取路径上严格小于 $w(e)$ 的最大边权 $w(f)$：当 $w(e) \gt M_1(u,v)$ 时即取 $M_1(u,v)$，当 $w(e) = M_1(u,v)$ 时恰取严格次大边权 $M_2(u,v)$。非严格次小生成树的证明完全相同（当 $k \ge 2$ 时 $|T_1 \setminus T^*| = k - 1 \ge 1$ 自动保证 $T_1 \neq T^*$，直接矛盾），不再赘述。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>避开等权碰撞，精确算出严格次小生成树</b><span class="cover">覆盖：定理 2.5（次小与严格次小生成树的单边替换定理）</span></div>
+  <div class="apply-q"><b>问题</b>　$4$ 阶完全图 $K_4$ 的边权为：$w(1,2)=1,\, w(2,3)=4,\, w(3,4)=4,\, w(1,4)=4,\, w(1,3)=5,\, w(2,4)=6$。已知一棵 MST 为 $T^* = \{(1,2),\, (2,3),\, (3,4)\}$，权和 $9$。求非严格次小生成树与严格次小生成树的权和。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>对每条非树边求出树路径的最大权与严格次大权</div>
+    <p id="b34">三条非树边对应 $T^*$ 上的路径如下：边 $(1,4)$ 权 $4$，路径 $1\text{-}2\text{-}3\text{-}4$ 边权为 $(1,4,4)$，故 $M_1=4,\, M_2=1$；边 $(1,3)$ 权 $5$，路径 $1\text{-}2\text{-}3$ 边权为 $(1,4)$，故 $M_1=4,\, M_2=1$；边 $(2,4)$ 权 $6$，路径 $2\text{-}3\text{-}4$ 边权为 $(4,4)$，故 $M_1=4,\, M_2=-\infty$。</p>
+    <div class="as-why"><b>为什么</b>　路径 $(1,4,4)$ 上有两个并列的 $4$，必须跳过第二个 $4$ 才能得到严格次大边权 $M_2 = 1$；路径 $(4,4)$ 没有严格小于 $4$ 的边，故 $M_2 = -\infty$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>分别计算非严格与严格替换增量</div>
+    <p id="b35">非严格替换增量取 $w(e) - M_1$：三条边依次得 $4-4=0$、$5-4=1$、$6-4=2$，最小增量为 $0$，故非严格次小生成树权和为 $9$（即替换出另一棵 MST）。严格替换增量取 $w(e) - M^*(e)$：边 $(1,4)$ 因 $w=M_1=4$ 改用 $M_2=1$ 得增量 $4-1=3$；边 $(1,3)$ 因 $5 \gt 4$ 用 $M_1=4$ 得增量 $5-4=1$；边 $(2,4)$ 因 $6 \gt 4$ 用 $M_1=4$ 得增量 $6-4=2$。</p>
+    <div class="as-why"><b>为什么</b>　严格次小必须排除增量为 $0$ 的等权替换，而边 $(1,4)$ 退而求其次删去权 $1$ 边后的增量 $3$，不如边 $(1,3)$ 删去权 $4$ 边的增量 $1$ 划算。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>读出严格次小生成树并交叉检验</div>
+    <p id="b36">最小正增量为 $1$，故严格次小生成树权和为 $9 + 1 = 10$，对应生成树 $\{(1,2),\, (1,3),\, (3,4)\}$。检查 $K_4$ 的边权最小值是 $1$，其次全为 $4,4,4,5,6$：三边之和为 $9$ 必用 $1+4+4$，除此之外不可能凑出 $9$ 到 $10$ 之间的整数和，因此 $10$ 必为严格次小值。</p>
+    <div class="as-why"><b>为什么</b>　用边权组合下界交叉验算，确保单边替换结果无误。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　凡问“严格次小生成树”，立刻转化为树上两点路径的“最大权 + 严格次大权”查询（可配合 §3.1 的树上倍增或树链剖分）。
+    <div class="tags"><span>单边替换</span><span>严格次大边权</span><span>等权陷阱</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>Kruskal 重构树与超度量结构</h2>
+
+<p id="b37">在图论与网络规划中，我们常关心这样一类<strong>最小瓶颈路</strong>问题：从 $u$ 到 $v$ 可以走很多条路，每条路的承重瓶颈取决于它最重（或最窄）的那条边，问“所有 $u$-$v$ 路径中，最大边权的最小值”是多少？把 Kruskal 算法合并连通分量的历史记录下来，恰好长出一棵把全图所有点对瓶颈距离一网打尽的树——<strong>Kruskal 重构树</strong>。</p>
+
+<div class="def">
+  <span class="tag">定义（Kruskal 重构树）</span>
+  <p id="b38">设 $G=(V,E,w)$ 是 $n$ 阶连通带权无向图。初始时将原图 $n$ 个顶点视作 $n$ 棵单节点树（叶节点），将 $E$ 按边权非降序排列。依次扫描每条边 $e = uv$：若 $u$ 与 $v$ 尚不在同一连通分量中，设两分量当前对应的树根为 $r_u, r_v$，则新建一个内部节点 $p$，赋<strong>点权</strong> $\operatorname{val}(p) = w(e)$，并将 $r_u, r_v$ 设为 $p$ 的左右子节点，以 $p$ 作为合并后新分量的树根。经 $n-1$ 次合并后得到的 $2n-1$ 阶有根二叉树称为 $G$ 的 <strong>Kruskal 重构树</strong>，记为 $K_G$。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「重构树超度量定理」之前</b><span class="dsub">阈值截断 → 连通块子树 → LCA 瓶颈 → 强三角不等式</span></div>
+  <div class="derive-q"><b>问题</b>　假设只允许走权值不超过水位 $W$ 的边，原图会裂成若干个连通块。随着水位 $W$ 不断上涨，这些连通块不断两两合并——它们和 Kruskal 重构树的子树有什么对应关系？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">把 Kruskal 算法在水位 $W$ 处按下暂停键</div>
+    <p id="b39">因为 Kruskal 严格按边权从小到大扫描，扫描完所有权值 $\le W$ 的边时，当前形成的所有连通分量，不多不少正好就是子图 $G_{\le W}$（仅保留权 $\le W$ 的边）的全部连通分量。而在重构树 $K_G$ 中，这一时刻建出的每一棵极大子树，其根节点点权都 $\le W$，并且该子树下的全体叶节点恰好就是对应的连通分量！</p>
+    <div class="dcheck"><b>观察</b>　因为合并按权值升序进行，后建出的父节点点权必 $\ge$ 先建出的子节点点权，即 $K_G$ 天然满足大根堆性质。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">定位 $u$ 与 $v$ 首次连通的精确水位</div>
+    <p id="b40">$u$ 与 $v$ 在 $G_{\le W}$ 中连通，当且仅当在水位 $W$ 时它们已落入同一棵子树中，这等价于它们在 $K_G$ 中的最近公共祖先 $p = \operatorname{LCA}(u,v)$ 已经被建出——由堆性质，即 $\operatorname{val}(p) \le W$。于是使 $u, v$ 连通的最小水位 $W$ 严格等于 $\operatorname{val}(\operatorname{LCA}(u,v))$！</p>
+    <div class="dcheck"><b>为什么</b>　这一等价把“原图上千变万化的所有路径的极小极大边权”，彻底压扁成了重构树上唯一一对叶子的 $\operatorname{LCA}$ 点权。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">发现瓶颈距离满足比三角不等式更强的超度量</div>
+    <p id="b41">对任意三点 $u, v, z$，若水位 $W = \max(b(u,v), b(v,z))$，则在 $G_{\le W}$ 中 $u$ 通 $v$、$v$ 通 $z$，由连通性的传递性必有 $u$ 通 $z$，从而 $b(u,z) \le \max(b(u,v), b(v,z))$！这种“任意三角形最长的两条边必等长”的距离空间，在数学上正叫<strong>超度量空间（ultrametric space）</strong>。</p>
+    <div class="dcheck"><b>验证</b>　在 $K_G$ 里这也一目了然：任意三片叶子的两两 $\operatorname{LCA}$ 中，位置最高的那一个必然至少被两对叶子共享。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>Kruskal 重构树把原图的任意阈值连通性、点对最小瓶颈路以及超度量结构统一进了一棵点权单调的二叉树。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2.6（Kruskal 重构树与超度量刻画）</span>
+  <p id="b42">设 $K_G$ 是连通带权图 $G=(V,E,w)$ 的 Kruskal 重构树，记 $b(u,v) = \min_{P:\, u \leadsto v} \max_{e \in P} w(e)$ 为 $u, v$ 之间的最小瓶颈距离（规定 $b(u,u) = 0$）。则：</p>
+  <ol>
+    <li id="b43"><strong>单调堆性质</strong>：从任意叶节点到 $K_G$ 树根的路径上，所有内部节点的点权单调不减；</li>
+    <li id="b44"><strong>阈值连通块对应子树</strong>：对任意阈值 $W$，子图 $G_{\le W}$ 中包含顶点 $u$ 的连通分量，恰为 $K_G$ 中从 $u$ 向上走到的最浅的满足 $\operatorname{val}(p) \le W$ 的祖先 $p$ 的子树里的全部叶节点（若 $u$ 的父节点点权已大于 $W$，则仅含 $u$ 本身）；</li>
+    <li id="b45"><strong>瓶颈距离与 $\operatorname{LCA}$ 等价</strong>：对任意不同顶点 $u, v \in V$，有 $b(u,v) = \operatorname{val}\bigl(\operatorname{LCA}_{K_G}(u,v)\bigr)$，且它也等于 $G$ 的任意一棵 MST 上 $P_{T^*}(u,v)$ 的最大边权；</li>
+    <li id="b46"><strong>超度量不等式</strong>：若所有边权严格为正，则 $(V, b)$ 构成一个超度量空间，即对任意 $u, v, z \in V$ 成立</li>
+  </ol>
+  $$b(u,z) \le \max\bigl(b(u,v),\, b(v,z)\bigr).$$
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b47"><strong>（1）单调堆性质：</strong>在构造 $K_G$ 时，每新建一个父节点 $p$，其权值 $w(e)$ 都是当前扫描到的边权；它的两个子节点（若为内部节点）必定在更早的步骤被建出，对应更早扫描的边权。因边按权值非降序扫描，故 $\operatorname{val}(p)$ 不小于其任意内部子节点的点权。</p>
+  <p id="b48"><strong>（2）阈值连通块：</strong>设 $E_{\le W} = \{e \in E : w(e) \le W\}$。因为 $E_{\le W}$ 构成排序后边集的一个前缀，Kruskal 处理完 $E_{\le W}$ 时所合并出的分量等价关系，与子图 $G_{\le W}$ 的连通分量划分完全相同。此时已建出的每个极大子树恰好对应一个连通分量；而由性质（1），从叶节点 $u$ 沿父指针上行，点权单调不减，故满足 $\operatorname{val}(p) \le W$ 的最浅祖先 $p$ 恰好就是该极大子树的根。</p>
+  <p id="b49"><strong>（3）瓶颈距离：</strong>由定义，$b(u,v) \le W$ 当且仅当 $u, v$ 在 $G_{\le W}$ 中处于同一连通分量。由性质（2），这等价于 $u$ 与 $v$ 落在某个点权 $\le W$ 的公共祖先的子树内，即 $\operatorname{val}(\operatorname{LCA}_{K_G}(u,v)) \le W$。取使该式成立的最小 $W$，立得 $b(u,v) = \operatorname{val}(\operatorname{LCA}_{K_G}(u,v))$。进一步，若 $T^*$ 是任意 MST，因为 $T^* \cap E_{\le W}$ 与 $G_{\le W}$ 有完全相同的连通分量（由切分性质，横跨 $T^* \cap E_{\le W}$ 两个不同分量的边不可能属于 $E_{\le W}$，否则可替换掉 $T^*$ 中更重的边），故 $u, v$ 在 $T^*$ 上路径的最大边权同样等于最小阈值 $W = b(u,v)$。</p>
+  <p id="b50"><strong>（4）超度量不等式：</strong>正边权保证了 $b(u,v) = 0 \iff u = v$ 且对称。令 $W = \max(b(u,v), b(v,z))$，则 $u, v$ 在 $G_{\le W}$ 中连通，且 $v, z$ 在 $G_{\le W}$ 中连通。由无向图连通性的传递性，$u, z$ 在 $G_{\le W}$ 中也连通，因此 $b(u,z) \le W = \max(b(u,v), b(v,z))$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>构造 Kruskal 重构树并一口气回答瓶颈与阈值查询</b><span class="cover">覆盖：定理 2.6（Kruskal 重构树与超度量刻画）</span></div>
+  <div class="apply-q"><b>问题</b>　$5$ 阶带权图的边为 $(1,2,2)$、$(3,4,3)$、$(2,3,5)$、$(1,4,6)$、$(4,5,7)$、$(2,5,8)$。构造其 Kruskal 重构树 $K_G$，并直接从 $K_G$ 读出：(a) $b(1,4)$ 与 $b(1,5)$；(b) 仅允许通行边权 $\le 5$ 的道路时，从 $1$ 出发能到达哪些点？</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>按边权升序合并，依次建出 $4$ 个内部虚节点</div>
+    <p id="b51">边按权升序为 $(1,2,2),\, (3,4,3),\, (2,3,5),\, (1,4,6),\, (4,5,7),\, (2,5,8)$。第 1 步合并 $1,2$ 建虚点 $p_1$（权 $2$）；第 2 步合并 $3,4$ 建虚点 $p_2$（权 $3$）；第 3 步边 $(2,3,5)$ 合并根 $p_1, p_2$ 建虚点 $p_3$（权 $5$）；第 4 步边 $(1,4,6)$ 两端同在 $p_3$ 子树内跳过；第 5 步边 $(4,5,7)$ 合并根 $p_3$ 与 $5$ 建虚点 $p_4$（权 $7$）；边 $(2,5,8)$ 跳过。</p>
+    <div class="as-why"><b>为什么</b>　每次合并的是两分量当前的树根 $r_u, r_v$，而不是直接挂在 $u, v$ 下方，才能保证每棵子树恰好对应一个连通块。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>用 $\operatorname{LCA}$ 读出瓶颈距离并验证超度量</div>
+    <p id="b52">在 $K_G$ 中，$\operatorname{LCA}(1,4) = p_3$，故 $b(1,4) = \operatorname{val}(p_3) = 5$（对应路径 $1\text{-}2\text{-}3\text{-}4$，比直连边 $(1,4,6)$ 更省瓶颈！）；$\operatorname{LCA}(1,5) = p_4$，故 $b(1,5) = 7$。验证三元组 $(1,3,4)$：$b(1,3)=5,\, b(3,4)=3,\, b(1,4)=5 \le \max(5,3)=5$。</p>
+    <div class="as-why"><b>为什么</b>　定理 2.6 第 3 条保证了重构树的 $\operatorname{LCA}$ 点权严格等于全图最小瓶颈距离，无需再去枚举原图路径。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>沿父指针上行读出阈值连通分量</div>
+    <p id="b53">给定阈值 $W = 5$，从叶节点 $1$ 往上走：$p_1$（权 $2 \le 5$）$\to p_3$（权 $5 \le 5$）$\to p_4$（权 $7 \gt 5$ 停下）。因此最浅合法祖先为 $p_3$，其子树内的叶节点 $\{1,2,3,4\}$ 即为所有可达顶点。</p>
+    <div class="as-why"><b>为什么</b>　点权沿树根方向单调不减，使得“找最浅 $\le W$ 祖先”天然支持倍增二分，并把任意可达性查询转化为子树区间查询。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　见到“只能走权值 $\le W$（或 $\ge W$）的边能到达哪些点”或“最小化路径上的最大边权”，第一反应就是建立 Kruskal 重构树。
+    <div class="tags"><span>最小瓶颈路</span><span>阈值连通块</span><span>超度量树</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 235" role="img" aria-label="原带权图与 Kruskal 重构树对照图">
+    <!-- 左半：原图 -->
+    <text x="115" y="20" text-anchor="middle" class="ftext-b">原带权图 G（蓝边为 MST）</text>
+    <line x1="50" y1="75" x2="145" y2="75" class="ge-b"/>
+    <line x1="145" y1="75" x2="145" y2="165" class="ge-b"/>
+    <line x1="50" y1="165" x2="145" y2="165" class="ge-b"/>
+    <line x1="50" y1="75" x2="50" y2="165" class="ge-d"/>
+    <line x1="145" y1="165" x2="225" y2="120" class="ge-b"/>
+    <line x1="145" y1="75" x2="225" y2="120" class="ge-d"/>
+    <text x="98" y="66" text-anchor="middle" class="wgt halo">2</text>
+    <text x="156" y="122" class="wgt halo">5</text>
+    <text x="98" y="182" text-anchor="middle" class="wgt halo">3</text>
+    <text x="36" y="122" class="wgt halo">6</text>
+    <text x="195" y="156" class="wgt halo">7</text>
+    <text x="195" y="88" class="wgt halo">8</text>
+    <circle cx="50" cy="75" r="14" class="gv"/>
+    <circle cx="145" cy="75" r="14" class="gv"/>
+    <circle cx="145" cy="165" r="14" class="gv"/>
+    <circle cx="50" cy="165" r="14" class="gv"/>
+    <circle cx="225" cy="120" r="14" class="gv"/>
+    <text x="50" y="75" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="145" y="75" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="145" y="165" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="50" y="165" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="225" y="120" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+
+    <!-- 分隔 -->
+    <line x1="262" y1="16" x2="262" y2="220" class="ar-d"/>
+
+    <!-- 右半：Kruskal 重构树 -->
+    <text x="425" y="20" text-anchor="middle" class="ftext-b">Kruskal 重构树 K_G（虚点含边权）</text>
+    <!-- 阈值 W<=5 子树框 -->
+    <rect x="284" y="78" width="210" height="142" rx="12" class="fill-a"/>
+    <text x="389" y="213" text-anchor="middle" class="flab">W ≤ 5 连通分量：{1, 2, 3, 4}</text>
+    <!-- 树边 -->
+    <line x1="455" y1="52" x2="388" y2="96" class="ge-b"/>
+    <line x1="455" y1="52" x2="536" y2="184" class="ge-b"/>
+    <line x1="388" y1="96" x2="336" y2="140" class="ge-b"/>
+    <line x1="388" y1="96" x2="440" y2="140" class="ge-b"/>
+    <line x1="336" y1="140" x2="306" y2="184" class="ge"/>
+    <line x1="336" y1="140" x2="366" y2="184" class="ge"/>
+    <line x1="440" y1="140" x2="410" y2="184" class="ge"/>
+    <line x1="440" y1="140" x2="470" y2="184" class="ge"/>
+    <!-- 虚节点（方形） -->
+    <rect x="433" y="38" width="44" height="26" rx="6" class="fnode-r"/>
+    <rect x="366" y="83" width="44" height="26" rx="6" class="fnode-a"/>
+    <rect x="314" y="127" width="44" height="26" rx="6" class="fnode-b"/>
+    <rect x="418" y="127" width="44" height="26" rx="6" class="fnode-b"/>
+    <text x="455" y="51" text-anchor="middle" dominant-baseline="central" class="vl-r">p4:7</text>
+    <text x="388" y="96" text-anchor="middle" dominant-baseline="central" class="vl">p3:5</text>
+    <text x="336" y="140" text-anchor="middle" dominant-baseline="central" class="vl-b">p1:2</text>
+    <text x="440" y="140" text-anchor="middle" dominant-baseline="central" class="vl-b">p2:3</text>
+    <!-- 叶节点（原图顶点） -->
+    <circle cx="306" cy="184" r="13" class="gv"/>
+    <circle cx="366" cy="184" r="13" class="gv"/>
+    <circle cx="410" cy="184" r="13" class="gv"/>
+    <circle cx="470" cy="184" r="13" class="gv"/>
+    <circle cx="536" cy="184" r="13" class="gv"/>
+    <text x="306" y="184" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="366" y="184" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="410" y="184" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="470" y="184" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="536" y="184" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+  </svg>
+  <figcaption id="b54">原带权图与 Kruskal 重构树对照：方框虚点代表 MST 中的合并边权，自底向上单调不减；任意两叶的 $\operatorname{LCA}$ 点权即最小瓶颈距离，浅黄框为 $W \le 5$ 的连通块子树。</figcaption>
+</figure>
+
+<h2 id="s5"><span class="num">五</span>典型例题、思考点与精简实现</h2>
 
 <div class="ex">
-  <div class="ex-h">例 1 <span>手跑一遍 Kuhn</span></div>
-  <p id="b24">左侧 $u_1,u_2,u_3$，右侧 $v_1,v_2,v_3$，边为 $u_1v_1,u_1v_2,u_2v_1,u_2v_3,u_3v_2$。按 $u_1,u_2,u_3$ 顺序执行，最大匹配是多少？</p>
-  <p class="sol" id="b25"><b>解</b>　$u_1$：$v_1$ 空闲，配 $u_1v_1$。$u_2$：$v_1$ 被占，问 $u_1$ 能否换位——$u_1$ 换到 $v_2$，于是 $u_2v_1$，现在 $\lbrace u_1v_2,u_2v_1\rbrace$。$u_3$：只有 $v_2$，被 $u_1$ 占；$u_1$ 试 $v_1$ 被 $u_2$ 占，$u_2$ 试 $v_3$ 空闲 → $u_2$ 换到 $v_3$，$v_1$ 空出；$u_1$ 换到 $v_1$，$v_2$ 空出给 $u_3$。最终 $\lbrace u_3v_2,u_1v_1,u_2v_3\rbrace$，大小为 3。</p>
-  <p class="sol" id="b26">注意最后一步连续让位了两次：$u_3\to v_2\to u_1\to v_1\to u_2\to v_3$，正是递归在深度上展开。</p>
+  <div class="ex-h">例 1 <span>所有最小生成树具有完全相同的边权多重集</span></div>
+  <p id="b55">证明：即使连通带权图 $G$ 存在多棵不同的最小生成树，任意两棵最小生成树 $T_1, T_2$ 中，每种权值 $w$ 出现的边数必然完全相同。</p>
+  <p class="sol" id="b56"><b>解</b>　对任意实数 $W$，记 $G_{\le W}$ 为仅保留权值 $\le W$ 的边所得子图，设它有 $c(W)$ 个连通分量。对任意一棵最小生成树 $T$，考虑其子森林 $T_{\le W} = T \cap E(G_{\le W})$。</p>
+  <p class="sol" id="b57">我们断言 $T_{\le W}$ 与 $G_{\le W}$ 具有完全相同的连通分量划分。若不然，必存在边 $e = uv \in E(G_{\le W})$，其两端点在 $T_{\le W}$ 中不连通。但在 $T$ 中存在唯一路径 $P_T(u,v)$，该路径上必有至少一条边 $e'$ 的权值严格大于 $W$（否则整条路径都落在 $T_{\le W}$ 中）。此时 $w(e) \le W \lt w(e')$，将 $T$ 中的 $e'$ 替换为 $e$ 立即得到权和严格更小的生成树，与 $T$ 是 MST 矛盾！</p>
+  <p class="sol" id="b58">既然 $T_{\le W}$ 是 $n$ 阶无圈森林且恰有 $c(W)$ 个连通分量，由 §2.1 习题 2 知其边数固定为</p>
+  $$|E(T_{\le W})| = n - c(W),$$
+  <p class="sol" id="b59">该值只取决于原图 $G$ 而不依赖于 $T$ 的选取。对权值 $W$ 取差分即得：任意最小生成树中权值恰等于 $W$ 的边数均恒为 $c(W^-) - c(W)$，故边权多重集完全相同。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>棋盘骨牌的最大覆盖</span></div>
-  <p id="b27">一个 $n\times m$ 棋盘，用 $1\times2$ 骨牌不重叠地覆盖格子，最多能盖住多少格？</p>
-  <p class="sol" id="b28"><b>解</b>　按行列奇偶染黑白，相邻格异色，把黑格放左侧、白格放右侧，相邻格连边。一张骨牌恰好覆盖一对相邻格，所以骨牌铺法就是匹配；最多覆盖格数等于 $2\nu(G)$。</p>
-  <p class="sol" id="b29">当 $nm$ 为偶数且没有挖洞时，棋盘存在完美匹配，能盖满；若挖去若干格，只需求出最大匹配。这就是“棋盘覆盖”类题目的标准建模。</p>
+  <div class="ex-h">例 2 <span>最小瓶颈生成树与最小生成树的关系</span></div>
+  <p id="b60">定义<strong>最小瓶颈生成树（MBST）</strong>为使最大边权 $\max_{e \in T} w(e)$ 最小的生成树。证明：(1) 每一棵最小生成树必然是最小瓶颈生成树；(2) 反过来，最小瓶颈生成树未必是最小生成树（请给最小反例）。</p>
+  <p class="sol" id="b61"><b>解</b>　<strong>（1）</strong>设 $T^*$ 是 MST，$T_B$ 是任意一棵最小瓶颈生成树，记其最大边权为 $B = \max_{e \in T_B} w(e)$。于是 $T_B$ 的全部边都落在子图 $G_{\le B}$ 中，说明 $G_{\le B}$ 已经连通（连通分量数 $c(B) = 1$）。由例 1 的结论，$T^*_{\le B}$ 同样与 $G_{\le B}$ 连通性一致，故 $|E(T^*_{\le B})| = n - c(B) = n - 1 = |E(T^*)|$。这说明 $T^*$ 的全部边权都不超过 $B$，从而 $\max_{e \in T^*} w(e) \le B$，$T^*$ 必为最小瓶颈生成树。</p>
+  <p class="sol" id="b62"><strong>（2）反例：</strong>取 $3$ 阶三角形 $K_3$，三条边权为 $1, 2, 2$。任何生成树的最大边权至少为 $2$，因此由边权 $(2, 2)$ 构成的生成树是最小瓶颈生成树（最大边权 $2$，总权 $4$），但它不是最小生成树（总权应为 $1 + 2 = 3$）。</p>
 </div>
-
-<h2 id="s6"><span class="num">六</span>习题</h2>
-
-<ol class="exs">
-<li id="b30">
-  <div class="q">为什么 <code>used</code> 数组要在每个左点的 <code>dfs</code> 之前清空，而不是在 <code>dfs</code> 内部清空？</div>
-  <div class="idea"><b>思路</b>　<code>used</code> 的作用范围是“一次增广搜索”。</div>
-  <div class="ans"><b>答案</b>　一次 <code>dfs(u)</code> 的整个递归过程共享同一张“已访问”表，才能保证每个右点最多被让位一次、搜索不绕圈，复杂度才是 $O(E)$。若每次递归都清空，就会在同一层反复访问，甚至死循环。</div>
-</li>
-<li id="b31">
-  <div class="q">如果只给出了一个无向图，没告诉你哪边是 $X$、哪边是 $Y$，怎么求最大匹配？</div>
-  <div class="idea"><b>思路</b>　先判断二分图，再定向。</div>
-  <div class="ans"><b>答案</b>　先 BFS 染色（1.2 节），把颜色 0 的点作为左侧、颜色 1 的点作为右侧；若染色失败说明图不是二分图，Kuhn 不能直接用。定向后对所有左侧点跑 Kuhn。</div>
-</li>
-<li id="b32">
-  <div class="q">Kuhn 算法能否直接求一般图（非二分图）的最大匹配？</div>
-  <div class="idea"><b>思路</b>　一般图里，交替路可能遇到奇圈。</div>
-  <div class="ans"><b>答案</b>　不能。奇圈会让“让位”出现两条分支，必须用带花树（Blossom）算法把奇圈缩成一个点。Kuhn 依赖二分图“奇圈不存在”这一结构。</div>
-</li>
-<li id="b33">
-  <div class="q">怎样从最大匹配构造出最小点覆盖？</div>
-  <div class="idea"><b>思路</b>　用 2.1 节 König 定理的证明：从所有未饱和的左侧点做交替搜索。</div>
-  <div class="ans"><b>答案</b>　令 $U$ 为搜索到的左侧点、$W$ 为搜索到的右侧点，则 $(X\setminus U)\cup W$ 是最小点覆盖，大小为 $\nu$。实现时在 Kuhn 结束后再跑一次交替 BFS 即可。</div>
-</li>
-<li id="b34">
-  <div class="q">有 5 个任务和 5 个工人，每个任务只能由特定工人完成。如何判断能否全部完成？</div>
-  <div class="idea"><b>思路</b>　建二分图，判断是否存在大小为 5 的匹配。</div>
-  <div class="ans"><b>答案</b>　左点为任务、右点为工人，能完成则连边；跑 Kuhn，若答案等于 5 则能全部完成，否则由 Hall 定理可以找到一个“任务多、可做工人少”的子集作为不可行的证据。</div>
-</li>
-</ol>
 
 <div class="think">
-  <div class="tq">如果把“最大匹配”改成“最大权匹配”（每条边带权，求总权最大的匹配），Kuhn 还够用吗？</div>
-  <div class="ta"><b>引导</b>　不够。增广路只保证边数最大，不保证权值最大。带权情形要用 KM 算法（求完美匹配的最小/最大权）或最小费用最大流；核心仍然是沿增广路调整，但每次要找“权值和最小/最大”的增广路，通常用势函数（顶标）配合 Dijkstra 实现。</div>
+  <div class="tq">把边权全部换成正数的严格递增函数 $f(w)$（例如 $w \mapsto w^3$ 或 $w \mapsto e^w$），原图的最小生成树集合会发生改变吗？</div>
+  <div class="ta"><b>引导</b>　完全不会改变！观察切分性质与环性质的证明：它们只用到了边权之间的<strong>大小比较次序</strong>，而从未把两条不同边的权值相加比较（这一点与最短路截然不同，最短路里 $2 + 2 \lt 5$ 经平方后变为 $4 + 4 \gt 25$ 会彻底翻转最优路）。更准确地说，MST 的充要条件是“对任意非树边 $e$，$w(e)$ 不小于基本圈 $C_T(e)$ 上任意树边权”，该条件在任意严格单调递增变换下完全不变！</div>
+</div>
+
+<div class="think">
+  <div class="tq">如果边权中出现负数，Kruskal 算法、Prim 算法与定理 2.4–2.5 的结论是否仍然成立？</div>
+  <div class="ta"><b>引导</b>　全部依然成立！因为任意两棵生成树都恰有 $n-1$ 条边，将全图每条边权统一加上一个大常数 $C$，只会使每一棵生成树的总权都精确增加 $(n-1)C$，所有生成树的优劣排序、割边比较、环边比较与单边替换差值 $w(e)-w(f)$ 丝毫不变。只有定理 2.6 第 4 条的超度量公理要求距离非负（正边权才能保证 $b(u,v) \gt 0$）。</div>
 </div>
 
 <details class="deep">
-  <summary>进阶 · Hopcroft–Karp 与 Dinic 的同一性（Bondy &amp; Murty Ch. 16）</summary>
-  <p id="b35">Hopcroft–Karp 先 BFS 分层，再沿最短增广路一次推多条，复杂度 $O(E\sqrt V)$。把匹配建成单位容量流网络后，它恰好就是 Dinic 在单位容量图上的特例：Dinic 的“分层图 + 阻塞流”与 HK 的“最短增广路集合”一一对应。理解了这一点，第 2.3 节的 Dinic 代码可以直接当匹配算法用。</p>
+  <summary>参考代码（C++17 · 构造 Kruskal 重构树，辅助理解）</summary>
+  <p id="b63">以下精简代码直接实现定义中的 $n-1$ 次并查集合并建虚点过程，注释与定理 2.6 的构造一一对应。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Kruskal 重构树建树骨架 · 对应定理 2.6</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">struct</span> <span class="ty">Edge</span> { <span class="kw">int</span> u, v, w; };
+<span class="ty">vector</span>&lt;<span class="kw">int</span>&gt; fa, val, lc, rc;
+
+<span class="kw">int</span> <span class="fn">find_root</span>(<span class="kw">int</span> x) {
+    <span class="kw">return</span> fa[x] == x ? x : fa[x] = <span class="fn">find_root</span>(fa[x]);
+}
+
+<span class="kw">int</span> <span class="fn">build_kruskal_tree</span>(<span class="kw">int</span> n, <span class="ty">vector</span>&lt;<span class="ty">Edge</span>&gt;&amp; edges) {
+    <span class="fn">sort</span>(edges.<span class="fn">begin</span>(), edges.<span class="fn">end</span>(),
+         [](<span class="kw">const</span> <span class="ty">Edge</span>&amp; a, <span class="kw">const</span> <span class="ty">Edge</span>&amp; b) { <span class="kw">return</span> a.w &lt; b.w; });
+    fa.<span class="fn">resize</span>(<span class="nu">2</span> * n); val.<span class="fn">assign</span>(<span class="nu">2</span> * n, <span class="nu">0</span>);
+    lc.<span class="fn">assign</span>(<span class="nu">2</span> * n, <span class="nu">0</span>); rc.<span class="fn">assign</span>(<span class="nu">2</span> * n, <span class="nu">0</span>);
+    <span class="fn">iota</span>(fa.<span class="fn">begin</span>(), fa.<span class="fn">end</span>(), <span class="nu">0</span>);
+    <span class="kw">int</span> tot = n;                           <span class="cm">// 1..n 为叶节点，n+1..2n-1 为虚点</span>
+    <span class="kw">for</span> (<span class="kw">auto</span> [u, v, w] : edges) {
+        <span class="kw">int</span> ru = <span class="fn">find_root</span>(u), rv = <span class="fn">find_root</span>(v);
+        <span class="kw">if</span> (ru == rv) <span class="kw">continue</span>;
+        <span class="kw">int</span> p = ++tot;                     <span class="cm">// 新建虚节点记录合并边权</span>
+        val[p] = w; lc[p] = ru; rc[p] = rv;
+        fa[ru] = fa[rv] = p;               <span class="cm">// 更新分量树根为 p</span>
+    }
+    <span class="kw">return</span> tot;                            <span class="cm">// 连通图最终返回根节点 2n-1</span>
+}</code></pre>
+  </div>
 </details>
+
+<details class="deep">
+  <summary>进阶视角 · 拟阵（Matroid）视野下的贪心统一</summary>
+  <p id="b64">为什么最小生成树的切分性质如此像线性代数里的“基交换定理”？在组合数学中，图的全部无圈边集族构成一个<strong>图拟阵（graphic matroid）</strong>：它的极大独立集恰好是生成树，而定理 2.5 证明中使用的“对任意两棵生成树 $T, T^*$ 及 $e \in T \setminus T^*$，必存在 $f \in T^* \setminus T$ 使 $(T \setminus \{e\}) \cup \{f\}$ 与 $(T^* \setminus \{f\}) \cup \{e\}$ 同为生成树”，正是拟阵的<strong>强基交换公理</strong>。更一般地，Rado–Edmonds 定理表明：一个独立系统上贪心算法对一切权函数都能求得最优基，当且仅当它是拟阵。</p>
+</details>
+
+<h2 id="s6"><span class="num">六</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b65">
+  <div class="q">证明“全局最轻边”与“次轻边”性质：设连通带权图 $G$ 的边权互不相同，则权值最小的两条边必然都属于 $G$ 的唯一最小生成树；权值第三小的边呢？请说明何时必定入选、何时可能落选。</div>
+  <div class="idea"><b>思路</b>　前两条边不可能构成圈，直接用切分性质或 Kruskal 前两步判定；第三小边仅在它与前两条边恰好组成三角形时落选。</div>
+  <div class="ans"><b>答案</b>　由于简单图无重边和自环，任意两条边不可能组成圈，故按 Kruskal 扫描前两条最轻边 $e_1, e_2$ 时两端必分属不同连通块，由切分性质它们必在唯一 MST 中。对第三轻边 $e_3$：若 $e_1, e_2, e_3$ 构成一个三角形，则 $e_3$ 是该圈上严格最重边，由环性质必不在 MST 中；否则 $e_1, e_2, e_3$ 无圈，Kruskal 第三步必选入 $e_3$，故 $e_3$ 必在 MST 中。</div>
+</li>
+<li id="b66">
+  <div class="q">证明生成树最优性的充要局部判据：连通带权图 $G$ 的一棵生成树 $T$ 是最小生成树，当且仅当对每条非树边 $e = uv \notin T$，均有 $w(e) \ge \max_{f \in P_T(u,v)} w(f)$。</div>
+  <div class="idea"><b>思路</b>　必要性直接用单边替换；充分性任取一棵最小生成树 $T^*$，按定理 2.5 里的强基交换逐步把 $T^*$ 变成 $T$ 且保证总权不增。</div>
+  <div class="ans"><b>答案</b>　必要性：若某非树边 $e$ 满足 $w(e) \lt w(f)$（$f \in P_T(u,v)$），则 $(T \setminus \{f\}) \cup \{e\}$ 权和严格更小，与 $T$ 是 MST 矛盾。充分性：在所有 MST 中选一棵使 $|T^* \setminus T|$ 最小的 $T^*$。若 $T^* \neq T$，任取 $e = uv \in T^* \setminus T$。删去 $e$ 将 $T^*$ 劈为 $(A, B)$，树路 $P_T(u,v)$ 必含横跨 $(A,B)$ 的边 $f \in T \setminus T^*$。由已知条件有 $w(e) \ge w(f)$，故 $(T^* \setminus \{e\}) \cup \{f\}$ 是权和不大于 $w(T^*)$ 的生成树，从而也是 MST 且与 $T$ 差异边数更小，矛盾。因此 $T^* = T$。</div>
+</li>
+<li id="b67">
+  <div class="q">利用例 1 的结论证明：在连通带权图 $G$ 中，若删去一条边 $e$，只要在 $G - e$ 中存在一条连接 $e$ 两端点的路径，其上所有边权均严格小于 $w(e)$，则 $e$ 不属于任何最小生成树；并判断把“严格小于”改成“小于等于”后结论是否仍成立。</div>
+  <div class="idea"><b>思路</b>　把该路径与边 $e$ 合起来得到一个圈，直接套用环性质；对“小于等于”用等权三角形举反例。</div>
+  <div class="ans"><b>答案</b>　该路径与 $e$ 构成一个圈 $C$，且 $e$ 是 $C$ 上严格最大权边，由定理 2.4 的环性质，$e$ 不属于任何 MST。若把“严格小于”改为“小于等于”，结论不再成立：例如边权全为 $1$ 的三角形 $K_3$ 中，每条边都存在权值 $\le 1$ 的替代路径，但每条边各自都属于某棵最小生成树。</div>
+</li>
+<li id="b68">
+  <div class="q">设 $G$ 是边权均为正的连通图，$K_G$ 是其 Kruskal 重构树。证明：对任意三个顶点 $u, v, z \in V$，它们的最小瓶颈距离 $b(u,v),\, b(v,z),\, b(z,u)$ 中，最大的两个数必然相等（即超度量空间里所有三角形都是“锐角等腰三角形”）。</div>
+  <div class="idea"><b>思路</b>　不妨设三个距离满足 $b(u,v) \le b(v,z) \le b(z,u)$，对 $b(z,u)$ 应用定理 2.6 的超度量不等式即可一行推出等号。</div>
+  <div class="ans"><b>答案</b>　不妨重新标记顶点使 $b(u,v) \le b(v,z) \le b(z,u)$。由定理 2.6 第 4 条的超度量不等式有 $b(z,u) \le \max\bigl(b(u,v),\, b(v,z)\bigr) = b(v,z)$。结合 $b(v,z) \le b(z,u)$ 立得 $b(v,z) = b(z,u)$，即最大的两个瓶颈距离必然相等。</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b36">Kuhn = 对每个左点找一条增广路，找到就翻转，匹配数 +1。</li>
-    <li id="b37"><code>used</code> 标记右点，一次搜索内有效；<code>matchR</code> 记录右点的搭档。</li>
-    <li id="b38">复杂度 $O(VE)$；规模大时换 Hopcroft–Karp / Dinic。</li>
-    <li id="b39">棋盘、任务分配、最大独立集都能化成匹配；最大独立集 $=n-\nu$。</li>
-    <li id="b40">下一站：把匹配推广成网络流——最大流最小割。</li>
+    <li id="b69"><strong>切分与环</strong>：尊重安全边集 $F$ 的割上最轻边一定安全；任意圈上唯一最重边一定不在 MST 中；边权互异时 MST 唯一。</li>
+    <li id="b70"><strong>次小生成树</strong>：无论是次小还是严格次小生成树，总存在一棵与给定 MST 恰差一条边；严格次小情形需在树路径上同时维护最大权与严格次大权。</li>
+    <li id="b71"><strong>Kruskal 重构树</strong>：记录并查集合并历史的 $2n-1$ 阶点权大根堆二叉树；$\operatorname{LCA}$ 点权即最小瓶颈距离，满足超度量不等式 $b(u,z) \le \max(b(u,v), b(v,z))$。</li>
+    <li id="b72"><strong>衔接下一节</strong>：本节关心“哪棵生成树最轻”，下一节 §2.3 将追问“一张图一共有多少棵生成树”，引出 Prüfer 双射与拉普拉斯矩阵行列式。</li>
   </ul>
 </div>
 </main>

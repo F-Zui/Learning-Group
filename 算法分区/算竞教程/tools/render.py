@@ -1275,7 +1275,7 @@ def render_walk(b):
 
 
 def render_portal(p):
-    """数学传送门：指向数学分区对应章节，替代「数学补给」卡片。"""
+    """数学传送门：指向数学分区对应理论章节，紧随「数学补给」模块展示。"""
     if not p:
         return ""
     links = []
@@ -1428,13 +1428,13 @@ def render_lesson(lesson, all_lessons, outdir):
 
     body.append(render_blocks(lesson.get("sections", [])))
 
-    # 数学传送门（优先）／数学补给
-    if lesson.get("portal"):
-        body.append(render_portal(lesson["portal"]))
-    elif lesson.get("math"):
+    # 数学补给 + 数学传送门（指向数学分区对应理论章节）
+    if lesson.get("math"):
         m = lesson["math"]
         body.append('<div class="mathcard"><div class="mt">数学补给 · %s</div>%s</div>'
                     % (esc(m.get("title", "")), render_blocks(m.get("body", []))))
+    if lesson.get("portal"):
+        body.append(render_portal(lesson["portal"]))
 
     # 思考点
     if lesson.get("think"):
@@ -1555,14 +1555,14 @@ def render_challenge_card(ch, idx=None, big=False, label="挑战题", cls=""):
 
 # ----------------------------------------------------------------- 回顾章
 def _render_math_think(lesson):
-    """数学补给（或数学传送门）+ 举一反三。三处渲染共用。"""
+    """数学补给 + 数学传送门 + 举一反三。三处渲染共用。"""
     out = []
-    if lesson.get("portal"):
-        out.append(render_portal(lesson["portal"]))
-    elif lesson.get("math"):
+    if lesson.get("math"):
         m = lesson["math"]
         out.append('<div class="mathcard"><div class="mt">数学补给 · %s</div>%s</div>'
                    % (esc(m.get("title", "")), render_blocks(m.get("body", []))))
+    if lesson.get("portal"):
+        out.append(render_portal(lesson["portal"]))
     if lesson.get("think"):
         ans = lesson.get("think_a") or []
         items = []

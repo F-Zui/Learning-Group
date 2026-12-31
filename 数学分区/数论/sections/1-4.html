@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>1.4 筛法、素性判定与分解 · 数论入门</title>
-<meta name="description" content="数论入门第 1 章：埃氏筛、线性筛、Miller–Rabin 素性判定与 Pollard–Rho 分解。">
+<title>1.4 素数筛法与分布初探 · 数论</title>
+<meta name="description" content="从埃氏筛到欧拉筛的最小素因子唯一划分证明，并以 Erdős 计数法证明素数倒数和发散，初探素数分布密度。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,344 +13,419 @@
 </head>
 <body data-sec="1.4">
 <main class="content">
+
 <header class="sec-head">
-  <h1>筛法、素性判定与分解</h1>
-  <p class="lede" id="b0">把“素数是什么”变成“如何快速找到、判定与分解”；学完能写埃氏筛与线性筛、用 Miller–Rabin 判定 $64$ 位整数，并知道 Pollard–Rho 在什么时候登场。</p>
+  <h1>素数筛法与分布初探</h1>
+  <p class="lede" id="b0">把“判定单个素数”升级为“系统刻画区间内全体素数”：用最小素因子建立合数的唯一划分，并用倒数和发散量化素数在自然数中的密度。</p>
   <div class="meta">
     <span>第 1 章 · 整除与素数</span>
-    <span>难度 <b>●●●</b></span>
-    <span>前置：<a href="1-3.html">§1.3 算术基本定理</a></span>
-    <span>关键词：<b>埃氏筛</b> · <b>线性筛</b> · <b>Miller–Rabin</b></span>
+    <span>难度 <b>●●○</b></span>
+    <span>前置：<a href="1-3.html">§1.3 素数与算术基本定理</a></span>
+    <span>关键词：<b>埃氏筛</b> · <b>欧拉筛</b> · <b>最小素因子</b> · <b>素数倒数发散</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>从逐个试除到批量筛选</h2>
+<h2 id="s1"><span class="num">一</span>从逐个试除到整体筛除：为什么要研究筛法与密度</h2>
 
-<p id="b1">如果只需要判断一个数是不是素数，试除到 $\sqrt n$ 就够了。但如果要列出 $10^7$ 以内的所有素数，逐个试除会做大量重复工作：每个合数都被它的多个因子反复检查。筛法的想法正好相反——<b>让每个素数主动划掉自己的倍数</b>。</p>
+<p id="b1">在 <a href="1-3.html">§1.3</a> 中，算术基本定理把每个大于 $1$ 的整数拆成了唯一的素数乘积，我们也知道：若 $n \ge 2$ 是合数，它必有一个不超过 $\sqrt{n}$ 的素因子，于是用不超过 $\sqrt{n}$ 的整数逐一试除，就能判定单个 $n$ 是否为素数。</p>
+
+<p id="b2">然而，当目光从“单个数”转向“整个区间 $[2, n]$ 里的全部素数”时，两个更深层的问题立刻浮现出来。第一，在构造层面：把每个数单独试除会反复检验同一批小素因子，反过来，如果从已知素数出发，一次性划掉它们的倍数（即古希腊的<strong>Eratosthenes 筛法</strong>，简称埃氏筛），我们就能把所有合数从集合中筛掉；但埃氏筛会把像 $12 = 2 \times 6 = 3 \times 4$ 或 $30 = 2 \times 15 = 3 \times 10 = 5 \times 6$ 这样的合数重复划去多次。能不能找到一种纯粹的数学划分，让<strong>每一个合数恰好被划去一次</strong>？</p>
+
+<p id="b3">第二，在分布层面：分析埃氏筛的总划去次数时，每个素数 $p \le \sqrt{n}$ 大约划去 $n/p$ 个倍数，总次数近似为 $n \sum_{p \le \sqrt{n}} \frac{1}{p}$。这迫使我们直面一个经典的数论问题——素数虽然越往后越稀疏，但所有素数的倒数之和 $\sum_p \frac{1}{p}$ 究竟是像平方倒数和 $\sum \frac{1}{k^2}$ 那样收敛，还是像调和级数 $\sum \frac{1}{k}$ 那样发散？这个问题的答案不仅给出“素数无穷多”的定量升级版，也揭示了素数分布的真实稠密程度。</p>
+
+<div class="def">
+  <span class="tag">定义（最小素因子与素数计数函数）</span>
+  <p id="b4">对任意整数 $n \ge 2$，记 $\operatorname{lpf}(n)$ 为 $n$ 的<strong>最小素因子</strong>（least prime factor），即整除 $n$ 的最小素数；特别地，$n$ 是素数当且仅当 $\operatorname{lpf}(n) = n$。</p>
+  <p id="b5">对任意实数 $x \ge 1$，记 $\pi(x)$ 为不超过 $x$ 的素数个数：</p>
+  $$\pi(x) = \#\{p \le x \mid p \text{ 为素数}\}.$$
+</div>
+
+<p id="b6">用 $\operatorname{lpf}$ 的语言可以一句话说清埃氏筛的正确性：任何合数 $m \in [2, n]$ 都可写成 $m = p \cdot q$（$p = \operatorname{lpf}(m)$，且 $q \ge p$），于是 $p^2 \le p q = m \le n$，即 $\operatorname{lpf}(m) \le \sqrt{n}$。因此，只要对每个素数 $p \le \sqrt{n}$，从 $p^2$ 开始划去它的全部倍数 $p^2, p^2+p, p^2+2p, \dots \le n$，剩下的数就恰好是 $[2, n]$ 内的全体素数。接下来，我们把目光投向如何彻底消除其中的重复标记。</p>
+
+<h2 id="s2"><span class="num">二</span>欧拉筛：最小素因子唯一划分定理</h2>
 
 <div class="derive">
-  <div class="derive-h"><span class="dk">推导</span><b>在知道“筛法正确性”之前</b><span class="dsub">需求 → 批量划掉 → 排除重复 → 定理</span></div>
-  <div class="derive-q"><b>问题</b>　要列出 $[2,30]$ 的所有素数。逐个试除太慢，能不能让“已知的素数”替我们排除掉后面的合数？</div>
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「欧拉筛划分定理」之前</b><span class="dsub">冗余 → 唯一分解代表 → 截断条件 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　在区间 $[2, 30]$ 中，合数 $12$ 同时是 $2, 3$ 的倍数，$30$ 同时是 $2, 3, 5$ 的倍数。如果我们要把每个合数 $m$ 唯一地写成“某个素数 $p$ 乘以某个整数 $i \ge 2$”的形式，应该如何规定配对规则，才能不重不漏？</div>
 
   <div class="dstep">
     <div class="dn">1</div>
-    <div class="dh">从 $2$ 开始：一个素数出现，它的倍数一定不是素数</div>
-    <p id="b34">$2$ 没被划掉，所以 $2$ 是素数；把 $4,6,8,\dots$ 划掉。下一个没被划掉的是 $3$，把 $6,9,12,\dots$ 划掉。$4$ 已经被 $2$ 划掉，所以不用再处理。$5$ 没被划掉，继续划 $10,15,20,\dots$。</p>
-    <div class="dcheck"><b>观察</b>　每个数只会在“它是某个素数的倍数”时被划掉；被划掉就永远不再当筛子。于是我们只需要处理没被划掉的数。</div>
+    <div class="dh">指定每个合数的“唯一责任素数”</div>
+    <p id="b7">把 $[2, 30]$ 中几个典型合数的所有“素数 $\times$ 商”拆法列出来比较：$12 = 2 \times 6 = 3 \times 4$，$18 = 2 \times 9 = 3 \times 6$，$30 = 2 \times 15 = 3 \times 10 = 5 \times 6$。为了让拆法唯一，最自然的选择是强制取 $p = \operatorname{lpf}(m)$——即由 $m$ 的<strong>最小素因子</strong>负责把 $m$ 划去。</p>
+    <div class="dcheck"><b>观察</b>　在此约定下，$12$ 只允许写作 $2 \times 6$（不再写作 $3 \times 4$），$18$ 只写作 $2 \times 9$，$30$ 只写作 $2 \times 15$，$25$ 写作 $5 \times 5$。</div>
   </div>
 
   <div class="dstep">
     <div class="dn">2</div>
-    <div class="dh">从 $p^2$ 开始划，而不是从 $2p$ 开始</div>
-    <p id="b35">$p$ 的倍数 $2p,3p,\dots,(p-1)p$ 都还含有比 $p$ 小的素因子，早在处理那些小素数时就被划掉了。第一次“只有 $p$ 这个素因子”的倍数是 $p\cdot p=p^2$。从 $p^2$ 开始，既不漏，也不做前面的重复工作。</p>
-    <div class="dcheck"><b>为什么不会漏？</b>　任何合数 $m$ 都有最小素因子 $p$，写 $m=p\cdot k$。因为 $p$ 是最小素因子，$k\ge p$，所以 $m\ge p^2$；处理 $p$ 时它一定在 $p^2,p^2+p,\dots$ 里。</div>
+    <div class="dh">反推配对 $(i, p)$ 的充要条件</div>
+    <p id="b8">现在换个方向：如果我们已经手里拿着一个整数 $i \ge 2$，打算拿素数 $p$ 去乘它生成合数 $m = p \cdot i$，什么时候 $p$ 恰好就是 $p \cdot i$ 的最小素因子？考察 $12 = 3 \times 4$ 为何非法：因为 $i = 4$ 自身已经含有更小的素因子 $2 \lt 3$，乘上 $3$ 之后最小素因子仍是 $2$ 而非 $3$。而 $12 = 2 \times 6$ 合法，因为 $\operatorname{lpf}(6) = 2 \ge 2$；$15 = 3 \times 5$ 合法，因为 $\operatorname{lpf}(5) = 5 \ge 3$。</p>
+    <div class="dcheck"><b>为什么</b>　$p \cdot i$ 的全部素因子由 $\{p\}$ 与 $i$ 的素因子组成，故 $\operatorname{lpf}(p \cdot i) = \min(p, \operatorname{lpf}(i))$。因此 $\operatorname{lpf}(p \cdot i) = p$ 当且仅当 $p \le \operatorname{lpf}(i)$。</div>
   </div>
 
   <div class="dstep">
     <div class="dn">3</div>
-    <div class="dh">反过来检查：没被划掉的数为什么一定是素数？</div>
-    <p id="b36">若 $m$ 没被划掉却是合数，它就有素因子 $q\lt m$。处理 $q$ 时会把 $q^2,q^2+q,\dots$ 中所有 $q$ 的倍数划掉，$m$ 也在其中，矛盾。所以没被划掉的只能是素数。</p>
-    <div class="dcheck"><b>双向验证</b>　“素数不会被划掉”与“没被划掉的是素数”同时成立，未划掉集合才恰好等于素数集合。</div>
+    <div class="dh">把不等式 $p \le \operatorname{lpf}(i)$ 变成枚举时的截断规则</div>
+    <p id="b9">若我们把素数按从小到大的顺序 $p_1 \lt p_2 \lt p_3 \lt \dots$ 逐一与固定的 $i$ 相乘：只要当前素数 $p_j$ 还不整除 $i$，说明 $i$ 没有不超过 $p_j$ 的素因子，于是必有 $p_j \lt \operatorname{lpf}(i)$，乘积 $p_j \cdot i$ 合法；而一旦首次遇到 $p_k \mid i$，因为前面所有更小的素数都不整除 $i$，这个 $p_k$ 必然就是 $\operatorname{lpf}(i)$！此时 $p_k \cdot i$ 仍满足 $p_k \le \operatorname{lpf}(i)$，是最后一个合法乘积；再往后的任何素数 $p \gt p_k$ 都满足 $p \gt \operatorname{lpf}(i)$，必须立刻停止。</p>
+    <div class="dcheck"><b>验证</b>　检验 $i = 6$：依次枚举 $p_1 = 2$，先标记 $2 \times 6 = 12$，发现 $2 \mid 6$ 立刻停止，于是跳过 $3 \times 6 = 18$；而 $18$ 会在后续 $i = 9$ 时，由 $p_1 = 2$ 唯一标记为 $2 \times 9 = 18$。</div>
   </div>
 
-  <div class="derive-end"><b>于是我们得到：</b>从小到大扫描，未划掉的 $p$ 是素数，从 $p^2$ 起划掉它的倍数；结束后剩下的恰好是全部素数。下面把它写成定理并证明。</div>
+  <div class="derive-end"><b>于是我们得到：</b>条件 $p \le \operatorname{lpf}(i)$ 在全体合数与合法数对 $(i, p)$ 之间建立了一一对应，而“遇到首个 $p \mid i$ 时标记后立刻停止”恰好不重不漏地生成了全部合法数对。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">定理（筛法的正确性）</span>
-  <p id="b2">设 $n\ge2$。从 $2$ 开始，若当前数 $p$ 未被划掉，则 $p$ 是素数，并把 $p^2,p^2+p,p^2+2p,\dots$ 中不超过 $n$ 的数全部划掉。过程结束后，未被划掉的数恰好是 $[2,n]$ 中的全部素数。</p>
+  <span class="tag">定理（欧拉筛最小素因子唯一划分定理）</span>
+  <p id="b10">对任意整数 $n \ge 2$，记 $C_n = \{m \in \mathbb{Z} \mid 2 \le m \le n,\ m \text{ 为合数}\}$，记有序数对集合</p>
+  $$S_n = \{(i, p) \mid i \in \mathbb{Z},\ i \ge 2,\ p \text{ 为素数},\ p \le \operatorname{lpf}(i),\ p \cdot i \le n\}.$$
+  <p id="b11">则乘法映射 $\Phi: S_n \to C_n,\ (i, p) \mapsto p \cdot i$ 是<strong>双射</strong>（一一对应）。进一步地，对任意固定的 $i \ge 2$，按严格递增顺序依次考察素数 $p_1 \lt p_2 \lt \dots$，并在首次出现 $p_k \mid i$ 时于处理完 $(i, p_k)$ 后立即终止，则所经过的素数恰好构成集合 $\{p \text{ 为素数} \mid p \le \operatorname{lpf}(i)\}$。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b3">若 $p$ 未被划掉，说明没有更小的素数整除 $p$。若 $p$ 是合数，则它有素因子 $q\lt p$；处理 $q$ 时 $p$ 会被划掉，矛盾。所以未划掉的数都是素数。</p>
-  <p id="b4">反过来，若 $p$ 是素数，它不可能被任何更小的素数划掉（更小的素数不整除 $p$），所以 $p$ 一定保留。从 $p^2$ 开始划而不是从 $2p$ 开始，是因为 $2p,3p,\dots,(p-1)p$ 已经含有更小的素因子，早被划掉了。<span class="qed">∎</span></p>
+  <p id="b12">分三步证明 $\Phi$ 的良定义性、满射性与单射性，最后验证递增截断规则的等价性。</p>
+  <p id="b13"><strong>（1）良定义性与值域：</strong>若 $(i, p) \in S_n$，则 $i \ge 2$ 且 $p \ge 2$，故 $p \cdot i$ 至少有两个大于 $1$ 的因子，必为合数；又 $p \cdot i \le n$，故 $\Phi(i, p) \in C_n$。</p>
+  <p id="b14"><strong>（2）满射性：</strong>任取合数 $m \in C_n$，令 $p = \operatorname{lpf}(m)$，$i = m / p$。因 $m$ 为合数，必有 $i \ge 2$（否则 $m = p$ 为素数，矛盾）。对 $i$ 的任意素因子 $q$，由 $q \mid i \mid m$ 可知 $q$ 亦是 $m$ 的素因子，根据最小素因子的定义有 $q \ge \operatorname{lpf}(m) = p$，从而 $\operatorname{lpf}(i) \ge p$。又 $p \cdot i = m \le n$，故 $(i, p) \in S_n$ 且 $\Phi(i, p) = m$。</p>
+  <p id="b15"><strong>（3）单射性：</strong>先证对任意 $(i, p) \in S_n$ 均有 $\operatorname{lpf}(p \cdot i) = p$。由 <a href="1-3.html">§1.3</a> 中的 Euclid 引理，若素数 $q \mid p \cdot i$，则 $q \mid p$（从而 $q = p$）或 $q \mid i$（从而 $q \ge \operatorname{lpf}(i) \ge p$）。因此 $p \cdot i$ 的任何素因子都不小于 $p$，且 $p \mid p \cdot i$，故 $\operatorname{lpf}(p \cdot i) = p$。现在设 $\Phi(i_1, p_1) = \Phi(i_2, p_2) = m$，则必有 $p_1 = \operatorname{lpf}(m) = p_2$，继而 $i_1 = m / p_1 = m / p_2 = i_2$，即 $(i_1, p_1) = (i_2, p_2)$。因此 $\Phi$ 为双射。</p>
+  <p id="b16"><strong>（4）截断规则等价性：</strong>固定 $i \ge 2$，按递增顺序枚举全体素数 $p_1 \lt p_2 \lt \dots$。因 $i \ge 2$ 必有最小素因子 $\operatorname{lpf}(i)$，设 $\operatorname{lpf}(i) = p_k$。对任意 $1 \le j \lt k$，有 $p_j \lt p_k = \operatorname{lpf}(i)$，故 $p_j \nmid i$，循环不会提前终止；当枚举到 $p_k$ 时，恰好首次满足 $p_k \mid i$，处理完 $(i, p_k)$ 后立即终止，因此被处理的素数恰好是 $\{p_1, p_2, \dots, p_k\} = \{p \text{ 为素数} \mid p \le \operatorname{lpf}(i)\}$。同时，因 $p \cdot i \le n$ 蕴含 $p \le \operatorname{lpf}(i) \le i$，在从小到大枚举 $i$ 的过程中，所有不超过 $i$ 的素数早已筛出，不会遗漏。<span class="qed">∎</span></p>
 </div>
 
-<p id="b5">复杂度是 $O(n\log\log n)$：素数 $p$ 划掉约 $n/p$ 个数，所有素数倒数和约为 $\log\log n$。这个量级非常低，$10^8$ 以内的筛法在现代机器上仍然可行（内存允许的话）。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在区间 $[2, 18]$ 上完整验证欧拉筛双射</b><span class="cover">覆盖：定理（欧拉筛最小素因子唯一划分定理）</span></div>
+  <div class="apply-q"><b>问题</b>　取 $n = 18$，按欧拉筛规则逐一列出 $i = 2, 3, \dots, 9$ 生成的全部数对 $(i, p) \in S_{18}$，核验 $[2, 18]$ 内每个合数确实被划去恰好一次，并指出 $12$ 与 $18$ 为何不会被重复标记。</div>
 
-<figure class="fig" data-wide>
-  <svg class="dgm" viewBox="0 0 560 260" role="img" aria-label="2 到 50 的素数筛">
-    <g>
-      <text x="28" y="22" class="ftext">2–50 的素数（蓝色）与合数（灰色）</text>
-      <g class="fsmall">
-        <text x="147" y="58">4</text><text x="239" y="58">6</text><text x="331" y="58">8</text><text x="377" y="58">9</text><text x="423" y="58">10</text>
-        <text x="55" y="94">12</text><text x="147" y="94">14</text><text x="193" y="94">15</text><text x="239" y="94">16</text><text x="331" y="94">18</text><text x="423" y="94">20</text><text x="469" y="94">21</text>
-        <text x="55" y="130">22</text><text x="147" y="130">24</text><text x="193" y="130">25</text><text x="239" y="130">26</text><text x="285" y="130">27</text><text x="331" y="130">28</text><text x="423" y="130">30</text>
-        <text x="55" y="166">32</text><text x="101" y="166">33</text><text x="147" y="166">34</text><text x="193" y="166">35</text><text x="239" y="166">36</text><text x="331" y="166">38</text><text x="377" y="166">39</text><text x="423" y="166">40</text>
-        <text x="55" y="202">42</text><text x="147" y="202">44</text><text x="193" y="202">45</text><text x="239" y="202">46</text><text x="331" y="202">48</text><text x="377" y="202">49</text><text x="423" y="202">50</text>
-      </g>
-      <g class="ftext-b">
-        <text x="55" y="58">2</text><text x="101" y="58">3</text><text x="193" y="58">5</text><text x="285" y="58">7</text><text x="469" y="58">11</text>
-        <text x="101" y="94">13</text><text x="285" y="94">17</text><text x="377" y="94">19</text>
-        <text x="101" y="130">23</text><text x="377" y="130">29</text><text x="469" y="130">31</text>
-        <text x="285" y="166">37</text><text x="469" y="166">41</text>
-        <text x="101" y="202">43</text><text x="285" y="202">47</text>
-      </g>
-      <g class="thin">
-        <line x1="34" y1="232" x2="520" y2="232"/>
-        <line x1="34" y1="34" x2="34" y2="232"/>
-      </g>
-      <text x="34" y="250" class="sm">π(50) = 15</text>
-      <text x="520" y="250" class="sm" text-anchor="end">共 49 个数，筛掉 34 个合数</text>
-    </g>
-  </svg>
-  <figcaption id="b30">蓝色是保留下来的素数，灰色是被某个更小素数划掉的合数。注意 $4$ 在 $p=2$ 时被划掉，$9$ 在 $p=3$ 时从 $3^2$ 开始划掉，$25$ 在 $p=5$ 时被划掉；每个合数至少被划一次，但不一定只一次。</figcaption>
-</figure>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>确定 $i$ 的上界并按递增顺序枚举小 $i$</div>
+    <p id="b17">因为最小素数 $p \ge 2$，满足 $p \cdot i \le 18$ 的 $i$ 至多到 $\lfloor 18/2 \rfloor = 9$。已筛出的素数表随 $i$ 推进逐步扩张：当 $i = 2, 3, 4, 5$ 时：</p>
+    <ul>
+      <li id="b18">$i = 2$（素数）：$(2, 2) \mapsto 4$，因 $2 \mid 2$ 截断；</li>
+      <li id="b19">$i = 3$（素数）：$(3, 2) \mapsto 6$，$(3, 3) \mapsto 9$，因 $3 \mid 3$ 截断；</li>
+      <li id="b20">$i = 4$（合数）：$(4, 2) \mapsto 8$，因 $2 \mid 4$ 截断（跳过 $p = 3$，从而不生成 $12$）；</li>
+      <li id="b21">$i = 5$（素数）：$(5, 2) \mapsto 10$，$(5, 3) \mapsto 15$，$5 \times 5 = 25 \gt 18$ 越界停止。</li>
+    </ul>
+    <div class="as-why"><b>为什么</b>　当 $i = 4$ 时 $\operatorname{lpf}(4) = 2$，故 $p = 2$ 处理完后立刻截断；这正是定理中阻止 $(4, 3) \mapsto 12$ 的关键一步。</div>
+  </div>
 
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · 埃拉托斯特尼筛</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; <span class="fn">sieve</span>(<span class="ty">int</span> n) {
-    <span class="ty">vector</span>&lt;<span class="ty">bool</span>&gt; composite(n + 1, <span class="kw">false</span>);
-    <span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; primes;
-    <span class="kw">for</span> (<span class="ty">int</span> i = 2; i &lt;= n; ++i) {
-        <span class="kw">if</span> (composite[i]) <span class="kw">continue</span>;
-        primes.push_back(i);
-        <span class="kw">if</span> (<span class="nu">1LL</span> * i * i &gt; n) <span class="kw">continue</span>;
-        <span class="kw">for</span> (<span class="ty">long long</span> j = <span class="nu">1LL</span> * i * i; j &lt;= n; j += i)
-            composite[j] = <span class="kw">true</span>;
-    }
-    <span class="kw">return</span> primes;
-}</code></pre>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>继续推进 $i = 6, 7, 8, 9$ 并观察截断效应</div>
+    <ul>
+      <li id="b22">$i = 6$（合数）：$(6, 2) \mapsto 12$，因 $2 \mid 6$ 截断（跳过 $p = 3$，从而不生成 $18$）；</li>
+      <li id="b23">$i = 7$（素数）：$(7, 2) \mapsto 14$，$3 \times 7 = 21 \gt 18$ 越界停止；</li>
+      <li id="b24">$i = 8$（合数）：$(8, 2) \mapsto 16$，因 $2 \mid 8$ 截断；</li>
+      <li id="b25">$i = 9$（合数）：$(9, 2) \mapsto 18$，$3 \times 9 = 27 \gt 18$ 越界停止。</li>
+    </ul>
+    <div class="as-why"><b>为什么</b>　$12$ 在 $i = 6$ 处由最小素因子 $2$ 划去，$18$ 在 $i = 9$ 处由最小素因子 $2$ 划去；若 $i = 6$ 不截断，$18$ 就会被 $(6, 3)$ 与 $(9, 2)$ 标记两次。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>清点总数并对照集合 $C_{18}$ 检验双射</div>
+    <p id="b26">上述共生成 $10$ 个数对，依次映射为 $\{4, 6, 9, 8, 10, 15, 12, 14, 16, 18\}$，恰好是区间 $[2, 18]$ 中除去 $7$ 个素数 $\{2, 3, 5, 7, 11, 13, 17\}$ 后的全部 $10$ 个合数，无遗漏、无重复。</p>
+    <div class="as-why"><b>为什么</b>　$|C_{18}| = 17 - \pi(18) = 17 - 7 = 10 = |S_{18}|$，直接印证了定理中的精确双射，也说明欧拉筛对 $[2, n]$ 做的划去操作总数严格等于合数个数 $n - 1 - \pi(n)$。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　核心思维是“用典范不变量（最小素因子）把多对一生成关系变成双射”。不仅可用于线性筛出全部素数，还因为截断时恰好区分了 $p \nmid i$（$\gcd(p, i)=1$）与 $p \mid i$（$p$ 是 $i$ 的最小素因子）两种情形，成为后面积性函数线性递推的理论基石。
+    <div class="tags"><span>最小素因子划分</span><span>双射计数</span><span>截断时机</span></div>
+  </div>
 </div>
 
-<p id="b6">埃氏筛的缺点是同一个合数会被多个素数划掉：$30$ 会被 $2,3,5$ 各划一次。线性筛（Euler 筛）给每个合数指定唯一的“负责人”——它的最小素因子，从而做到每个合数只被标记一次，复杂度严格 $O(n)$。</p>
-
-<div class="codebox">
-  <div class="code-h"><span>代码 2 · 线性筛：同时求最小素因子</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; <span class="fn">linear_sieve</span>(<span class="ty">int</span> n) {
-    <span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; lp(n + 1, 0), primes;   <span class="cm">// lp[i] = 最小素因子</span>
-    <span class="kw">for</span> (<span class="ty">int</span> i = 2; i &lt;= n; ++i) {
-        <span class="kw">if</span> (lp[i] == 0) { lp[i] = i; primes.push_back(i); }
-        <span class="kw">for</span> (<span class="ty">int</span> p : primes) {
-            <span class="kw">if</span> (p &gt; lp[i] || <span class="nu">1LL</span> * i * p &gt; n) <span class="kw">break</span>;
-            lp[i * p] = p;              <span class="cm">// p 是 i*p 的最小素因子</span>
-        }
-    }
-    <span class="kw">return</span> primes;
-}</code></pre>
+<div class="warn">
+  <span class="tag">易错</span>
+  <p id="b27">截断判断 $p \mid i$ 必须放在<strong>标记 $p \cdot i$ 之后</strong>，绝不能放在标记之前！若在标记之前就因 $p \mid i$ 停止，则所有满足 $p = \operatorname{lpf}(i)$ 的数对 $(i, p)$（也就是那些最小素因子幂次 $\ge 2$ 的合数，如 $4 = 2 \times 2$、$8 = 2 \times 4$、$9 = 3 \times 3$、$12 = 2 \times 6$）全都会被漏掉。</p>
 </div>
 
-<figure class="fig" data-wide>
-  <svg class="dgm" viewBox="0 0 560 320" role="img" aria-label="线性筛流程图">
-    <defs><marker id="ar17" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8d8981"/></marker></defs>
-    <rect x="18" y="24" width="122" height="46" rx="8" class="fnode-b"/>
-    <text x="79" y="44" text-anchor="middle" class="ftext">i = 2 … n</text>
-    <text x="79" y="60" text-anchor="middle" class="fsmall">lp 初始为 0</text>
+<h2 id="s3"><span class="num">三</span>素数有多密：素数倒数和发散定理</h2>
 
-    <polygon points="240,12 320,47 240,82 160,47" class="fnode-a"/>
-    <text x="240" y="43" text-anchor="middle" class="ftext">lp[i]=0 ?</text>
-    <text x="240" y="59" text-anchor="middle" class="fsmall">i 是素数？</text>
+<p id="b28">欧拉筛把合数划去次数压到了精确的 $n - 1 - \pi(n) \lt n$，而经典的埃氏筛对每个素数 $p \le \sqrt{n}$ 划去大约 $n/p$ 个数，总划去量级正比于素数倒数部分和 $\sum_{p \le \sqrt{n}} \frac{1}{p}$。在 <a href="1-3.html">§1.3</a> 中，Euclid 证明了素数有无穷多个，但“无穷多个”并不排除素数极其稀疏的可能——例如完全平方数 $\{1, 4, 9, 16, \dots\}$ 也有无穷多个，它们的倒数和却收敛于 $\frac{\pi^2}{6}$；再如 $2$ 的幂 $\{1, 2, 4, 8, \dots\}$ 的倒数和仅等于 $2$。</p>
 
-    <rect x="370" y="24" width="172" height="46" rx="8" class="fnode-g"/>
-    <text x="456" y="44" text-anchor="middle" class="ftext">lp[i]=i，primes 加入 i</text>
-    <text x="456" y="60" text-anchor="middle" class="fsmall">记录最小素因子</text>
+<p id="b29">1737 年，Euler 证明了所有素数的倒数之和发散，从而一举说明素数比完全平方数稠密得多。下面我们用 Paul Erdős 在 1938 年给出的初等计数证明：它不依赖无穷乘积的解析收敛理论，只用到 <a href="1-3.html">§1.3</a> 的算术基本定理与一个绝妙的“平方无因子分解”计数技巧。</p>
 
-    <rect x="192" y="112" width="176" height="44" rx="8" class="fnode"/>
-    <text x="280" y="132" text-anchor="middle" class="ftext">枚举 p ∈ primes</text>
-    <text x="280" y="147" text-anchor="middle" class="fsmall">按 p 从小到大</text>
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「素数倒数和发散」之前</b><span class="dsub">反设收敛 → 切分大小素数 → 计数上界 → 矛盾</span></div>
+  <div class="derive-q"><b>问题</b>　假设正项级数 $\sum_{p} \frac{1}{p}$ 收敛，怎么仅凭初等整数计数，在有限集合 $\{1, 2, \dots, N\}$ 上制造出一个“两块人数之和小于总人数 $N$”的矛盾？</div>
 
-    <polygon points="282,184 382,220 282,256 182,220" class="fnode-a"/>
-    <text x="282" y="216" text-anchor="middle" class="ftext">p ≤ lp[i] 且 i·p ≤ n ?</text>
-    <text x="282" y="232" text-anchor="middle" class="fsmall">还能继续标记吗</text>
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">利用收敛级数的尾部任意小，把素数切成“小”与“大”两段</div>
+    <p id="b30">若 $\sum_{i=1}^{\infty} \frac{1}{p_i}$ 收敛，则删去前 $k$ 项后剩余的尾巴可以任意小。特别地，必存在正整数 $k$，使得所有“大素数” $p_{k+1}, p_{k+2}, \dots$ 的倒数和严格小于 $\frac{1}{2}$：</p>
+    $$\sum_{i \gt k} \frac{1}{p_i} \lt \frac{1}{2}.$$
+    <p id="b31">据此，把 $\{1, 2, \dots, N\}$ 中的整数分成互不相交的两类：$B_N$（至少含有一个大素数因子 $p_i$，$i \gt k$）与 $S_N$（所有素因子都落在前 $k$ 个小素数 $\{p_1, \dots, p_k\}$ 内，含 $1$）。显然 $|S_N| + |B_N| = N$。</p>
+    <div class="dcheck"><b>观察</b>　大素数倒数和小于 $\frac{1}{2}$，直接控制了含大素数因子的整数占比：每个 $p_i$ 在 $[1, N]$ 中至多有 $\lfloor N/p_i \rfloor \le N/p_i$ 个倍数，于是 $|B_N| \le \sum_{i \gt k} \frac{N}{p_i} \lt \frac{N}{2}$！</div>
+  </div>
 
-    <rect x="28" y="196" width="126" height="48" rx="8" class="fnode-g"/>
-    <text x="91" y="217" text-anchor="middle" class="ftext">lp[i·p] = p</text>
-    <text x="91" y="233" text-anchor="middle" class="fsmall">每个合数只标一次</text>
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">关键构造：给“只含小素因子的数” $S_N$ 找一个次线性上界</div>
+    <p id="b32">既然 $|B_N| \lt \frac{N}{2}$，只要能证明当 $N$ 充分大时 $|S_N| \le \frac{N}{2}$，就能立即得到 $N = |S_N| + |B_N| \lt N$ 的矛盾！怎么数 $S_N$？直接列指数 $p_1^{e_1}\cdots p_k^{e_k} \le N$ 略显繁琐；Erdős 的妙招是把每个指数 $e_j$ 按奇偶拆成 $e_j = 2 f_j + r_j$（$r_j \in \{0, 1\}$），于是任意 $m \in S_N$ 都能写成</p>
+    $$m = u \cdot v^2,$$
+    <p id="b33">其中 $u = p_1^{r_1} \cdots p_k^{r_k}$ 是无平方因子部分，$v = p_1^{f_1} \cdots p_k^{f_k}$ 是平方底数。</p>
+    <div class="dcheck"><b>为什么</b>　固定 $k$ 后，$u$ 的每个指数只取 $0$ 或 $1$，所以 $u$ 至多只有 $2^k$ 种可能（与 $N$ 无关！）；而 $v^2 \le m \le N$ 迫使 $1 \le v \le \sqrt{N}$，所以 $v$ 至多只有 $\lfloor \sqrt{N} \rfloor \le \sqrt{N}$ 种可能。两项相乘立刻给出 $|S_N| \le 2^k \sqrt{N}$！</div>
+  </div>
 
-    <rect x="410" y="196" width="124" height="44" rx="8" class="fnode-b"/>
-    <text x="472" y="216" text-anchor="middle" class="ftext">i ← i+1</text>
-    <text x="472" y="231" text-anchor="middle" class="fsmall">进入下一轮</text>
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">选定具体的 $N$，让上界彻底合拢</div>
+    <p id="b34">当 $N$ 增大时，$2^k \sqrt{N}$ 只按 $\sqrt{N}$ 增长，而 $\frac{N}{2}$ 按线性增长，前者迟早被后者追上。只要取 $N = 2^{2k+2}$，就有 $\sqrt{N} = 2^{k+1}$，于是 $2^k \sqrt{N} = 2^{2k+1} = \frac{N}{2}$。</p>
+    <div class="dcheck"><b>验证</b>　此时 $|S_N| \le \frac{N}{2}$ 且 $|B_N| \lt \frac{N}{2}$，相加得 $|S_N| + |B_N| \lt N$，与 $|S_N| + |B_N| = N$ 正面冲突，反设必不成立！</div>
+  </div>
 
-    <path d="M140 47 L160 47" class="ar" marker-end="url(#ar17)"/>
-    <path d="M320 47 L370 47" class="ar" marker-end="url(#ar17)"/>
-    <text x="344" y="39" class="flab">是</text>
-    <path d="M456 70 L456 92 L280 92 L280 112" class="ar" marker-end="url(#ar17)"/>
-    <text x="364" y="86" class="fsmall">记录后继续枚举</text>
-    <path d="M240 82 L240 112" class="ar" marker-end="url(#ar17)"/>
-    <text x="248" y="100" class="flab">否</text>
-    <path d="M280 156 L280 184" class="ar" marker-end="url(#ar17)"/>
-    <path d="M182 220 L154 220" class="ar" marker-end="url(#ar17)"/>
-    <text x="166" y="212" class="flab">是</text>
-    <path d="M91 196 L91 174 L192 174 L192 134" class="ar" marker-end="url(#ar17)"/>
-    <text x="104" y="188" class="fsmall">回到内层循环</text>
-    <path d="M382 220 L410 220" class="ar" marker-end="url(#ar17)"/>
-    <text x="394" y="212" class="flab">否</text>
-    <path d="M472 196 L472 170 L540 170 L540 8 L79 8 L79 24" class="ar-d"/>
-    <text x="300" y="18" class="fsmall" text-anchor="middle">外层 i 继续：直到 i = n</text>
-  </svg>
-  <figcaption id="b31">线性筛的关键条件是 <code>p ≤ lp[i]</code>：只允许用不超过 $i$ 的最小素因子的素数去乘 $i$。这样 $i\cdot p$ 的最小素因子必定是 $p$，每个合数只在它的最小素因子处被标记一次。</figcaption>
-</figure>
-
-<h2 id="s2"><span class="num">二</span>素性判定：从试除到 Miller–Rabin</h2>
-
-<p id="b7">试除的复杂度是 $O(\sqrt n)$，对 $10^{18}$ 完全不可行。Fermat 小定理提供了一个概率方向：若 $p$ 是素数且 $p\nmid a$，则 $a^{p-1}\equiv1\pmod p$。但反过来不成立：存在合数 $n$ 使所有与 $n$ 互素的 $a$ 都满足 $a^{n-1}\equiv1\pmod n$，这类数叫 Carmichael 数，$561=3\cdot11\cdot17$ 是最小的一个。</p>
+  <div class="derive-end"><b>于是我们得到：</b>无需任何微积分或复分析工具，仅用“奇偶拆指数”的初等计数，就证明了所有素数的倒数之和必然发散。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（Miller–Rabin 的判定依据）</span>
-  <p id="b8">设 $n\gt2$ 为奇数，写 $n-1=d\cdot2^s$，其中 $d$ 为奇数。若 $n$ 是素数，则对任意 $a$ 满足 $1\lt a\lt n$，序列</p>
-  $$a^d,\ a^{2d},\ a^{4d},\dots,\ a^{2^{s-1}d}\pmod n$$
-  <p id="b9">要么第一项等于 $1$，要么其中某一项等于 $-1$。</p>
+  <span class="tag">定理（Euler，1737：素数倒数和发散）</span>
+  <p id="b35">按从小到大顺序将全体素数记为 $p_1 \lt p_2 \lt p_3 \lt \dots$，则其倒数级数发散：</p>
+  $$\sum_{i=1}^{\infty} \frac{1}{p_i} = \frac{1}{2} + \frac{1}{3} + \frac{1}{5} + \frac{1}{7} + \frac{1}{11} + \cdots = +\infty.$$
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b10">由 Fermat 小定理，$a^{n-1}=a^{d\cdot2^s}\equiv1\pmod n$。在序列中从后往前看，第一次出现 $1$ 的位置之前的一项 $x$ 满足 $x^2\equiv1\pmod n$。因为 $n$ 是素数，$x^2\equiv1$ 只有解 $x\equiv\pm1$。若第一项不是 $1$，那么第一次出现 $1$ 之前必有一项为 $-1$。<span class="qed">∎</span></p>
+  <p id="b36">采用反证法（Erdős 初等计数法）。假设级数 $\sum_{i=1}^{\infty} \frac{1}{p_i}$ 收敛。由于它是正项收敛级数，其余项趋于 $0$，故存在正整数 $k$，使得</p>
+  $$\sum_{i = k+1}^{\infty} \frac{1}{p_i} \lt \frac{1}{2}.$$
+  <p id="b37">取正整数 $N = 2^{2k+2}$，将集合 $\{1, 2, \dots, N\}$ 划分为两个互不相交的子集：</p>
+  <ul>
+    <li id="b38">$B_N$：至少被某个 $p_i$（$i \gt k$）整除的正整数 $m \in \{1, \dots, N\}$；</li>
+    <li id="b39">$S_N$：不被任何 $p_i$（$i \gt k$）整除的正整数 $m \in \{1, \dots, N\}$（即 $m$ 的全部素因子均属于 $\{p_1, \dots, p_k\}$，含 $m = 1$）。</li>
+  </ul>
+  <p id="b40">显然 $S_N \cup B_N = \{1, \dots, N\}$ 且 $S_N \cap B_N = \varnothing$，故 $|S_N| + |B_N| = N$。</p>
+  <p id="b41">先估计 $|B_N|$。对每个 $i \gt k$，集合 $\{1, \dots, N\}$ 中能被 $p_i$ 整除的整数恰好有 $\lfloor N / p_i \rfloor$ 个，于是</p>
+  $$|B_N| \le \sum_{i = k+1}^{\infty} \left\lfloor \frac{N}{p_i} \right\rfloor \le \sum_{i = k+1}^{\infty} \frac{N}{p_i} = N \sum_{i = k+1}^{\infty} \frac{1}{p_i} \lt \frac{N}{2}.$$
+  <p id="b42">再估计 $|S_N|$。由算术基本定理（<a href="1-3.html">§1.3</a>），任意 $m \in S_N$ 均可唯一写作 $m = p_1^{e_1} p_2^{e_2} \cdots p_k^{e_k}$（$e_j \ge 0$）。对每个 $j$ 做带余除法 $e_j = 2 f_j + r_j$（$f_j \ge 0$，$r_j \in \{0, 1\}$），令 $u = p_1^{r_1} \cdots p_k^{r_k}$、$v = p_1^{f_1} \cdots p_k^{f_k}$，则 $m = u \cdot v^2$。其中：</p>
+  <ul>
+    <li id="b43">$u$ 由 $k$ 个取值于 $\{0, 1\}$ 的指数唯一决定，故 $u$ 至多有 $2^k$ 种取值；</li>
+    <li id="b44">$v$ 为正整数且满足 $v^2 \le u \cdot v^2 = m \le N$，故 $1 \le v \le \sqrt{N}$，$v$ 至多有 $\sqrt{N}$ 种取值。</li>
+  </ul>
+  <p id="b45">因此，由乘法原理及 $N = 2^{2k+2}$ 得</p>
+  $$|S_N| \le 2^k \sqrt{N} = 2^k \cdot 2^{k+1} = 2^{2k+1} = \frac{N}{2}.$$
+  <p id="b46">合并两项估计，得到</p>
+  $$N = |S_N| + |B_N| \lt \frac{N}{2} + \frac{N}{2} = N,$$
+  <p id="b47">矛盾！故假设不成立，级数 $\sum_{i=1}^{\infty} \frac{1}{p_i}$ 必发散。<span class="qed">∎</span></p>
 </div>
 
-<p id="b11">实际算法反过来用：如果序列既不从 $1$ 开始，也从不出现 $-1$，则 $n$ 必定是合数。若通过了一次测试，只说明 $n$ 可能是素数；多取几个底数 $a$，误判概率会指数下降。对 $64$ 位整数，取前 $12$ 个素数作底数可以做到确定性判定。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 Erdős 计数法给出有限段素数倒数和的下界</b><span class="cover">覆盖：定理（素数倒数和发散）</span></div>
+  <div class="apply-q"><b>问题</b>　取小素数集合 $\{2, 3\}$（即 $k = 2$）与区间上限 $N = 2^{2 \cdot 2 + 2} = 64$。请通过直接清点 $S_{64}$，在不逐个通分相加的前提下，证明 $\sum_{5 \le p \le 64} \frac{1}{p} \gt \frac{1}{2}$，再取前四个素数 $5, 7, 11, 13$ 验算。</div>
 
-<div class="codebox">
-  <div class="code-h"><span>代码 3 · 64 位 Miller–Rabin</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="kw">using</span> u64 = <span class="ty">uint64_t</span>;
-<span class="kw">using</span> u128 = <span class="ty">__uint128_t</span>;
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>核对定理构造参数并列出 $S_{64}$ 的全部元素</div>
+    <p id="b48">此时 $k = 2$，$p_1 = 2, p_2 = 3$，$N = 64$。只含素因子 $2$ 和 $3$ 的数形如 $2^a 3^b \le 64$，按 $b$ 分类枚举：</p>
+    <ul>
+      <li id="b49">$b = 0$：$1, 2, 4, 8, 16, 32, 64$（共 $7$ 个）；</li>
+      <li id="b50">$b = 1$：$3, 6, 12, 24, 48$（共 $5$ 个）；</li>
+      <li id="b51">$b = 2$：$9, 18, 36$（共 $3$ 个）；</li>
+      <li id="b52">$b = 3$：$27, 54$（共 $2$ 个）。</li>
+    </ul>
+    <p id="b53">合计 $|S_{64}| = 7 + 5 + 3 + 2 = 17$，远小于证明给出的宽松上界 $2^2 \sqrt{64} = 4 \times 8 = 32 = N/2$。</p>
+    <div class="as-why"><b>为什么</b>　这里直接验证了证明中关键一步 $|S_N| \le 2^k \sqrt{N} = N/2$：事实上 $17 \le 32$ 留出了很大余量，因为并非所有 $(u, v)$ 组合的乘积都不超过 $64$。</div>
+  </div>
 
-u64 <span class="fn">mul_mod</span>(u64 a, u64 b, u64 m) {
-    <span class="kw">return</span> (u128)a * b % m;
-}
-u64 <span class="fn">pow_mod</span>(u64 a, u64 e, u64 m) {
-    u64 r = 1 % m;
-    <span class="kw">while</span> (e) {
-        <span class="kw">if</span> (e % 2) r = <span class="fn">mul_mod</span>(r, a, m);
-        a = <span class="fn">mul_mod</span>(a, a, m);
-        e /= 2;
-    }
-    <span class="kw">return</span> r;
-}
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>由补集 $B_{64}$ 推出区间内素数倒数和的下界</div>
+    <p id="b54">含至少一个素因子 $p \ge 5$ 的整数共有 $|B_{64}| = 64 - 17 = 47$ 个。另一方面，所有大于 $64$ 的素数在 $[1, 64]$ 中没有倍数，故</p>
+    $$47 = |B_{64}| \le \sum_{5 \le p \le 64} \left\lfloor \frac{64}{p} \right\rfloor \le 64 \sum_{5 \le p \le 64} \frac{1}{p},$$
+    <p id="b55">两边除以 $64$ 即得 $\sum_{5 \le p \le 64} \frac{1}{p} \ge \frac{47}{64} \gt \frac{1}{2}$。</p>
+    <div class="as-why"><b>为什么</b>　我们把反证法“翻译”成了定量的有限下界：只要区间拉到 $N = 2^{2k+2}$，区间 $(p_k, N]$ 里的素数倒数和就必定超过 $\frac{1}{2}$。</div>
+  </div>
 
-<span class="ty">bool</span> <span class="fn">is_prime</span>(u64 n) {
-    <span class="kw">if</span> (n &lt; 2) <span class="kw">return</span> <span class="kw">false</span>;
-    <span class="kw">for</span> (u64 p : {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37}) {
-        <span class="kw">if</span> (n % p == 0) <span class="kw">return</span> n == p;
-    }
-    u64 d = n - 1, s = 0;
-    <span class="kw">while</span> (d % 2 == 0) { d /= 2; ++s; }
-    <span class="kw">for</span> (u64 a : {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37}) {
-        <span class="kw">if</span> (a &gt;= n) <span class="kw">continue</span>;
-        u64 x = <span class="fn">pow_mod</span>(a, d, n);
-        <span class="kw">if</span> (x == 1 || x == n - 1) <span class="kw">continue</span>;
-        <span class="ty">bool</span> ok = <span class="kw">false</span>;
-        <span class="kw">for</span> (u64 r = 1; r &lt; s; ++r) {
-            x = <span class="fn">mul_mod</span>(x, x, n);
-            <span class="kw">if</span> (x == n - 1) { ok = <span class="kw">true</span>; <span class="kw">break</span>; }
-        }
-        <span class="kw">if</span> (!ok) <span class="kw">return</span> <span class="kw">false</span>;
-    }
-    <span class="kw">return</span> <span class="kw">true</span>;
-}</code></pre>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>用精确分数加和回代检验</div>
+    <p id="b56">仅取区间 $[5, 64]$ 内最靠前的 $4$ 个素数 $5, 7, 11, 13$，通分计算：</p>
+    $$\frac{1}{5} + \frac{1}{7} + \frac{1}{11} + \frac{1}{13} = \frac{1001 + 715 + 455 + 385}{5005} = \frac{2556}{5005} \gt \frac{1}{2}.$$
+    <p id="b57">加上后续素数 $17, 19, \dots, 61$ 的倒数后总和更大，与第二步的无通分下界完全吻合。</p>
+    <div class="as-why"><b>为什么</b>　具体验算既证实了不等式的可靠性，也让我们直观感受到：发散虽然“必然”，步伐却非常缓慢（仅从 $p=5$ 凑够 $1/2$ 就要用到 $13$，而后面的每段 $1/2$ 所需区间会呈指数级拉长）。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　“按奇偶拆指数把整数写成 $u \cdot v^2$”是初等数论极常用的计数手法（后文研究无平方因子数与 Möbius 函数时还会反复遇到）。把反证法中的临界值 $N = 2^{2k+2}$ 落到具体数字，还能直接导出分段下界，而不只是空泛的“发散”。
+    <div class="tags"><span>无平方因子分解</span><span>定量下界</span><span>素数密度</span></div>
+  </div>
+</div>
+
+<div class="insight">
+  <span class="tag">读法</span>
+  <p id="b58">解析数论中的 Mertens 第二定理更进一步给出了精确渐近式：$\sum_{p \le x} \frac{1}{p} = \ln\ln x + M + o(1)$（其中 $M \approx 0.2615$ 为 Meissel–Mertens 常数）。函数 $\ln\ln x$ 趋向 $+\infty$ 慢得惊人——即使 $x = 10^{18}$，$\ln\ln x$ 也才约 $3.72$！这也解释了为什么埃氏筛的划去次数 $O(n \log \log n)$ 在实际尺度下几乎与线性 $O(n)$ 难以区分。</p>
+</div>
+
+<h2 id="s4"><span class="num">四</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 250" role="img" aria-label="埃氏筛与欧拉筛在2到24上的合数划去对比图">
+    <text x="20" y="24" class="ftext-b">对比 1：埃氏筛在 [2, 24] 的划去（同一合数可能被多个素数重复标记）</text>
+    <rect x="20" y="36" width="560" height="72" rx="8" class="fnode"/>
+    <!-- 展示 2..24 中典型合数的重复标记情况 -->
+    <rect x="34" y="50" width="56" height="42" rx="6" class="fnode-b"/>
+    <text x="62" y="68" class="ftext" text-anchor="middle">4, 6, 8, 10</text>
+    <text x="62" y="84" class="fsmall" text-anchor="middle">仅被 2 划</text>
+
+    <rect x="102" y="50" width="96" height="42" rx="6" class="fnode-r"/>
+    <text x="150" y="68" class="ftext" text-anchor="middle">12, 18, 24</text>
+    <text x="150" y="84" class="flab" text-anchor="middle">被 2 与 3 重复划!</text>
+
+    <rect x="210" y="50" width="84" height="42" rx="6" class="fnode-g"/>
+    <text x="252" y="68" class="ftext" text-anchor="middle">9, 15, 21</text>
+    <text x="252" y="84" class="fsmall" text-anchor="middle">仅被 3 划</text>
+
+    <rect x="306" y="50" width="112" height="42" rx="6" class="fnode-b"/>
+    <text x="362" y="68" class="ftext" text-anchor="middle">14, 16, 20, 22</text>
+    <text x="362" y="84" class="fsmall" text-anchor="middle">仅被 2 划（p≤√24）</text>
+
+    <rect x="430" y="50" width="136" height="42" rx="6" class="fnode-p"/>
+    <text x="498" y="68" class="ftext" text-anchor="middle">2,3,5,7,11,13,17,19,23</text>
+    <text x="498" y="84" class="fsmall" text-anchor="middle">9 个素数（未被划）</text>
+
+    <text x="20" y="136" class="ftext-b">对比 2：欧拉筛按最小素因子 lpf(m) 的唯一划分（遇到 p | i 立刻截断）</text>
+    <rect x="20" y="148" width="560" height="86" rx="8" class="fnode"/>
+
+    <rect x="36" y="162" width="248" height="58" rx="7" class="box-b"/>
+    <text x="160" y="180" class="ftext-b" text-anchor="middle">lpf(m) = 2（全部偶数合数，共 11 个）</text>
+    <text x="160" y="197" class="fsmall" text-anchor="middle">2×2=4, 2×3=6, …, 2×6=12, …, 2×9=18, …, 2×12=24</text>
+    <text x="160" y="212" class="flab" text-anchor="middle">i=4,6,8,10,12 均在 p=2 处截断，绝不再乘 3</text>
+
+    <line x1="296" y1="191" x2="322" y2="191" class="ar-d"/>
+    <rect x="334" y="162" width="230" height="58" rx="7" class="box-g"/>
+    <text x="449" y="180" class="ftext" text-anchor="middle">lpf(m) = 3（不含因子 2，仅 3 个）</text>
+    <text x="449" y="197" class="fsmall" text-anchor="middle">3×3=9,  3×5=15,  3×7=21</text>
+    <text x="449" y="212" class="fsmall" text-anchor="middle">与左框严格不交，总标记数 = 11 + 3 = 14</text>
+  </svg>
+  <figcaption id="b59">看图要点：区间 $[2, 24]$ 内共有 $14$ 个合数。埃氏筛中 $12, 18, 24$ 同时落入 $2$ 与 $3$ 的倍数列，共产生 $17$ 次标记；欧拉筛按 $\operatorname{lpf}(m)$ 把合数切成互不相交的两块（$11 + 3 = 14$），标记次数与合数个数严格相等。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 250" role="img" aria-label="素数计数函数 pi(x) 在 0 到 50 上的阶梯图与 x/ln x 曲线对比">
+    <!-- 坐标系：x in [0, 50] -> [55, 535] (scale 9.6/unit); y in [0, 16] -> [210, 34] (scale 11/unit) -->
+    <line x1="55" y1="210" x2="545" y2="210" class="ar"/>
+    <polygon points="549,210 541,206 541,214" class="arr-ink"/>
+    <line x1="55" y1="210" x2="55" y2="24" class="ar"/>
+    <polygon points="55,20 51,28 59,28" class="arr-ink"/>
+    <text x="548" y="226" class="fsmall" text-anchor="end">x</text>
+    <text x="48" y="26" class="fsmall" text-anchor="end">π(x)</text>
+
+    <!-- 网格线与刻度 -->
+    <line x1="151" y1="210" x2="151" y2="34" class="grid-ln"/>
+    <line x1="247" y1="210" x2="247" y2="34" class="grid-ln"/>
+    <line x1="343" y1="210" x2="343" y2="34" class="grid-ln"/>
+    <line x1="439" y1="210" x2="439" y2="34" class="grid-ln"/>
+    <line x1="535" y1="210" x2="535" y2="34" class="grid-ln"/>
+    <text x="55" y="226" class="fsmall" text-anchor="middle">0</text>
+    <text x="151" y="226" class="fsmall" text-anchor="middle">10</text>
+    <text x="247" y="226" class="fsmall" text-anchor="middle">20</text>
+    <text x="343" y="226" class="fsmall" text-anchor="middle">30</text>
+    <text x="439" y="226" class="fsmall" text-anchor="middle">40</text>
+    <text x="535" y="226" class="fsmall" text-anchor="middle">50</text>
+
+    <line x1="55" y1="155" x2="535" y2="155" class="grid-ln"/>
+    <line x1="55" y1="100" x2="535" y2="100" class="grid-ln"/>
+    <line x1="55" y1="45" x2="535" y2="45" class="grid-ln"/>
+    <text x="46" y="159" class="fsmall" text-anchor="end">5</text>
+    <text x="46" y="104" class="fsmall" text-anchor="end">10</text>
+    <text x="46" y="49" class="fsmall" text-anchor="end">15</text>
+
+    <!-- pi(x) 阶梯线：素数 2,3,5,7,11,13,17,19,23,29,31,37,41,43,47 -->
+    <polyline points="55,210 74.2,210 74.2,199 83.8,199 83.8,188 103,188 103,177 122.2,177 122.2,166 160.6,166 160.6,155 179.8,155 179.8,144 218.2,144 218.2,133 237.4,133 237.4,122 275.8,122 275.8,111 333.4,111 333.4,100 352.6,100 352.6,89 410.2,89 410.2,78 448.6,78 448.6,67 467.8,67 467.8,56 506.2,56 506.2,45 535,45" class="vec"/>
+
+    <!-- x / ln x 参考曲线 (x=5:3.11, 10:4.34, 15:5.54, 20:6.68, 25:7.77, 30:8.82, 35:9.84, 40:10.84, 45:11.82, 50:12.78) -->
+    <polyline points="103,175.8 151,162.2 199,149.1 247,136.6 295,124.5 343,113.0 391,101.7 439,90.7 487,80.0 535,69.4" class="amber" stroke-dasharray="5 4"/>
+
+    <!-- 关键点标记 -->
+    <circle cx="151" cy="166" r="3.2" class="fdot"/>
+    <circle cx="247" cy="122" r="3.2" class="fdot"/>
+    <circle cx="343" cy="100" r="3.2" class="fdot"/>
+    <circle cx="535" cy="45" r="3.2" class="fdot"/>
+
+    <!-- 图例 -->
+    <line x1="76" y1="42" x2="104" y2="42" class="vec"/>
+    <text x="110" y="46" class="ftext">π(x)（在素数处跳升 1）</text>
+    <line x1="76" y1="62" x2="104" y2="62" class="amber" stroke-dasharray="5 4"/>
+    <text x="110" y="66" class="ftext">x / ln x（素数定理渐近主项）</text>
+    <text x="338" y="138" class="flab">24..28 连续 5 个合数（平台拉长）</text>
+    <line x1="305" y1="126" x2="305" y2="112" class="vec-a"/>
+    <polygon points="305,109 302,115 308,115" class="arr-a"/>
+  </svg>
+  <figcaption id="b60">看图要点：蓝色阶梯 $\pi(x)$ 总体贴近并略高于渐近主项 $x/\ln x$；每当出现连续合数段（如 $24, 25, 26, 27, 28$），阶梯便拉出较长的水平平台。素数平均密度按 $1/\ln x$ 缓慢衰减，恰好足够让 $\sum 1/p$ 发散。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>最小素因子计数：谁被 $p = 3$ 划去？</span></div>
+  <p id="b61">在区间 $[2, 60]$ 上运行欧拉筛，问恰好由素数 $p = 3$ 划去的合数共有多少个？请写出它们的通式并全部列出。</p>
+  <p class="sol" id="b62"><b>解</b>　由欧拉筛唯一划分定理，合数 $m \in [2, 60]$ 被素数 $p = 3$ 划去，当且仅当 $\operatorname{lpf}(m) = 3$，即 $m = 3i$ 满足：</p>
+  $$i \ge 2, \qquad 3i \le 60, \qquad \operatorname{lpf}(i) \ge 3.$$
+  <p class="sol" id="b63">前两个条件等价于 $2 \le i \le 20$；第三个条件 $\operatorname{lpf}(i) \ge 3$ 等价于 $2 \nmid i$，即 $i$ 为奇数。在 $[2, 20]$ 中的全部奇数为 $i \in \{3, 5, 7, 9, 11, 13, 15, 17, 19\}$，共有 $\frac{19 - 3}{2} + 1 = 9$ 个。</p>
+  <p class="sol" id="b64">因此被 $p = 3$ 唯一划去的合数共有 $9$ 个，依次为 $9, 15, 21, 27, 33, 39, 45, 51, 57$。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 1 <span>筛出 $50$ 以内的素数</span></div>
-  <p id="b12">用埃氏筛列出 $[2,50]$ 中的素数，并数出个数。</p>
-  <p class="sol" id="b13"><b>解</b>　$2$ 划掉 $4,6,8,\dots$；$3$ 划掉 $9,12,15,\dots$；$5$ 划掉 $25,30,35,40,45,50$；$7$ 划掉 $49$。剩下</p>
-  $$2,3,5,7,11,13,17,19,23,29,31,37,41,43,47$$
-  <p class="sol" id="b14">共 $15$ 个，即 $\pi(50)=15$。<span class="ref">Burton Ch. 3</span></p>
-</div>
-
-<div class="ex">
-  <div class="ex-h">例 2 <span>Miller–Rabin 识破 Carmichael 数</span></div>
-  <p id="b15">用底数 $a=2$ 对 $n=561$ 做 Miller–Rabin 测试。</p>
-  <p class="sol" id="b16"><b>解</b>　$n-1=560=35\cdot2^4$，所以 $d=35,s=4$。计算</p>
-  $$2^{35}\equiv263\pmod{561},\quad 263^2\equiv166,\quad 166^2\equiv67,\quad 67^2\equiv1$$
-  <p class="sol" id="b17">序列 $263,166,67,1$ 中既没有开头的 $1$，也没有出现 $560\equiv-1$，所以 $561$ 是合数。$561$ 能骗过 Fermat 基 $2$，却骗不过 Miller–Rabin 基 $2$。<span class="ref">NZM §2.6</span></p>
-</div>
-
-<h3 id="w-sieve">算法落地：同一个“素数问题”，三种算法怎么选</h3>
-
-<div class="walk">
-  <div class="walk-h"><span class="wk">算法落地</span><b>筛 $50$ 以内素数 + 判 $561$</b><span class="cover">覆盖：埃氏筛 / 线性筛 / Miller–Rabin</span></div>
-  <div class="walk-req"><b>需求</b>　先列出 $[2,50]$ 的全部素数；再判断 $561$ 是不是素数；最后总结 $n$ 在不同范围该用哪种算法。</div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">1</span>批量找素数：让素数主动划掉倍数</div>
-    <p id="b32">$2$ 划掉 $4,6,8,\dots$；$3$ 划掉 $9,12,\dots$；$5$ 划掉 $25,30,\dots$；$7$ 划掉 $49$。剩下 $15$ 个素数。</p>
-    <pre class="snip"><code><span class="ty">vector</span>&lt;<span class="ty">bool</span>&gt; composite(51, <span class="kw">false</span>);
-<span class="kw">for</span> (<span class="ty">int</span> i = 2; i &lt;= 50; ++i) {
-    <span class="kw">if</span> (composite[i]) <span class="kw">continue</span>;
-    primes.push_back(i);
-    <span class="kw">for</span> (<span class="ty">long long</span> j = <span class="nu">1LL</span> * i * i; j &lt;= 50; j += i)
-        composite[j] = <span class="kw">true</span>;
-}</code></pre>
-    <div class="ws-why"><b>为什么从 $i^2$ 开始划？</b>　$2i,3i,\dots,(i-1)i$ 都含有更小的素因子，已经被更小的素数划掉了；从 $i^2$ 开始才不会做重复工作。每个合数至少被划一次，所以最后没被划掉的就是素数。</div>
-  </div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">2</span>单个判定：把 $561-1$ 拆成 $35\cdot2^4$，看平方链</div>
-    <p id="b33">$561$ 是 Carmichael 数，Fermat 基 $2$ 会误判；Miller–Rabin 检查 $2^{35},2^{70},2^{140},2^{280}$ 是否在某个位置出现 $-1$。实际序列是 $263,166,67,1$，没有 $-1$，所以合数。</p>
-    <pre class="snip"><code><span class="ty">long long</span> d = n - 1; <span class="ty">int</span> s = 0;
-<span class="kw">while</span> (d % 2 == 0) { d /= 2; ++s; }   <span class="cm">// 561: d=35, s=4</span>
-<span class="ty">long long</span> x = <span class="fn">pow_mod</span>(2, d, n);
-<span class="kw">for</span> (<span class="ty">int</span> r = 1; r &lt; s; ++r) {
-    x = (<span class="ty">__int128</span>)x * x % n;          <span class="cm">// 263→166→67→1</span>
-    <span class="kw">if</span> (x == n - 1) { <span class="cm">/* 通过 */</span> }
-}</code></pre>
-    <div class="ws-why"><b>为什么平方链能识破 Fermat 骗局？</b>　Fermat 只看最后一格 $a^{n-1}=1$，而 Miller–Rabin 还看“第一次变成 $1$ 之前是不是 $-1$”。合数可以在终点伪装成 $1$，却很难让整条平方链都符合素数的结构。</div>
-  </div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">3</span>按范围选算法，不要一把锤子敲所有钉子</div>
-    <pre class="snip"><code><span class="cm">// n ≤ 1e7，且要全部素数或积性函数：线性筛 O(n)</span>
-<span class="cm">// 单个 n ≤ 1e12：试除 O(sqrt n) 或 Miller–Rabin</span>
-<span class="cm">// 单个 n ≤ 1e18：Miller–Rabin + Pollard–Rho</span>
-<span class="cm">// 只判一个数：不要开 O(n) 的筛</span></code></pre>
-    <div class="ws-why"><b>为什么不能只看复杂度数字？</b>　筛法的 $O(n)$ 依赖 $n$ 是“范围”；单个数判定时 $n$ 是“数值”，$O(n)$ 可能直接爆炸。先确认题目给的是范围还是单点，再选算法。</div>
-  </div>
-
-  <div class="walk-oi"><b>竞赛用法</b>　范围筛用于素数表、SPF、积性函数；单点判定用 Miller–Rabin；要分解大数再接 Pollard–Rho。$64$ 位乘法一律用 <code>__int128</code> 或 <code>mul_mod</code>，否则会在 $10^{18}$ 附近溢出。
-    <div class="tags"><span>埃氏筛</span><span>线性筛</span><span>Miller–Rabin</span><span>Pollard–Rho</span></div>
-  </div>
+  <div class="ex-h">例 2 <span>边界构造：素数间隔可以任意大</span></div>
+  <p id="b65">尽管素数倒数和发散说明素数整体上不算太稀疏，但局部却可以出现任意长的“素数荒漠”。证明：对任意正整数 $k$，都存在 $k$ 个连续的正整数全都是合数。</p>
+  <p class="sol" id="b66"><b>解</b>　构造下面连续的 $k$ 个正整数：</p>
+  $$(k+1)! + 2,\quad (k+1)! + 3,\quad \dots,\quad (k+1)! + (k+1).$$
+  <p class="sol" id="b67">对任意 $2 \le j \le k+1$，由于 $j$ 是阶乘 $(k+1)! = 1 \cdot 2 \cdots (k+1)$ 的一个因子，必有 $j \mid (k+1)!$，从而 $j \mid \bigl((k+1)! + j\bigr)$。另一方面，$(k+1)! + j \gt j \ge 2$，所以 $(k+1)! + j$ 有真因子 $j$，必然是合数。由此这 $k$ 个连续正整数全部为合数。</p>
 </div>
 
 <div class="think">
-  <div class="tq">为什么 Miller–Rabin 只需要检查到 $a^{2^{s-1}d}$，而不需要再平方一次得到 $a^{n-1}$？</div>
-  <div class="ta"><b>引导</b>　因为 $a^{n-1}$ 按 Fermat 小定理本来就应该等于 $1$。真正携带信息的是“第一次变成 $1$ 之前的那一项”：它必须是 $-1$。再平方一次只会把 $-1$ 变成 $1$，不会增加新的判别力。</div>
+  <div class="tq">埃氏筛中，若我们把外层素数的枚举条件误写为 $p \lt \sqrt{n}$（严格小于）而非 $p \le \sqrt{n}$，会在什么数上出错？如果内层划去从 $2p$ 改为从 $p^2$ 开始，为什么不会漏掉 $2p, 3p, \dots, (p-1)p$？</div>
+  <div class="ta"><b>引导</b>　当 $n = p^2$（如 $n = 49 = 7^2$）时，若只枚举 $p \lt \sqrt{49} = 7$，则 $49$ 不会被划去而被误判为素数；至于 $k \cdot p$（$2 \le k \lt p$），它的最小素因子必不超过 $k \lt p$，早在枚举更小的素数时就已被划去，因此从 $p^2$ 开始划去既安全又避免了多余的回头标记。</div>
 </div>
 
-<h2 id="s3"><span class="num">三</span>分解：Pollard–Rho 的一分钟</h2>
-
-<p id="b18">试除法对 $10^{18}$ 内的数太慢，Miller–Rabin 只能判定“是不是素数”，不能给出因子。Pollard–Rho 用一个伪随机序列 $x_{k+1}=x_k^2+c\pmod n$ 制造“生日碰撞”：序列在模 $n$ 下会走成希腊字母 $\rho$ 的形状，一旦两个位置 $x_i,x_j$ 模某个因子 $p$ 同余，$\gcd(|x_i-x_j|,n)$ 就会吐出 $p$。</p>
-
-<p id="b19">实现时用 Floyd 龟兔指针：$x=f(x)$，$y=f(f(y))$，每步检查 $\gcd(|x-y|,n)$。若得到 $1$ 就继续，得到 $n$ 就换一个 $c$ 重来。期望复杂度约为 $O(n^{1/4})$，配合 Miller–Rabin 递归分解，足以处理 $64$ 位整数。代码留给习题；这里的重点是：<b>筛法解决“批量找素数”，Miller–Rabin 解决“单个判定”，Pollard–Rho 解决“单个分解”</b>。</p>
-
-<div class="note">
-  <span class="tag">选择算法</span>
-  <p id="b20">范围 $n\le10^7$ 且要全部素数：线性筛；只判一个 $n\le10^{12}$：试除或 Miller–Rabin；$n\le10^{18}$ 且要分解：Miller–Rabin + Pollard–Rho；需要质因数个数、约数和等函数值：线性筛（§3.1）。</p>
+<div class="think">
+  <div class="tq">例 2 说明素数之间可以隔着任意长的连续合数（例如连续一百万个合数），这和“素数倒数和发散”矛盾吗？</div>
+  <div class="ta"><b>引导</b>　并不矛盾。构造 $(k+1)! + 2$ 所在的尺度是阶乘级别 $x \approx (k+1)!$，相比之下长度 $k$ 连 $\ln x$ 都远不如！素数定理表明在 $x$ 附近的平均素数间隔约为 $\ln x$，局部偶然拉长到任意有限值 $k$ 并不妨碍整体平均密度维持在 $1/\ln x$ 附近，从而仍保证 $\sum_{p \le x} 1/p \sim \ln\ln x \to +\infty$。</div>
 </div>
 
-<h2 id="s4"><span class="num">四</span>习题</h2>
+<details class="deep">
+  <summary>参考代码（C++17 · 欧拉筛核心过程，辅助理解）</summary>
+  <p id="b68">下面十余行代码与定理（欧拉筛最小素因子唯一划分定理）的构造步骤逐行对应；算法工程细节与拓展应用详见算法分区《算竞教程》。</p>
+  <div class="codebox">
+    <div class="code-h"><span>欧拉筛 · 对应双射 Φ(i, p) = p·i 与 p ≤ lpf(i) 截断</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; <span class="fn">euler_sieve</span>(<span class="ty">int</span> n) {
+    <span class="ty">vector</span>&lt;<span class="ty">bool</span>&gt; is_comp(n + <span class="nu">1</span>, <span class="kw">false</span>);
+    <span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; primes;
+    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">2</span>; i &lt;= n; ++i) {
+        <span class="kw">if</span> (!is_comp[i]) primes.<span class="fn">push_back</span>(i);  <span class="cm">// 未被任何更小素数划去 =&gt; i 为素数</span>
+        <span class="kw">for</span> (<span class="ty">int</span> p : primes) {
+            <span class="kw">if</span> (<span class="nu">1LL</span> * i * p &gt; n) <span class="kw">break</span>;       <span class="cm">// 越界：p·i &gt; n</span>
+            is_comp[i * p] = <span class="kw">true</span>;            <span class="cm">// 唯一标记：lpf(i·p) = p</span>
+            <span class="kw">if</span> (i % p == <span class="nu">0</span>) <span class="kw">break</span>;            <span class="cm">// 此时 p = lpf(i)，后续素数将 &gt; lpf(i)</span>
+        }
+    }
+    <span class="kw">return</span> primes;
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 从 Euler 乘积公式到素数定理</summary>
+  <p id="b69">Euler 在 1737 年最初证明 $\sum 1/p = +\infty$ 时，发现了一个沟通算术基本定理与分析学的神奇恒等式——<strong>Euler 乘积公式</strong>：对任意实数 $s \gt 1$，</p>
+  $$\zeta(s) = \sum_{n=1}^{\infty} \frac{1}{n^s} = \prod_{p\text{ 素数}} \frac{1}{1 - p^{-s}}.$$
+  <p id="b70">展开右端每个等比级数 $(1 - p^{-s})^{-1} = 1 + p^{-s} + p^{-2s} + \dots$ 再相乘，由算术基本定理，每个正整数 $n$ 恰好出现一次！当 $s \to 1^+$ 时，左端调和级数发散到 $+\infty$，对两边取对数即可直接推出 $\sum_p p^{-1} = +\infty$。后来 Riemann 把 $s$ 延拓到复平面，开启了现代解析数论，并最终在 1896 年由 Hadamard 与 de la Vallée Poussin 独立证明了<strong>素数定理</strong>：$\lim_{x \to \infty} \frac{\pi(x)}{x / \ln x} = 1$。而在第 5 章学习数论函数与积性结构时，我们还会回到欧拉筛的分支 $p \mid i$ 与 $p \nmid i$，看到它如何一口气推出全部常见积性函数的值。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
 
 <ol class="exs">
-<li id="b21">
-  <div class="q">不运行程序，写出 $[2,30]$ 中所有素数，并说明哪些合数会被 $2,3,5$ 重复划掉。</div>
-  <div class="idea"><b>思路</b>　先列 $2,3,5,7,\dots$，再检查每个合数的最小素因子。</div>
-  <div class="ans"><b>答案</b>　$2,3,5,7,11,13,17,19,23,29$。$30$ 被 $2,3,5$ 划掉；$12$ 被 $2,3$ 划掉；$18$ 被 $2,3$ 划掉；$20$ 被 $2,5$ 划掉。</div>
+<li id="b71">
+  <div class="q">在欧拉筛中，合数 $m = 360$ 与 $m = 385$ 分别是在哪一对 $(i, p)$ 处被唯一划去的？请再求出区间 $[2, 100]$ 中恰好被素数 $p = 5$ 划去的合数个数。</div>
+  <div class="idea"><b>思路</b>　由唯一划分定理，$m$ 必在 $p = \operatorname{lpf}(m)$、$i = m / p$ 处被划去；求被 $5$ 划去的合数等价于统计 $2 \le i \le 20$ 且 $2 \nmid i,\ 3 \nmid i$ 的整数个数。</div>
+  <div class="ans"><b>答案</b>　$360 = 2 \times 180$，故在 $(180, 2)$ 处被划去；$385 = 5 \times 77$（$77 = 7 \times 11$，最小素因子为 $5$），故在 $(77, 5)$ 处被划去。区间 $[2, 100]$ 中被 $p = 5$ 划去的合数形如 $5i$，满足 $2 \le i \le 20$ 且 $\operatorname{lpf}(i) \ge 5$（即不被 $2, 3$ 整除），这样的 $i$ 为 $5, 7, 11, 13, 17, 19$，共 $6$ 个（对应合数 $25, 35, 55, 65, 85, 95$）。</div>
 </li>
-<li id="b22">
-  <div class="q">证明：若 $n$ 是合数，则 $n$ 必有一个不超过 $\sqrt n$ 的素因子。</div>
-  <div class="idea"><b>思路</b>　写 $n=ab$，$1\lt a\le b$，则 $a\le\sqrt n$；再取 $a$ 的素因子。</div>
-  <div class="ans"><b>答案</b>　若 $a\le\sqrt n$，$a$ 的任一素因子 $p$ 也满足 $p\le a\le\sqrt n$，且 $p\mid n$。</div>
+<li id="b72">
+  <div class="q">对于区间 $[2, 30]$，分别精确计算：（1）埃氏筛（每个素数 $p \le \sqrt{30}$ 从 $p^2$ 开始划去倍数）总共执行了多少次“划去”操作？（2）欧拉筛总共执行了多少次“划去”操作？列出埃氏筛中被重复划去的全部合数及其被划次数。</div>
+  <div class="idea"><b>思路</b>　不超过 $\sqrt{30}$ 的素数只有 $2, 3, 5$；分别数出 $[p^2, 30]$ 中 $p$ 的倍数个数并求和，再与 $[2, 30]$ 的合数总数对比。</div>
+  <div class="ans"><b>答案</b>　（1）$p = 2$ 划去 $4, 6, \dots, 30$ 共 $14$ 次；$p = 3$ 划去 $9, 12, \dots, 30$ 共 $8$ 次；$p = 5$ 划去 $25, 30$ 共 $2$ 次，合计 $14 + 8 + 2 = 24$ 次。（2）$[2, 30]$ 中有 $10$ 个素数（$2,3,5,7,11,13,17,19,23,29$）和 $19$ 个合数，故欧拉筛恰好执行 $19$ 次。重复划去的合数为：$12, 18, 24$（各被 $2, 3$ 划去 $2$ 次），以及 $30$（被 $2, 3, 5$ 划去 $3$ 次）；多余次数为 $1+1+1+2 = 5 = 24 - 19$。</div>
 </li>
-<li id="b23">
-  <div class="q">对 $n=2047=23\cdot89$，验证 $2^{2046}\equiv1\pmod{2047}$，并解释为什么它不是素数却通过了 Fermat 基 $2$ 的测试。</div>
-  <div class="idea"><b>思路</b>　注意 $2047=2^{11}-1$，所以 $2^{11}\equiv1\pmod{2047}$，而 $2046=11\cdot186$。</div>
-  <div class="ans"><b>答案</b>　$2^{11}=2048\equiv1$，故 $2^{2046}=(2^{11})^{186}\equiv1$。它通过 Fermat 测试，但 $2047=23\cdot89$ 是合数；这说明 Fermat 逆命题不成立，需要 Miller–Rabin 或分解。</div>
+<li id="b73">
+  <div class="q">证明：若正整数 $n \ge 2$ 不是素数，且不能被任何不超过 $n^{1/3}$ 的素数整除，则 $n$ 必是两个素数的乘积（允许两个素数相等）。</div>
+  <div class="idea"><b>思路</b>　利用算术基本定理把 $n$ 写成素因子连乘积 $n = q_1 q_2 \cdots q_r$（$q_1 \le q_2 \le \dots \le q_r$），由已知 $q_1 \gt n^{1/3}$ 推出素因子个数 $r$ 不能达到 $3$。</div>
+  <div class="ans"><b>答案</b>　设 $n = q_1 q_2 \cdots q_r$ 为 $n$ 的素因数分解（按非降序排列）。因为 $n$ 为合数，必有 $r \ge 2$。若 $r \ge 3$，则由已知每个 $q_j \gt n^{1/3}$，相乘得 $n = q_1 q_2 \cdots q_r \ge q_1 q_2 q_3 \gt (n^{1/3})^3 = n$，矛盾！因此必有 $r = 2$，即 $n = q_1 q_2$ 是两个素数的乘积。</div>
 </li>
-<li id="b24">
-  <div class="q">用线性筛的思想，说明为什么每个合数只会被标记一次。</div>
-  <div class="idea"><b>思路</b>　设合数 $m$ 的最小素因子为 $p$，写 $m=i\cdot p$。考察 $i$ 的最小素因子与 $p$ 的关系。</div>
-  <div class="ans"><b>答案</b>　$i=m/p$ 的最小素因子不小于 $p$，否则 $m$ 会有更小的素因子。因此当外层循环到 $i$ 时，内层枚举到 $p$ 满足 $p\le lp[i]$，恰好标记 $m$ 一次；更大的素因子会违反条件，更小的素因子不会产生 $m$。</div>
+<li id="b74">
+  <div class="q">仿照 Erdős 证明素数倒数和发散的方法，设 $S_N$ 表示 $\{1, 2, \dots, N\}$ 中所有素因子都属于 $\{2, 3, 5\}$ 的整数集合（含 $1$）。（1）证明对任意 $N \ge 1$ 均有 $|S_N| \le 8\sqrt{N}$；（2）取 $N = 256$，直接说明 $\sum_{7 \le p \le 256} \frac{1}{p} \ge \frac{1}{2}$。</div>
+  <div class="idea"><b>思路</b>　利用无平方因子分解 $m = u \cdot v^2$，此时 $k = 3$ 对应 $2^3 = 8$ 种 $u$；对（2）把 $|B_{256}| = 256 - |S_{256}|$ 与 $256 \sum_{7 \le p \le 256} \frac{1}{p}$ 比较。</div>
+  <div class="ans"><b>答案</b>　（1）任意 $m \in S_N$ 可唯一写作 $m = 2^{e_1} 3^{e_2} 5^{e_3} = u \cdot v^2$，其中 $u = 2^{r_1} 3^{r_2} 5^{r_3}$（$r_j \in \{0, 1\}$）至多有 $2^3 = 8$ 种取值，$v \le \sqrt{m} \le \sqrt{N}$ 至多有 $\lfloor \sqrt{N} \rfloor \le \sqrt{N}$ 种取值，故 $|S_N| \le 8\sqrt{N}$。（2）当 $N = 256$ 时，$|S_{256}| \le 8 \times 16 = 128$，从而 $|B_{256}| = 256 - |S_{256}| \ge 128$。因为每个 $m \in B_{256}$ 至少被一个满足 $7 \le p \le 256$ 的素数整除，故 $128 \le |B_{256}| \le \sum_{7 \le p \le 256} \lfloor 256/p \rfloor \le 256 \sum_{7 \le p \le 256} \frac{1}{p}$，两边同除以 $256$ 即得 $\sum_{7 \le p \le 256} \frac{1}{p} \ge \frac{1}{2}$。</div>
 </li>
 </ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b25">埃氏筛：$O(n\log\log n)$，从 $p^2$ 开始划倍数。</li>
-    <li id="b26">线性筛：每个合数只在最小素因子处被标记，$O(n)$。</li>
-    <li id="b27">Miller–Rabin：写 $n-1=d2^s$，序列必须从 $1$ 开始或出现 $-1$；否则合数。</li>
-    <li id="b28">$64$ 位整数取前 $12$ 个素数作底数可确定性判定；乘法用 <code>__int128</code> 防溢出。</li>
-    <li id="b29">Pollard–Rho：用 $x^2+c$ 制造碰撞，期望 $O(n^{1/4})$ 找到一个因子。</li>
+    <li id="b75"><strong>欧拉筛的本质是双射：</strong>令每个合数 $m$ 唯一归属于其最小素因子 $p = \operatorname{lpf}(m)$，配对条件为 $p \le \operatorname{lpf}(i)$；递增枚举素数并在首次 $p \mid i$ 标记后立刻截断，恰实现每个合数被划去恰好一次。</li>
+    <li id="b76"><strong>素数倒数和发散：</strong>Erdős 把只含前 $k$ 个素因子的数拆成 $m = u \cdot v^2$ 压出上界 $2^k \sqrt{N}$，与大素数倍数上界 $\lt N/2$ 碰撞，证明 $\sum_p 1/p = +\infty$，定量表明素数远比完全平方数稠密。</li>
+    <li id="b77"><strong>衔接下一章：</strong>整除与素数构成了整数的“乘法骨架”；从 <a href="2-1.html">§2.1 同余、剩余类环与模逆元</a> 开始，我们把无穷数轴卷成有限的剩余类环，在模世界里重写算术规则。</li>
   </ul>
 </div>
 </main>

@@ -15,6 +15,7 @@ sys.path.insert(0, HERE)
 
 import curriculum
 import overview
+import portals
 import render
 
 OUT = os.path.normpath(os.path.join(HERE, ".."))
@@ -51,6 +52,8 @@ def merge_meta(lesson, m):
     out["kind"] = m["kind"]
     out["star"] = bool(m.get("star"))      # ⭐ 由课程总表决定，内容文件不覆盖
     out["prereqs"] = list(m.get("prereqs", []))
+    if m["id"] in portals.PORTALS:
+        out["portal"] = portals.PORTALS[m["id"]]
     if not out.get("title"):
         out["title"] = m["title"]
     return out

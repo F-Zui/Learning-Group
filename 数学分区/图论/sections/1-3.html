@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>1.3 树与生成树 · 图论入门</title>
-<meta name="description" content="图论入门第 1 章：树的等价刻画、生成树、Kruskal 与并查集、Cayley 公式。">
+<title>1.3 欧拉图与哈密顿图 · 图论</title>
+<meta name="description" content="建立无向与有向欧拉回路的充要条件及 Hierholzer 回路拼接构造，对比哈密顿圈的必要障碍与 Ore/Dirac 充分条件。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,267 +13,418 @@
 </head>
 <body data-sec="1.3">
 <main class="content">
+
 <header class="sec-head">
-  <h1>树与生成树</h1>
-  <p class="lede" id="b0">用最少的边把 n 个点连成一片，得到树；在带权图上挑一棵总权最小的生成树，就是 Kruskal 算法。学完能一眼认出树、手算最小生成树，并说清为什么贪心不会错。</p>
+  <h1>欧拉图与哈密顿图</h1>
+  <p class="lede" id="b0">一笔画要求每条边恰好走一次，环游世界要求每个顶点恰好走一次——两个只差一字的全局遍历问题，背后的数学难度却天壤之别。</p>
   <div class="meta">
-    <span>第 1 章 · 图的语言</span>
+    <span>第 1 章 · 度、连通性与遍历</span>
     <span>难度 <b>●●○</b></span>
-    <span>前置：<a href="1-2.html">§1.2 路、圈与连通</a></span>
-    <span>关键词：<b>树</b> · <b>生成树</b> · <b>Kruskal</b></span>
+    <span>前置：<a href="1-2.html">§1.2 路、圈、连通性与二分图</a></span>
+    <span>关键词：<b>欧拉回路</b> · <b>Hierholzer 拼接</b> · <b>哈密顿圈</b> · <b>Dirac / Ore 定理</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>最省钱的连通方式</h2>
+<h2 id="s1"><span class="num">一</span>一笔画与环游世界：边遍历 vs 点遍历</h2>
 
-<p id="b1">要在 $n$ 个城市之间修路，使任意两城都能互相到达，最少要修几条？答案不是 $\binom{n}{2}$，而是 $n-1$：把城市排成一条链，或者连成一棵“树”，就已经连通了，再多修一条都是浪费。</p>
+<p id="b1">图论史上最著名的两道遍历问题听起来宛如孪生兄弟：1736 年欧拉研究的“哥尼斯堡七桥问题”问能否<strong>不重复地走遍每一条边</strong>并回到起点；1857 年哈密顿发明的“二十面体游戏”问能否<strong>不重复地经过每一个顶点</strong>并回到起点。</p>
 
-<p id="b2">“刚好连通、没有多余”的图就是<b>树</b>。它简单到几乎没有结构，却同时是数据结构（并查集、线段树、Trie）和算法（生成树、树形 DP、LCA）的基础。更重要的，它是“连通”与“无圈”这两个条件刚好平衡的临界状态——少一条边就断开，多一条边就出现圈。</p>
-
-<h2 id="s2"><span class="num">二</span>树的四张面孔</h2>
+<p id="b2">然而，数学结构却在两者之间劈开了一道深谷：欧拉回路是否存在，完全由局部的<strong>顶点度数</strong>与连通性精确决定，不但有简洁的充要条件，还能通过局部回路拼接线性构出；而哈密顿圈至今没有任何已知的简单局部充要刻画，我们只能分别建立“否定存在”的必要障碍与“保证存在”的密度充分条件（如 Ore 定理与 Dirac 推论）。理解这一反差，是培养图论直觉的关键一课。</p>
 
 <div class="def">
-  <span class="tag">定义（树与森林）</span>
-  <p id="b3">连通且不含圈的图称为<b>树</b>；不含圈的图称为<b>森林</b>，它的每个连通分量都是一棵树。<b>叶子</b>是度为 $1$ 的顶点（只有一个点的树，那个点也算叶子）。若 $H$ 是 $G$ 的生成子图且为树，称 $H$ 为 $G$ 的<b>生成树</b>。</p>
+  <span class="tag">定义（欧拉迹、欧拉回路与欧拉图）</span>
+  <p id="b3">设 $G=(V,E)$ 为无向图（允许重边与自环）。</p>
+  <ul>
+    <li id="b4">经过 $G$ 中<strong>每一条边恰好一次</strong>的迹，称为<strong>欧拉迹</strong>（Eulerian trail）；首尾重合的欧拉迹称为<strong>欧拉回路</strong>（Eulerian circuit）。</li>
+    <li id="b5">存在欧拉回路的图称为<strong>欧拉图</strong>；存在开欧拉迹（起点与终点不同）的图称为<strong>半欧拉图</strong>。</li>
+  </ul>
+  <p id="b6">在有向图 $D=(V,A)$ 中，顺弧方向经过每条有向弧恰好一次的闭迹（开迹）相应称为<strong>有向欧拉回路</strong>（<strong>有向欧拉迹</strong>）。（注：孤立点不关联任何边，讨论欧拉性时通常默认已除去孤立点，或要求“所有含边顶点构成单一连通分量”。）</p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 280" role="img" aria-label="一棵树的示意图">
-    <path d="M280,60 L150,130 M280,60 L410,130 M150,130 L80,220 M150,130 L220,220 M410,130 L340,220 M410,130 L480,220" class="ge-b"/>
-    <circle cx="280" cy="60" r="18" class="gv-a"/>
-    <circle cx="150" cy="130" r="16" class="gv"/>
-    <circle cx="410" cy="130" r="16" class="gv"/>
-    <circle cx="80" cy="220" r="16" class="gv-g"/>
-    <circle cx="220" cy="220" r="16" class="gv-g"/>
-    <circle cx="340" cy="220" r="16" class="gv-g"/>
-    <circle cx="480" cy="220" r="16" class="gv-g"/>
-    <text x="280" y="60" text-anchor="middle" dominant-baseline="central" class="vl">r</text>
-    <text x="150" y="130" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
-    <text x="410" y="130" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
-    <text x="80" y="220" text-anchor="middle" dominant-baseline="central" class="vl">c</text>
-    <text x="220" y="220" text-anchor="middle" dominant-baseline="central" class="vl">d</text>
-    <text x="340" y="220" text-anchor="middle" dominant-baseline="central" class="vl">e</text>
-    <text x="480" y="220" text-anchor="middle" dominant-baseline="central" class="vl">f</text>
-    <text x="280" y="256" class="gdim" text-anchor="middle">7 个点 · 6 条边 · 4 片叶子 c d e f</text>
-  </svg>
-  <figcaption id="b4">从 $r$ 到任意叶子只有一条路，比如 $r\to a\to d$；如果还有第二条，两段路就会围出一个圈。去掉任意一条边，图立刻分成两块——这正是“最少连通”的含义。$n=7$、$m=6=n-1$。</figcaption>
-</figure>
+<h2 id="s2"><span class="num">二</span>欧拉回路的充要条件与回路拼接构造</h2>
+
+<p id="b7">只要沿着一条欧拉回路走一遍，每经过一个顶点一次，就要用掉一条“进入边”和一条“离开边”，总共成对消耗 $2$ 条关联边——这立刻说明每个顶点度数必为偶数！真正有趣的问题在于反向：如果整张图连通且所有顶点度都是偶数，凭什么就一定能一笔串起全部的边，而不会半路“卡死”在某个角落？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「欧拉图充要定理」之前</b><span class="dsub">奇偶必要 → 贪心绕圈 → 残图拼接 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　设连通无向图 $G$ 的每个顶点度数都是偶数。从任意点 $v_0$ 出发随便沿着未走过的边往前走，会停在哪里？如果还有边没走完怎么办？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">为什么绝不会停在除起点 $v_0$ 外的任何点</div>
+    <p id="b8">假设走着走着刚进入某个顶点 $u \ne v_0$。此前每次穿过 $u$ 都消耗了 $2$ 条边，而此刻刚踏入 $u$ 又消耗了 $1$ 条边，所以 $u$ 已用掉的关联边数是<strong>奇数</strong>。因为 $\deg(u)$ 是偶数，剩余未用边数必为正奇数（至少 $1$ 条），总能继续离开 $u$！</p>
+    <div class="dcheck"><b>观察</b>　边数有限，行走迟早停止；既然在一切 $u \ne v_0$ 处都绝不会卡住，唯一的终点只能是起点 $v_0$！于是我们必然得到一条闭迹 $C_1$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">若 $C_1$ 没走完所有边，把剩下的边“嫁接”进来</div>
+    <p id="b9">删去 $C_1$ 用过的所有边，得到残余子图 $H$。因为闭迹 $C_1$ 每次经过任意顶点都成对用掉两条边，所以 $H$ 中<strong>每个顶点的度数依然全是偶数</strong>！又因原图 $G$ 连通，残余边不可能与 $C_1$ 老死不相往来——$C_1$ 上必存在至少一个顶点 $w$ 在 $H$ 中仍有未走完的边。</p>
+    <p id="b10">在 $H$ 中从 $w$ 出发重复第 1 步，又必然收获一条只用残余边构成的闭迹 $C_2$。把 $C_2$ 在 $w$ 处插进 $C_1$（原本经过 $w$ 直接往下走，现在绕完 $C_2$ 回到 $w$ 再继续走 $C_1$），就得到了一条严格更长的闭迹！</p>
+    <div class="dcheck"><b>为什么</b>　每拼接一次，闭迹覆盖的边数严格增加；有限步后必覆盖全部边，这就是 <strong>Hierholzer 回路拼接</strong> 的数学本质。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">开欧拉迹与有向情形如何统一归约</div>
+    <p id="b11">若恰有两个奇度点 $s, t$，只需临时添一条辅助边 $st$，全图立刻变为全偶度图，求得欧拉回路后再把 $st$ 剪断，即得从 $s$ 到 $t$ 的开欧拉迹。有向图中，“一进一出成对抵消”对应于 $\deg^+(v)=\deg^-(v)$：只要弱连通，同样的拼接步骤分毫不差地成立。</p>
+    <div class="dcheck"><b>验证</b>　孤立点不影响欧拉回路的存在性，故连通条件只需对“非孤立顶点导出子图”成立（有向情形只需弱连通）。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>局部度数奇偶（或出入度平衡）加上连通性，恰好就是存在欧拉回路的完整充要条件。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（树的等价刻画）</span>
-  <p id="b5">设 $T$ 是 $n$ 个顶点的简单图，则下列四条等价：</p>
-  <p id="b6">（a）$T$ 连通且无圈；（b）$T$ 中任意两点恰有一条路；（c）$T$ 连通且 $m=n-1$；（d）$T$ 无圈且 $m=n-1$。</p>
+  <span class="tag">定理 1（无向与有向欧拉图充要定理）</span>
+  <p id="b12">设无向图 $G$（允许重边与自环）除去孤立点后非空且连通，则：</p>
+  <ol>
+    <li id="b13">$G$ 存在欧拉回路 $\iff$ 对每个顶点 $v \in V(G)$，$\deg(v)$ 均为偶数；</li>
+    <li id="b14">$G$ 存在从 $s$ 到 $t$（$s \ne t$）的欧拉迹 $\iff$ $s$ 与 $t$ 为奇度点，且其余所有顶点均为偶度点。</li>
+  </ol>
+  <p id="b15">设有向图 $D$ 除去孤立点后非空且<strong>弱连通</strong>（忽略边方向后底层无向图连通），则：</p>
+  <ol>
+    <li id="b16">$D$ 存在有向欧拉回路 $\iff$ 对每个顶点 $v \in V(D)$，$\deg^+(v) = \deg^-(v)$；</li>
+    <li id="b17">$D$ 存在从 $s$ 到 $t$（$s \ne t$）的有向欧拉迹 $\iff$ $\deg^+(s)-\deg^-(s)=1$、$\deg^-(t)-\deg^+(t)=1$，且其余所有顶点均有 $\deg^+(v)=\deg^-(v)$。</li>
+  </ol>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b7"><b>（a）$\Rightarrow$（b）</b>　连通给出存在性；若有两条不同的 $u\to v$ 路，取它们从 $u$ 出发最后一个公共点 $x$ 与回到 $v$ 前的第一个公共点 $y$，两段 $x\to y$ 的路内部不相交，合起来就是一个圈，矛盾。</p>
-  <p id="b8"><b>（b）$\Rightarrow$（a）</b>　唯一路显然推出连通。若含圈，圈上两点之间有两条不同的路，矛盾。</p>
-  <p id="b9"><b>（a）$\Rightarrow$（c）</b>　对 $n$ 归纳。$n=1$ 时 $m=0$。设 $n\ge2$，取 $T$ 中最长路 $v_0v_1\cdots v_k$。$v_0$ 的邻居必在路中（否则路可加长），而它除 $v_1$ 外不能再连别的 $v_i$（否则 $v_0v_1\cdots v_iv_0$ 成圈），故 $\deg(v_0)=1$，是叶子。删去 $v_0$ 后仍是树，由归纳假设它有 $n-2$ 条边，加回 $v_0$ 得 $m=n-1$。</p>
-  <p id="b10"><b>（c）$\Rightarrow$（a）</b>　若含圈，从圈上删去一条边，图仍连通，但只剩 $n-2$ 条边；而任何连通图至少有 $n-1$ 条边（由（a）$\Rightarrow$（c）对生成树使用），矛盾。故无圈。</p>
-  <p id="b11"><b>（c）与（d）等价</b>　只需证（d）$\Rightarrow$（c）。设 $T$ 有 $c$ 个连通分量，每个分量都是树，由（a）$\Rightarrow$（c）得 $m=n-c$；又 $m=n-1$，故 $c=1$，即连通。<span class="qed">∎</span></p>
+  <p id="b18">先证无向欧拉回路。</p>
+  <p id="b19">（必要性）若 $W$ 是 $G$ 的一条欧拉回路，则 $W$ 经过全部边故覆盖全部非孤立顶点，非孤立部分必连通。沿 $W$ 遍历时，每次到达非起点 $v$ 必经一条入边与一条出边，成对贡献 $2$ 到 $\deg(v)$；起点 $v_0$ 的首次离开边与末次返回边亦配成一对，且每条自环贡献 $2$。因每条边恰出现一次，故所有顶点度数均为偶数。</p>
+  <p id="b20">（充分性，Hierholzer 构造法）设非孤立图 $G$ 连通且各顶点度数为偶。在 $G$ 中任取一条包含边数<strong>最多</strong>的闭迹 $C$（至少存在一条非空闭迹：从任意点 $v_0$ 沿未用边贪心行走，因每次进入 $u \ne v_0$ 后 $u$ 剩余未用边为奇数必能离开，故只能停于 $v_0$ 形成闭迹）。</p>
+  <p id="b21">我们断言 $C$ 已包含 $G$ 的全部边。反证：若残余边集 $E' = E(G) \setminus E(C)$ 非空，记 $H = (V(G), E')$。因 $C$ 是闭迹，每个顶点在 $C$ 中关联偶数条边，故对所有 $v \in V$ 有 $\deg_H(v) = \deg_G(v) - \deg_C(v)$ 仍为偶数。又因 $G$ 连通，必存在顶点 $w \in V(C)$ 满足 $\deg_H(w) \gt 0$（否则 $V(C)$ 与 $V \setminus V(C)$ 之间无边，与连通性矛盾）。在 $H$ 中从 $w$ 出发同样贪心行走，必得一条只用 $E'$ 中边的非空闭迹 $C'$。将 $C'$ 在顶点 $w$ 处嵌入 $C$，即得一条包含 $|E(C)| + |E(C')| \gt |E(C)|$ 条边的闭迹，与 $C$ 的极大性矛盾！故 $C$ 即为欧拉回路。</p>
+  <p id="b22">无向开欧拉迹：在 $s, t$ 之间临时加一条辅助边 $e^* = st$（允许形成重边）。原图有从 $s$ 到 $t$ 的欧拉迹，当且仅当新图 $G + e^*$ 有欧拉回路，后者等价于 $G + e^*$ 连通且全偶度，即原图恰有 $s,t$ 为奇度点。</p>
+  <p id="b23">有向情形证明完全平行：必要性由每次经过 $v$ 消耗一入一出直接得出；充分性中，从任意点 $v_0$ 沿未用出弧行走，每当进入 $u \ne v_0$ 时已用入弧比已用出弧多 $1$，由 $\deg^+(u)=\deg^-(u)$ 知必有至少 $1$ 条未用出弧可走，故必闭回 $v_0$；删去闭迹后各点仍保持出入度相等，结合弱连通性必存在交点 $w$ 可供拼接，从而最大闭迹必覆盖全部弧。开有向欧拉迹只需临时添加辅助弧 $t \to s$ 即可归约。<span class="qed">∎</span></p>
 </div>
 
-<div class="insight">
-  <span class="tag">读法</span>
-  <p id="b12">这张“四张面孔”表是后面反复引用的工具：<b>看到连通无圈就想到 $n-1$ 条边，看到 $n-1$ 条边连通就想到无圈</b>。许多证明只要在这四个说法之间换一次说法就完成了。比如“树至少两片叶子”，用（a）$\Rightarrow$（c）的归纳过程就顺手证完了。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 6 点 9 边图上手工执行 Hierholzer 回路拼接</b><span class="cover">覆盖：定理 1（欧拉回路与拼接）</span></div>
+  <div class="apply-q"><b>问题</b>　设 $6$ 阶无向图由外圈 $1-2-3-4-5-6-1$ 与内三角形 $2-4-6-2$ 组成（共 $9$ 条边）。验证它是否为欧拉图，并用 Hierholzer 拼接构造出一条欧拉回路。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>核对连通性与全偶度条件</div>
+    <p id="b24">外圈保证整张图连通。各顶点度数依次为：$\deg(1)=\deg(3)=\deg(5)=2$，$\deg(2)=\deg(4)=\deg(6)=4$，全部为偶数！由定理 1，该图必存在欧拉回路。</p>
+    <div class="as-why"><b>为什么</b>　先验证充要条件，确认不会做无用功，同时记清总边数 $|E|=9$ 用于末步核对。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>贪心绕出第一条闭迹 $C_1$ 并检查残余子图</div>
+    <p id="b25">从 $1$ 出发沿外圈行走，得闭迹 $C_1 : 1 \to 2 \to 3 \to 4 \to 5 \to 6 \to 1$（此时 $1$ 已无剩余边，被迫停于 $1$）。删去 $C_1$ 的 $6$ 条边，残余子图 $H$ 恰为三角形 $2-4-6-2$（各点残余度数为 $0,2,0,2,0,2$，全为偶数）。</p>
+    <div class="as-why"><b>为什么</b>　这里故意走了“绕过内部三角形”的笨路线，正是为了展现证明的威力：无需提前看清全局，任何合法闭迹之后都能靠拼接补救。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>选交点 $w=2$ 绕出 $C_2$ 并完成嫁接</div>
+    <p id="b26">顶点 $2$ 既在 $C_1$ 上，又在 $H$ 中有剩余边。在 $H$ 中从 $2$ 出发走完残余闭迹 $C_2 : 2 \to 4 \to 6 \to 2$。将 $C_2$ 嵌入 $C_1$ 中的第一个“$2$”处，得完整序列：</p>
+    $$1 \to 2 \to 4 \to 6 \to 2 \to 3 \to 4 \to 5 \to 6 \to 1.$$
+    <p id="b27">核验：共经 $9$ 条边 $\{12,24,46,62,23,34,45,56,61\}$，与原图全部 $9$ 条边一一对应，不重不漏。</p>
+    <div class="as-why"><b>为什么</b>　嫁接操作保持了闭迹的合法性并消除了所有残余边，完美复现了定理 1 的构造证明。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　凡涉及“每条边/状态转移恰好执行一次”的组合构造（一笔画、De Bruijn 序列、多米诺骨牌拼接），核心建模都是把“元素”画成<strong>边</strong>、把“衔接端”画成<strong>点</strong>，转化为欧拉回路问题。
+    <div class="tags"><span>边遍历建模</span><span>回路拼接</span><span>辅助边归约</span></div>
+  </div>
 </div>
 
-<h2 id="s3"><span class="num">三</span>生成树与 Kruskal</h2>
+<h2 id="s3"><span class="num">三</span>哈密顿圈：必要障碍与 Ore / Dirac 充分定理</h2>
 
-<p id="b13">任意连通图都含有生成树：随便找一条圈，删去圈上一条边，连通性不变；重复到没有圈为止。剩下的边数必然是 $n-1$。带权图上生成树有很多棵，我们通常要总权最小的那一棵，称为<b>最小生成树</b>（MST）。</p>
+<p id="b28">现在把“经过每条边一次”换成“经过每个顶点一次”，局势骤然变得微妙起来。</p>
 
-<p id="b14">Kruskal 的想法朴素到不像算法：把所有边按权重从小到大排序，依次尝试加入；只要这条边连接了两个还没连通的部分，就保留它，否则跳过。直觉是“最便宜的边先用”，而正确性来自一条被称为<b>割性质</b>的引理。</p>
-
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="带权图与它的最小生成树">
-    <path d="M80,80 L220,60" class="ge-b"/>
-    <path d="M220,60 L360,80" class="ge-b"/>
-    <path d="M80,80 L80,220" class="ge-b"/>
-    <path d="M220,60 L220,240" class="ge-d"/>
-    <path d="M220,240 L80,220" class="ge-b"/>
-    <path d="M220,240 L360,220" class="ge-d"/>
-    <path d="M360,80 L360,220" class="ge-b"/>
-    <path d="M220,60 L80,220" class="ge-d"/>
-    <circle cx="80" cy="80" r="16" class="gv"/>
-    <circle cx="220" cy="60" r="16" class="gv"/>
-    <circle cx="360" cy="80" r="16" class="gv"/>
-    <circle cx="80" cy="220" r="16" class="gv"/>
-    <circle cx="220" cy="240" r="16" class="gv"/>
-    <circle cx="360" cy="220" r="16" class="gv"/>
-    <text x="80" y="80" text-anchor="middle" dominant-baseline="central" class="vl">A</text>
-    <text x="220" y="60" text-anchor="middle" dominant-baseline="central" class="vl">B</text>
-    <text x="360" y="80" text-anchor="middle" dominant-baseline="central" class="vl">C</text>
-    <text x="80" y="220" text-anchor="middle" dominant-baseline="central" class="vl">D</text>
-    <text x="220" y="240" text-anchor="middle" dominant-baseline="central" class="vl">E</text>
-    <text x="360" y="220" text-anchor="middle" dominant-baseline="central" class="vl">F</text>
-    <text x="150" y="60" class="wgt">4</text>
-    <text x="290" y="60" class="wgt">3</text>
-    <text x="62" y="155" class="wgt">2</text>
-    <text x="238" y="155" class="wgt">5</text>
-    <text x="140" y="238" class="wgt">1</text>
-    <text x="300" y="238" class="wgt">7</text>
-    <text x="378" y="155" class="wgt">6</text>
-    <text x="148" y="140" class="wgt">8</text>
-    <text x="470" y="90" class="gdim">蓝线：MST</text>
-    <text x="470" y="108" class="gdim">总权 16</text>
-    <text x="470" y="126" class="gdim">虚线：被跳过</text>
-  </svg>
-  <figcaption id="b15">按权排序：$DE=1$、$AD=2$、$BC=3$、$AB=4$、$BE=5$、$CF=6$、$EF=7$、$BD=8$。前四条都被接受；$BE$ 的两个端点已经通过 $B\to A\to D\to E$ 连通，加入会成圈，跳过；$CF$ 加入后恰好 $5$ 条边连通 $6$ 个点，算法结束。蓝线总权 $1+2+3+4+6=16$。</figcaption>
-</figure>
-
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · Kruskal + 并查集求最小生成树</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="kw">struct</span> Edge { <span class="ty">int</span> u, v, w; };
-<span class="ty">int</span> fa[N];
-
-<span class="ty">int</span> <span class="fn">find</span>(<span class="ty">int</span> x) {                     <span class="cm">// 路径压缩</span>
-    <span class="kw">return</span> fa[x] == x ? x : fa[x] = <span class="fn">find</span>(fa[x]);
-}
-
-<span class="ty">long long</span> <span class="fn">kruskal</span>(<span class="ty">int</span> n, vector&lt;Edge&gt;&amp; e) {
-    sort(e.begin(), e.end(),
-         [](<span class="kw">const</span> Edge&amp; a, <span class="kw">const</span> Edge&amp; b) { <span class="kw">return</span> a.w &lt; b.w; });
-    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">1</span>; i &lt;= n; ++i) fa[i] = i;
-    <span class="ty">long long</span> ans = <span class="nu">0</span>;
-    <span class="ty">int</span> cnt = <span class="nu">0</span>;                          <span class="cm">// 已选边数</span>
-    <span class="kw">for</span> (<span class="kw">auto</span>&amp; ed : e) {
-        <span class="ty">int</span> ru = <span class="fn">find</span>(ed.u), rv = <span class="fn">find</span>(ed.v);
-        <span class="kw">if</span> (ru == rv) <span class="kw">continue</span>;            <span class="cm">// 已连通：加进去会成圈</span>
-        fa[ru] = rv;                         <span class="cm">// 合并两个集合</span>
-        ans += ed.w; ++cnt;
-        <span class="kw">if</span> (cnt == n - <span class="nu">1</span>) <span class="kw">break</span>;         <span class="cm">// 树已成型</span>
-    }
-    <span class="kw">return</span> cnt == n - <span class="nu">1</span> ? ans : <span class="nu">-1</span>;     <span class="cm">// -1 表示图不连通</span>
-}</code></pre>
+<div class="def">
+  <span class="tag">定义（哈密顿路、哈密顿圈与哈密顿图）</span>
+  <p id="b29">在无向图 $G=(V,E)$ 中，经过 $G$ 的<strong>每一个顶点恰好一次</strong>的路称为<strong>哈密顿路</strong>（Hamiltonian path）；经过每一个顶点恰好一次的圈（要求 $|V| \ge 3$）称为<strong>哈密顿圈</strong>（Hamiltonian cycle）。含有哈密顿圈的图称为<strong>哈密顿图</strong>。</p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 400" role="img" aria-label="Kruskal 流程图">
-    <defs><marker id="a13" markerWidth="10" markerHeight="10" refX="8" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,3.5 L0,7 Z"/></marker></defs>
-    <rect x="200" y="12" width="160" height="34" rx="8" class="fnode-b"/>
-    <text x="280" y="34" text-anchor="middle" class="ftext">读入 m 条边</text>
-    <rect x="200" y="62" width="160" height="34" rx="8" class="fnode"/>
-    <text x="280" y="84" text-anchor="middle" class="ftext">按 w 升序排序</text>
-    <rect x="200" y="112" width="160" height="34" rx="8" class="fnode"/>
-    <text x="280" y="134" text-anchor="middle" class="ftext">初始化并查集 fa[i] = i</text>
-    <rect x="200" y="162" width="160" height="34" rx="8" class="fnode"/>
-    <text x="280" y="184" text-anchor="middle" class="ftext">取下一小的边 (u, v, w)</text>
-    <polygon points="280,206 360,236 280,266 200,236" class="fnode-a"/>
-    <text x="280" y="233" text-anchor="middle" class="ftext">find(u) = find(v)？</text>
-    <text x="280" y="249" text-anchor="middle" class="fsmall">两端已连通</text>
-    <rect x="408" y="219" width="118" height="34" rx="8" class="fnode-r"/>
-    <text x="467" y="241" text-anchor="middle" class="ftext">跳过这条边</text>
-    <rect x="200" y="282" width="160" height="34" rx="8" class="fnode-g"/>
-    <text x="280" y="304" text-anchor="middle" class="ftext">ans += w，合并集合</text>
-    <polygon points="280,326 360,356 280,386 200,356" class="fnode-a"/>
-    <text x="280" y="353" text-anchor="middle" class="ftext">cnt = n − 1？</text>
-    <text x="280" y="369" text-anchor="middle" class="fsmall">已选够 n−1 条边</text>
-    <rect x="420" y="340" width="112" height="32" rx="8" class="fnode-g"/>
-    <text x="476" y="361" text-anchor="middle" class="ftext">输出 ans</text>
-    <path d="M280 46 L280 62" class="ar" marker-end="url(#a13)"/>
-    <path d="M280 96 L280 112" class="ar" marker-end="url(#a13)"/>
-    <path d="M280 146 L280 162" class="ar" marker-end="url(#a13)"/>
-    <path d="M280 196 L280 206" class="ar" marker-end="url(#a13)"/>
-    <path d="M360 236 L408 236" class="ar" marker-end="url(#a13)"/>
-    <path d="M280 266 L280 282" class="ar" marker-end="url(#a13)"/>
-    <path d="M280 316 L280 326" class="ar" marker-end="url(#a13)"/>
-    <path d="M360 356 L420 356" class="ar" marker-end="url(#a13)"/>
-    <path d="M527 236 L548 236 L548 179 L366 179" class="ar-d" marker-end="url(#a13)"/>
-    <path d="M200 356 L40 356 L40 179 L196 179" class="ar-d" marker-end="url(#a13)"/>
-    <text x="374" y="228" class="flab">是</text>
-    <text x="292" y="280" class="flab">否</text>
-    <text x="376" y="348" class="flab">是</text>
-    <text x="52" y="250" class="fsmall">否，继续下一条边</text>
-  </svg>
-  <figcaption id="b16">Kruskal 只有两个分支：成圈就跳过，不成圈就合并。两条虚线分别把“跳过”和“还没选够”送回“取下一小的边”，因此整张图被扫描一遍就结束，总复杂度由排序决定，为 $O(m\log m)$。</figcaption>
-</figure>
+<p id="b30">先看一条极其好用的<strong>必要条件</strong>（用于证“非哈密顿”）：假设 $G$ 有一条哈密顿圈 $C$。如果我们从图中删去任意非空真子集 $S \subsetneq V$（设 $|S|=k$），那么在圈 $C$ 上删去 $k$ 个点，至多把圈切断成 $k$ 条孤立弧段；加上原图其余边只会把弧段粘连得更少。于是必然满足</p>
+$$c(G - S) \le |S|,$$
+<p id="b31">其中 $c(G-S)$ 表示删去 $S$ 及其关联边后的连通分量个数。立刻可得：含有割点（删 $1$ 点变 $\ge 2$ 块）的图、以及两侧点数不等的二分图 $K_{a,b}$（$a \lt b$，删去 $a$ 个点剩下 $b \gt a$ 个孤立点）都绝不可能是哈密顿图！</p>
+
+<p id="b32">反过来，什么样的条件能<strong>保证</strong>一张简单图一定存在哈密顿圈？直觉告诉我们：边越密、度数越大，就越容易把所有点连成一圈。具体要密到什么程度？我们来推导出著名的 Ore 定理。</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Ore / Dirac 定理」之前</b><span class="dsub">极小反例 → 哈密顿路 → 抽屉交叉换边 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　假设 $n \ge 3$ 阶简单图 $G$ 满足“任意一对不相邻顶点 $u,v$ 的度数之和 $\deg(u)+\deg(v) \ge n$”。如何证明 $G$ 必含哈密顿圈？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">反证法升级：挑一张“边数最多”的反例图</div>
+    <p id="b33">完全图 $K_n$（$n \ge 3$）显然有哈密顿圈，而且往图里加边只会让顶点度数变大，不会破坏“不相邻点度数和 $\ge n$”的前提。因此如果定理有反例，在所有 $n$ 阶满足条件的非哈密顿图中，必定存在一张<strong>边数最多</strong>的极大反例图 $G$！</p>
+    <div class="dcheck"><b>观察</b>　取“极大反例”有一个神奇的红利：$G$ 中只要任取一对不相邻点 $u,v$ 并补上边 $uv$，新图 $G+uv$ 边数严格变大，故立刻出现哈密顿圈！而该圈必含新边 $uv$，删去 $uv$ 就白捡了一条贯穿全图的<strong>哈密顿路</strong> $P = v_1 v_2 \dots v_n$（两端点 $v_1=u,\, v_n=v$ 满足 $\deg(v_1)+\deg(v_n) \ge n$）。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">把一条哈密顿路“交叉拧成”哈密顿圈</div>
+    <p id="b34">现在手里有哈密顿路 $v_1 - v_2 - \dots - v_n$，可惜两端 $v_1$ 与 $v_n$ 之间没有边。如果能找到某个位置 $i$（$2 \le i \le n-2$），使得<strong>$v_1$ 连向 $v_{i+1}$</strong> 且 <strong>$v_n$ 连向 $v_i$</strong>，奇迹就发生了：沿着 $v_1 \to \dots \to v_i$ 走，跳过边 $v_i v_n$ 到末端，再<strong>倒着走</strong> $v_n \to v_{n-1} \to \dots \to v_{i+1}$，最后沿边 $v_{i+1} v_1$ 回到起点——一条完整的哈密顿圈瞬间诞生！</p>
+    <div class="dcheck"><b>为什么</b>　这种“断一处、翻转后半段、交叉重连”的操作把两个端点同时释放成了圈内普通点。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">用抽屉原理证明交叉位置 $i$ 必然存在</div>
+    <p id="b35">把满足 $v_1 v_{i+1} \in E$ 的下标 $i$ 收集成集合 $A$，把满足 $v_i v_n \in E$ 的下标 $i$ 收集成集合 $B$。因 $v_1 v_n \notin E$，所有 $i$ 都落在仅含 $n-1$ 个元素的集合 $\{1, 2, \dots, n-1\}$ 里，且 $|A|=\deg(v_1)$、$|B|=\deg(v_n)$。既然 $|A| + |B| = \deg(v_1)+\deg(v_n) \ge n \gt n-1$，由抽屉原理，$A \cap B$ 绝不可能为空！</p>
+    <div class="dcheck"><b>验证</b>　若把条件 $\ge n$ 削弱到 $\ge n-1$，$|A|+|B|$ 就可能等于 $n-1$，抽屉原理失效——事实上完全二分图 $K_{m,m+1}$ 恰有不相邻度数和 $2m = n-1$ 且无哈密顿圈！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>不相邻顶点度数和达到 $n$（特别是最小度达到 $n/2$）时，交叉重连机制必能把哈密顿路拧成哈密顿圈。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（Kruskal 正确性）</span>
-  <p id="b17">若 $G$ 连通，Kruskal 结束时选出的 $n-1$ 条边构成一棵最小生成树。</p>
+  <span class="tag">定理 2（Ore 定理与 Dirac 推论）</span>
+  <p id="b36"><strong>（Ore, 1960）</strong>设 $G=(V,E)$ 是 $n \ge 3$ 个顶点的无向简单图。若对任意一对不相邻的顶点 $u, v \in V$（$u \ne v,\, uv \notin E$），均有</p>
+  $$\deg_G(u) + \deg_G(v) \ge n,$$
+  <p id="b37">则 $G$ 是哈密顿图。</p>
+  <p id="b38"><strong>（Dirac 推论, 1952）</strong>特别地，若 $n \ge 3$ 阶简单图 $G$ 满足 $\delta(G) \ge \dfrac{n}{2}$，则 $G$ 是哈密顿图。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b18">先证算法得到的是一棵生成树。每次只在两端属于不同连通块时加边，所以已选边始终构成森林；算法一直加到 $n-1$ 条，森林就连成了一棵树。</p>
-  <p id="b19">再证最优。设算法依次选出 $e_1,\dots,e_{n-1}$，取一棵最小生成树 $T$，使 $T$ 与算法前缀 $e_1,\dots,e_k$ 的公共前缀尽可能长。若 $k\lt n-1$，令 $e=e_{k+1}=uv$。由算法可知 $u,v$ 在前缀构成的森林 $F$ 中属于不同连通块。把 $e$ 加入 $T$ 得到唯一的圈 $C$；圈上除 $e$ 外的边都在 $T$ 中，而 $u,v$ 在 $F$ 中不连通，所以 $C$ 上必有一条边 $f\notin F$，且 $f\ne e$。算法在第 $k+1$ 步时 $f$ 仍未被选中，由贪心顺序得 $w(e)\le w(f)$。于是 $T'=T-f+e$ 仍是生成树，总权不增，故也是最小生成树，且它与算法的公共前缀延长到 $e_1,\dots,e_{k+1}$，与 $k$ 的最大性矛盾。因此 $k=n-1$，算法结果就是 $T$。<span class="qed">∎</span></p>
+  <p id="b39">采用<strong>极大边数反证法</strong>。假设存在 $n \ge 3$ 使得定理不成立。由于 $n$ 阶完全图 $K_n$ 是哈密顿图，且向图添加新边不会减少任意顶点的度数（从而保持 Ore 条件），在所有满足 Ore 条件的 $n$ 阶非哈密顿简单图中，必存在一张边数<strong>最大</strong>的图 $G$。</p>
+  <p id="b40">因 $G$ 非哈密顿，故 $G \ne K_n$，从而存在一对不相邻顶点 $u, v \in V(G)$。考察加边后的图 $G + uv$：它仍满足 Ore 条件且边数比 $G$ 多 $1$，由 $G$ 的极大性知 $G + uv$ 必含一条哈密顿圈 $C$。又因 $G$ 本身不含哈密顿圈，$C$ 必经过新边 $uv$。从 $C$ 中删去边 $uv$，得到 $G$ 中的一条哈密顿路</p>
+  $$P : v_1 - v_2 - \dots - v_n, \qquad (v_1 = u,\; v_n = v).$$
+  <p id="b41">在下标集合 $\{1, 2, \dots, n-1\}$ 中定义两个子集：</p>
+  $$A = \{i \in \{1,\dots,n-1\} : v_1 v_{i+1} \in E(G)\}, \qquad B = \{i \in \{1,\dots,n-1\} : v_i v_n \in E(G)\}.$$
+  <p id="b42">因为 $v_1 v_n \notin E(G)$，顶点 $v_1$ 的每个邻点形如 $v_{i+1}$（$1 \le i \le n-2$），故 $|A| = \deg_G(v_1)$ 且 $n-1 \notin A$；顶点 $v_n$ 的每个邻点形如 $v_i$（$2 \le i \le n-1$），故 $|B| = \deg_G(v_n)$ 且 $1 \notin B$。于是 $A \cup B \subseteq \{1,2,\dots,n-1\}$，从而 $|A \cup B| \le n-1$。另一方面，由 Ore 条件，</p>
+  $$|A| + |B| = \deg_G(v_1) + \deg_G(v_n) \ge n \gt n-1 \ge |A \cup B|.$$
+  <p id="b43">由容斥原理（抽屉原理），$|A \cap B| = |A| + |B| - |A \cup B| \ge 1$，故存在 $i \in A \cap B$（且必有 $2 \le i \le n-2$），同时满足 $v_1 v_{i+1} \in E(G)$ 与 $v_i v_n \in E(G)$。由此在 $G$ 中直接构造出闭圈</p>
+  $$v_1 \to v_2 \to \dots \to v_i \to v_n \to v_{n-1} \to \dots \to v_{i+1} \to v_1,$$
+  <p id="b44">它包含全部 $n$ 个顶点且每点恰经一次，是 $G$ 的哈密顿圈，矛盾！故 Ore 定理成立。</p>
+  <p id="b45">若 $\delta(G) \ge n/2$，则对任意不相邻两点 $u, v$ 自然有 $\deg(u) + \deg(v) \ge n/2 + n/2 = n$，由 Ore 定理立即得 Dirac 推论。<span class="qed">∎</span></p>
 </div>
 
-<div class="warn">
-  <span class="tag">易错</span>
-  <p id="b20">贪心只在“最小生成树”问题上正确，换成“最小生成森林”“斯坦纳树”或“最长路径”都会失效。另一个常见错误是并查集只写 <code>fa[u]=v</code> 而不做 <code>find</code>，这会把两棵子树接错根，答案偏大。Kruskal 不要求图连通，若不连通应返回森林或报告“不存在生成树”。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>Ore 严格强于 Dirac：在 6 阶图上验证并交叉重连</b><span class="cover">覆盖：定理 2（Ore 定理与交叉构造）</span></div>
+  <div class="apply-q"><b>问题</b>　设 $6$ 阶简单图 $G$ 的顶点为 $1,2,3,4,5,6$：顶点 $1$ 仅连向 $2,3$；子集 $\{2,3,4,5,6\}$ 之间除 $23$ 之外两两皆连边。证明 Dirac 推论不适用，但 Ore 定理适用；并利用定理 2 的交叉重连法，把哈密顿路 $1-2-5-4-3-6$ 改造成哈密顿圈。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>计算各点度数，对比 Dirac 与 Ore 条件</div>
+    <p id="b46">清点各点度数：$\deg(1)=2$（邻点 $\{2,3\}$）；$\deg(2)=\deg(3)=\deg(4)=\deg(5)=\deg(6)=4$。最小度 $\delta(G)=2 \lt 6/2 = 3$，故 Dirac 推论无法直接判定。</p>
+    <p id="b47">但列出图中<strong>全部</strong>不相邻顶点对：$(1,4), (1,5), (1,6)$ 的度数和均为 $2+4=6 \ge 6$，$(2,3)$ 的度数和为 $4+4=8 \ge 6$。Ore 条件全部满足，由定理 2 必存在哈密顿圈！</p>
+    <div class="as-why"><b>为什么</b>　Ore 条件只约束不相邻点对的度数之和，允许个别点度数低于 $n/2$（只要它的所有非邻点度数足够高），因此严格强于 Dirac 推论。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>在哈密顿路上构造集合 $A, B$ 寻找交叉点</div>
+    <p id="b48">记哈密顿路 $P$ 为 $v_1=1, v_2=2, v_3=5, v_4=4, v_5=3, v_6=6$（核验边 $12,25,54,43,36$ 均在 $G$ 中，且两端 $1,6$ 不相邻）。按证明定义计算：</p>
+    <ul>
+      <li id="b49">$A = \{i : 1 \text{ 与 } v_{i+1} \text{ 相邻}\}$：$1$ 相邻于 $v_2=2$（$i=1$）与 $v_5=3$（$i=4$），得 $A = \{1, 4\}$；</li>
+      <li id="b50">$B = \{i : v_i \text{ 与 } 6 \text{ 相邻}\}$：$6$ 相邻于 $v_2,v_3,v_4,v_5$，得 $B = \{2, 3, 4, 5\}$。</li>
+    </ul>
+    <p id="b51">立刻找到公共下标 $i = 4 \in A \cap B$（对应边 $v_4 v_6 = 46$ 与 $v_5 v_1 = 31$）。</p>
+    <div class="as-why"><b>为什么</b>　$|A|+|B| = 2+4 = 6 \gt 5$，抽屉原理保证交集非空。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>在 $i=4$ 处交叉翻转，读出哈密顿圈</div>
+    <p id="b52">保持前段 $v_1 \to v_2 \to v_3 \to v_4$，经边 $v_4 v_6$ 跳至末端再翻转后段 $v_6 \to v_5 \to v_1$，得</p>
+    $$1 \to 2 \to 5 \to 4 \to 6 \to 3 \to 1.$$
+    <p id="b53">核验：经过全部 $6$ 个顶点各一次，所用 $6$ 条边 $\{12,25,54,46,63,31\}$ 全部属于 $G$。</p>
+    <div class="as-why"><b>为什么</b>　将定理 2 的纯存在性反证翻译成具体操作，就能直接完成从哈密顿路到哈密顿圈的构造。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　面对哈密顿圈问题要分清方向：<strong>证不存在</strong>靠必要障碍（割点、$c(G-S) \gt |S|$、二分图两侧不等）；<strong>证存在</strong>先试 Dirac/Ore 度数条件，或者直接用“最长路 + 端点邻点抽屉重连”手推。
+    <div class="tags"><span>极大反例法</span><span>交叉重连</span><span>Ore 强于 Dirac</span></div>
+  </div>
 </div>
 
-<h2 id="s4"><span class="num">四</span>有多少棵生成树</h2>
+<h2 id="s4"><span class="num">四</span>图示、典型例题与精简代码</h2>
 
-<p id="b21">$K_n$ 有 $n^{n-2}$ 棵不同的生成树（Cayley 公式）。$n=4$ 时是 $16$ 棵，$n=5$ 时是 $125$ 棵。这个公式有一个漂亮的组合证明：把每棵树编码成一条长度为 $n-2$ 的序列（Prüfer 序列），编码与解码互逆，而序列的每一位都可以独立取 $1..n$，于是恰好 $n^{n-2}$ 个。</p>
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 205" role="img" aria-label="Hierholzer 欧拉回路拼接示意图">
+    <text x="155" y="22" text-anchor="middle" class="ftext-b">外圈闭迹 C₁（蓝）与残余闭迹 C₂（红）</text>
+    <line x1="155" y1="42" x2="232" y2="76" class="ge-b"/>
+    <line x1="232" y1="76" x2="232" y2="144" class="ge-b"/>
+    <line x1="232" y1="144" x2="155" y2="178" class="ge-b"/>
+    <line x1="155" y1="178" x2="78" y2="144" class="ge-b"/>
+    <line x1="78" y1="144" x2="78" y2="76" class="ge-b"/>
+    <line x1="78" y1="76" x2="155" y2="42" class="ge-b"/>
 
-<details class="deep">
-  <summary>进阶 · Prüfer 编码与矩阵树定理（West Ch. 2）</summary>
-  <p id="b22">编码规则：每次删去编号最小的叶子，把它的邻居写进序列，重复到只剩两个点；解码时按序列反推。序列与树一一对应，所以带标号树的个数是 $n^{n-2}$。若把“生成树计数”推广到任意图，则有矩阵树定理：生成树个数等于 Laplacian 矩阵任意一个主子式的行列式。竞赛里的“生成树计数”题通常直接用矩阵树定理加高斯消元。</p>
-</details>
+    <line x1="232" y1="76" x2="155" y2="178" class="ge-r"/>
+    <line x1="155" y1="178" x2="78" y2="76" class="ge-r"/>
+    <line x1="78" y1="76" x2="232" y2="76" class="ge-r"/>
 
-<h2 id="s5"><span class="num">五</span>例题</h2>
+    <circle cx="155" cy="42" r="13" class="gv-b"/>
+    <circle cx="232" cy="76" r="14" class="gv-a"/>
+    <circle cx="232" cy="144" r="13" class="gv-b"/>
+    <circle cx="155" cy="178" r="13" class="gv-r"/>
+    <circle cx="78" cy="144" r="13" class="gv-b"/>
+    <circle cx="78" cy="76" r="13" class="gv-r"/>
+
+    <text x="155" y="42" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="232" y="76" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="232" y="144" text-anchor="middle" dominant-baseline="central" class="vl-b">3</text>
+    <text x="155" y="178" text-anchor="middle" dominant-baseline="central" class="vl-r">4</text>
+    <text x="78" y="144" text-anchor="middle" dominant-baseline="central" class="vl-b">5</text>
+    <text x="78" y="76" text-anchor="middle" dominant-baseline="central" class="vl-r">6</text>
+    <text x="266" y="76" class="flab">嫁接点 w=2</text>
+
+    <rect x="330" y="38" width="252" height="142" rx="9" class="fnode"/>
+    <text x="456" y="64" text-anchor="middle" class="ftext-b">Hierholzer 拼接过程</text>
+    <text x="456" y="90" text-anchor="middle" class="fsmall">C₁: 1 → 2 → 3 → 4 → 5 → 6 → 1</text>
+    <text x="456" y="114" text-anchor="middle" class="fsmall">C₂: 2 → 4 → 6 → 2（全用残余红边）</text>
+    <line x1="352" y1="128" x2="560" y2="128" class="ar-d"/>
+    <text x="456" y="150" text-anchor="middle" class="ftext">在 2 处嵌入 C₂ 得欧拉回路：</text>
+    <text x="456" y="170" text-anchor="middle" class="wgt">1→2→4→6→2→3→4→5→6→1</text>
+  </svg>
+  <figcaption id="b54">图 1（欧拉回路拼接图）：外圈蓝色闭迹 $C_1$ 未覆盖全部边，残余红色三角形 $C_2$ 仍为全偶度图，在公共顶点 $2$ 处把 $C_2$ 嫁接入 $C_1$ 即可一笔走完 $9$ 条边。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 185" role="img" aria-label="Ore 定理交叉重连与欧拉哈密顿图对比">
+    <text x="158" y="22" text-anchor="middle" class="ftext-b">Ore 交叉重连：哈密顿路 → 哈密顿圈</text>
+    <line x1="34" y1="98" x2="88" y2="98" class="ge-b"/>
+    <line x1="88" y1="98" x2="132" y2="98" class="ge-d"/>
+    <line x1="132" y1="98" x2="188" y2="98" class="ge-d"/>
+    <line x1="188" y1="98" x2="232" y2="98" class="ge-d"/>
+    <line x1="232" y1="98" x2="286" y2="98" class="ge-b"/>
+
+    <path d="M 34 84 Q 112 36 188 84" class="ge-r"/>
+    <path d="M 132 112 Q 210 162 286 112" class="ge-g"/>
+
+    <circle cx="34" cy="98" r="13" class="gv-b"/>
+    <circle cx="88" cy="98" r="12" class="gv"/>
+    <circle cx="132" cy="98" r="13" class="gv-g"/>
+    <circle cx="188" cy="98" r="13" class="gv-r"/>
+    <circle cx="232" cy="98" r="12" class="gv"/>
+    <circle cx="286" cy="98" r="13" class="gv-b"/>
+
+    <text x="34" y="98" text-anchor="middle" dominant-baseline="central" class="vl-b">v₁</text>
+    <text x="88" y="98" text-anchor="middle" dominant-baseline="central" class="vl">v₂</text>
+    <text x="132" y="98" text-anchor="middle" dominant-baseline="central" class="vl-g">vᵢ</text>
+    <text x="188" y="98" text-anchor="middle" dominant-baseline="central" class="vl-r">vᵢ₊₁</text>
+    <text x="232" y="98" text-anchor="middle" dominant-baseline="central" class="vl">…</text>
+    <text x="286" y="98" text-anchor="middle" dominant-baseline="central" class="vl-b">vₙ</text>
+
+    <text x="112" y="54" text-anchor="middle" class="wgt halo">v₁vᵢ₊₁ ∈ E</text>
+    <text x="210" y="154" text-anchor="middle" class="wgt halo">vᵢvₙ ∈ E</text>
+    <text x="160" y="175" text-anchor="middle" class="gdim">断去 vᵢvᵢ₊₁，翻转后半段即成圈</text>
+
+    <line x1="316" y1="30" x2="316" y2="174" class="ar-d"/>
+
+    <text x="458" y="22" text-anchor="middle" class="ftext-b">欧拉 vs 哈密顿：互不蕴含</text>
+    <line x1="348" y1="74" x2="412" y2="54" class="ge"/>
+    <line x1="348" y1="74" x2="412" y2="86" class="ge"/>
+    <line x1="348" y1="74" x2="412" y2="118" class="ge"/>
+    <line x1="348" y1="74" x2="412" y2="150" class="ge"/>
+    <line x1="348" y1="130" x2="412" y2="54" class="ge"/>
+    <line x1="348" y1="130" x2="412" y2="86" class="ge"/>
+    <line x1="348" y1="130" x2="412" y2="118" class="ge"/>
+    <line x1="348" y1="130" x2="412" y2="150" class="ge"/>
+    <circle cx="348" cy="74" r="9" class="gv-b"/>
+    <circle cx="348" cy="130" r="9" class="gv-b"/>
+    <circle cx="412" cy="54" r="9" class="gv-g"/>
+    <circle cx="412" cy="86" r="9" class="gv-g"/>
+    <circle cx="412" cy="118" r="9" class="gv-g"/>
+    <circle cx="412" cy="150" r="9" class="gv-g"/>
+    <text x="380" y="174" text-anchor="middle" class="fsmall">K₂,₄：欧拉 ✓ 哈密顿 ✗</text>
+
+    <line x1="484" y1="62" x2="564" y2="62" class="ge-r"/>
+    <line x1="564" y1="62" x2="564" y2="142" class="ge-r"/>
+    <line x1="564" y1="142" x2="484" y2="142" class="ge-r"/>
+    <line x1="484" y1="142" x2="484" y2="62" class="ge-r"/>
+    <line x1="484" y1="62" x2="564" y2="142" class="ge"/>
+    <line x1="564" y1="62" x2="484" y2="142" class="ge"/>
+    <circle cx="484" cy="62" r="10" class="gv-r"/>
+    <circle cx="564" cy="62" r="10" class="gv-r"/>
+    <circle cx="564" cy="142" r="10" class="gv-r"/>
+    <circle cx="484" cy="142" r="10" class="gv-r"/>
+    <text x="524" y="174" text-anchor="middle" class="fsmall">K₄：欧拉 ✗ 哈密顿 ✓</text>
+  </svg>
+  <figcaption id="b55">图 2（哈密顿圈对比）：左图展示 Ore 定理的交叉重连机制（加入红绿两弦并去掉 $v_i v_{i+1}$）；右图对比 $K_{2,4}$（全偶度故欧拉，但二分失衡故非哈密顿）与 $K_4$（有红色哈密顿圈，但全 $3$ 度故非欧拉）。</figcaption>
+</figure>
 
 <div class="ex">
-  <div class="ex-h">例 1 <span>用度数和反推叶子数</span></div>
-  <p id="b23">一棵树有 2 个度为 3 的顶点、3 个度为 2 的顶点，其余都是叶子。它有多少片叶子？</p>
-  <p class="sol" id="b24"><b>解</b>　设叶子有 $L$ 片，则 $n=2+3+L=5+L$，边数 $m=n-1=4+L$。由握手定理：</p>
-  $$2\cdot3+3\cdot2+1\cdot L=2(4+L)\ \Rightarrow\ 12+L=8+2L$$
-  <p class="sol" id="b25">解得 $L=4$，共 $9$ 个顶点、$8$ 条边。</p>
+  <div class="ex-h">例 1 <span>连通图的最少笔画数</span></div>
+  <p id="b56">设连通无向图 $G$ 恰好有 $2k$ 个奇度顶点（$k \ge 1$）。证明：将 $E(G)$ 划分为若干条边不交的迹（即“最少几笔画完”），所需迹的最少条数恰好等于 $k$。</p>
+  <p class="sol" id="b57"><b>解</b>　（下界 $\ge k$）设 $E(G)$ 被划分为 $r$ 条边不交的迹。每条迹至多只有 $2$ 个端点（起止点），且迹的内部顶点每次经过都消耗 $2$ 条边（偶数）。因此一个奇度顶点至少必须是某条迹的端点。$r$ 条迹总共至多提供 $2r$ 个端点，故 $2r \ge 2k \implies r \ge k$。</p>
+  <p class="sol" id="b58">（构造 $= k$）把 $2k$ 个奇度顶点两两配对，在每对之间临时添加一条辅助边（共加 $k$ 条辅助边）。所得新图连通且所有顶点度数均为偶数，由定理 1 存在一条欧拉回路 $C$。将这 $k$ 条辅助边从回路 $C$ 中删去，回路恰好被切分成 $k$ 条边不交的迹，且精确覆盖原图的全部边！故最少笔画数恰为 $k$。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>手算 Kruskal</span></div>
-  <p id="b26">对上面那幅带权图，若把 $DE$ 的权从 $1$ 改成 $9$，最小生成树的总权是多少？</p>
-  <p class="sol" id="b27"><b>解</b>　新的排序是 $AD=2$、$BC=3$、$AB=4$、$BE=5$、$CF=6$、$EF=7$、$BD=8$、$DE=9$。依次：$AD$ 收、$BC$ 收、$AB$ 收、$BE$ 收（此时 $A,B,C,D,E$ 已连通，未成圈），$CF$ 收，凑满 $5$ 条边。总权 $2+3+4+5+6=20$。</p>
-  <p class="sol" id="b28">注意 $DE$ 变贵之后，$E$ 改用 $BE$ 接入，总权从 $16$ 涨到 $20$——最小生成树会随权重改变而换结构。</p>
+  <div class="ex-h">例 2 <span>Dirac 阈值的紧性与删点必要障碍</span></div>
+  <p id="b59">证明：对任意整数 $n \ge 3$，都存在一个 $n$ 阶<strong>连通</strong>无向简单图 $G$，其最小度达到 $\delta(G) = \lfloor (n-1)/2 \rfloor$（仅比 Dirac 阈值 $n/2$ 小 $1/2$ 或 $1$），却不含哈密顿圈。</p>
+  <p class="sol" id="b60"><b>解</b>　分奇偶构造完全二分图：</p>
+  <ul>
+    <li id="b61">当 $n = 2m + 1$（$m \ge 1$）为奇数时，取 $G = K_{m, m+1}$。它是连通简单图，最小度 $\delta(G) = m = \frac{n-1}{2}$。设较小一侧为 $S$（$|S|=m$），删去 $S$ 后剩下 $m+1$ 个孤立点，即 $c(G-S) = m+1 \gt m = |S|$，违背哈密顿图的删点必要条件，故非哈密顿图。</li>
+    <li id="b62">当 $n = 2m$（$m \ge 2$）为偶数时，取 $G = K_{m-1, m+1}$。它是连通简单图，最小度 $\delta(G) = m-1 = \lfloor (n-1)/2 \rfloor$。删去 $m-1$ 个顶点的一侧后剩下 $m+1 \gt m-1$ 个孤立点，同样非哈密顿图。（注：若不要求二分图，也可取两个 $K_{m}$ 与一个公共点或加 $1$ 条桥，但 $K_{m-1,m+1}$ 与 $K_{m,m+1}$ 已给出紧的下界；对偶数 $n=2m$，两个 $K_m$ 之间仅用一条边连接则有 $\delta = m-1$ 且含割点。）</li>
+  </ul>
+  <p class="sol" id="b63">由此可见，Dirac 推论中的下界 $n/2$ 丝毫不能放宽。</p>
 </div>
-
-<h2 id="s6"><span class="num">六</span>习题</h2>
-
-<ol class="exs">
-<li id="b29">
-  <div class="q">证明：$n\ge2$ 的树至少有两片叶子。</div>
-  <div class="idea"><b>思路</b>　取最长路 $v_0\cdots v_k$，证明两个端点度都是 1。</div>
-  <div class="ans"><b>答案</b>　$v_0$ 的邻居都在路中（否则路可延长），除 $v_1$ 外若还连 $v_i$，则 $v_0v_1\cdots v_iv_0$ 成圈，所以 $\deg(v_0)=1$；同理 $\deg(v_k)=1$。</div>
-</li>
-<li id="b30">
-  <div class="q">一棵树有 10 个顶点，其中 4 个是叶子，其余顶点的度至少为 2。可能吗？各点度数和是多少？</div>
-  <div class="idea"><b>思路</b>　先算边数，再看剩下的度如何分配。</div>
-  <div class="ans"><b>答案</b>　$m=9$，度数和 $18$。叶子贡献 $4$ 度，剩下 $14$ 度分给 $6$ 个度至少为 $2$ 的点，最小需要 $12$，可行（如 $3,3,2,2,2,2$ 加四个 $1$ 的和为 $18$）。</div>
-</li>
-<li id="b31">
-  <div class="q">$K_4$ 有多少棵不同的生成树？用 Cayley 公式验证。</div>
-  <div class="idea"><b>思路</b>　$n^{n-2}$，代入 $n=4$。</div>
-  <div class="ans"><b>答案</b>　$4^{2}=16$ 棵。也可以直接数：$K_4$ 有 $6$ 条边，生成树取其中 $3$ 条且连通，共 $16$ 种。</div>
-</li>
-<li id="b32">
-  <div class="q">为什么 Kruskal 遇到“两端已连通”的边一定要跳过？如果强行加入会怎样？</div>
-  <div class="idea"><b>思路</b>　加入一条两端已连通的边，会在这条边与已有路径之间形成什么？</div>
-  <div class="ans"><b>答案</b>　会形成一个圈，不再是一棵树；而生成树要求 $n-1$ 条边且无圈，多出的边只会增加总权（边权非负时），所以要跳过。</div>
-</li>
-<li id="b33">
-  <div class="q">一个连通图有 $n$ 个点、$m$ 条边，它的生成树有多少条非树边？这个数有什么名字？</div>
-  <div class="idea"><b>思路</b>　生成树有 $n-1$ 条边，其余边都在树外。</div>
-  <div class="ans"><b>答案</b>　$m-(n-1)=m-n+1$ 条，称为图的<b>圈秩</b>（或零化度）。它也是“至少要删多少条边才能变成树”的答案。</div>
-</li>
-</ol>
 
 <div class="think">
-  <div class="tq">如果所有边权都相同，Kruskal 会给出什么样的生成树？答案唯一吗？</div>
-  <div class="ta"><b>引导</b>　此时任何生成树总权都相同（都是 $n-1$ 条边），Kruskal 只是按输入顺序随便挑一棵。最小生成树不唯一，但最小总权唯一；若要求“字典序最小”的生成树，需要给边加第二关键字排序。</div>
+  <div class="tq">有向图定理 1 中，为何只要求“弱连通”加上“每个点 $\deg^+(v)=\deg^-(v)$”，而不需要额外要求“强连通”？</div>
+  <div class="ta"><b>引导</b>　因为弱连通 + 出入度处处相等<strong>自动推出强连通</strong>！按照定理 1 的充分性证明，这两个条件已经足以构造出一条覆盖所有弧的有向欧拉回路 $C$；既然 $C$ 是一条经过全体非孤立顶点的有向闭迹，沿 $C$ 顺行即可从任意顶点到达任意其他顶点，因此该有向图必然是强连通的。</div>
 </div>
+
+<div class="think">
+  <div class="tq">能否把欧拉图与哈密顿图的四种真值组合（都是、仅欧拉、仅哈密顿、都不是）各举出一个 $n \le 6$ 的具体简单图？</div>
+  <div class="ta"><b>引导</b>　可以！都是：偶圈 $C_4$（全 $2$ 度且自身就是哈密顿圈）；仅欧拉非哈密顿：两个三角形共一个顶点的“蝴蝶图”（$5$ 阶，全偶度，但公共点是割点）或 $K_{2,4}$；仅哈密顿非欧拉：$K_4$（全 $3$ 度，含 $4$-圈）；都不是：星图 $K_{1,3}$（有 $4$ 个奇度点且含割点）。这彻底说明两者逻辑上完全独立。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · 有向图 Hierholzer 欧拉回路拼接，辅助理解）</summary>
+  <p id="b64">后序 DFS 天然实现了 Hierholzer 拼接：每当从某顶点 $u$ 走到无出边可走时，才把 $u$ 压入结果栈；若 $u$ 还有其他支路闭迹，递归会自动先绕完支路闭迹并“嵌”在 $u$ 之前，最终倒序输出即得完整欧拉回路。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Hierholzer 有向欧拉回路（当前弧推进 + 后序嫁接）</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">#include</span> <span class="st">&lt;algorithm&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;vector&gt;</span>
+<span class="kw">using namespace</span> std;
+
+<span class="cm">// 前提：已核验弱连通且各点 deg⁺(v) == deg⁻(v)</span>
+vector&lt;<span class="ty">int</span>&gt; <span class="fn">hierholzer</span>(<span class="ty">int</span> start, vector&lt;vector&lt;<span class="ty">int</span>&gt;&gt;&amp; adj) {
+    vector&lt;<span class="ty">int</span>&gt; cur(adj.size(), <span class="nu">0</span>);   <span class="cm">// 当前弧指针：每条弧只走一次</span>
+    vector&lt;<span class="ty">int</span>&gt; st = {start}, circuit;
+
+    <span class="kw">while</span> (!st.empty()) {
+        <span class="ty">int</span> u = st.back();
+        <span class="kw">if</span> (cur[u] &lt; (<span class="ty">int</span>)adj[u].size()) {
+            <span class="ty">int</span> v = adj[u][cur[u]++]; <span class="cm">// 沿未用出弧推进</span>
+            st.push_back(v);
+        } <span class="kw">else</span> {
+            circuit.push_back(u);     <span class="cm">// 无剩余出弧：闭迹在此回溯嫁接</span>
+            st.pop_back();
+        }
+    }
+    reverse(circuit.begin(), circuit.end());
+    <span class="kw">return</span> circuit;
+}</code></pre>
+  </div>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b65">
+  <div class="q">在哥尼斯堡七桥多重图中，四块陆地的度数依次为 $5, 3, 3, 3$。(1) 至少需要新修几座桥才能实现“不重复走遍所有桥（允许起点与终点不同）”？(2) 至少需要新修几座桥才能实现“走遍所有桥并回到出发地”？</div>
+  <div class="idea"><b>思路</b>　每次在两个奇度点之间加一座桥，可将奇度点个数减少 $2$；分别对照定理 1 的半欧拉条件（$2$ 个奇度点）与欧拉条件（$0$ 个奇度点）。</div>
+  <div class="ans"><b>答案</b>　原图连通且有 $4$ 个奇度点。(1) 要变为半欧拉图需剩 $2$ 个奇度点，在任意两块陆地间加 $1$ 座桥即可使奇度点减至 $2$ 个，故最少 $1$ 座。(2) 要变为欧拉图需消除全部 $4$ 个奇度点，每次加边至多改变两个端点奇偶性，故至少需加 $2$ 座桥（把 $4$ 块陆地两两配对各连一桥，度数变为 $6,4,4,4$）。</div>
+</li>
+<li id="b66">
+  <div class="q">（De Bruijn 序列）构造一个长度为 $8$ 的 $0$-$1$ 环状字符串，使得全部 $2^3 = 8$ 个不同的 $3$ 位二进制串（$000,001,\dots,111$）作为连续子串在环上各出现恰好一次。</div>
+  <div class="idea"><b>思路</b>　构造 $4$ 阶有向图：顶点为全体 $2$ 位串 $\{00,01,10,11\}$；对每个 $3$ 位串 $abc$，连有向弧 $ab \to bc$（标注末位 $c$）。验证其满足有向欧拉回路条件并求出一条回路。</div>
+  <div class="ans"><b>答案</b>　该有向图共 $4$ 个顶点、$8$ 条弧（含自环 $00 \to 00$ 与 $11 \to 11$），每个顶点入度与出度均为 $2$ 且弱连通，由定理 1 存在有向欧拉回路。一条欧拉回路的顶点序为 $01 \to 10 \to 00 \to 00 \to 01 \to 11 \to 11 \to 10 \to 01$，依次记录每条弧的末位数字得环状串 <code>00011101</code>（核验其 $8$ 个循环 $3$ 位子串：$000,001,011,111,110,101,010,100$，不重不漏）。</div>
+</li>
+<li id="b67">
+  <div class="q">称给完全图 $K_n$ 的每条边赋予一个方向所得的有向图为<strong>竞赛图</strong>（tournament，即任意两不同顶点 $u,v$ 间恰有 $u \to v$ 或 $v \to u$ 之一）。用数学归纳法证明：任意 $n \ge 1$ 阶竞赛图必存在一条有向哈密顿路。</div>
+  <div class="idea"><b>思路</b>　对顶点数 $n$ 归纳：假设前 $n-1$ 个点已有有向哈密顿路 $v_1 \to v_2 \to \dots \to v_{n-1}$，考察新顶点 $x$ 与路上各点的弧方向，寻找“前指 $x$、后背 $x$”的插入缝隙。</div>
+  <div class="ans"><b>答案</b>　$n=1$ 显然成立。设对 $n-1$ 成立，取 $T - x$ 的一条有向哈密顿路 $v_1 \to v_2 \to \dots \to v_{n-1}$。若 $x \to v_1$，将 $x$ 置于路首得 $x \to v_1 \to \dots \to v_{n-1}$；若 $v_{n-1} \to x$，将 $x$ 置于路尾得 $v_1 \to \dots \to v_{n-1} \to x$。否则必有 $v_1 \to x$ 且 $x \to v_{n-1}$；在序列 $1,2,\dots,n-1$ 中，记使 $v_i \to x$ 成立的最大下标为 $k$（$1 \le k \le n-2$），则必有 $x \to v_{k+1}$。将 $x$ 插入 $v_k$ 与 $v_{k+1}$ 之间，即得有向哈密顿路 $v_1 \to \dots \to v_k \to x \to v_{k+1} \to \dots \to v_{n-1}$。</div>
+</li>
+<li id="b68">
+  <div class="q">设 $G$ 是 $n \ge 3$ 阶无向简单图，证明：若边数 $|E(G)| \ge \binom{n-1}{2} + 2$，则 $G$ 必为哈密顿图；并构造一个边数为 $\binom{n-1}{2} + 1$ 的非哈密顿简单图说明该下界紧。</div>
+  <div class="idea"><b>思路</b>　任取一对不相邻顶点 $u,v$，把全部边拆分为“$V \setminus \{u,v\}$ 内部的边”与“关联于 $u$ 或 $v$ 的边”两部分，导出 $\deg(u)+\deg(v) \ge n$ 后直接调用 Ore 定理！</div>
+  <div class="ans"><b>答案</b>　任取不相邻顶点 $u, v$。因为 $uv \notin E(G)$，关联于 $u$ 或 $v$ 的边总数恰好等于 $\deg(u) + \deg(v)$；其余边全部落在 $n-2$ 个顶点集 $V \setminus \{u,v\}$ 内部，至多有 $\binom{n-2}{2}$ 条。于是
+  $$\deg(u) + \deg(v) \ge |E(G)| - \binom{n-2}{2} \ge \binom{n-1}{2} + 2 - \binom{n-2}{2} = (n-2) + 2 = n.$$
+  由定理 2（Ore 定理），$G$ 必为哈密顿图。紧性反例：取完全图 $K_{n-1}$ 再添一个仅连出 $1$ 条边的悬挂点，总边数为 $\binom{n-1}{2} + 1$，但因含度为 $1$ 的顶点绝不可能有哈密顿圈。</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b34">树 = 连通 + 无圈；等价于任意两点唯一路，等价于连通且 $m=n-1$。</li>
-    <li id="b35">森林的边数是 $n-c$，$c$ 是连通分量数。</li>
-    <li id="b36">Kruskal：按权排序，不成圈就加入，凑够 $n-1$ 条边即停，$O(m\log m)$。</li>
-    <li id="b37">带标号树的个数是 $n^{n-2}$；非树边有 $m-n+1$ 条。</li>
-    <li id="b38">下一站：让“配对”最多——匹配与 Hall 定理。</li>
+    <li id="b69"><strong>欧拉图充要定理</strong>：无向连通图有欧拉回路 $\iff$ 全偶度；有向弱连通图有欧拉回路 $\iff$ 处处 $\deg^+(v)=\deg^-(v)$；核心构造是 <strong>Hierholzer 回路拼接</strong>。</li>
+    <li id="b70"><strong>哈密顿圈</strong>：必要障碍为删点不等式 $c(G-S) \le |S|$；Ore 充分条件为任意不相邻点对 $\deg(u)+\deg(v) \ge n$（Dirac 推论 $\delta(G) \ge n/2$），证明核心是<strong>极大反例 + 抽屉交叉重连</strong>。</li>
+    <li id="b71"><strong>下一章衔接</strong>：至此 Part I（图的语言与基本结构）完结；从第 2 章起进入 Part II，深入剖析无圈连通骨架——<strong>树与生成树理论</strong>。</li>
   </ul>
 </div>
 </main>

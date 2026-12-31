@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.2 强连通分量（SCC）与缩点 · 图论</title>
+<meta name="description" content="建立有向图 DFS 树四类边与括号/白色路径定理，证明强连通分量凝聚图必为 DAG、Kosaraju 完成时间单调定理与 Tarjan low 值充要定理。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="5.2">
+<main class="content">
+
+<header class="sec-head">
+  <h1>强连通分量（SCC）与缩点</h1>
+  <p class="lede" id="b0">把任意有向图里的所有互相可达环路“揉成一个超点”，得到无环的凝聚 DAG；只需一次深度优先搜索，凭借四类边、完成时间戳与回溯下界 <code>low</code> 即可将其彻底剖开。</p>
+  <div class="meta">
+    <span>第 5 章 · 深度优先搜索、连通性与 2-SAT</span>
+    <span>难度 <b>●●○</b></span>
+    <span>前置：<a href="5-1.html">§5.1 有向无环图（DAG）与拓扑排序</a></span>
+    <span>关键词：<b>DFS 树四类边</b> · <b>强连通分量</b> · <b>凝聚图 DAG</b> · <b>Tarjan 与 Kosaraju</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>把任意有向图压成一张 DAG</h2>
+
+<p id="b1">上一节我们领略了有向无环图（DAG）的威力：一旦无环，就可以排成拓扑序、在线性时间内求解最长路与动态规划。但现实中的有向图——网页超链接、电路反馈网络、状态转移机与逻辑蕴含图——几乎总是带有有向圈的。当环出现时，拓扑排序直接失效，我们该如何把上一节的全部工具搬到一般有向图上？</p>
+
+<p id="b2">答案是一招极具穿透力的结构分解——<strong>按双向可达性作商图</strong>（俗称<strong>缩点</strong>）。如果顶点 $u$ 能走到 $v$，同时 $v$ 也能走回 $u$，那么在可达性意义下它们难分彼此，可以捆成一个极大的互相可达团块，称为<strong>强连通分量</strong>（Strongly Connected Component, 简记 <strong>SCC</strong>）。把每个强连通分量捏成一个超级顶点后，原本缠绕成团的有向图竟然会瞬间展开为一张纯粹的 <strong>DAG</strong>！</p>
+
+<p id="b3">更令人惊叹的是，寻找所有强连通分量并不需要笨重地判断每对顶点是否互相可达：仅仅依靠深度优先搜索（DFS）给顶点刻下的发现与完成时间戳，就能派生出两套优美而互补的线性理论——<strong>Kosaraju 双向遍历定理</strong>与 <strong>Tarjan 单栈 <code>low</code> 值定理</strong>。</p>
+
+<h2 id="s2"><span class="num">二</span>DFS 四类边、凝聚图 DAG 性与完成时间单调定理</h2>
+
+<div class="def">
+  <span class="tag">定义（强连通分量与凝聚图）</span>
+  <p id="b4">在有向图 $G=(V,E)$ 中，若同时存在有向路 $u\leadsto v$ 与 $v\leadsto u$，称 $u$ 与 $v$ <strong>互相可达</strong>（记作 $u\rightleftarrows v$）。双向可达关系将 $V$ 划分为若干等价类 $C_1,\dots,C_k$，每个等价类诱导的子图称为 $G$ 的一个<strong>强连通分量（SCC）</strong>。将每个分量 $C_i$ 缩为单个顶点，当且仅当存在 $u\in C_i, v\in C_j$（$i\neq j$）使 $(u,v)\in E$ 时连有向边 $C_i\to C_j$，所得简单有向图称为 $G$ 的<strong>凝聚图</strong>（condensation graph），记作 $G^{\mathrm{SCC}}$。</p>
+</div>
+
+<div class="def">
+  <span class="tag">定义（DFS 时间戳、括号性质与四类边）</span>
+  <p id="b5">对有向图 $G$ 执行深度优先搜索，记录每个顶点 $u$ 的<strong>发现时间</strong> $d[u]$（入栈时刻）与<strong>完成时间</strong> $f[u]$（全部出边扫描完毕、退栈时刻）。DFS 满足两条基本性质：</p>
+  <p id="b6">① <strong>括号定理</strong>：任意两顶点的时间区间 $[d[u],f[u]]$ 与 $[d[v],f[v]]$ 要么完全不交，要么完全包含；且 $[d[v],f[v]]\subset[d[u],f[u]]$ 当且仅当 $v$ 是 $u$ 在 DFS 森林中的真后代。</p>
+  <p id="b7">② <strong>白色路径定理</strong>：$v$ 是 $u$ 在 DFS 森林中的后代，当且仅当在时刻 $d[u]$ 存在一条从 $u$ 到 $v$ 的有向路径，其上除 $u$ 外的所有顶点均尚未被发现（呈“白色”）。</p>
+  <p id="b8">据此，有向图的每条边 $(u,v)\in E$ 被唯一划归为<strong>四类边</strong>：<strong>树边</strong>（首次发现 $v$）；<strong>返祖边</strong>（$v$ 是 $u$ 的祖先，含自环，$d[v]\le d[u]\lt f[u]\le f[v]$）；<strong>前向边</strong>（$v$ 是 $u$ 的真后代且非树边，$d[u]\lt d[v]\lt f[v]\lt f[u]$）；<strong>横叉边</strong>（$u,v$ 无祖先后代关系，且由搜索顺序必有 $f[v]\lt d[u]$，即指向已完成分支）。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「完成时间单调定理」之前</b><span class="dsub">凝聚图无环 → 小图双序实验 → 分情形锁定完成时间</span></div>
+  <div class="derive-q"><b>问题</b>　考察 5 顶点有向图：$1\to 2\to 3\to 1$ 构成强连通分量 $C_1=\{1,2,3\}$，$4\to 5\to 4$ 构成 $C_2=\{4,5\}$，且有跨分量边 $2\to 4$（即凝聚图有边 $C_1\to C_2$）。无论 DFS 从 $1$ 开始还是从 $4$ 开始，两个分量的<strong>最晚完成时间</strong> $f(C)=\max_{w\in C} f[w]$ 满足什么不变的大小关系？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">先确认凝聚图 $G^{\mathrm{SCC}}$ 必为 DAG</div>
+    <p id="b9">倘若凝聚图中存在有向圈 $C_1\to C_2\to\dots\to C_r\to C_1$（$r\ge 2$），由于每个分量内部任意两点互相可达，顺着分量圈行走便能让 $C_1\cup\dots\cup C_r$ 内任意两顶点互相可达，这与“强连通分量是<strong>极大</strong>等价类”矛盾！故 $G^{\mathrm{SCC}}$ 绝不含任何有向圈。</p>
+    <div class="dcheck"><b>观察</b>　凝聚图无环说明分量之间存在严格的先后层次：上游 $C_1$ 可以流向下游 $C_2$，但绝无回流之路从 $C_2$ 回到 $C_1$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">在 5 顶点小图上测试两种极端搜索起点</div>
+    <p id="b10">若先从上游 $1$ 启动 DFS：走 $1\to 2\to 4\to 5$ 后 $5,4$ 先在 $2$ 的子树里彻底完成（$f[5]=5, f[4]=6$），最后才退回 $3,2,1$（$f[1]=10$），于是 $f(C_1)=10\gt 6=f(C_2)$。若偏偏先从下游 $4$ 启动 DFS：$4\to 5$ 根本走不到 $C_1$，于是整个 $C_2$ 率先全部完成（$f[5]=3, f[4]=4$），随后 DFS 才另起一棵树访问 $C_1$（$f[1]=10$），结果<strong>依然</strong>是 $f(C_1)=10\gt 4=f(C_2)$！</p>
+    <div class="dcheck"><b>为什么</b>　不论先撞见上游还是先撞见下游，下游分量 $C_2$ 的最晚完成时间总被压在上游分量 $C_1$ 之下！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">提炼反图剥离（Kosaraju 思想）：把边反向后从 $f$ 最大者开搜</div>
+    <p id="b11">一般地，若 $C_1\to C_2$ 在 $G^{\mathrm{SCC}}$ 中：若 $C_2$ 先被发现，因无路回到 $C_1$，$C_2$ 全体早在 $C_1$ 被发现前就已完成；若 $C_1$ 先于点 $x$ 被发现，由白色路径定理 $C_2$ 全体都会落入 $x$ 的子树，从而在 $x$ 之前完成。于是恒有 $f(C_1)\gt f(C_2)$！把所有边反转得反图 $G^{\mathrm{rev}}$ 后，凝聚边也翻转为 $C_2\to C_1$：此时拥有全局最大 $f$ 值的点所属分量 $C_1$ 在反图凝聚图中<strong>出度为 $0$</strong>，从它出发做 DFS 绝不会漏出 $C_1$ 半步！</p>
+    <div class="dcheck"><b>验证</b>　特别地，当原图就是 DAG（每个点自成一个 SCC）时，$f(u)\gt f(v)$ 对每条边 $(u,v)$ 成立，顺带证明了“DAG 按完成时间逆序排列即拓扑序”！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>凝聚图必为 DAG，且任意跨分量边 $C_1\to C_2$ 满足 $f(C_1)\gt f(C_2)$，由此直接导出 Kosaraju 两趟 DFS 定理。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 1（凝聚图 DAG 性与完成时间单调定理）</span>
+  <p id="b12">设 $G=(V,E)$ 为有限有向图，对 $G$ 执行一次 DFS 得到发现时间 $d[\cdot]$ 与完成时间 $f[\cdot]$。</p>
+  <p id="b13">(1) <strong>凝聚图与判环</strong>：凝聚图 $G^{\mathrm{SCC}}$ 必为 DAG；且 $G$ 本身是 DAG 当且仅当此次 DFS 中不存在<strong>返祖边</strong>。</p>
+  <p id="b14">(2) <strong>完成时间单调性（Kosaraju 定理）</strong>：对每个强连通分量 $C$ 记 $f(C)=\max_{w\in C} f[w]$。若凝聚图中有边 $C_1\to C_2$（$C_1\neq C_2$），则必有 $f(C_1)\gt f(C_2)$。推论：按完成时间 $f[u]$ <strong>从大到小</strong>的次序在反图 $G^{\mathrm{rev}}$ 上逐个对未访问顶点做 DFS，每棵新搜索树恰好包含一个完整的强连通分量，且各分量按 $G^{\mathrm{SCC}}$ 的拓扑序依次产出。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b15">先证 (1)。双向可达显然自反、对称；若 $u\rightleftarrows v$ 且 $v\rightleftarrows w$，拼接路径得 $u\rightleftarrows w$，故为等价关系。若 $G^{\mathrm{SCC}}$ 含环 $C_1\to\dots\to C_r\to C_1$（$r\ge 2$），则 $\bigcup_{i=1}^r C_i$ 内任意两点双向可达，违背等价类极大性，故 $G^{\mathrm{SCC}}$ 为 DAG。关于无环与返祖边：若存在返祖边 $(u,v)$，则 DFS 树路 $v\leadsto u$ 接上 $(u,v)$ 即为有向圈；反之若 $G$ 含有向圈 $K$，取 $K$ 中最先被发现的顶点 $v$ 及圈上指向 $v$ 的边 $(u,v)$，在时刻 $d[v]$ 圈上其余顶点全为白色，由白色路径定理 $u$ 必成为 $v$ 的后代，故 $(u,v)$ 为返祖边。</p>
+  <p id="b16">再证 (2)。设 $(u,v)\in E$ 满足 $u\in C_1, v\in C_2$（$C_1\neq C_2$），并记 $d(C)=\min_{w\in C}d[w]$。分两种情形：</p>
+  <p id="b17">情形一：$d(C_1)\lt d(C_2)$。取 $x\in C_1$ 使 $d[x]=d(C_1)$。在时刻 $d[x]$，$C_1\cup C_2$ 中除 $x$ 外所有顶点均为白色；对任意 $w\in C_2$，因 $C_1,C_2$ 各自强连通且有边 $(u,v)$，存在完全位于 $C_1\cup C_2$ 内的路径 $x\leadsto u\to v\leadsto w$。由白色路径定理，$w$ 成为 $x$ 的真后代，故由括号定理 $f[w]\lt f[x]\le f(C_1)$，取遍 $w\in C_2$ 得 $f(C_2)\lt f(C_1)$。</p>
+  <p id="b18">情形二：$d(C_2)\lt d(C_1)$。取 $y\in C_2$ 使 $d[y]=d(C_2)$。同理由白色路径定理知 $C_2$ 全部顶点皆为 $y$ 的后代，故 $f(C_2)=f[y]$。又因 $G^{\mathrm{SCC}}$ 为 DAG 且 $C_1\to C_2$，不存在从 $C_2$ 到 $C_1$ 的路径，因此在区间 $[d[y],f[y]]$ 内 $C_1$ 中没有任何顶点被发现，必有 $d(C_1)\gt f[y]=f(C_2)$，从而 $f(C_1)\gt d(C_1)\gt f(C_2)$。</p>
+  <p id="b19">最后证推论（Kosaraju 过程）：对在反图 $G^{\mathrm{rev}}$ 上已分离出的前 $t$ 个分量施归纳法。设当前尚未访问的顶点中完成时间最大者为 $x\in C$。在反图 $G^{\mathrm{rev}}$ 中，从 $C$ 内部任意点出发可遍历整个 $C$（因强连通性对边反转不变）。倘若存在某条离开 $C$ 的反图边 $(a,b)\in E(G^{\mathrm{rev}})$ 指向另一分量 $C'$，则原图中有边 $(b,a)\in E(G)$ 即 $C'\to C$，由上述单调性必有 $f(C')\gt f(C)\ge f[x]$，故 $C'$ 中至少有一点完成时间大于 $x$，按归纳假设 $C'$ 早已整体被访问并剥除！因此从 $x$ 出发在 $G^{\mathrm{rev}}$ 上的 DFS 只能访问尚未访问的点集合 $C$ 本身，且每个前驱分量 $C'$ 均先于 $C$ 产出，正好构成 $G^{\mathrm{SCC}}$ 的拓扑序。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 6 顶点图上识别四类边并用 Kosaraju 分解 SCC</b><span class="cover">覆盖：定理 1（四类边与完成时间单调定理）</span></div>
+  <div class="apply-q"><b>问题</b>　有向图 $V=\{1,2,3,4,5,6\}$，边集为 $1\to 2, 1\to 3, 2\to 3, 2\to 4, 3\to 1, 3\to 6, 4\to 5, 5\to 4, 5\to 6$。从顶点 $1$ 出发按邻点升序执行 DFS，写出各点 $[d,f]$ 区间、分类全部 9 条边，并按 Kosaraju 过程读出全部强连通分量。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>执行正向 DFS，记录 $[d,f]$ 时间戳</div>
+    <p id="b20">路线为 $1(d=1)\to 2(2)\to 3(3)\to 6(4,f=5)$，退至 $3(f=6)$；$2$ 再访 $4(7)\to 5(8,f=9)$，退至 $4(f=10)$、$2(f=11)$、$1(f=12)$。各点时间戳区间：$1:[1,12]$，$2:[2,11]$，$3:[3,6]$，$4:[7,10]$，$5:[8,9]$，$6:[4,5]$。</p>
+    <div class="as-why"><b>为什么</b>　所有 6 个区间严格满足括号嵌套或互斥，如 $[3,6]$ 与 $[7,10]$ 不交且均被 $[2,11]$ 真包含。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>利用区间包含关系精确分类全部 9 条边</div>
+    <p id="b21">① <strong>树边</strong>（5 条）：$1\to 2, 2\to 3, 3\to 6, 2\to 4, 4\to 5$；② <strong>返祖边</strong>（2 条）：$3\to 1$（$[3,6]\subset[1,12]$）与 $5\to 4$（$[8,9]\subset[7,10]$），证实原图含环；③ <strong>前向边</strong>（1 条）：$1\to 3$（$[3,6]\subset[1,12]$ 且非树边）；④ <strong>横叉边</strong>（1 条）：$5\to 6$（$f[6]=5\lt d[5]=8$，跨向已完成分支）。</p>
+    <div class="as-why"><b>为什么</b>　这一张 6 点图同时囊括了四类边，尤其注意横叉边 $5\to 6$ 的目标 $6$ 早已退栈。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>按 $f$ 降序在反图 $G^{\mathrm{rev}}$ 上剥出全部 SCC 并验证单调性</div>
+    <p id="b22">按 $f$ 从大到小排列顶点：$1(12),2(11),4(10),5(9),3(6),6(5)$。在反图 $G^{\mathrm{rev}}$ 上搜索：先从 $1$ 出发沿 $1\to 3\to 2\to 1$ 得 $C_1=\{1,2,3\}$；下个未访点为 $4$，沿 $4\to 5\to 4$ 得 $C_2=\{4,5\}$（边 $4\to 2$ 指向已访点被挡回）；最后从 $6$ 出发，其反图出边 $6\to 3, 6\to 5$ 均已访问，得 $C_3=\{6\}$。凝聚图边为 $C_1\to C_2\to C_3$ 与 $C_1\to C_3$，核验 $f(C_1)=12\gt f(C_2)=10\gt f(C_3)=5$。</p>
+    <div class="as-why"><b>为什么</b>　反图上每棵新树严格被锁在单个 SCC 内，且产出次序 $C_1,C_2,C_3$ 恰好是凝聚图的一个拓扑序。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　Kosaraju 的精髓在于定理 1(2) 的单调性：第一趟 DFS 帮凝聚图排好逆后序（按 $f$ 降序即宏观拓扑序），第二趟在反图上利用“源分量翻成汇分量、无路逃逸”把每个团块干净切下。
+    <div class="tags"><span>DFS 四类边</span><span>完成时间单调</span><span>反图剥离</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 242" role="img" aria-label="6 顶点有向图 DFS 树与四类边分类示意图">
+    <!-- 节点坐标：1(240,36), 2(240,104), 3(130,162), 6(130,220), 4(350,162), 5(350,220) -->
+    <!-- 树边（实线蓝） -->
+    <line x1="240" y1="52" x2="240" y2="80" class="ge-b" style="stroke-width:2.3"/>
+    <polygon points="240,88 236,80 244,80" class="arr-b"/>
+
+    <line x1="226" y1="112" x2="151" y2="151" class="ge-b" style="stroke-width:2.3"/>
+    <polygon points="144,155 153,154 149,147" class="arr-b"/>
+
+    <line x1="130" y1="178" x2="130" y2="196" class="ge-b" style="stroke-width:2.3"/>
+    <polygon points="130,204 126,196 134,196" class="arr-b"/>
+
+    <line x1="254" y1="112" x2="329" y2="151" class="ge-b" style="stroke-width:2.3"/>
+    <polygon points="336,155 331,147 327,154" class="arr-b"/>
+
+    <line x1="350" y1="178" x2="350" y2="196" class="ge-b" style="stroke-width:2.3"/>
+    <polygon points="350,204 346,196 354,196" class="arr-b"/>
+
+    <!-- 返祖边（红弧线）：3->1 与 5->4 -->
+    <path d="M 118,150 Q 90,72 217,39" class="ge-r"/>
+    <polygon points="224,37 215,35 218,43" class="arr-r"/>
+    <text x="116" y="76" text-anchor="end" class="wgt halo" style="fill:var(--red)">返祖边</text>
+
+    <path d="M 365,216 Q 396,191 371,169" class="ge-r"/>
+    <polygon points="365,165 369,173 374,167" class="arr-r"/>
+    <text x="394" y="194" text-anchor="start" class="wgt halo" style="fill:var(--red)">返祖边</text>
+
+    <!-- 前向边（绿弧线）：1->3 -->
+    <path d="M 225,42 Q 160,82 138,140" class="ge-g"/>
+    <polygon points="136,147 142,141 134,138" class="arr-g"/>
+    <text x="172" y="96" text-anchor="middle" class="wgt halo" style="fill:var(--green)">前向边</text>
+
+    <!-- 横叉边（紫虚线）：5->6 -->
+    <line x1="334" y1="220" x2="154" y2="220" class="ge-p" style="stroke-dasharray:6 4"/>
+    <polygon points="146,220 154,216 154,224" class="arr-p"/>
+    <text x="240" y="213" text-anchor="middle" class="wgt halo" style="fill:var(--purple)">横叉边 (f[6]=5 &lt; d[5]=8)</text>
+
+    <!-- 顶点 -->
+    <circle cx="240" cy="36" r="15" class="gv-b"/>
+    <circle cx="240" cy="104" r="15" class="gv-b"/>
+    <circle cx="130" cy="162" r="15" class="gv-b"/>
+    <circle cx="130" cy="220" r="15" class="gv-p"/>
+    <circle cx="350" cy="162" r="15" class="gv-a"/>
+    <circle cx="350" cy="220" r="15" class="gv-a"/>
+    <text x="240" y="36" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="240" y="104" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="130" y="162" text-anchor="middle" dominant-baseline="central" class="vl-b">3</text>
+    <text x="130" y="220" text-anchor="middle" dominant-baseline="central" class="vl-p">6</text>
+    <text x="350" y="162" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="350" y="220" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+
+    <!-- 时间戳标注 -->
+    <text x="262" y="40" class="wgt">[1, 12]</text>
+    <text x="262" y="100" class="wgt">[2, 11]</text>
+    <text x="108" y="166" text-anchor="end" class="wgt">[3, 6]</text>
+    <text x="108" y="224" text-anchor="end" class="wgt">[4, 5]</text>
+    <text x="372" y="156" class="wgt">[7, 10]</text>
+    <text x="372" y="226" class="wgt">[8, 9]</text>
+
+    <!-- 右侧图例框 -->
+    <rect x="442" y="24" width="126" height="122" rx="8" class="fnode"/>
+    <text x="505" y="44" text-anchor="middle" class="ftext-b">DFS 四类边图例</text>
+    <line x1="454" y1="64" x2="482" y2="64" class="ge-b" style="stroke-width:2.3"/>
+    <text x="490" y="68" class="fsmall">树边（发现新点）</text>
+    <line x1="454" y1="86" x2="482" y2="86" class="ge-r"/>
+    <text x="490" y="90" class="fsmall">返祖边（指向祖先）</text>
+    <line x1="454" y1="108" x2="482" y2="108" class="ge-g"/>
+    <text x="490" y="112" class="fsmall">前向边（指向后代）</text>
+    <line x1="454" y1="130" x2="482" y2="130" class="ge-p" style="stroke-dasharray:5 3"/>
+    <text x="490" y="134" class="fsmall">横叉边（跨已完成）</text>
+  </svg>
+  <figcaption id="b23">有向图 DFS 树与四类边分类：每个顶点旁标出 $[d,f]$ 区间；注意横叉边 $5\to 6$ 的目标 $6$ 早已退栈完成，这一现象正是下一节 Tarjan 算法必须检验“目标仍在栈中”的根本原因。</figcaption>
+</figure>
+
+<h2 id="s3"><span class="num">三</span>Tarjan 单栈理论：子树连续性与 `low` 值充要条件</h2>
+
+<p id="b24">Kosaraju 需要建反图并做两趟 DFS。Robert Tarjan（1972）提出了一个更加精妙的单趟构造：只需一遍 DFS，一边把访问过的点压入工作栈 $S$，一边维护回溯下界 $\mathrm{low}[u]$，就能在恰好退回每个强连通分量的“根”时，把该分量整块从栈顶切下。</p>
+
+<div class="def">
+  <span class="tag">定义（DFS 序 $\mathrm{dfn}$ 与回溯下界 $\mathrm{low}$）</span>
+  <p id="b25">在单趟 DFS 中，记 $\mathrm{dfn}[u]$ 为顶点 $u$ 被首次发现的序号（从 $1$ 起递增，每次进点时将 $u$ 压入工作栈 $S$）。定义<strong>回溯下界</strong> $\mathrm{low}[u]$ 为：从 $u$ 的 DFS 子树出发，经过至多一条<strong>指向当前栈 $S$ 内顶点的非树边</strong>所能触及的最小 $\mathrm{dfn}$ 值。递归递推式为：</p>
+  $$\mathrm{low}[u] = \min\!\Bigg(\mathrm{dfn}[u],\; \min_{(u,v)\in T}\mathrm{low}[v],\; \min_{\substack{(u,v)\notin T\\ v\in S}}\mathrm{dfn}[v]\Bigg).$$
+  <p id="b26">当 $u$ 扫描完全部出边后，若发现 $\mathrm{low}[u]=\mathrm{dfn}[u]$，则将栈 $S$ 中自 $u$ 至栈顶的全部顶点一次性弹出，归为一个强连通分量。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Tarjan `low` 值定理」之前</b><span class="dsub">SCC 根唯一性 → 非根必能回爬 → 屏蔽已弹出横叉边</span></div>
+  <div class="derive-q"><b>问题</b>　在单趟 DFS 里，当算法准备离开顶点 $u$ 时，凭什么仅靠比较 $\mathrm{low}[u]$ 与 $\mathrm{dfn}[u]$ 就能断定“$u$ 是其所在强连通分量的最浅顶点（根），且栈中 $u$ 上方的所有点恰好构成该分量”？如果对横叉边 $5\to 6$ 漏写了条件 $v\in S$，会发生什么灾难？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">强连通分量在 DFS 树中必有唯一的最先发现顶点（根）</div>
+    <p id="b27">对任意强连通分量 $C$，令 $r=\arg\min_{w\in C}\mathrm{dfn}[w]$ 为 $C$ 中最先被发现的顶点（称为 $C$ 的<strong>根</strong>）。在时刻 $\mathrm{dfn}[r]$，$C$ 的其余顶点全为白色且都能从 $r$ 沿 $C$ 内路径到达；由白色路径定理，$C$ 的<strong>全部顶点都落在以 $r$ 为根的 DFS 子树 $T_r$ 内</strong>！</p>
+    <div class="dcheck"><b>观察</b>　尽管 $T_r$ 内可能还挂着其他已经结束的下游分量（如 $T_1$ 里挂着 $C_2=\{4,5\}$ 和 $C_3=\{6\}$），但 $C$ 本身绝不会溢到 $T_r$ 外面。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">剖析非根点为何必有 $\mathrm{low}[u]\lt\mathrm{dfn}[u]$，而根点必有 $\mathrm{low}[r]=\mathrm{dfn}[r]$</div>
+    <p id="b28">若 $u\in C$ 不是根（$u\neq r$），则 $u$ 必有 $C$ 内路径走回 $r$。沿该路径走出 $u$ 的子树 $T_u$ 的<strong>第一条边</strong> $(x,y)$ 满足 $x\in T_u, y\in C\setminus T_u$。因为 $r$ 尚未完成，$C$ 尚未被弹出，故 $y$ 一定早已入栈且<strong>仍在栈 $S$ 中</strong>，且 $\mathrm{dfn}[y]\lt\mathrm{dfn}[u]$，从而拉低 $\mathrm{low}[u]\le\mathrm{low}[x]\le\mathrm{dfn}[y]\lt\mathrm{dfn}[u]$！反过来，从根 $r$ 的子树 $T_r$ 出发，绝不可能经任何栈内点 $y\in S$ 跳到 $\mathrm{dfn}[y]\lt\mathrm{dfn}[r]$ 的位置——因为凡仍在栈中且早于 $r$ 被发现的 $y$，其所在分量根尚未完成，必是 $r$ 的祖先，从而把 $y$ 与 $r$ 合并进同一分量，与 $r$ 是最先发现点矛盾！</p>
+    <div class="dcheck"><b>为什么</b>　$\mathrm{low}[u]=\mathrm{dfn}[u]$ 是“$u$ 为强连通分量根”的精确充要条件，毫无虚假警报。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检验边界：为什么要严格限制非树边必须满足 $v\in S$</div>
+    <p id="b29">回到上一节的 6 顶点图（见上方图 1）：当 DFS 走到 $5$（$\mathrm{dfn}[5]=6$）时，横叉边 $5\to 6$ 指向早已独立弹出的分量 $C_3=\{6\}$（$\mathrm{dfn}[6]=4$）。如果忘记检查 $6\in S$，就会误把 $\mathrm{low}[5]$ 更新成 $4$，进而把 $\mathrm{low}[4]$ 也拉成 $4\lt\mathrm{dfn}[4]=5$，导致 $\{4,5\}$ 错失在根 $4$ 处弹出的时机，被错误地吞并进 $\{1,2,3\}$！加上 $v\in S$ 后，凡已弹出的旧分量一概屏蔽，栈中残留在 $r$ 上方的顶点就精准无误地等于 $C$。</p>
+    <div class="dcheck"><b>验证</b>　下游分量 $C'$ 的根必落在 $T_r$ 内部，故 $C'$ 必定<strong>先于</strong> $C$ 弹出；这顺带说明 Tarjan 弹出 SCC 的顺序恰是凝聚图 $G^{\mathrm{SCC}}$ 的<strong>逆拓扑序</strong>！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>$\mathrm{low}[u]=\mathrm{dfn}[u]$ 充要刻画每个强连通分量的根，且在根处弹栈可单趟按逆拓扑序精确切出全部强连通分量。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（Tarjan `low` 值与栈弹出充要定理）</span>
+  <p id="b30">在有向图 $G=(V,E)$ 的 Tarjan DFS 过程中（进点入栈 $S$，按上述公式更新 $\mathrm{low}[u]$，退点时若 $\mathrm{low}[u]=\mathrm{dfn}[u]$ 则将栈中 $u$ 及上方顶点全部弹出）：</p>
+  <p id="b31">(1) 顶点 $u$ 是其所在强连通分量 $C$ 中 $\mathrm{dfn}$ 最小的顶点（根），当且仅当 $u$ 扫描完毕时满足 $\mathrm{low}[u]=\mathrm{dfn}[u]$；</p>
+  <p id="b32">(2) 每当 $\mathrm{low}[u]=\mathrm{dfn}[u]$ 触发弹栈时，弹出的顶点集合恰好等于 $u$ 所在的强连通分量 $C$；且各强连通分量被弹出的次序构成凝聚图 $G^{\mathrm{SCC}}$ 的一个<strong>逆拓扑序</strong>。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b33">对各个强连通分量的根按其完成 DFS 的先后顺序施归纳法。设所有在此之前已完成的 SCC 根均已准确触发弹栈、且将其完整分量从栈 $S$ 中移除。现考察任意即将完成 DFS 的顶点 $u$，记其所属 SCC 为 $C$，该分量的最先发现顶点（根）为 $r=\arg\min_{w\in C}\mathrm{dfn}[w]$。由白色路径定理，$C\subseteq T_r$（$r$ 的 DFS 子树）。</p>
+  <p id="b34">先证若 $u=r$，必有 $\mathrm{low}[r]=\mathrm{dfn}[r]$。显然 $\mathrm{low}[r]\le\mathrm{dfn}[r]$。反设 $\mathrm{low}[r]\lt\mathrm{dfn}[r]$，则由 $\mathrm{low}$ 的定义，存在 $x\in T_r$ 与边 $(x,y)\in E$，在扫描 $(x,y)$ 时 $y\in S$ 且 $\mathrm{dfn}[y]\lt\mathrm{dfn}[r]$。记 $y$ 所在分量 $C_y$ 的根为 $r_y$，则 $\mathrm{dfn}[r_y]\le\mathrm{dfn}[y]\lt\mathrm{dfn}[r]$。因为此刻 $y\in S$，由归纳假设知 $r_y$ 尚未完成 DFS；又此刻 $r$ 正在搜索中，故时间区间 $[d[r],f[r]]$ 与 $[d[r_y],f[r_y]]$ 相交且 $d[r_y]\lt d[r]$。由括号定理，$r_y$ 必是 $r$ 的真祖先！由此可得双向路径 $r_y\leadsto r\leadsto x\to y\leadsto r_y$，表明 $r_y\rightleftarrows r$ 即 $r_y\in C$，与 $r$ 是 $C$ 中 $\mathrm{dfn}$ 最小者矛盾。故 $\mathrm{low}[r]=\mathrm{dfn}[r]$。</p>
+  <p id="b35">再证若 $u\neq r$，必有 $\mathrm{low}[u]\lt\mathrm{dfn}[u]$。因 $u,r\in C$，存在完全位于 $C$ 内的路径 $P: u\leadsto r$。由于 $u\in T_u$ 而 $\mathrm{dfn}[r]\lt\mathrm{dfn}[u]$ 故 $r\notin T_u$，取 $P$ 上第一条离开 $T_u$ 的边 $(x,y)$（$x\in T_u, y\in C\setminus T_u$）。当 DFS 扫描边 $(x,y)$ 时，$y$ 不可能是白色（否则 $y$ 将成为 $x$ 的树孩子而落入 $T_u$）；又因 $y\in C$ 且根 $r$ 尚未完成，由归纳假设 $C$ 尚未被弹出，故 $y\in S$！此外 $y$ 已在 $x$ 扫描前被发现且 $y\notin T_u$，故必满足 $\mathrm{dfn}[y]\lt\mathrm{dfn}[u]$。因此 $\mathrm{low}[u]\le\mathrm{low}[x]\le\mathrm{dfn}[y]\lt\mathrm{dfn}[u]$。</p>
+  <p id="b36">最后证 (2)。由 (1) 知，在根 $r$ 完成之前，$C$ 中没有任何非根顶点会触发弹栈，故此时 $C$ 的全部顶点均留在栈 $S$ 中且位于 $r$ 及其上方（因 $C\subseteq T_r$，都在 $r$ 之后入栈）。另一方面，任取 $z\in T_r\setminus C$，记 $z$ 所在分量 $C_z$ 的根为 $r_z$；若 $r_z\notin T_r$，同上可知 $r_z$ 为 $r$ 的祖先，结合 $r\leadsto z\leadsto r_z$ 得 $z\in C$，矛盾！故 $r_z$ 必严格位于 $T_r\setminus\{r\}$ 内，从而 $r_z$ 严格早于 $r$ 完成，按归纳假设 $C_z$ 早已全部弹出栈外。因此当 $r$ 触发弹栈时，栈中 $r$ 及上方所剩顶点<strong>恰好等于 $C$</strong>。进而对凝聚图任意边 $C\to C'$，若 $C'$ 尚未弹出则在 $r$ 完成前必先落入 $T_r$ 并提前弹出，故 $C'$ 恒先于 $C$ 弹出，弹出次序必为 $G^{\mathrm{SCC}}$ 的逆拓扑序。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>单趟 Tarjan 追踪 6 顶点图的 `low` 值与弹栈时刻</b><span class="cover">覆盖：定理 2（Tarjan `low` 值充要定理）</span></div>
+  <div class="apply-q"><b>问题</b>　对上一节同一张 6 顶点有向图（$1\to 2, 1\to 3, 2\to 3, 2\to 4, 3\to 1, 3\to 6, 4\to 5, 5\to 4, 5\to 6$）从顶点 $1$ 出发执行 Tarjan 算法，记录每个顶点的 $(\mathrm{dfn},\mathrm{low})$ 及三次弹栈的具体过程。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>沿 $1\to 2\to 3\to 6$ 深入并弹出第一个分量</div>
+    <p id="b37">依次入栈 $S=[1,2,3]$，编号 $\mathrm{dfn}=1,2,3$。在 $3$ 处扫返祖边 $3\to 1$（$1\in S$），更新 $\mathrm{low}[3]=1$；再沿树边 $3\to 6$ 进 $6$（$\mathrm{dfn}[6]=\mathrm{low}[6]=4$，$S=[1,2,3,6]$）。$6$ 无出边，退栈时 $\mathrm{low}[6]=\mathrm{dfn}[6]=4$，立即<strong>弹出 SCC #1 $= \{6\}$</strong>，此时 $S=[1,2,3]$。回到 $3$，$\mathrm{low}[3]=1\neq 3$，暂不弹出；退回 $2$ 更新 $\mathrm{low}[2]=\min(2,1)=1$。</p>
+    <div class="as-why"><b>为什么</b>　$6$ 是叶子且无法回爬，满足根判据；而 $3$ 借返祖边 $3\to 1$ 看到更浅的栈内祖先 $1$，故留在栈中等待根 $1$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>进入右侧分支 $2\to 4\to 5$，屏蔽横叉边 $5\to 6$ 并弹出第二分量</div>
+    <p id="b38">沿 $2\to 4\to 5$ 入栈，得 $\mathrm{dfn}[4]=5,\mathrm{dfn}[5]=6$，$S=[1,2,3,4,5]$。在 $5$ 处扫返祖边 $5\to 4$（$4\in S$）更新 $\mathrm{low}[5]=5$；再扫横叉边 $5\to 6$，因 $6\notin S$（已弹出）直接<strong>忽略</strong>！退回 $4$ 更新 $\mathrm{low}[4]=\min(5,5)=5=\mathrm{dfn}[4]$，触发弹栈：将 $4$ 及上方的 $5$ 一并<strong>弹出 SCC #2 $= \{4,5\}$</strong>，此时 $S=[1,2,3]$。</p>
+    <div class="as-why"><b>为什么</b>　检验 $6\notin S$ 精确隔绝了已完成分量对当前分支的污染，使根 $4$ 准确守住 $\mathrm{low}[4]=\mathrm{dfn}[4]=5$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>退回 $1$ 弹出最终分量，并核验逆拓扑序</div>
+    <p id="b39">回到 $2$，虽有树边 $2\to 4$，但 $\mathrm{low}[2]=\min(1,5)=1\neq 2$，不弹出；退回 $1$，扫前向边 $1\to 3$（$3\in S$）得 $\mathrm{low}[1]=\min(1,3)=1=\mathrm{dfn}[1]$，触发弹栈：<strong>弹出 SCC #3 $= \{1,2,3\}$</strong>，栈空结束。三次弹出次序 $\{6\}\to\{4,5\}\to\{1,2,3\}$ 恰好是凝聚图 $C_1\to C_2\to C_3$ 的逆拓扑序。</p>
+    <div class="as-why"><b>为什么</b>　后续在凝聚 DAG 上做动态规划时，Tarjan 给出的逆拓扑序甚至省去了再跑一遍拓扑排序的步骤！</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　Tarjan 只需原图邻接表、一趟 $O(n+m)$ 遍历即同时输出全部 SCC 与凝聚图的逆拓扑序；务必牢记：非树边更新 $\mathrm{low}$ 时必须判定目标顶点<strong>当前仍在栈中</strong>。
+    <div class="tags"><span>Tarjan 根判据</span><span>栈内过滤横叉边</span><span>逆拓扑序</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 220" role="img" aria-label="强连通分量划分与凝聚图 DAG 缩点对照图">
+    <!-- 左半：原图 + 三个 SCC 包络 -->
+    <rect x="12" y="14" width="318" height="192" rx="10" class="fnode"/>
+    <text x="171" y="34" text-anchor="middle" class="ftext-b">原图中的 3 个强连通分量（标注 dfn/low）</text>
+
+    <!-- C1 包络 {1,2,3} -->
+    <rect x="26" y="48" width="144" height="106" rx="14" class="fill-b" style="stroke:var(--blue);stroke-width:1.2;stroke-dasharray:4 3"/>
+    <text x="36" y="64" class="ftext-b">C₁ (根=1)</text>
+    <!-- C2 包络 {4,5} -->
+    <rect x="192" y="48" width="124" height="72" rx="14" class="fill-a" style="stroke:var(--amber);stroke-width:1.2;stroke-dasharray:4 3"/>
+    <text x="254" y="64" text-anchor="middle" class="flab">C₂ (根=4)</text>
+    <!-- C3 包络 {6} -->
+    <rect x="192" y="138" width="124" height="54" rx="14" class="fill-p" style="stroke:var(--purple);stroke-width:1.2;stroke-dasharray:4 3"/>
+    <text x="298" y="154" text-anchor="end" class="fsmall" style="fill:var(--purple);font-weight:600">C₃ (根=6)</text>
+
+    <!-- 节点：1(58,92), 2(138,84), 3(98,132), 4(222,94), 5(288,94), 6(232,166) -->
+    <!-- C1 内部边 -->
+    <line x1="72" y1="90" x2="116" y2="86" class="ge-b"/>
+    <polygon points="124,85 116,82 117,90" class="arr-b"/>
+    <line x1="129" y1="96" x2="111" y2="117" class="ge-b"/>
+    <polygon points="107,122 115,119 109,114" class="arr-b"/>
+    <line x1="88" y1="121" x2="71" y2="105" class="ge-b"/>
+    <polygon points="66,100 69,108 75,103" class="arr-b"/>
+    <!-- C2 内部边 4<->5 -->
+    <path d="M 235,88 Q 255,76 272,86" class="ge-a"/>
+    <polygon points="277,89 273,82 269,89" class="arr-a"/>
+    <path d="M 275,100 Q 255,112 238,102" class="ge-a"/>
+    <polygon points="233,99 237,106 241,99" class="arr-a"/>
+    <!-- 跨分量边：2->4, 3->6, 5->6 -->
+    <line x1="152" y1="86" x2="200" y2="91" class="ge-r" style="stroke-width:2"/>
+    <polygon points="208,92 200,87 199,95" class="arr-r"/>
+    <line x1="112" y1="136" x2="210" y2="161" class="ge-r" style="stroke-width:2"/>
+    <polygon points="218,163 211,157 209,165" class="arr-r"/>
+    <line x1="278" y1="106" x2="245" y2="148" class="ge-r" style="stroke-width:2"/>
+    <polygon points="240,154 248,150 242,145" class="arr-r"/>
+
+    <circle cx="58" cy="92" r="13" class="gv-b"/>
+    <circle cx="138" cy="84" r="13" class="gv-b"/>
+    <circle cx="98" cy="132" r="13" class="gv-b"/>
+    <circle cx="222" cy="94" r="13" class="gv-a"/>
+    <circle cx="288" cy="94" r="13" class="gv-a"/>
+    <circle cx="232" cy="166" r="13" class="gv-p"/>
+    <text x="58" y="92" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="138" y="84" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="98" y="132" text-anchor="middle" dominant-baseline="central" class="vl-b">3</text>
+    <text x="222" y="94" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="288" y="94" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+    <text x="232" y="166" text-anchor="middle" dominant-baseline="central" class="vl-p">6</text>
+
+    <text x="58" y="114" text-anchor="middle" class="gdim">1/1</text>
+    <text x="148" y="106" text-anchor="middle" class="gdim">2/1</text>
+    <text x="98" y="152" text-anchor="middle" class="gdim">3/1</text>
+    <text x="218" y="114" text-anchor="middle" class="gdim">5/5</text>
+    <text x="292" y="114" text-anchor="middle" class="gdim">6/5</text>
+    <text x="232" y="186" text-anchor="middle" class="gdim">4/4</text>
+
+    <!-- 缩点箭头 -->
+    <line x1="336" y1="110" x2="366" y2="110" class="ge-r"/>
+    <polygon points="373,110 365,106 365,114" class="arr-r"/>
+    <text x="354" y="97" text-anchor="middle" class="fsmall">缩点</text>
+
+    <!-- 右半：凝聚图 DAG -->
+    <rect x="378" y="14" width="210" height="192" rx="10" class="fnode-g"/>
+    <text x="483" y="34" text-anchor="middle" class="ftext-b" style="fill:var(--green)">凝聚图 Gˢᶜᶜ（必为 DAG）</text>
+
+    <!-- 超点 C1(420,96), C2(540,74), C3(540,152) -->
+    <line x1="438" y1="92" x2="514" y2="78" class="ge-r" style="stroke-width:2.2"/>
+    <polygon points="522,77 513,74 515,82" class="arr-r"/>
+
+    <line x1="540" y1="92" x2="540" y2="126" class="ge-r" style="stroke-width:2.2"/>
+    <polygon points="540,134 536,126 544,126" class="arr-r"/>
+
+    <line x1="436" y1="104" x2="516" y2="141" class="ge-r" style="stroke-width:2.2"/>
+    <polygon points="523,144 517,137 514,145" class="arr-r"/>
+
+    <circle cx="420" cy="96" r="18" class="gv-b"/>
+    <circle cx="540" cy="74" r="18" class="gv-a"/>
+    <circle cx="540" cy="152" r="18" class="gv-p"/>
+    <text x="420" y="96" text-anchor="middle" dominant-baseline="central" class="vl-b">C₁</text>
+    <text x="540" y="74" text-anchor="middle" dominant-baseline="central" class="vl">C₂</text>
+    <text x="540" y="152" text-anchor="middle" dominant-baseline="central" class="vl-p">C₃</text>
+
+    <text x="483" y="182" text-anchor="middle" class="fsmall">Kosaraju 序：C₁ → C₂ → C₃</text>
+    <text x="483" y="197" text-anchor="middle" class="fsmall">Tarjan 弹栈序：C₃ → C₂ → C₁</text>
+  </svg>
+  <figcaption id="b40">强连通分量缩点示意：左图把互相可达的三个团块圈出并标注 $\mathrm{dfn}/\mathrm{low}$（根顶点恰满足两数相等）；右图将各团块捏成超点后得到纯粹的 DAG。</figcaption>
+</figure>
+
+<h2 id="s4"><span class="num">四</span>缩点极值定理与典型例题</h2>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>最小加边使有向图强连通（Eswaran–Tarjan 定理）</span></div>
+  <p id="b41">设有限有向图 $G$ 尚未强连通（即凝聚图 $G^{\mathrm{SCC}}$ 至少有 $2$ 个顶点）。记 $G^{\mathrm{SCC}}$ 中入度为 $0$ 的源分量有 $p$ 个，出度为 $0$ 的汇分量有 $q$ 个。证明：最少需要向 $G$ 添加 $\max(p,q)$ 条有向边，才能使所得新图变为强连通图。</p>
+  <p class="sol" id="b42"><b>解</b>　先证下界。加边后整张图强连通，则每个原来的源分量至少要接收一条新入边，每个原来的汇分量至少要发出一条新出边。每条新加的有向边至多提供一个出端点和一个入端点，因此新边数至少为 $\max(p,q)$。</p>
+  <p class="sol" id="b43">再构造恰好 $\max(p,q)$ 条边的加边方案（在 $G^{\mathrm{SCC}}$ 上连边，落地到原图时任取各分量内一个代表点即可）。在凝聚 DAG 中，贪心选取数量最多的两两不同的<strong>可达源汇对</strong> $(s_1,t_1),\dots,(s_k,t_k)$（$s_i$ 为源分量、$t_i$ 为汇分量且 $s_i\leadsto t_i$）。因 DAG 有限且非空，每个源必可达某个汇，故 $k\ge 1$。由 $k$ 的极大性可知：任何未配对的源 $s'$ 所能到达的汇必落在 $\{t_1,\dots,t_k\}$ 中，任何未配对的汇 $t'$ 必可由 $\{s_1,\dots,s_k\}$ 中某个源到达。</p>
+  <p class="sol" id="b44">现分三步加边：① 添加 $k$ 条循环边 $t_1\to s_2,\; t_2\to s_3,\; \dots,\; t_k\to s_1$，将所有已配对源汇串成一个巨大的强连通圈 $Z$；② 将剩余 $p-k$ 个未配源与 $q-k$ 个未配汇两两配对，添加 $\min(p-k,q-k)$ 条边 $t'_j\to s'_j$（从而 $Z\leadsto t'_j\to s'_j\leadsto Z$ 全部并入 $Z$）；③ 若 $p\gt q$，对余下 $p-q$ 个未配源连 $t_1\to s'_j$；若 $q\gt p$，对余下 $q-p$ 个未配汇连 $t'_j\to s_1$。总加边数为</p>
+  $$k + \min(p-k,q-k) + |p-q| = k + \max(p-k,q-k) = \max(p,q).$$
+  <p class="sol" id="b45">因 DAG 中任一顶点既可由某源到达，又可到达某汇，而全部源与汇均已和 $Z$ 互相可达，故全图强连通。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>缩点化归：有向图上的最大点权途径</span></div>
+  <p id="b46">5 顶点带点权有向图点权为 $a=(3,2,4,5,1)$，有向边为 $1\to 2, 2\to 1, 2\to 3, 3\to 4, 4\to 3, 1\to 5, 5\to 4$。允许重复经过顶点和边，但每个顶点的点权最多计入一次，求一条有向途径能收集到的最大点权总和。</p>
+  <p class="sol" id="b47"><b>解</b>　一旦进入某个强连通分量，就可以把该分量内所有顶点的点权全部收入囊中而不影响后续离开，因此先做 SCC 缩点：分量 $C_1=\{1,2\}$（合权 $3+2=5$）、$C_2=\{5\}$（合权 $1$）、$C_3=\{3,4\}$（合权 $4+5=9$）。凝聚 DAG 有三条边 $C_1\to C_3$、$C_1\to C_2$、$C_2\to C_3$。</p>
+  <p class="sol" id="b48">原问题等价于在凝聚 DAG 上求最大点权路径：沿拓扑序 $C_1,C_2,C_3$ 递推得 $dp(C_1)=5$、$dp(C_2)=5+1=6$、$dp(C_3)=\max(5,6)+9=15$。最大总权为 $15$，例如取途径 $2\to 1\to 5\to 4\to 3$ 收集全图所有顶点。</p>
+</div>
+
+<div class="think">
+  <div class="tq">为什么在<strong>无向图</strong>的 DFS 树中绝对不会出现横叉边（也无前向边与返祖边的实质区别），而在<strong>有向图</strong>中横叉边却司空见惯？</div>
+  <div class="ta"><b>引导</b>　假设无向图有一条边 $\{u,v\}$ 连接两棵互不为祖先后代的分支，且 $v$ 先于 $u$ 被发现（$d[v]\lt d[u]$）。既然是无向边，在搜索 $v$ 的过程中就必然能沿着 $\{v,u\}$ 直接发现 $u$，使 $u$ 成为 $v$ 的后代——与二者无祖先后代关系矛盾！有向边则因单向性，先搜完 $v$ 时根本看不到 $u\to v$，等回头搜到 $u$ 时便形成了横叉边。</div>
+</div>
+
+<div class="think">
+  <div class="tq">在 Tarjan 算法遇到栈内非树边 $(u,v)$ 时，标准递推写为 $\mathrm{low}[u]\leftarrow\min(\mathrm{low}[u],\mathrm{dfn}[v])$。在求<strong>强连通分量</strong>时，若把它改写成 $\min(\mathrm{low}[u],\mathrm{low}[v])$ 会出错吗？为什么教材依然坚持写 $\mathrm{dfn}[v]$？</div>
+  <div class="ta"><b>引导</b>　仅求有向图 SCC 时，改写为 $\mathrm{low}[v]$ 仍不会改变“$\mathrm{low}[u]=\mathrm{dfn}[u]\iff u$ 是根”的真假（因为只要 $v\in S$，无论是 $\mathrm{dfn}[v]$ 还是 $\mathrm{low}[v]$ 都保证不小于同分量根的 $\mathrm{dfn}[r]$，且当 $u\neq r$ 时仍能严格小于 $\mathrm{dfn}[u]$）。但下一节求<strong>无向图割点</strong>时，$\mathrm{low}[u]$ 必须严格表示“<strong>只经一条返祖边</strong>能回到的最浅祖先”，写成 $\mathrm{low}[v]$ 会允许借道已割离的子树连续跨多条返祖边而漏判割点！坚持写 $\mathrm{dfn}[v]$ 让两节理论高度统一。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · Tarjan 单趟求强连通分量，辅助理解）</summary>
+  <p id="b49">二十余行核心代码精确实现定理 2：进点入栈并标记 <code>in_stk</code>，仅用栈内非树边更新 <code>low</code>，在根处弹栈得逆拓扑序分量。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Tarjan 单趟强连通分量分解 · 对应定理 2</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="ty">int</span> timer = <span class="nu">0</span>, scc_cnt = <span class="nu">0</span>;
+<span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; dfn, low, comp, stk;
+<span class="ty">vector</span>&lt;<span class="ty">bool</span>&gt; in_stk;
+
+<span class="kw">void</span> <span class="fn">tarjan_scc</span>(<span class="ty">int</span> u, <span class="kw">const</span> <span class="ty">vector</span>&lt;<span class="ty">vector</span>&lt;<span class="ty">int</span>&gt;&gt;&amp; g) {
+    dfn[u] = low[u] = ++timer;
+    stk.<span class="fn">push_back</span>(u); in_stk[u] = <span class="kw">true</span>;
+    <span class="kw">for</span> (<span class="ty">int</span> v : g[u]) {
+        <span class="kw">if</span> (!dfn[v]) {                       <span class="cm">// 树边</span>
+            <span class="fn">tarjan_scc</span>(v, g);
+            low[u] = <span class="fn">min</span>(low[u], low[v]);
+        } <span class="kw">else if</span> (in_stk[v]) {              <span class="cm">// 仅接受指向栈内点的返祖/横叉边</span>
+            low[u] = <span class="fn">min</span>(low[u], dfn[v]);
+        }
+    }
+    <span class="kw">if</span> (low[u] == dfn[u]) {                  <span class="cm">// 定理 2：u 为 SCC 根，弹栈切出完整分量</span>
+        ++scc_cnt;
+        <span class="kw">while</span> (<span class="kw">true</span>) {
+            <span class="ty">int</span> w = stk.<span class="fn">back</span>(); stk.<span class="fn">pop_back</span>();
+            in_stk[w] = <span class="kw">false</span>;
+            comp[w] = scc_cnt;               <span class="cm">// scc_cnt 递增顺序恰为凝聚图逆拓扑序</span>
+            <span class="kw">if</span> (w == u) <span class="kw">break</span>;
+        }
+    }
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 从 SCC 走向无向双连通与 2-SAT</summary>
+  <p id="b50">强连通分量不仅把任意有向图的可达性与动态规划归约到 DAG，它更是第 5 章后两节的直接基石：在 §5.3 中，我们把同样的 $\mathrm{dfn}/\mathrm{low}$ 机制搬到无向图，利用“无向 DFS 树没有横叉边”这一特性，就能在单趟遍历内同时解剖出割点、桥、边双/点双连通分量以及圆方树；而在 §5.4 中，2-SAT 布尔可满足性问题的判定与构造赋值，将直接落脚在蕴含图的强连通分量与 Tarjan 给出的逆拓扑序上。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b51">
+  <div class="q">给定 6 顶点有向图 $G$，边集为 $1\to 2, 2\to 3, 3\to 4, 4\to 2, 1\to 5, 5\to 6, 6\to 5, 5\to 3$。从顶点 $1$ 出发按邻点编号升序执行 DFS：(a) 列出各顶点的时间戳 $[d,f]$ 并分类全部 8 条边；(b) 写出 Tarjan 算法计算出的 $(\mathrm{dfn},\mathrm{low})$ 值、全部强连通分量及凝聚图 $G^{\mathrm{SCC}}$。</div>
+  <div class="idea"><b>思路</b>　先顺着 $1\to 2\to 3\to 4$ 走完左侧分支，再走 $1\to 5\to 6$；特别留意边 $5\to 3$ 是指向已完成分支的横叉边。</div>
+  <div class="ans"><b>答案</b>　(a) DFS 区间：$1:[1,12], 2:[2,7], 3:[3,6], 4:[4,5], 5:[8,11], 6:[9,10]$。树边：$1\to 2, 2\to 3, 3\to 4, 1\to 5, 5\to 6$；返祖边：$4\to 2, 6\to 5$；横叉边：$5\to 3$；无前向边。(b) $(\mathrm{dfn},\mathrm{low})$ 依次为 $1:(1,1), 2:(2,2), 3:(3,2), 4:(4,2), 5:(5,5), 6:(6,5)$（因 $3$ 早已出栈，横叉边 $5\to 3$ 被忽略）。三个 SCC 依弹出序为 $C_1=\{2,3,4\}$、$C_2=\{5,6\}$、$C_3=\{1\}$；凝聚图边为 $C_3\to C_1$、$C_3\to C_2$、$C_2\to C_1$。</div>
+</li>
+<li id="b52">
+  <div class="q">证明：任意有限有向图 $G$ 与其反图 $G^{\mathrm{rev}}$ 拥有完全相同的强连通分量划分，并且反图的凝聚图恰是原凝聚图的反图，即 $(G^{\mathrm{rev}})^{\mathrm{SCC}}=(G^{\mathrm{SCC}})^{\mathrm{rev}}$。</div>
+  <div class="idea"><b>思路</b>　将 $G$ 中的有向路径逐边倒序，即得 $G^{\mathrm{rev}}$ 中的反向路径，从而验证双向可达关系与跨分量边的对应性。</div>
+  <div class="ans"><b>答案</b>　顶点序列 $v_0\to v_1\to\dots\to v_k$ 是 $G$ 中从 $u$ 到 $v$ 的有向路，当且仅当逆序 $v_k\to\dots\to v_1\to v_0$ 是 $G^{\mathrm{rev}}$ 中从 $v$ 到 $u$ 的有向路。因此 $G$ 中“$u\leadsto v$ 且 $v\leadsto u$”与 $G^{\mathrm{rev}}$ 中“$v\leadsto u$ 且 $u\leadsto v$”完全等价，两图的等价类划分（SCC 集合）完全相同。进而在不同分量 $C_i,C_j$ 间，$(C_i,C_j)$ 是 $(G^{\mathrm{rev}})^{\mathrm{SCC}}$ 的边 $\iff$ 存在 $x\in C_i, y\in C_j$ 使 $(x,y)\in E(G^{\mathrm{rev}}) \iff (y,x)\in E(G) \iff (C_j,C_i)$ 是 $G^{\mathrm{SCC}}$ 的边，故 $(G^{\mathrm{rev}})^{\mathrm{SCC}}=(G^{\mathrm{SCC}})^{\mathrm{rev}}$。</div>
+</li>
+<li id="b53">
+  <div class="q">称有向图 $G$ 是<strong>单向连通</strong>（半连通）的，如果对任意两顶点 $u,v\in V$，至少存在 $u\leadsto v$ 与 $v\leadsto u$ 之一。证明：$G$ 是单向连通图，当且仅当其凝聚图 $G^{\mathrm{SCC}}$ 存在唯一的拓扑序（等价地，$G^{\mathrm{SCC}}$ 包含一条哈密顿有向路）。</div>
+  <div class="idea"><b>思路</b>　先把“原图单向连通”等价转化为“凝聚图单向连通”，再对凝聚 DAG 套用 §5.1 定理 2(2) 的唯一拓扑序刻画。</div>
+  <div class="ans"><b>答案</b>　容易验证 $G$ 单向连通 $\iff G^{\mathrm{SCC}}$ 单向连通（同一分量内任意两点互相可达，不同分量间可达性直接投影到凝聚图）。对凝聚 DAG $H=G^{\mathrm{SCC}}$：若 $H$ 有哈密顿有向路 $C_1\to C_2\to\dots\to C_k$，则对任意 $i\lt j$ 有 $C_i\leadsto C_j$，故 $H$ 单向连通。反之若 $H$ 单向连通，取 $H$ 的任一拓扑序 $C_1,\dots,C_k$。对任意相邻分量 $C_i,C_{i+1}$，由拓扑序知不存在 $C_{i+1}\leadsto C_i$ 的路径，故由单向连通性必存在路径 $C_i\leadsto C_{i+1}$；又因拓扑序中 $C_i$ 与 $C_{i+1}$ 之间没有任何中间顶点，该路径只能是单条直接边 $(C_i,C_{i+1})$！于是 $C_1\to C_2\to\dots\to C_k$ 为哈密顿有向路，由 §5.1 定理 2(2) 即等价于拓扑序唯一。</div>
+</li>
+<li id="b54">
+  <div class="q">在例 1（最小加边使有向图强连通）中，(a) 说明为何前提必须要求“$G$ 尚未强连通”（原图已强连通时公式 $\max(p,q)$ 会给出什么错误值？）；(b) 若某有向图的凝聚图恰由 $3$ 条互不相交的孤立边 $a_1\to b_1, a_2\to b_2, a_3\to b_3$ 组成，按例 1 的构造方法显式给出添加 $3$ 条边使之强连通的方案并验证。</div>
+  <div class="idea"><b>思路</b>　(a) 当只有 $1$ 个 SCC 时，那唯一顶点既是源又是汇，于是 $p=q=1$，而实际需要加 $0$ 条边；(b) 三条孤立边正好构成 $k=3$ 对可达源汇对，直接首尾连成大环即可。</div>
+  <div class="ans"><b>答案</b>　(a) 若 $G$ 本身已强连通，凝聚图仅有 $1$ 个孤立顶点，其入度与出度均为 $0$，导致 $p=1, q=1$，$\max(p,q)=1$，但实际需要添加 $0$ 条边，因此必须特判分量数为 $1$ 的情形。(b) 此时 $p=q=3$，极大可达源汇对为 $(a_1,b_1),(a_2,b_2),(a_3,b_3)$（$k=3$）。按构造第一步添加 $3$ 条循环边 $b_1\to a_2$、$b_2\to a_3$、$b_3\to a_1$，即形成涵盖全部 $6$ 个分量的单一有向环 $a_1\to b_1\to a_2\to b_2\to a_3\to b_3\to a_1$，全图强连通。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b55"><b>缩点与四类边</b>：双向可达划分出强连通分量，其凝聚图 $G^{\mathrm{SCC}}$ 必为 DAG；有向图 DFS 产生树边、返祖边、前向边与横叉边，无环 $\iff$ 无返祖边。</li>
+    <li id="b56"><b>两套线性理论</b>：Kosaraju 凭借跨分量完成时间单调性 $f(C_1)\gt f(C_2)$ 在反图按 $f$ 降序剥出拓扑序 SCC；Tarjan 凭借 $\mathrm{low}[u]=\mathrm{dfn}[u]$ 与栈内过滤横叉边单趟按逆拓扑序弹栈切出全部 SCC。</li>
+    <li id="b57"><b>核心易错与衔接</b>：Tarjan 更新非树边必须检查目标在栈内，最小加边强连通必须特判已强连通情形（$0$ 条）；下一节把 $\mathrm{dfn}/\mathrm{low}$ 搬入无向图，解剖割点、桥与圆方树。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

@@ -1,10 +1,10 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>4.1 割点、桥与双连通分量 · 图论入门</title>
-<meta name="description" content="图论入门第 4 章：割点、桥、dfn 与 low 值、Tarjan 求割点与桥。">
+<title>4.1 最短路理论：松弛、Dijkstra 与 Bellman–Ford · 图论</title>
+<meta name="description" content="从最短路权定义、最优子结构与三角不等式出发，证明松弛上界不变式与路径收敛性、Dijkstra 非负权贪心不变式以及 Bellman–Ford 负环充要判定定理。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,210 +13,453 @@
 </head>
 <body data-sec="4.1">
 <main class="content">
+
 <header class="sec-head">
-  <h1>割点、桥与双连通分量</h1>
-  <p class="lede" id="b0">一次 DFS 记下每个点的进入时刻与“能回到多早”，就能同时找出所有割点与桥。学完能解释 low 值的含义、默写 Tarjan 模板，并判断一个网络的关键节点在哪里。</p>
+  <h1>最短路理论：松弛、Dijkstra 与 Bellman–Ford</h1>
+  <p class="lede" id="b0">所有最短路理论都长在同一条不等式上：用松弛不断收紧距离上界，在非负权下借贪心一次锁定，在一般权下借 $n-1$ 轮遍历同时完成求值与负环判定。</p>
   <div class="meta">
-    <span>第 4 章 · 深度优先的艺术</span>
-    <span>难度 <b>●●●</b></span>
-    <span>前置：<a href="1-2.html">§1.2 路、圈与连通</a></span>
-    <span>关键词：<b>割点</b> · <b>桥</b> · <b>low 值</b></span>
+    <span>第 4 章 · 最短路、势函数与差分约束</span>
+    <span>难度 <b>●●○</b></span>
+    <span>前置：§1.2 路、圈、连通性与二分图</span>
+    <span>关键词：<b>三角不等式</b> · <b>松弛不变式</b> · <b>Dijkstra 贪心</b> · <b>Bellman–Ford 负环</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>网络哪里最脆弱</h2>
+<h2 id="s1"><span class="num">一</span>带权图中的距离：松弛为何是最短路理论的统一语言</h2>
 
-<p id="b1">一张通信网里，大多数节点坏掉不影响整体连通，但总有那么几个节点，一旦停机，网络就裂成好几块；也总有那么几条线路，一旦被挖断，两地就再也联系不上。前者叫<b>割点</b>，后者叫<b>桥</b>。</p>
+<p id="b1">在无权图中（§1.2），广度优先搜索（BFS）按边数一层层推进，首次抵达顶点 $v$ 的层数就是最短距离。一旦给有向边 $(u, v)$ 赋予任意实数边权 $w(u, v) \in \mathbb{R}$，整个几何画面就会骤然复杂起来：</p>
 
-<p id="b2">找它们最笨的办法是：逐点删掉、重新数连通块。$n$ 个点就要跑 $n$ 次 DFS，$O(n(n+m))$。这一节要做的，是<b>一次 DFS</b> 全部找出来。诀窍是给每个点记两个时间戳：什么时候被访问（dfn），以及从它出发最多能“回到多早”（low）。</p>
+<p id="b2">首先，边数少的路未必总权更小——绕道多走三条边，可能比直走一条重边更便宜；其次，如果图中存在边权之和严格为负的<strong>负权圈</strong>且从源点 $s$ 可达，那么沿着这个圈反复绕行，途径的总权可以降到任意低的负数，此时“最短路”根本不存在（距离下确界为 $-\infty$）；更有甚者，即便图中<strong>完全没有负权圈</strong>，只要出现一条单独的负权边，按当前距离最小者永久锁定的直观贪心策略就会立刻出错。</p>
 
-<h2 id="s2"><span class="num">二</span>割点、桥与双连通</h2>
+<p id="b3">面对这些微妙陷阱，图论建立了一套极其简洁而统一的代数框架：为每个顶点 $v$ 维护一个距离上界估计 $d[v]$，并反复执行<strong>松弛（Relaxation）</strong>操作来逼近真实最短路权 $\delta(s, v)$。Dijkstra 与 Bellman–Ford 并非两套彼此割裂的技巧，而是同一套松弛体系在“边权非负”与“允许负权”两种公理假设下的必然推论。</p>
+
+<h2 id="s2"><span class="num">二</span>最优子结构、三角不等式与松弛不变式</h2>
 
 <div class="def">
-  <span class="tag">定义（割点与桥）</span>
-  <p id="b3">若删去顶点 $v$ 后图的连通分量数增加，称 $v$ 为<b>割点</b>（割顶）。若删去边 $e$ 后连通分量数增加，称 $e$ 为<b>桥</b>。没有割点的连通图称为<b>点双连通</b>的，没有桥的连通图称为<b>边双连通</b>的。</p>
+  <span class="tag">定义（最短路权与松弛操作）</span>
+  <p id="b4">设 $G = (V, E, w)$ 为带权有向图（边权函数 $w: E \to \mathbb{R}$），固定源点 $s \in V$。对任意途径 $p = (v_0, v_1, \dots, v_k)$，定义其权为 $w(p) = \sum_{i=1}^k w(v_{i-1}, v_i)$。定义从 $s$ 到 $v$ 的<strong>最短路权</strong>为</p>
+  $$\delta(s, v) = \begin{cases} \inf\bigl\{w(p) : p \text{ 是 } s \leadsto v \text{ 的途径}\bigr\}, &amp; \text{若 } s \text{ 可达 } v, \\ +\infty, &amp; \text{若 } s \text{ 不可达 } v. \end{cases}$$
+  <p id="b5">当存在从 $s$ 到 $v$ 的途径达到 $\delta(s, v)$（特别地 $\delta(s, v)$ 有限）时，称该途径为 $s \leadsto v$ 的一条<strong>最短路</strong>。初始化估计数组 $d[s] = 0$，对所有 $v \neq s$ 置 $d[v] = +\infty$。对边 $(u, v) \in E$ 执行一次<strong>松弛（Relaxation）</strong>是指：若 $d[u] \lt +\infty$ 且 $d[u] + w(u, v) \lt d[v]$，则更新 $d[v] \leftarrow d[u] + w(u, v)$。</p>
 </div>
 
-<p id="b4">桥有一个更结构化的刻画：<b>一条边是桥，当且仅当它不属于任何一个圈</b>。因为若 $e=uv$ 在某个圈上，删掉它以后 $u$ 还能沿圈的另一半走到 $v$，连通性不变；反之若删掉 $e$ 后仍连通，那条替代路径加上 $e$ 就构成一个圈。</p>
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「松弛上界不变式与路径收敛定理」之前</b><span class="dsub">性质 → 不变式 → 收敛条件 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　如果按任意杂乱无章的顺序不断对图中的边执行松弛操作：① $d[v]$ 会不会因为某次松弛而“跌破”真实最短距离 $\delta(s, v)$？② 满足什么条件时，可以保证 $d[v]$ 已经精确等于 $\delta(s, v)$？</div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="割点与桥的示意图">
-    <path d="M90,70 L90,200" class="ge"/>
-    <path d="M90,70 L240,135" class="ge"/>
-    <path d="M90,200 L240,135" class="ge"/>
-    <path d="M255,135 L385,135" class="ge-r"/>
-    <path d="M400,135 L470,240" class="ge"/>
-    <path d="M470,240 L330,240" class="ge"/>
-    <path d="M330,240 L400,135" class="ge"/>
-    <circle cx="90" cy="70" r="16" class="gv"/>
-    <circle cx="90" cy="200" r="16" class="gv"/>
-    <circle cx="240" cy="135" r="16" class="gv-r"/>
-    <circle cx="400" cy="135" r="16" class="gv-r"/>
-    <circle cx="470" cy="240" r="16" class="gv"/>
-    <circle cx="330" cy="240" r="16" class="gv"/>
-    <text x="90" y="70" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="90" y="200" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="240" y="135" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="400" y="135" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
-    <text x="470" y="240" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
-    <text x="330" y="240" text-anchor="middle" dominant-baseline="central" class="vl">6</text>
-    <text x="90" y="92" class="gdim" text-anchor="middle">1/1</text>
-    <text x="90" y="222" class="gdim" text-anchor="middle">2/1</text>
-    <text x="240" y="112" class="gdim" text-anchor="middle">3/1</text>
-    <text x="400" y="112" class="gdim" text-anchor="middle">4/4</text>
-    <text x="470" y="262" class="gdim" text-anchor="middle">5/4</text>
-    <text x="330" y="262" class="gdim" text-anchor="middle">6/4</text>
-    <text x="24" y="286" class="gdim">标注：dfn / low</text>
-  </svg>
-  <figcaption id="b5">从 1 出发做 DFS：红色点 3、4 是割点，红色边 3—4 是桥。点下的“dfn / low”说明 low 的含义：$6$ 的 dfn 是 6，但它能沿返祖边 6—4 回到 dfn 为 4 的点，所以 low 是 4；$3$ 能沿 3—1 回到 dfn 为 1 的点，所以 low 是 1。</figcaption>
-</figure>
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：先看真实距离 $\delta$ 的两条先天定律</div>
+    <p id="b6">第一是<strong>最优子结构</strong>：若 $p = (v_0, \dots, v_k)$ 是 $v_0 \leadsto v_k$ 的最短路，则其任意子段 $p_{ij} = (v_i, \dots, v_j)$ 必是 $v_i \leadsto v_j$ 的最短路——否则把 $p_{ij}$ 换成更短的 $v_i \leadsto v_j$ 途径，就会拼出比 $p$ 更短的 $v_0 \leadsto v_k$ 途径，矛盾！</p>
+    <p id="b7">第二是<strong>三角不等式</strong>：对任意边 $(u, v) \in E$，任何 $s \leadsto u$ 的途径后面接上 $(u, v)$ 都构成一条 $s \leadsto v$ 的途径，故恒有 $\delta(s, v) \le \delta(s, u) + w(u, v)$。</p>
+    <div class="dcheck"><b>观察</b>　松弛操作 $d[v] \leftarrow \min(d[v], d[u] + w(u, v))$ 正是在强行逼迫估计值 $d$ 满足三角不等式。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：归纳验证上界不变式 $d[v] \ge \delta(s, v)$</div>
+    <p id="b8">初始时 $d[s] = 0 \ge \delta(s, s)$（若 $s$ 在负圈上则 $\delta(s, s) = -\infty$，依然成立），其余 $d[v] = +\infty \ge \delta(s, v)$。假设某次松弛边 $(u, v)$ 前恒有 $d[x] \ge \delta(s, x)$，则松弛后的新值满足</p>
+    $$d[u] + w(u, v) \ge \delta(s, u) + w(u, v) \ge \delta(s, v).$$
+    <div class="dcheck"><b>为什么</b>　上界不变式与松弛顺序完全无关！而且一旦某个顶点达到了 $d[v] = \delta(s, v)$，因为松弛只减不增且永不跌破 $\delta(s, v)$，它的值此后便永远锁定在 $\delta(s, v)$ 上。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：追踪一条最短路上的“多米诺收敛”</div>
+    <p id="b9">设 $p = (v_0, v_1, \dots, v_k)$ 是 $s = v_0$ 到 $v_k$ 的一条最短路（故每段前缀都是最短路）。只要我们执行的全部松弛操作中，按先后次序包含了 $(v_0, v_1), (v_1, v_2), \dots, (v_{k-1}, v_k)$ 作为一个<strong>子序列</strong>（中间无论夹杂多少其他边的松弛），那么松弛 $(v_{i-1}, v_i)$ 时已有 $d[v_{i-1}] = \delta(s, v_{i-1})$，于是立刻把 $d[v_i]$ 压至不超过 $\delta(s, v_{i-1}) + w(v_{i-1}, v_i) = \delta(s, v_i)$，结合上界不变式迫使 $d[v_i] = \delta(s, v_i)$！</p>
+    <div class="dcheck"><b>验证</b>　边界检查：若 $s$ 不可达 $v$，由上界不变式 $d[v] \ge \delta(s, v) = +\infty$，故 $d[v]$ 永为 $+\infty$；若存在最短路，收敛只需该路径的边按序作为子序列被松弛，中间插入的任意额外松弛都无害。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>松弛操作自带永不越界的安全护栏，并遵循“路径按序子序列松弛即精确收敛”的规律——这正是后面一切最短路证明的通用引擎。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（Tarjan 判据）</span>
-  <p id="b6">设 $T$ 是 DFS 树。对非根顶点 $u$ 及其孩子 $v$：$u$ 是割点当且仅当存在孩子 $v$ 使 $\mathrm{low}(v)\ge\mathrm{dfn}(u)$；边 $uv$ 是桥当且仅当 $\mathrm{low}(v)\gt\mathrm{dfn}(u)$。对根 $u$：$u$ 是割点当且仅当它有两个或更多孩子。</p>
+  <span class="tag">定理（松弛上界不变式与路径收敛定理）</span>
+  <p id="b10">设 $G = (V, E, w)$ 为带权有向图，源点为 $s$，由 $d[s] = 0, d[v] = +\infty$（$v \neq s$）出发执行任意松弛序列。则：</p>
+  <p id="b11">(1)（三角不等式与最优子结构）对所有 $(u, v) \in E$ 有 $\delta(s, v) \le \delta(s, u) + w(u, v)$；任意最短路的任意子段仍是其两端点间的最短路；</p>
+  <p id="b12">(2)（上界不变式）在任意时刻对所有 $v \in V$ 恒有 $d[v] \ge \delta(s, v)$；且一旦 $d[v] = \delta(s, v)$，其值此后永不再变；</p>
+  <p id="b13">(3)（路径收敛性）若 $p = (v_0, v_1, \dots, v_k)$ 是 $s = v_0$ 到 $v_k$ 的一条最短路，且在执行的松弛序列中存在一个子序列依次松弛了边 $(v_0, v_1), (v_1, v_2), \dots, (v_{k-1}, v_k)$，则在完成该子序列后必有 $d[v_k] = \delta(s, v_k)$。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b7">先说明 low 的含义：$\mathrm{low}(u)$ 是从 $u$ 的子树出发、只经过一条返祖边所能到达的最小 dfn。它衡量“$u$ 以下的部分能不能绕回 $u$ 的祖先”。</p>
-  <p id="b8">若 $\mathrm{low}(v)\ge\mathrm{dfn}(u)$，说明 $v$ 的子树里没有边能绕回 $u$ 的上方，所有从 $v$ 子树通往外界（$u$ 的祖先方向）的路都必须经过 $u$。删去 $u$ 后，$v$ 的子树与外部分离，连通分量增加，故 $u$ 是割点。反之若 $\mathrm{low}(v)\lt\mathrm{dfn}(u)$，则 $v$ 子树能绕回 $u$ 的祖先，删去 $u$ 不影响它与其他部分的连通；对所有孩子都如此时 $u$ 不是割点。</p>
-  <p id="b9">桥的判据同理，只是要求“严格大于”：$\mathrm{low}(v)\gt\mathrm{dfn}(u)$ 表示连一条绕过 $uv$ 的边都没有，删去 $uv$ 后 $v$ 子树彻底孤立。根的特殊之处在于它没有祖先，只能用“孩子个数”判断：一个孩子时删掉根不会断开（也没有祖先可断），两个孩子则分属不同子树、无法互相到达。<span class="qed">∎</span></p>
+  <p id="b14">先证 (1)。若 $\delta(s, u) = +\infty$ 则三角不等式显然成立；若 $s$ 可达 $u$，对任意 $s \leadsto u$ 途径 $q$，将边 $(u, v)$ 接在 $q$ 末尾得 $s \leadsto v$ 途径 $q'$，故 $\delta(s, v) \le w(q') = w(q) + w(u, v)$，对所有 $q$ 取下确界即得 $\delta(s, v) \le \delta(s, u) + w(u, v)$。对于最优子结构，设最短路 $p$ 分解为 $v_0 \leadsto v_i \leadsto v_j \leadsto v_k$；若存在 $v_i \leadsto v_j$ 途径 $q$ 满足 $w(q) \lt w(p_{ij})$，将 $p$ 中的 $p_{ij}$ 替换为 $q$ 即得权严格小于 $w(p)$ 的 $v_0 \leadsto v_k$ 途径，与 $p$ 最短矛盾。</p>
+  <p id="b15">再证 (2)。对已执行的松弛次数作数学归纳。初始 $0$ 次时，$d[s] = 0 \ge \delta(s, s)$（因空途径权为 $0$），对 $v \neq s$ 有 $d[v] = +\infty \ge \delta(s, v)$。设第 $t - 1$ 次松弛后对全体顶点均满足上界不变式，第 $t$ 次松弛边 $(u, v)$ 时仅可能更新 $d[v]$；若发生更新，则由归纳假设与 (1) 得</p>
+  $$d_{\text{新}}[v] = d[u] + w(u, v) \ge \delta(s, u) + w(u, v) \ge \delta(s, v).$$
+  <p id="b16">又因松弛只会在严格减小时更新 $d[v]$，结合 $d[v] \ge \delta(s, v)$，一旦 $d[v] = \delta(s, v)$ 便不可能再被减小，从而永久保持不变。</p>
+  <p id="b17">最后证 (3)。对 $i = 0, 1, \dots, k$ 归纳证明：在松弛完子序列的第 $i$ 条边 $(v_{i-1}, v_i)$ 后，必有 $d[v_i] = \delta(s, v_i)$。当 $i = 0$ 时，因 $p$ 是最短路故 $\delta(s, v_0) = 0$（否则若 $\delta(s, s) \lt 0$，反复绕负圈可使 $s \leadsto v_k$ 途径权趋于 $-\infty$，不存在最短路），故初始即有 $d[v_0] = 0 = \delta(s, v_0)$。设松弛完 $(v_{i-2}, v_{i-1})$ 后已有 $d[v_{i-1}] = \delta(s, v_{i-1})$，由 (2) 该等式一直保持到松弛 $(v_{i-1}, v_i)$ 的时刻；松弛 $(v_{i-1}, v_i)$ 后，结合最优子结构 $\delta(s, v_i) = \delta(s, v_{i-1}) + w(v_{i-1}, v_i)$ 得</p>
+  $$\delta(s, v_i) \le d[v_i] \le d[v_{i-1}] + w(v_{i-1}, v_i) = \delta(s, v_{i-1}) + w(v_{i-1}, v_i) = \delta(s, v_i),$$
+  <p id="b18">故 $d[v_i] = \delta(s, v_i)$。取 $i = k$ 即证。<span class="qed">∎</span></p>
 </div>
 
-<div class="insight">
-  <span class="tag">读法</span>
-  <p id="b10">把 DFS 想成“往下挖”，low 就是“往上能爬多高”。如果某个孩子往下挖完后，<b>爬不回当前点或更高的地方</b>，那么当前点就是它的唯一出口——这正是割点。桥更严格：连爬到当前点都不行，必须更高。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>比较两种松弛顺序在同一张带负权边小图上的收敛行为</b><span class="cover">覆盖：定理（松弛上界不变式与路径收敛定理）</span></div>
+  <div class="apply-q"><b>问题</b>　设 5 顶点带权有向图源点为 $1$，有向边（记作 $(u,v,w)$）为 $(1,2,4),(1,3,5),(2,3,-2),(3,4,3),(4,5,-1),(2,5,6)$。分别按序 A：$(4,5),(3,4),(2,3),(1,3),(1,2),(2,5)$ 与序 B：$(1,2),(2,3),(3,4),(4,5),(1,3),(2,5)$ 各松弛一轮，对照真实距离 $\delta(1, v)$ 检验定理。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：先求出各点真实最短距离 $\delta(1, v)$</div>
+    <p id="b19">全图无环（所有边均从小编号指向大编号），故必无负环。沿唯一最短路 $1 \to 2 \to 3 \to 4 \to 5$ 依次累加，得真实最短路权为 $\delta(1,1)=0, \delta(1,2)=4, \delta(1,3)=2, \delta(1,4)=5, \delta(1,5)=4$（其中 $1 \to 2 \to 5$ 权为 $10 \gt 4$）。</p>
+    <div class="as-why"><b>为什么</b>　确定真实值后，就能在每一步直接对照上界不变式 $d[v] \ge \delta(1, v)$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：按逆向边序 A 松弛一轮</div>
+    <p id="b20">初始 $d = (0, \infty, \infty, \infty, \infty)$。依次尝试 $(4,5),(3,4),(2,3)$ 时起点 $d$ 均为 $+\infty$，不发生更新；松弛 $(1,3)$ 得 $d[3] = 5$；松弛 $(1,2)$ 得 $d[2] = 4$；松弛 $(2,5)$ 得 $d[5] = 10$。一轮结束得 $d = (0, 4, 5, \infty, 10)$，处处满足 $d[v] \ge \delta(1, v)$，但 $3, 4, 5$ 尚未收敛。</p>
+    <div class="as-why"><b>为什么</b>　序 A 中最短路边 $(1,2),(2,3),(3,4),(4,5)$ 完全倒置，无法在单轮内构成按序子序列，仅推进了第 $1$ 条边 $(1,2)$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：按正向边序 B 松弛一轮</div>
+    <p id="b21">依次松弛 $(1,2) \Rightarrow d[2]=4$，$(2,3) \Rightarrow d[3]=2$，$(3,4) \Rightarrow d[4]=5$，$(4,5) \Rightarrow d[5]=4$；后续再试 $(1,3)$（$0+5 \not\lt 2$）与 $(2,5)$（$4+6 \not\lt 4$）均不再改动。仅一轮便精确收敛到 $(0, 4, 2, 5, 4)$。</p>
+    <div class="as-why"><b>为什么</b>　序 B 把最短路的四条边按顺次排成子序列，直接触发了定理 (3) 的多米诺收敛机制，且后续多余松弛不会破坏已收敛的结果。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　一切最短路算法的本质差异，只在于“如何高效地安排边松弛的次序，使所有最短路都作为子序列被覆盖”——Dijkstra 靠贪心动态猜序，Bellman–Ford 靠 $n-1$ 轮全边扫描暴力兜底。
+    <div class="tags"><span>上界不变式</span><span>路径子序列收敛</span><span>统一证明骨架</span></div>
+  </div>
 </div>
 
-<h2 id="s3"><span class="num">三</span>代码与逻辑图</h2>
+<h2 id="s3"><span class="num">三</span>Dijkstra 非负权贪心不变式定理</h2>
 
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · Tarjan 求割点与桥（无向连通图）</span><span class="lang">C++17</span></div>
-  <pre class="code"><code>vector&lt;<span class="ty">int</span>&gt; g[N];
-<span class="ty">int</span> dfn[N], low[N], timer;
-<span class="ty">bool</span> isCut[N];
+<p id="b22">既然我们希望像例题中的“序 B”那样，每条边只松弛一次就能让全图收敛，一个自然的贪心策略浮出水面：维护一个“已锁定精确距离”的顶点集合 $S$，每一步从尚未锁定的 $V \setminus S$ 中挑出当前 $d[u]$ 最小的顶点 $u$ 加入 $S$，并松弛 $u$ 的所有出边。这一策略在什么条件下才绝对可靠？</p>
 
-<span class="ty">void</span> <span class="fn">tarjan</span>(<span class="ty">int</span> u, <span class="ty">int</span> fa) {
-    dfn[u] = low[u] = ++timer;
-    <span class="ty">int</span> child = <span class="nu">0</span>;
-    <span class="kw">for</span> (<span class="ty">int</span> v : g[u]) {
-        <span class="kw">if</span> (v == fa) <span class="kw">continue</span>;        <span class="cm">// 简单图：父边直接跳过</span>
-        <span class="kw">if</span> (dfn[v]) {                  <span class="cm">// 已访问：返祖边</span>
-            low[u] = min(low[u], dfn[v]);
-        } <span class="kw">else</span> {                       <span class="cm">// 树边：继续深入</span>
-            <span class="fn">tarjan</span>(v, u);
-            low[u] = min(low[u], low[v]);
-            <span class="kw">if</span> (low[v] &gt;= dfn[u]) isCut[u] = <span class="kw">true</span>;  <span class="cm">// 割点</span>
-            <span class="kw">if</span> (low[v] &gt; dfn[u])  <span class="fn">addBridge</span>(u, v); <span class="cm">// 桥</span>
-            ++child;
-        }
-    }
-    <span class="kw">if</span> (fa == <span class="nu">0</span> &amp;&amp; child &lt; <span class="nu">2</span>) isCut[u] = <span class="kw">false</span>;  <span class="cm">// 根的特判</span>
-}</code></pre>
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Dijkstra 非负权贪心不变式定理」之前</b><span class="dsub">反例 → 反证切入 → 非负权锁死 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　设 $u$ 是当前 $V \setminus S$ 中 $d[u]$ 最小的顶点。为何在有负权边时把 $u$ 锁死会出错，而在所有边权 $w(e) \ge 0$ 时却可以严格证明 $d[u] = \delta(s, u)$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：先看一个 3 顶点反例，摸清贪心翻车的精确原因</div>
+    <p id="b23">取源点 $s$ 及边 $(s, a, 2), (s, b, 5), (b, a, -4)$。第 $1$ 步锁定 $s$ 后，$d[a]=2, d[b]=5$；第 $2$ 步贪心选中更小的 $a$ 并锁死 $d[a]=2$。但随后从更远的 $b$ 走负权边 $-4$ 竟然把到 $a$ 的距离拉低到了 $5 - 4 = 1 \lt 2$！</p>
+    <div class="dcheck"><b>观察</b>　贪心之所以翻车，是因为一条通往 $a$ 的更短路先走出了“高价的前半段” $s \to b$（权 $5 \gt 2$），再靠“负权后半段” $b \to a$ 强行逆转降价！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：封死负权边后，用“首个出错点”反证</div>
+    <p id="b24">现在要求 $\forall e \in E, w(e) \ge 0$。假设贪心依然出错，取<strong>第一个</strong>加入 $S$ 时满足 $d[u] \neq \delta(s, u)$（即 $d[u] \gt \delta(s, u)$）的顶点 $u$。显然 $u \neq s$ 且 $s$ 可达 $u$（否则 $d[u] = \delta(s, u) = +\infty$）。取一条 $s \leadsto u$ 的最短路 $p$。</p>
+    <p id="b25">因为起点 $s \in S$ 而终点 $u \notin S$，沿着最短路 $p$ 从 $s$ 走向 $u$，必然存在<strong>第一条离开集合 $S$ 的边</strong> $(x, y)$，其中 $x \in S$ 而 $y \in V \setminus S$（可能 $y = u$）。</p>
+    <div class="dcheck"><b>为什么</b>　因为 $u$ 是“第一个出错的点”，所以早已在 $S$ 中的 $x$ 必定没有出错，即 $d[x] = \delta(s, x)$！而且 $x$ 加入 $S$ 时已经松弛过出边 $(x, y)$，由定理 1 的路径收敛性，此刻必然已有 $d[y] = \delta(s, y)$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：把非负权条件嵌入不等式链，一举推出矛盾</div>
+    <p id="b26">因为 $y$ 位于最短路 $p$ 上 $u$ 之前（或等于 $u$），且 $y \leadsto u$ 这一后半段的每条边权都<strong>非负</strong>，故 $\delta(s, y) \le \delta(s, u)$。又因为本步贪心从 $V \setminus S$ 中选中了 $d$ 最小的 $u$，而 $y$ 同样在 $V \setminus S$ 中，故 $d[u] \le d[y]$。将所有不等式首尾相接：</p>
+    $$d[u] \le d[y] = \delta(s, y) \le \delta(s, u) \le d[u].$$
+    <div class="dcheck"><b>验证</b>　首尾夹逼迫使全部等号成立，即 $d[u] = \delta(s, u)$，与假设矛盾！仔细回看，整个证明中唯一用到 $w(e) \ge 0$ 的地方就是 $\delta(s, y) \le \delta(s, u)$ 这一步——这正好与第一步的 3 点反例严丝合缝。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>非负权杜绝了“先贵后降价”的绕路可能，从而使每次取出 $V \setminus S$ 中距离最小者永久锁定的贪心策略成为绝对严格的不变式。</div>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 400" role="img" aria-label="Tarjan 求割点的流程图">
-    <defs><marker id="a41" markerWidth="10" markerHeight="10" refX="8" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,3.5 L0,7 Z"/></marker></defs>
-    <rect x="190" y="10" width="180" height="32" rx="8" class="fnode-b"/>
-    <text x="280" y="31" text-anchor="middle" class="ftext">tarjan(u, fa)</text>
-    <rect x="190" y="56" width="180" height="32" rx="8" class="fnode"/>
-    <text x="280" y="77" text-anchor="middle" class="ftext">dfn[u] = low[u] = ++timer</text>
-    <rect x="190" y="102" width="180" height="32" rx="8" class="fnode"/>
-    <text x="280" y="123" text-anchor="middle" class="ftext">枚举邻居 v</text>
-    <rect x="386" y="130" width="172" height="150" rx="10" class="dash"/>
-    <text x="476" y="122" text-anchor="middle" class="fsmall">对每个邻居 v 分支</text>
-    <rect x="396" y="140" width="160" height="30" rx="6" class="fnode"/>
-    <text x="476" y="160" text-anchor="middle" class="fsmall">v == fa：跳过</text>
-    <rect x="396" y="182" width="160" height="34" rx="6" class="fnode"/>
-    <text x="476" y="196" text-anchor="middle" class="fsmall">dfn[v] ≠ 0：</text>
-    <text x="476" y="210" text-anchor="middle" class="fsmall">low[u]=min(low[u],dfn[v])</text>
-    <rect x="396" y="228" width="160" height="40" rx="6" class="fnode-g"/>
-    <text x="476" y="243" text-anchor="middle" class="fsmall">dfn[v] = 0：tarjan(v,u)</text>
-    <text x="476" y="258" text-anchor="middle" class="fsmall">再更新 low 并判割点/桥</text>
-    <path d="M370 118 L384 118 L384 155 L396 155" class="ar" marker-end="url(#a41)"/>
-    <path d="M370 118 L384 118 L384 199 L396 199" class="ar" marker-end="url(#a41)"/>
-    <path d="M370 118 L384 118 L384 248 L396 248" class="ar" marker-end="url(#a41)"/>
-    <rect x="170" y="306" width="240" height="34" rx="8" class="fnode-a"/>
-    <text x="290" y="328" text-anchor="middle" class="fsmall">若 u 为根且孩子数 &lt; 2：撤销割点</text>
-    <rect x="170" y="360" width="240" height="30" rx="8" class="fnode-r"/>
-    <text x="290" y="380" text-anchor="middle" class="ftext">return 回溯到上一层</text>
-    <path d="M280 134 L280 306" class="ar" marker-end="url(#a41)"/>
-    <path d="M280 340 L280 360" class="ar" marker-end="url(#a41)"/>
-    <text x="296" y="250" class="fsmall">全部邻居处理完</text>
+<div class="thm">
+  <span class="tag">定理（Dijkstra 非负权贪心不变式定理）</span>
+  <p id="b27">设带权有向图 $G = (V, E, w)$ 满足 $\forall e \in E,\ w(e) \ge 0$，源点为 $s$。初始化 $d[s]=0$，$d[v]=+\infty$（$v \neq s$），已定集 $S = \emptyset$。重复以下过程直至 $S = V$：从 $V \setminus S$ 中任选一个使 $d[u]$ 达到最小的顶点 $u$，将 $u$ 加入 $S$，并松弛所有从 $u$ 出发的边 $(u, v) \in E$。则对每个顶点 $u \in V$，在其加入 $S$ 的时刻及之后恒有</p>
+  $$d[u] = \delta(s, u).$$
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b28">采用反证法。假设命题不成立，取按加入 $S$ 的时间顺序中<strong>第一个</strong>在加入时刻满足 $d[u] \neq \delta(s, u)$ 的顶点 $u$。由上界不变式，必有 $d[u] \gt \delta(s, u)$。</p>
+  <p id="b29">首先，$u \neq s$，因为第一步选出的必是 $s$（$d[s]=0$ 为全图非负权下的最小值，且 $\delta(s, s)=0$）。其次，由 $d[u] \gt \delta(s, u)$ 可知 $\delta(s, u) \lt +\infty$，故 $s$ 可达 $u$；又因所有边权非负，必存在一条 $s \leadsto u$ 的最短路 $p$。</p>
+  <p id="b30">考察 $u$ 即将加入 $S$ 之前一刻的集合 $S$：此时 $s \in S$ 而 $u \notin S$。沿最短路 $p$ 从 $s$ 走到 $u$，设 $y$ 是 $p$ 上第一个不属于 $S$ 的顶点，$x$ 是 $y$ 在 $p$ 上的前驱（故 $x \in S$ 且 $(x, y) \in E$；允许 $y = u$）。</p>
+  <p id="b31">因为 $x$ 早于 $u$ 加入 $S$，按 $u$ 的极小性，在 $x$ 加入 $S$ 时已有 $d[x] = \delta(s, x)$。紧接着算法松弛了出边 $(x, y)$，又因 $s \leadsto x \to y$ 是最短路 $p$ 的前缀（由最优子结构它自身也是最短路），结合上界不变式可得在 $x$ 松弛完出边之后即有</p>
+  $$\delta(s, y) \le d[y] \le d[x] + w(x, y) = \delta(s, x) + w(x, y) = \delta(s, y),$$
+  <p id="b32">即 $d[y] = \delta(s, y)$，且该等式保持到 $u$ 被选中的时刻。</p>
+  <p id="b33">由于 $y$ 位于最短路 $p$ 上 $u$ 之前，路径 $p$ 中从 $y$ 到 $u$ 的子段全部由非负权边构成，故 $\delta(s, y) \le \delta(s, u)$。另一方面，在 $u$ 被选中的时刻，$u$ 与 $y$ 同在 $V \setminus S$ 中，且算法选取了 $d$ 值最小者 $u$，故 $d[u] \le d[y]$。串联上述各步：</p>
+  $$d[u] \le d[y] = \delta(s, y) \le \delta(s, u) \le d[u],$$
+  <p id="b34">从而 $d[u] = \delta(s, u)$，与假设矛盾。结合上界不变式，该等式在 $u$ 加入 $S$ 后永不再改变。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 5 顶点非负权有向图上验证 Dijkstra 贪心不变式</b><span class="cover">覆盖：定理（Dijkstra 非负权贪心不变式定理）</span></div>
+  <div class="apply-q"><b>问题</b>　设 5 顶点非负权有向图源点为 $1$，有向边为 $(1,2,2),(1,3,6),(2,3,3),(2,4,7),(3,4,2),(3,5,5),(4,5,1)$。逐步写出已定集 $S$ 的扩张顺序与距离表 $d[\cdot]$，并验证每个锁死顶点均满足三角不等式。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：核对非负权前提并完成前两轮锁定</div>
+    <p id="b35">全部 $7$ 条边权均为正数，满足定理前提。初始 $S = \emptyset, d = (0, \infty, \infty, \infty, \infty)$。</p>
+    <p id="b36">第 $1$ 轮选 $1$（$d[1]=0$），$S=\{1\}$，松弛出边得 $d = (0, 2, 6, \infty, \infty)$；第 $2$ 轮选 $2$（$d[2]=2$），$S=\{1,2\}$，松弛 $(2,3,3)$ 将 $d[3]$ 从 $6$ 降至 $5$，松弛 $(2,4,7)$ 得 $d[4]=9$，此时 $d = (0, 2, 5, 9, \infty)$。</p>
+    <div class="as-why"><b>为什么</b>　在 $2$ 被锁定前，$d[3]=6$ 只是临时上界；$2$ 锁定后立即松弛 $(2,3)$，恰好兑现了证明中“跨出 $S$ 的边 $(x, y)$ 必已被松弛”的关键步骤。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：完成第 3、4、5 轮锁定</div>
+    <p id="b37">第 $3$ 轮在 $\{3,4,5\}$ 中选 $3$（$d[3]=5$），$S=\{1,2,3\}$，松弛 $(3,4,2)$ 将 $d[4]$ 降至 $7$，松弛 $(3,5,5)$ 得 $d[5]=10$。第 $4$ 轮选 $4$（$d[4]=7$），$S=\{1,2,3,4\}$，松弛 $(4,5,1)$ 将 $d[5]$ 降至 $8$。第 $5$ 轮选 $5$（$d[5]=8$），$S = V$，终止。</p>
+    <div class="as-why"><b>为什么</b>　注意锁定序列的 $d$ 值单调不减：$0 \le 2 \le 5 \le 7 \le 8$，这是非负权下 Dijkstra 的必然推论。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：用全部边验证三角不等式并读出最短路树</div>
+    <p id="b38">最终距离 $\delta = (0, 2, 5, 7, 8)$。逐一核对 $7$ 条边：$2 \le 0+2$，$5 \le 0+6$，$5 \le 2+3$，$7 \le 2+7$，$7 \le 5+2$，$8 \le 5+5$，$8 \le 7+1$，全部满足且沿 $1 \to 2 \to 3 \to 4 \to 5$ 四条紧边取等。</p>
+    <div class="as-why"><b>为什么</b>　所有边均满足三角不等式且每点都有一条紧前驱边（源点除外），反向证明了所得距离就是精确最短路权。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　只要图权非负（允许含 $0$ 权边或 $0$ 权圈），Dijkstra 永远正确；一旦图中存在哪怕一条负权边，必须警惕贪心失效，改用 Bellman–Ford 或 §4.2 的势函数重赋权。
+    <div class="tags"><span>反证首错点</span><span>首次离开 S 的边</span><span>锁定值单调不减</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>Bellman–Ford 有限轮松弛与负环判定定理</h2>
+
+<p id="b39">当图允许负权边时，无法靠贪心预知最短路的边序。Bellman 与 Ford 采取了最朴素却最具普适性的办法：不猜顺序，而是<strong>每一轮把全图的每一条边都松弛一遍</strong>。只需要问两个问题：一共需要跑多少轮？以及如何据此精确判定“是否存在从源点 $s$ 可达的负权圈”？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Bellman–Ford 收敛与负环充要判定定理」之前</b><span class="dsub">去环化简 → $n-1$ 轮兜底 → 绕圈求和 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　设 $G$ 有 $n$ 个顶点，允许任意实数边权。为什么恰好执行 $n - 1$ 轮全边松弛就能保证无可达负环时全部收敛？又为什么第 $n$ 轮是否还能松弛，恰好构成可达负环存在的充要条件？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：无可达负环时，把任意最短路化简为简单路径</div>
+    <p id="b40">若从 $s$ 可达的顶点中不存在负权圈，那么对任意可达顶点 $v$ 的一条 $s \leadsto v$ 途径，只要途径中出现重复顶点，就切出一条有向圈 $C$。因为 $C$ 从 $s$ 可达，必有 $w(C) \ge 0$，删去 $C$ 不会使途径权变大！反复删去所有圈后，总能得到一条不含重复顶点的<strong>简单最短路</strong>。</p>
+    <div class="dcheck"><b>观察</b>　$n$ 个顶点的图中，任何简单路径最多经过 $n$ 个顶点，因此<strong>至多包含 $n - 1$ 条边</strong>！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：用 $n - 1$ 轮全边松弛触发路径收敛定理</div>
+    <p id="b41">设 $p = (v_0, v_1, \dots, v_k)$ 是 $s \leadsto v$ 的一条简单最短路（$k \le n - 1$）。如果每一轮都把全部边 $E$ 扫一遍，那么第 $1$ 轮必然扫到 $(v_0, v_1)$，第 $2$ 轮必然扫到 $(v_1, v_2)$……第 $k$ 轮必然扫到 $(v_{k-1}, v_k)$！于是 $n - 1$ 轮全边松弛自然包含了<strong>每一条</strong>简单最短路边序列作为子序列，由定理 1 (3) 立得 $d[v] = \delta(s, v)$！</p>
+    <div class="dcheck"><b>为什么</b>　这就顺带推出了一个方向：若无可达负环，则 $n - 1$ 轮后 $d = \delta$，由三角不等式，第 $n$ 轮对任何边都满足 $d[v] = \delta(s, v) \le \delta(s, u) + w(u, v) = d[u] + w(u, v)$，<strong>绝不会</strong>再发生任何松弛！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：逆向攻破——若有可达负环，第 $n$ 轮为何必有边可松弛？</div>
+    <p id="b42">假设存在一条从 $s$ 可达的负权圈 $C = (v_0, v_1, \dots, v_r = v_0)$（$w(C) \lt 0$），反设第 $n$ 轮竟然没有任何边能被松弛！那么对圈上每条边都有 $d[v_i] \le d[v_{i-1}] + w(v_{i-1}, v_i)$。把这 $r$ 个不等式绕圈相加，左右两边的 $\sum_{i=1}^r d[v_i]$ 全部抵消，只剩下 $0 \le w(C) \lt 0$，荒谬！</p>
+    <div class="dcheck"><b>验证</b>　千万别漏掉一个严格性细节：只有当圈上所有 $d[v_i]$ 都是<strong>有限实数</strong>（而非 $+\infty$）时，才允许从不等式两边消去 $\sum d[v_i]$！好在 $C$ 从 $s$ 可达，故每个 $v_i \in C$ 都存在从 $s$ 出发的简单路径（边数 $\le n - 1$），经过 $n - 1$ 轮全边松弛后必有 $d[v_i] \lt +\infty$！这一步彻底补齐了证明的严密性。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>$n - 1$ 轮全边松弛不仅在无可达负环时精确给出全部最短距离，其后的第 $n$ 轮检验更借助“绕圈求和矛盾”精准判定了从源点可达负环的存在性。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理（Bellman–Ford 收敛与负环充要判定定理）</span>
+  <p id="b43">设 $n$ 顶点带权有向图 $G = (V, E, w)$ 的源点为 $s$。初始化 $d[s]=0$，$d[v]=+\infty$（$v \neq s$），连续执行 $n - 1$ 轮全边松弛（每轮按任意顺序对全部边 $e \in E$ 各松弛一次）。则：</p>
+  <p id="b44">(1) 若 $G$ 中不存在从 $s$ 可达的负权圈，则 $n - 1$ 轮后对所有 $v \in V$ 均有 $d[v] = \delta(s, v)$，且第 $n$ 轮检查中不存在任何可松弛边；</p>
+  <p id="b45">(2) 第 $n$ 轮检查中存在至少一条边 $(u, v) \in E$ 满足 $d[u] \lt +\infty$ 且 $d[u] + w(u, v) \lt d[v]$，当且仅当 $G$ 中存在从 $s$ 可达的负权圈。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b46">先证 (1)。假设 $G$ 中不存在从 $s$ 可达的负权圈。对任意 $s$ 不可达的顶点 $v$，由上界不变式恒有 $d[v] = +\infty = \delta(s, v)$。对任意 $s$ 可达的顶点 $v$，考察任意 $s \leadsto v$ 途径 $q$：只要 $q$ 中出现重复顶点，就包含一个从 $s$ 可达的有向圈 $C$；由假设 $w(C) \ge 0$，删去 $C$ 不会增大途径权。由此可知，$\delta(s, v)$ 必在有限集合“所有 $s \leadsto v$ 简单路径”上取到最小值，即存在边数 $k \le n - 1$ 的简单最短路 $p = (v_0, v_1, \dots, v_k)$。</p>
+  <p id="b47">因为每轮松弛都遍历全部边集 $E$，故前 $k$ 轮（$k \le n - 1$）松弛序列中必然包含 $(v_0, v_1), \dots, (v_{k-1}, v_k)$ 作为按序子序列。由定理 1 (3)，在 $n - 1$ 轮结束后必有 $d[v] = \delta(s, v)$。进一步，对任意 $(u, v) \in E$，若 $d[u] \lt +\infty$，则由三角不等式有 $d[v] = \delta(s, v) \le \delta(s, u) + w(u, v) = d[u] + w(u, v)$，故第 $n$ 轮不存在任何可松弛边。</p>
+  <p id="b48">再证 (2)。必要性（第 $n$ 轮存在可松弛边 $\implies$ 存在可达负环）恰好是 (1) 的逆否命题，已证。下证充分性：假设 $G$ 中存在从 $s$ 可达的负权圈 $C = (v_0, v_1, \dots, v_r)$（$v_r = v_0$ 且 $\sum_{i=1}^r w(v_{i-1}, v_i) \lt 0$），反设第 $n$ 轮中没有任何边可松弛。</p>
+  <p id="b49">首先验证每个 $v_i \in C$ 在 $n - 1$ 轮后均满足 $d[v_i] \lt +\infty$：因为 $C$ 从 $s$ 可达，每个 $v_i$ 都存在一条从 $s$ 到 $v_i$ 的简单路径（边数 $l \le n - 1$）；沿该路径归纳入前 $l$ 轮松弛（每轮至少使下一顶点的 $d$ 值变为有限），在 $n - 1$ 轮后必有 $d[v_i] \lt +\infty$。</p>
+  <p id="b50">由于第 $n$ 轮无任何边可松弛，对 $C$ 上每条边 $(v_{i-1}, v_i)$ 均有 $d[v_i] \le d[v_{i-1}] + w(v_{i-1}, v_i)$。因各项皆为有限实数，对 $i = 1, \dots, r$ 求和得</p>
+  $$\sum_{i=1}^{r} d[v_i] \le \sum_{i=1}^{r} d[v_{i-1}] + \sum_{i=1}^{r} w(v_{i-1}, v_i).$$
+  <p id="b51">注意到 $\sum_{i=1}^r d[v_i] = \sum_{i=1}^r d[v_{i-1}]$ 为同一有限和，两边消去即得 $0 \le \sum_{i=1}^r w(v_{i-1}, v_i) \lt 0$，矛盾！故第 $n$ 轮必存在可松弛边。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 4 顶点含负圈有向图上验证 Bellman–Ford 第 $n$ 轮报警</b><span class="cover">覆盖：定理（Bellman–Ford 收敛与负环充要判定定理）</span></div>
+  <div class="apply-q"><b>问题</b>　设 4 顶点带权有向图源点为 $1$，边集为 $(4,2,-3),(3,4,1),(2,3,1),(1,2,2)$（每轮恰好按此固定顺序松弛）。逐轮计算前 $n - 1 = 3$ 轮的 $d$ 向量，并检验第 $4$ 轮如何捕获负权圈。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：执行第 1、2、3 轮全边松弛</div>
+    <p id="b52">初始 $d = (0, \infty, \infty, \infty)$。第 $1$ 轮前三条边起点皆为 $+\infty$，末边 $(1,2,2)$ 更新 $d[2] = 2$，得 $(0, 2, \infty, \infty)$。第 $2$ 轮边 $(2,3,1)$ 更新 $d[3] = 3$，得 $(0, 2, 3, \infty)$。第 $3$ 轮（即第 $n - 1$ 轮）边 $(3,4,1)$ 更新 $d[4] = 4$，得 $(0, 2, 3, 4)$。</p>
+    <div class="as-why"><b>为什么</b>　这个倒序排布精准演示了证明中“至多 $n-1$ 轮内，可达负圈上每个顶点的 $d$ 值必然全部变为有限实数”的严格性要点。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：执行第 $n = 4$ 轮检验</div>
+    <p id="b53">进入第 $4$ 轮，检查首条边 $(4, 2, -3)$：此时 $d[4] = 4 \lt +\infty$，且 $d[4] + w(4, 2) = 4 - 3 = 1 \lt 2 = d[2]$！出现严格可松弛边，依据定理 (2) 立刻判定存在从源点 $1$ 可达的负权圈。</p>
+    <div class="as-why"><b>为什么</b>　若继续不停跑下去，绕圈 $2 \to 3 \to 4 \to 2$ 每圈净减 $1$，各点估计值将无止境跌向 $-\infty$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：回代验证绕圈求和矛盾</div>
+    <p id="b54">负权圈 $C = (2 \to 3 \to 4 \to 2)$ 的总权为 $w(C) = 1 + 1 - 3 = -1 \lt 0$。若第 $4$ 轮企图让三边都不再松弛，则需同时成立 $d[3] \le d[2]+1$、$d[4] \le d[3]+1$、$d[2] \le d[4]-3$，三式相加得 $0 \le -1$，铁证矛盾。</p>
+    <div class="as-why"><b>为什么</b>　这种“把三角不等式沿圈相加消元”的技巧，将在 §4.3 差分约束系统中再次成为判定线性不等式组无解的核心工具。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　只要题目涉及负权边、负环判定或不等式组可行性，立即想到 Bellman–Ford 的 $n - 1$ 轮与第 $n$ 轮检验；注意单源检验只保证查出“从源点 $s$ 可达的负环”。
+    <div class="tags"><span>简单路径 ≤ n−1 边</span><span>绕圈求和矛盾</span><span>有限性检查</span></div>
+  </div>
+</div>
+
+<h2 id="s5"><span class="num">五</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 225" role="img" aria-label="Dijkstra 非负权贪心不变式反证结构图">
+    <!-- 已定集 S 区域 -->
+    <ellipse cx="165" cy="115" rx="135" ry="86" class="fill-b"/>
+    <ellipse cx="165" cy="115" rx="135" ry="86" fill="none" stroke="var(--blue)" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="86" y="48" class="ftext-b">已定集 S</text>
+    <text x="86" y="64" class="fsmall">∀z∈S: d[z]=δ(s,z)</text>
+    <text x="445" y="48" class="ftext">未定集 V \ S</text>
+
+    <!-- 路径 s ~> x -> y ~> u -->
+    <path d="M 88,125 Q 150,82 224,96" class="ge-b" stroke-dasharray="4 3"/>
+    <polygon points="228,97 219,92 221,100" class="arr-b"/>
+    <line x1="258" y1="98" x2="346" y2="98" class="ge-r"/>
+    <polygon points="350,98 342,94 342,102" class="arr-r"/>
+    <path d="M 382,104 Q 428,126 462,146" class="ge-g" stroke-dasharray="4 3"/>
+    <polygon points="465,148 456,147 460,140" class="arr-g"/>
+
+    <!-- 顶点 -->
+    <circle cx="72" cy="128" r="16" class="gv-b"/>
+    <circle cx="242" cy="98" r="16" class="gv-b"/>
+    <circle cx="366" cy="98" r="16" class="gv-a"/>
+    <circle cx="480" cy="156" r="16" class="gv-r"/>
+
+    <text x="72" y="128" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="242" y="98" text-anchor="middle" dominant-baseline="central" class="vl-b">x</text>
+    <text x="366" y="98" text-anchor="middle" dominant-baseline="central" class="vl">y</text>
+    <text x="480" y="156" text-anchor="middle" dominant-baseline="central" class="vl-r">u</text>
+
+    <!-- 关键推导注释 -->
+    <text x="304" y="84" text-anchor="middle" class="glab halo" style="fill:var(--red)">已松弛边 (x,y)</text>
+    <text x="366" y="128" text-anchor="middle" class="wgt">d[y] = δ(s,y)</text>
+    <text x="438" y="114" class="glab halo" style="fill:var(--green)">权 ≥ 0</text>
+    <text x="480" y="186" text-anchor="middle" class="fsmall">首错点 (d[u] ≤ d[y])</text>
+    <text x="280" y="212" text-anchor="middle" class="ftext-b">不等式链：d[u] ≤ d[y] = δ(s,y) ≤ δ(s,u) ≤ d[u] ⇒ 全部取等！</text>
   </svg>
-  <figcaption id="b11">Tarjan 的全部逻辑就是三分支：父亲边跳过、已访问点只更新 low、未访问点递归并在返回后判割点与桥。右侧三块只对“每一个邻居 $v$”执行一次；邻居全部处理完后，回到根的特判。割点条件 $\mathrm{low}(v)\ge\mathrm{dfn}(u)$、桥条件 $\mathrm{low}(v)\gt\mathrm{dfn}(u)$ 都写在绿色分支里。</figcaption>
+  <figcaption id="b55">Dijkstra 贪心不变式的反证结构：考察通往首错点 $u \notin S$ 的最短路首次离开 $S$ 的边 $(x, y)$。由于 $x \in S$ 已精确并松弛过 $(x, y)$，故 $d[y] = \delta(s, y)$；再由后半段非负权与贪心选取 $d[u] \le d[y]$ 夹逼出 $d[u] = \delta(s, u)$。</figcaption>
 </figure>
 
-<div class="warn">
-  <span class="tag">易错</span>
-  <p id="b12">用“跳过父节点编号”的方法在<b>有重边</b>的图上会出错：两条 $u$—$v$ 的边构成一个二元环，$u$—$v$ 本不该是桥，但代码会把两条边都当父边跳过。正确做法是记录边的编号，只跳过“进入 $u$ 的那一条边”。另外，多连通分量时外层要对每个未访问点调用一次 `tarjan`，否则漏点。</p>
-</div>
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 220" role="img" aria-label="负权边使 Dijkstra 失效反例与负权圈示意图">
+    <!-- 左半：Dijkstra 负权反例 -->
+    <text x="135" y="20" text-anchor="middle" class="ftext-b">负权边反例：无负圈但 Dijkstra 失效</text>
+    <line x1="76" y1="115" x2="180" y2="66" class="ge-b"/>
+    <polygon points="184,64 175,64 179,71" class="arr-b"/>
+    <line x1="76" y1="115" x2="180" y2="164" class="ge"/>
+    <polygon points="184,166 179,159 175,166" class="arr-ink"/>
+    <line x1="198" y1="156" x2="198" y2="80" class="ge-r"/>
+    <polygon points="198,76 194,84 202,84" class="arr-r"/>
 
-<h2 id="s4"><span class="num">四</span>例题</h2>
+    <circle cx="62" cy="115" r="15" class="gv-b"/>
+    <circle cx="198" cy="58" r="15" class="gv-r"/>
+    <circle cx="198" cy="172" r="15" class="gv"/>
+
+    <text x="62" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="198" y="58" text-anchor="middle" dominant-baseline="central" class="vl-r">a</text>
+    <text x="198" y="172" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
+
+    <text x="120" y="78" class="wgt halo">w = 2</text>
+    <text x="120" y="156" class="wgt halo">w = 5</text>
+    <text x="224" y="118" class="glab halo" style="fill:var(--red)">w = −4</text>
+    <text x="135" y="206" text-anchor="middle" class="gdim">先锁死 a=2，错过 s→b→a 权 5−4=1</text>
+
+    <!-- 分割线 -->
+    <line x1="276" y1="24" x2="276" y2="210" class="ar-d"/>
+
+    <!-- 右半：负权圈 -->
+    <text x="420" y="20" text-anchor="middle" class="ftext-b">可达负权圈：距离下界为 −∞</text>
+    <line x1="322" y1="115" x2="372" y2="115" class="ge-b"/>
+    <polygon points="376,115 368,111 368,119" class="arr-b"/>
+    <line x1="404" y1="104" x2="466" y2="66" class="ge-r"/>
+    <polygon points="470,64 461,65 465,71" class="arr-r"/>
+    <line x1="482" y1="74" x2="482" y2="152" class="ge-r"/>
+    <polygon points="482,156 478,148 486,148" class="arr-r"/>
+    <line x1="468" y1="164" x2="408" y2="128" class="ge-r"/>
+    <polygon points="404,126 409,133 413,126" class="arr-r"/>
+
+    <circle cx="306" cy="115" r="14" class="gv-b"/>
+    <circle cx="392" cy="115" r="14" class="gv-r"/>
+    <circle cx="482" cy="58" r="14" class="gv-r"/>
+    <circle cx="482" cy="172" r="14" class="gv-r"/>
+
+    <text x="306" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="392" y="115" text-anchor="middle" dominant-baseline="central" class="vl-r">2</text>
+    <text x="482" y="58" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="482" y="172" text-anchor="middle" dominant-baseline="central" class="vl-r">4</text>
+
+    <text x="348" y="104" text-anchor="middle" class="wgt">2</text>
+    <text x="430" y="75" class="wgt halo">+1</text>
+    <text x="498" y="118" class="wgt halo">+1</text>
+    <text x="426" y="160" class="glab halo" style="fill:var(--red)">−3</text>
+    <text x="420" y="206" text-anchor="middle" class="gdim">圈权 1+1−3 = −1 &lt; 0，第 n 轮仍可松弛</text>
+  </svg>
+  <figcaption id="b56">负权的两种破坏力：左图虽无负圈，但负权边 $(b,a,-4)$ 让后来的绕路强行降价，破坏 Dijkstra 的贪心锁定；右图存在从 $1$ 可达的负权圈 $2 \to 3 \to 4 \to 2$，总权 $-1$ 使途径权无下界。</figcaption>
+</figure>
 
 <div class="ex">
-  <div class="ex-h">例 1 <span>读 dfn / low 判断割点</span></div>
-  <p id="b13">在上面那张图中，验证 3、4 是割点，而 1 不是；并指出所有桥。</p>
-  <p class="sol" id="b14"><b>解</b>　$3$ 的孩子是 4，$\mathrm{low}(4)=4\ge\mathrm{dfn}(3)=3$，故 3 是割点；$4$ 的孩子是 5，$\mathrm{low}(5)=4\ge\mathrm{dfn}(4)=4$，故 4 是割点。根 1 只有一个孩子 2，按根的特判不是割点（删掉 1 后 2—3—4—5—6 仍连通）。</p>
-  <p class="sol" id="b15">桥要满足 $\mathrm{low}(v)\gt\mathrm{dfn}(u)$：$3$—$4$ 满足 $4\gt3$，是桥。$4$—$5$ 不满足：$\mathrm{low}(5)=4$ 并不大于 $\mathrm{dfn}(4)=4$，因为 $5$ 能经 $6$ 绕回 $4$，这条边在三角形 $4$—$5$—$6$ 里。所以图中唯一的桥是 $3$—$4$。</p>
+  <div class="ex-h">例 1 <span>零权边与零权圈：边界情形下的严谨校验</span></div>
+  <p id="b57">若带权有向图 $G$ 含有边权为 $0$ 的边，甚至含有总权为 $0$ 的有向圈（但无负权圈），请严格判断：① Dijkstra 在 $w(e) \ge 0$ 时是否仍保证正确？② Bellman–Ford 在第 $n$ 轮检验时会不会把零权圈误判为负权圈？</p>
+  <p class="sol" id="b58"><b>解</b>　① <strong>Dijkstra 依然完全正确</strong>。回顾定理 2 的证明，每一步只用到非负权推论 $\delta(s, y) \le \delta(s, u)$（允许取等）以及 $d[s] = 0 = \delta(s, s)$。存在零权边甚至零权圈时，后半段路径权之和仍 $\ge 0$，不等式链 $d[u] \le d[y] = \delta(s, y) \le \delta(s, u) \le d[u]$ 丝毫不受影响！</p>
+  <p class="sol" id="b59">② <strong>Bellman–Ford 绝不会误报</strong>。在零权圈中，绕圈不会降低路径权，故去掉零权圈后仍存在边数不超过 $n - 1$ 的简单最短路，经 $n - 1$ 轮松弛后已有 $d[v] = \delta(s, v)$。进入第 $n$ 轮检验时，零权圈上任意边 $(u, v)$ 均满足 $d[u] + w(u, v) = \delta(s, u) + w(u, v) \ge \delta(s, v) = d[v]$，而松弛条件要求的是<strong>严格小于</strong> $d[u] + w(u, v) \lt d[v]$，故零权圈上不会发生任何松弛，绝无误报。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>加边消除桥</span></div>
-  <p id="b16">一个连通图有 $k$ 座桥，把它们全部“消掉”至少需要加几条边？</p>
-  <p class="sol" id="b17"><b>解</b>　先把每个边双连通分量缩成一个点，得到一棵树，树边就是原来的桥。在树上加边，每加一条连接两个叶子的边，就会让这条路径上所有桥进入同一个环，从而不再是桥。要把这棵树变成无桥图，最少需要 $\lceil L/2\rceil$ 条新边，其中 $L$ 是树的叶子数：每加一条边就形成一条“叶子到叶子”的路径，路径上的桥全部进入同一个环；而每条新边最多让两片叶子“配对”，所以下界是 $\lceil L/2\rceil$。注意这里用的是叶子数，不是桥的条数——一条长链的桥很多，但两片叶子加一条边就全解决了。</p>
-  <p class="sol" id="b18">这是“修路使任意两点都有两条边不相交路径”的经典题，缩点后按叶子数计算即可。</p>
+  <div class="ex-h">例 2 <span>常见误区反例：为何不能靠“给所有边同加常数 $M$”消除负权？</span></div>
+  <p id="b60">有人试图这样修正负权图（无负环）上的 Dijkstra：记最小边权为 $w_{\min} \lt 0$，把图中每条边权统一改成 $w'(e) = w(e) + M$（取 $M = -w_{\min}$ 使所有新边权非负），再跑 Dijkstra 求出最短路。请构造一个 4 顶点小图反驳这一做法，并指出错误根源。</p>
+  <p class="sol" id="b61"><b>解</b>　构造 4 顶点图：源点 $s$ 到终点 $t$ 有两条路径，路径 $P_1$ 为单边 $s \to t$（权 $5$），路径 $P_2$ 为三边 $s \to a \to b \to t$（边权依次为 $3, 3, -2$）。</p>
+  <p class="sol" id="b62">原图中，$w(P_1) = 5$，$w(P_2) = 3 + 3 - 2 = 4 \lt 5$，故真实最短路是 $P_2$。现在为消除负权 $-2$，给每条边统一加上 $M = 2$：</p>
+  $$w'(P_1) = 5 + 2 = 7, \qquad w'(P_2) = (3 + 2) + (3 + 2) + (-2 + 2) = 10 \gt 7!$$
+  <p class="sol" id="b63">最短路竟然从 $P_2$ 翻转成了 $P_1$！错误根源在于：同加常数 $M$ 会使含 $k$ 条边的路径总权增加 $kM$，严重惩罚边数更多的路径，破坏了不同边数路径之间的相对大小顺序。（真正能保持所有最短路不变的非负重赋权方法，是下一节 §4.2 的 <strong>Johnson 势函数变换</strong> $w'(u, v) = w(u, v) + h(u) - h(v)$，使增减量在路径内部望远镜抵消，只与两端点有关！）</p>
 </div>
-
-<h2 id="s5"><span class="num">五</span>习题</h2>
-
-<ol class="exs">
-<li id="b19">
-  <div class="q">一棵树的所有边都是桥吗？哪些点是割点？</div>
-  <div class="idea"><b>思路</b>　树中任意一条边都不在任何圈上。</div>
-  <div class="ans"><b>答案</b>　所有边都是桥（删掉任一边即分成两块）。度数大于 1 的点都是割点，叶子不是；只有两个点的树，两个点都不是割点（删掉一个只剩单点，分量数不增加）。</div>
-</li>
-<li id="b20">
-  <div class="q">为什么“根是割点”不能用 $\mathrm{low}(v)\ge\mathrm{dfn}(u)$ 判断？</div>
-  <div class="idea"><b>思路</b>　根没有祖先，low 的比较失去意义。</div>
-  <div class="ans"><b>答案</b>　根的每个孩子都满足 $\mathrm{low}(v)\ge\mathrm{dfn}(root)=1$（因为 low 最小是 1），会把根误判为割点。正确判据是孩子数：删掉根后，不同孩子的子树互不相连，所以根是割点当且仅当孩子数至少 2。</div>
-</li>
-<li id="b21">
-  <div class="q">边双连通图一定点双连通吗？反过来呢？</div>
-  <div class="idea"><b>思路</b>　用“两个三角形共享一个顶点”的图检验。</div>
-  <div class="ans"><b>答案</b>　都不一定。两个三角形只共享一个顶点：没有桥（边双连通），但共享点是割点（不是点双连通）。反过来，$K_2$ 有桥但不是点双连通；更一般地，点双连通蕴含边双连通（没有割点就不会有桥），反之不成立。</div>
-</li>
-<li id="b22">
-  <div class="q">有重边时，Tarjan 的“跳过父亲”为什么会误判？怎么改？</div>
-  <div class="idea"><b>思路</b>　两条平行边构成一个长度为 2 的圈。</div>
-  <div class="ans"><b>答案</b>　按点跳过会把两条平行边都略过，于是 low 无法通过第二条边回到父亲，误把 $u$—$v$ 判成桥。改成按边编号：递归时传入进入边的编号，只跳过这一条，其他通向父亲的边按返祖边处理。</div>
-</li>
-<li id="b23">
-  <div class="q">给定一张无向图，如何求出所有“删除后会使图不连通的边集”？</div>
-  <div class="idea"><b>思路</b>　这其实是求所有桥，而不只是一条。</div>
-  <div class="ans"><b>答案</b>　跑一次 Tarjan，收集所有满足 $\mathrm{low}(v)\gt\mathrm{dfn}(u)$ 的树边即为全部桥。若图本身不连通，先对每个连通块分别处理；输出时注意按输入编号去重。</div>
-</li>
-</ol>
 
 <div class="think">
-  <div class="tq">能否用割点算法求出“删去后使 $s$ 与 $t$ 不连通的点”（$s$-$t$ 割点）？</div>
-  <div class="ta"><b>引导</b>　可以，但不能直接套全局割点：需要从 $s$ 开始 DFS，只保留能到达 $t$ 的分支，判断条件仍是 $\mathrm{low}(v)\ge\mathrm{dfn}(u)$ 且 $t$ 在 $v$ 的子树里。等价地，由 Menger 定理，$s$-$t$ 割点个数等于内部点不相交的 $s$-$t$ 路径最大条数，可以用最大流（拆点）求。</div>
+  <div class="tq">如果整张图 $G$ 中确实存在一个负权圈 $C$，但从源点 $s$ 根本走不到 $C$，从 $s$ 出发的 Bellman–Ford 第 $n$ 轮检验能报出这个负环吗？如果想检测全图任意角落是否存在负权圈，该如何构造辅助图？</div>
+  <div class="ta"><b>引导</b>　不能报出！因为 $C$ 上各点从 $s$ 不可达，经过 $n - 1$ 轮后 $d[v]$ 仍是 $+\infty$，第 $n$ 轮不会触发 $d[u] \lt +\infty$ 的松弛条件。解决办法极其优雅：添入一个<strong>超级源点</strong> $s^*$，向原图每个顶点 $v \in V$ 连一条边权为 $0$ 的有向边 $(s^*, v)$（等价于将原图全部顶点的初值同时设为 $d[v] = 0$），再跑 $n$ 轮松弛（注意新图顶点数变为 $n + 1$，或全零初值跑 $n - 1$ 轮后验第 $n$ 轮），此时全图一切负环都从 $s^*$ 可达！</div>
+</div>
+
+<div class="think">
+  <div class="tq">如果把有向图换成<strong>无向图</strong>，允许存在哪怕一条负权边 $\{u, v\}$（$w \lt 0$），最短路理论会发生什么剧变？</div>
+  <div class="ta"><b>引导</b>　在无向图中，一条负权边 $\{u, v\}$ 等价于双向有向边 $(u, v)$ 与 $(v, u)$，立刻构成长度为 $2$、总权为 $2w \lt 0$ 的负权圈 $u \to v \to u$！只要该边所在连通分量含源点 $s$，沿此边来回折返便使所有距离跌至 $-\infty$。若强行要求“不得重复经过边或顶点（求简单最短路）”，则含负权的无向简单最短路立即跃升为 NP-难问题（规约自哈密顿路）。</div>
 </div>
 
 <details class="deep">
-  <summary>进阶 · Menger 定理与点双连通分量（West Ch. 4）</summary>
-  <p id="b24">Menger 定理：$u,v$ 之间内部点不相交的路径最大条数，等于使 $u,v$ 分离所需删去的最少点数。它把“连通度”这个几何概念翻译成“路径条数”这个计数概念，是网络可靠性理论的基石。点双连通分量可以用 Tarjan 的边栈求出：每遇到一条树边或返祖边就压栈，当 $\mathrm{low}(v)\ge\mathrm{dfn}(u)$ 时弹栈到 $uv$，弹出的一组边就是一个点双连通分量。</p>
+  <summary>参考代码（C++17 · 辅助理解，可选）</summary>
+  <p id="b64">以下 20 行核心代码直接对应定理 3 的 $n - 1$ 轮全边松弛与第 $n$ 轮负环充要判定（完整队列优化与堆优化 Dijkstra 实现详见算法分区《算竞教程》）。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Bellman–Ford 松弛与负环判定 · 对应定理 3</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">struct</span> <span class="ty">Edge</span> { <span class="ty">int</span> u, v; <span class="ty">long long</span> w; };
+<span class="cm">// 返回 true 表示存在从 s 可达的负权圈；否则 d[1..n] 精确等于 δ(s, ·)</span>
+<span class="ty">bool</span> <span class="fn">bellman_ford</span>(<span class="ty">int</span> n, <span class="ty">int</span> s, <span class="kw">const</span> std::vector&lt;<span class="ty">Edge</span>&gt;&amp; edges, std::vector&lt;<span class="ty">long long</span>&gt;&amp; d) {
+    <span class="kw">const</span> <span class="ty">long long</span> INF = (<span class="nu">1LL</span> &lt;&lt; <span class="nu">60</span>);
+    d.assign(n + <span class="nu">1</span>, INF);
+    d[s] = <span class="nu">0</span>;
+    <span class="cm">// 前 n-1 轮覆盖全部简单最短路的边序列</span>
+    <span class="kw">for</span> (<span class="ty">int</span> r = <span class="nu">1</span>; r &lt;= n - <span class="nu">1</span>; ++r) {
+        <span class="ty">bool</span> updated = <span class="kw">false</span>;
+        <span class="kw">for</span> (<span class="kw">const auto</span>&amp; e : edges) {
+            <span class="kw">if</span> (d[e.u] &lt; INF &amp;&amp; d[e.u] + e.w &lt; d[e.v]) {
+                d[e.v] = d[e.u] + e.w;
+                updated = <span class="kw">true</span>;
+            }
+        }
+        <span class="kw">if</span> (!updated) <span class="kw">return false</span>; <span class="cm">// 提前收敛必无可达负环</span>
+    }
+    <span class="cm">// 第 n 轮若仍存在可松弛边，充要等价于存在从 s 可达负权圈</span>
+    <span class="kw">for</span> (<span class="kw">const auto</span>&amp; e : edges)
+        <span class="kw">if</span> (d[e.u] &lt; INF &amp;&amp; d[e.u] + e.w &lt; d[e.v]) <span class="kw">return true</span>;
+    <span class="kw">return false</span>;
+}</code></pre>
+  </div>
 </details>
+
+<h2 id="s6"><span class="num">六</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b65">
+  <div class="q">给定 5 顶点带权有向图（源点 $1$），有向边为 $(1,2,3),(1,3,8),(2,4,4),(3,2,-6),(3,5,2),(4,5,1),(2,5,5)$。① 指出若直接运行 Dijkstra 算法会在哪一步出错；② 用 Bellman–Ford 求出全部真实最短距离 $\delta(1, v)$，并验证图中无负权圈。</div>
+  <div class="idea"><b>思路</b>　观察负权边 $(3,2,-6)$ 对较早被锁定的顶点 $2$ 的冲击；再用逐轮松弛算出精确距离。</div>
+  <div class="ans"><b>答案</b>　① Dijkstra 第 $1$ 轮锁定 $1$ 后得 $d[2]=3, d[3]=8$；第 $2$ 轮立刻错误锁死 $d[2]=3$，从而后续算出 $d[4]=7, d[5]=8$，漏掉了经由 $3$ 走负边回 $2$ 的路径 $1 \to 3 \to 2$（权 $8 - 6 = 2 \lt 3$）！② 真实最短距离：$\delta(1,1)=0$，$\delta(1,3)=8$（入边仅来自 $1$），$\delta(1,2)=\min(3, 8-6)=2$，$\delta(1,4)=2+4=6$，$\delta(1,5)=\min(8+2, 2+5, 6+1)=7$。检查全部 $7$ 条边均满足三角不等式且 $3$ 无其他入边，故全图无环（自然无负权圈），第 $5$ 轮无任何边可松弛。</div>
+</li>
+<li id="b66">
+  <div class="q">（最短路树的存在性）设带权有向图 $G = (V, E, w)$ 中所有顶点均可从源点 $s$ 到达，且不存在从 $s$ 可达的负权圈。证明：存在一棵以 $s$ 为根的有向生成树（树形图）$T \subseteq G$，使得对任意顶点 $v \in V$，$T$ 中唯一的 $s \leadsto v$ 有向路径恰好是 $G$ 中从 $s$ 到 $v$ 的一条最短路。</div>
+  <div class="idea"><b>思路</b>　先构造紧边子图 $E_0 = \{(u, v) \in E : \delta(s, v) = \delta(s, u) + w(u, v)\}$。若无零权圈，每个非源点任选一条紧入边即可；但若有零权圈，任选紧入边可能选出一个零权圈！如何避开零权圈？</div>
+  <div class="ans"><b>答案</b>　对每个 $v \in V$，定义 $h(v)$ 为所有 $s \leadsto v$ 最短路中<strong>边数最少者</strong>的边数（因所有点可达且无负环，$h(v) \in \{0, 1, \dots, n-1\}$ 良定义，且 $h(v)=0 \iff v=s$）。对每个 $v \neq s$，任取一条边数恰为 $h(v)$ 的 $s \leadsto v$ 最短路，记该路径上 $v$ 的前驱为 $\pi(v)$。由最优子结构，前缀 $s \leadsto \pi(v)$ 必是 $s \leadsto \pi(v)$ 的最短路且边数为 $h(v) - 1$，从而满足两条性质：① $\delta(s, v) = \delta(s, \pi(v)) + w(\pi(v), v)$（紧边）；② $h(\pi(v)) \le h(v) - 1 \lt h(v)$（最小边数严格递增）。取边集 $E(T) = \{(\pi(v), v) : v \in V \setminus \{s\}\}$，共 $n - 1$ 条边，且每个非源点入度恰为 $1$、源点入度为 $0$；因沿每条边 $h$ 严格递增，故 $T$ 不含任何有向圈（完美避开了零权圈），从而 $T$ 是以 $s$ 为根的有向生成树！又因 $T$ 上每条边均为紧边，沿树路径累加即得 $w(P_T(s, v)) = \delta(s, v)$。</div>
+</li>
+<li id="b67">
+  <div class="q">（$k$ 边最短路与 DAG 单轮收敛）设带权有向图 $G$ 无从 $s$ 可达的负权圈，且已知对每个从 $s$ 可达的顶点 $v$，都存在一条边数不超过 $k$ 的最短路。证明 Bellman–Ford 至多执行 $k$ 轮全边松弛即对所有顶点收敛到 $\delta(s, v)$。进一步说明：若 $G$ 是有向无环图（DAG），按拓扑序依次松弛各顶点的出边，只需<strong>恰好 $1$ 轮</strong>即可求出全部最短路。</div>
+  <div class="idea"><b>思路</b>　直接调用定理 1 (3) 的路径子序列收敛性，检查哪一段边序构成了任意最短路的按序子序列。</div>
+  <div class="ans"><b>答案</b>　对任意可达顶点 $v$，取其一条边数 $r \le k$ 的最短路 $p = (v_0, v_1, \dots, v_r)$。$k$ 轮全边松弛自然包含了第 $1$ 轮的 $(v_0, v_1)$、第 $2$ 轮的 $(v_1, v_2)$……第 $r$ 轮的 $(v_{r-1}, v_r)$ 作为按序子序列，由定理 1 (3) 立得第 $k$ 轮结束后必有 $d[v] = \delta(s, v)$。当 $G$ 为 DAG 时，必无任何圈（故无负环）；取 $G$ 的一个拓扑序 $u_1, u_2, \dots, u_n$（所有边 $(u_i, u_j)$ 均满足 $i \lt j$），按 $i = 1, \dots, n$ 依次松弛 $u_i$ 的全部出边，则对任意最短路 $p = (v_0, v_1, \dots, v_r)$，其顶点在拓扑序中严格递增，故各边 $(v_{t-1}, v_t)$ 在这单轮扫描中天然按先后次序出现！再次应用定理 1 (3)，单轮即全部精确收敛。</div>
+</li>
+<li id="b68">
+  <div class="q">构造题：对任意整数 $n \ge 3$，构造一张 $n$ 顶点带权有向图（无负权圈）及一种固定的边遍历顺序，使得 Bellman–Ford 在第 $n - 2$ 轮结束时仍未收敛，必须跑满整整 $n - 1$ 轮才能得到全部正确的 $\delta(s, v)$。</div>
+  <div class="idea"><b>思路</b>　要拖满 $n - 1$ 轮，唯一最短路必须恰好有 $n - 1$ 条边，且每轮松弛的边序与路径方向完全相反！</div>
+  <div class="ans"><b>答案</b>　取顶点集 $\{1, 2, \dots, n\}$，源点 $s = 1$，构造仅含 $n - 1$ 条边的有向路径 $1 \to 2 \to \dots \to n$，每条边 $(i, i+1)$ 边权均为 $1$（显然无环）。固定每轮的边松弛顺序为完全倒序：$(n-1, n), (n-2, n-1), \dots, (2, 3), (1, 2)$。对轮数 $r$ 归纳可见，第 $r$ 轮结束时（$1 \le r \le n - 1$），恰好只有 $d[1], d[2], \dots, d[r+1]$ 变为有限值（分别等于 $0, 1, \dots, r$），而 $d[r+2], \dots, d[n]$ 仍全为 $+\infty$（因为第 $r$ 轮扫描 $(r+1, r+2)$ 时，位于后面的边 $(r, r+1)$ 尚未更新 $d[r+1]$）。因此第 $n - 2$ 轮结束时 $d[n] = +\infty \neq n - 1$，必须跑满整整 $n - 1$ 轮才全部收敛。</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b25">割点：删去后连通块变多；桥：删去后连通块变多。</li>
-    <li id="b26">边是桥 $\iff$ 它不在任何圈上。</li>
-    <li id="b27">$\mathrm{low}(u)$ = 子树能绕回的最小 dfn；一次 DFS 全部算出。</li>
-    <li id="b28">非根割点：存在孩子 $v$ 使 $\mathrm{low}(v)\ge\mathrm{dfn}(u)$；根：孩子数 ≥ 2。</li>
-    <li id="b29">下一站：一笔画完所有边——欧拉回路。</li>
+    <li id="b69"><strong>松弛引擎</strong>：三角不等式 $\delta(s, v) \le \delta(s, u) + w(u, v)$ 与最优子结构保证任意松弛序列满足上界不变式 $d[v] \ge \delta(s, v)$，且按最短路边序作子序列松弛即精确收敛。</li>
+    <li id="b70"><strong>Dijkstra 贪心（要求 $w(e) \ge 0$）</strong>：反证首错点并追踪最短路首次离开已定集 $S$ 的边 $(x, y)$，借非负权夹逼出 $d[u] = \delta(s, u)$；出现单条负权边即可能失效。</li>
+    <li id="b71"><strong>Bellman–Ford（允许任意实权）</strong>：无可达负环时简单最短路至多 $n - 1$ 边，故 $n - 1$ 轮必收敛；第 $n$ 轮仍存在可松弛边充要等价于存在从源点可达的负权圈（绕圈求和得 $0 \le w(C) \lt 0$ 矛盾）。</li>
   </ul>
 </div>
 </main>
