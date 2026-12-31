@@ -342,7 +342,8 @@ def index_html():
 <link rel="stylesheet" href="assets/deep.css">
 </head><body data-lesson="index">
 <div class="topbar"><div class="inner">
-  <a href="index.html">← 目录</a>
+  <a href="../../index.html">← 总目录</a>
+  <a href="../index.html">算法分区</a>
   <span class="spacer"></span>
   <span id="pageMark" class="page-mark"></span>
   <span>全部 {total} 节</span>
@@ -354,7 +355,7 @@ def index_html():
 <div class="wrap">
 <h1>{hero}</h1><div class="sub">{heroSub}</div><div class="progressbox"><b>我的进度</b>　<span id="idxProg">读表中…</span><div class="bar"><i id="idxBar" style="width:0%"></i></div><div style="font-size:13px;color:#5b6577;margin-top:6px">下面的列表可以自己勾：勾「已学」→ 该节打 ⭐；{ch2note}。刷新、关掉浏览器都不会丢。</div></div><div class="legend"><b>图例</b>　⭐ 已学　·　<span class="badge diff">难度</span> 参考原题标签　·　每节 4 道同档 CF 真题　·　前置知识仅首次出现时放在对应题目前</div><form id="srForm" class="sr-bar" autocomplete="off"><input id="q" class="toc-search" type="search" placeholder="输入关键词后按回车检索，如：背包 / 树状数组 / 二分答案"><button type="submit" class="sr-go">检索</button><button type="button" id="qClear" class="sr-clear" hidden title="退出检索">×</button></form><div class="sr-tip">回车检索 · Esc 退出 · <b>标题命中排在前面</b>，正文命中会显示所在节与上下文，点击直接跳到关键字位置</div><div id="srWrap" class="sr-wrap" hidden></div><div id="tocWrap">{parts}</div>
 <div class="box tip" style="margin-top:18px"><div class="t">怎么打开 / 怎么用</div><p>直接双击 <code>index.html</code> 用浏览器打开即可，全部是纯静态页面，不需要联网、不需要服务器。题目链接会跳到对应 OJ 的题面页（需联网）。</p><p>每道题所需的核心算法知识模块仅在其<strong>首次出现</strong>的那道题之前展开一次；后续题目若用到同一算法，只保留一行链接回指首次出现位置，不再重复堆砌解析。</p><p>顶部检索框支持全文搜索：输入关键词按回车可直接定位到算法模块或真题。左下角「☰ 章节」可切换章节并勾选学习进度（存在浏览器 localStorage）。</p></div>
-<div class="nav"><a class="disabled">已经在这一页了</a></div>
+<div class="nav"><a href="../index.html">← 返回算法分区</a><a href="../../index.html">返回总目录 →</a></div>
 <footer>{footer}<br>
 转载请注明出处；模板代码可直接用于比赛</footer>
 </div>
