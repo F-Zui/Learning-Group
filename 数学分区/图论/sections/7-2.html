@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7.2 最小费用最大流与对偶势函数 · 图论</title>
+<meta name="description" content="证明最小费用流的负费用圈最优性判据（Klein 定理），建立最短增广路保持无负圈定理，并推导 Primal–Dual 对偶势函数重赋权机制。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="7.2">
+<main class="content">
+
+<header class="sec-head">
+  <h1>最小费用最大流与对偶势函数</h1>
+  <p class="lede" id="b0">在所有流量相同的方案中，什么时候总费用已经压到最低？答案藏在残量网的负费用圈里，而对偶势函数把每次带负权的增广重新拉回非负最短路。</p>
+  <div class="meta">
+    <span>第 7 章 · 网络流与组合优化建模</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="7-1.html">§7.1 最大流最小割定理与分层网络</a> · <a href="4-2.html">§4.2 全源最短路、势函数与代数视角</a></span>
+    <span>关键词：<b>负费用圈</b> · <b>最短增广路</b> · <b>Primal–Dual</b> · <b>势函数</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>在“运得最多”之外，再问“花得最少”</h2>
+
+<p id="b1">上一节的流网络只关心管道有多粗，不关心走哪条路更省钱。但在现实运输与组合指派中，每条弧 $e=(u,v)$ 除了容量 $c(e)\ge 0$，还带有<strong>单位流量费用</strong> $w(e)\in\mathbb{R}$：沿该弧推送 $f(e)$ 单位流量需支付 $w(e)f(e)$ 的代价。给定可行流 $f$，其总费用为</p>
+
+$$w(f) = \sum_{e\in E} w(e)f(e).$$
+
+<p id="b2"><strong>最小费用最大流</strong>（minimum-cost maximum flow, MCMF）问题要求在所有最大流中找出总费用 $w(f)$ 最小者。更一般地，对任意可达的流值 $K\ge 0$，我们希望刻画“在所有满足 $|f|=K$ 的可行流中，$f$ 费用最小”的充要条件。</p>
+
+<div class="def">
+  <span class="tag">定义（带费用残量网络与环流）</span>
+  <p id="b3">设 $N=(V,E,s,t,c,w)$ 为费用流网络，$f$ 为可行流。在其残量网络 $G_f=(V,E_f)$ 中，为每条残量弧定义<strong>残量费用</strong> $w_f$：</p>
+  <ul>
+    <li id="b4">原弧 $e=(u,v)$ 生成的正向残量弧 $(u,v)$（$c_f(u,v)=c(u,v)-f(u,v)\gt 0$）赋予费用 $w_f(u,v)=w(e)$；</li>
+    <li id="b5">原弧 $e=(u,v)$ 生成的反向残量弧 $(v,u)$（$c_f(v,u)=f(u,v)\gt 0$）赋予费用 $w_f(v,u)=-w(e)$，表示撤回 $1$ 单位流时退还 $w(e)$ 的费用。</li>
+  </ul>
+  <p id="b6">若函数 $d:E_f\to\mathbb{R}_{\ge 0}$ 满足 $0\le d(a)\le c_f(a)$ 且对<strong>全部顶点</strong> $v\in V$（包括 $s$ 与 $t$）都满足流入等于流出，则称 $d$ 为 $G_f$ 上的一个<strong>环流</strong>（circulation）。若 $G_f$ 中某条有向圈 $C$ 满足 $w_f(C)=\sum_{a\in C} w_f(a)\lt 0$，称 $C$ 为<strong>负费用圈</strong>。</p>
+</div>
+
+<p id="b7">反向弧带有负费用 $-w(e)$ 带来一个立竿见影的麻烦：即使原图所有边权 $w(e)\ge 0$，只要推过一次流，残量网络 $G_f$ 中立刻就会出现负权边！这就迫使我们追问两个核心问题：第一，怎样的流才算同流值下费用最优？第二，如何在满是负权反向边的残量网络里，既不踩进负环，又能高效求最短增广路？</p>
+
+<h2 id="s2"><span class="num">二</span>负费用圈最优性判据（Klein 定理）</h2>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「负费用圈最优性定理」之前</b><span class="dsub">两个等值流做差 → 环流分解 → 锁定负圈</span></div>
+  <div class="derive-q"><b>问题</b>　假设有两个总流量相同的可行流 $f$ 与 $f'$（$|f|=|f'|$），且 $w(f')\lt w(f)$。既然流值完全一样，我们怎么从 $f$ 的残量网络 $G_f$ 里一眼看出“$f$ 还可以更便宜”？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">把差值 $f'-f$ 翻译成残量网络 $G_f$ 上的非负流</div>
+    <p id="b8">对每条原弧 $e=(u,v)$ 比较 $f'(e)$ 与 $f(e)$：若 $f'(e)\gt f(e)$，在 $G_f$ 的正向弧 $(u,v)$ 上放流量 $d(u,v)=f'(e)-f(e)\le c(e)-f(e)$；若 $f'(e)\lt f(e)$，在 $G_f$ 的反向弧 $(v,u)$ 上放流量 $d(v,u)=f(e)-f'(e)\le f(e)$。于是 $d$ 完全落在 $G_f$ 的容量限制之内，且其费用恰好等于费用差：$w_f(d) = w(f') - w(f) \lt 0$。</p>
+    <div class="dcheck"><b>观察</b>　因为正向边费 $+w(e)$、反向边费 $-w(e)$，残量网上的流 $d$ 精确记录了从 $f$ 变成 $f'$ 的全部增减量与净费用变化。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">因为 $|f'|=|f|$，差流 $d$ 在每一个顶点都守恒</div>
+    <p id="b9">对中间顶点 $v\notin\{s,t\}$，$f'$ 与 $f$ 的净流出皆为 $0$，相减仍为 $0$；在源点 $s$ 处，$|f'|-|f|=0$，在汇点 $t$ 处亦然！因此差流 $d$ 没有任何源汇盈亏，它是 $G_f$ 上的一个纯<strong>环流</strong>。</p>
+    <div class="dcheck"><b>为什么</b>　流值相等正是把 $s$ 与 $t$ 的净流出也消成 $0$ 的关键条件，使差流彻底脱离 $s$-$t$ 路。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">将环流分解为有向圈，用鸽巢/均值原理抓住负圈</div>
+    <p id="b10">在环流 $d$ 的正流边子图中，每个有出边的顶点必有入边，因此只要 $d\not\equiv 0$，顺着正流边走必遇重复点，从而剥离出一个简单有向圈 $C_1$（减去其最小流值 $\delta_1\gt 0$，消去至少一条弧）。重复剥离得 $d = \sum_{i=1}^r \delta_i \mathbf{1}_{C_i}$，于是 $\sum_{i=1}^r \delta_i w_f(C_i) = w(f')-w(f)\lt 0$。既然 $\delta_i\gt 0$，至少有一个圈满足 $w_f(C_i)\lt 0$！</p>
+    <div class="dcheck"><b>验证</b>　反过来，一旦 $G_f$ 存在负费用圈 $C$，沿 $C$ 推送其瓶颈残量即可不改变 $|f|$ 而严格降低总费用，充要性闭环！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>费用是否达到同流值下最优，完全等价于残量网络中是否存在负费用圈。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 1（负费用圈最优性判据 · Klein 定理）</span>
+  <p id="b11">设 $f$ 是费用流网络 $N=(V,E,s,t,c,w)$ 的可行流。则 $f$ 在所有流量值为 $|f|$ 的可行流中总费用最小，当且仅当残量网络 $G_f$ 中不含负费用有向圈。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b12"><strong>必要性（$\Rightarrow$）</strong>：反设 $G_f$ 中存在负费用有向圈 $C$，即 $w_f(C)\lt 0$。令 $\delta=\min_{a\in C} c_f(a)\gt 0$，沿 $C$ 推送 $\delta$ 单位流（正向弧加 $\delta$，反向弧对应原弧减 $\delta$）得新流 $f'$。因 $C$ 是封闭有向圈，所有顶点（含 $s,t$）的净流出变化量均为 $0$，故 $f'$ 可行且 $|f'|=|f|$；但总费用满足</p>
+  $$w(f') = w(f) + \delta\cdot w_f(C) \lt w(f),$$
+  <p id="b13">与 $f$ 费用最小矛盾。</p>
+  <p id="b14"><strong>充分性（$\Leftarrow$）</strong>：采用逆否命题。假设存在可行流 $f'$ 满足 $|f'|=|f|$ 且 $w(f')\lt w(f)$。在 $G_f$ 上定义差流 $d:E_f\to\mathbb{R}_{\ge 0}$：对每条原弧 $e=(u,v)\in E$，若 $f'(e)\gt f(e)$，在正向残量弧 $(u,v)$ 上令 $d(u,v)=f'(e)-f(e)$；若 $f'(e)\lt f(e)$，在反向残量弧 $(v,u)$ 上令 $d(v,u)=f(e)-f'(e)$；其余残量弧置 $0$。容易核对：</p>
+  <ul>
+    <li id="b15">对每条 $a\in E_f$ 有 $0\le d(a)\le c_f(a)$；</li>
+    <li id="b16">对任意 $v\in V$，其净流出 $\sum_{(v,x)\in E_f} d(v,x) - \sum_{(x,v)\in E_f} d(x,v)$ 恰好等于 $f'$ 在 $v$ 的净流出减去 $f$ 在 $v$ 的净流出，由于 $v\notin\{s,t\}$ 时二者皆为 $0$，且 $|f'|=|f|$ 保证 $s,t$ 处差值亦为 $0$，故 $d$ 是 $G_f$ 上的环流；</li>
+    <li id="b17">环流费用为 $w_f(d) = \sum_{e\in E} w(e)(f'(e)-f(e)) = w(f') - w(f) \lt 0$。</li>
+  </ul>
+  <p id="b18">下面对环流 $d$ 作圈分解：只要 $d$ 的正流边集 $A^+=\{a\in E_f : d(a)\gt 0\}$ 非空，任取弧 $(u_0,u_1)\in A^+$。因每个顶点流出等于流入，任何已抵达的顶点只要有正入边就必有正出边，从而可不断沿 $A^+$ 延伸直至首次重复某个顶点，截出简单有向圈 $C_1$。取 $\delta_1=\min_{a\in C_1} d(a)\gt 0$，令 $d\leftarrow d-\delta_1\mathbf{1}_{C_1}$，则 $d$ 仍是环流且 $|A^+|$ 至少减 $1$。有限步后分解完毕，得到 $d=\sum_{i=1}^r \delta_i \mathbf{1}_{C_i}$（$\delta_i\gt 0$），从而</p>
+  $$\sum_{i=1}^r \delta_i w_f(C_i) = w_f(d) = w(f') - w(f) \lt 0.$$
+  <p id="b19">由 $\delta_i\gt 0$ 必存在某个指标 $i$ 使 $w_f(C_i)\lt 0$，即 $G_f$ 含负费用圈。证毕。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 4 点费用网络上消去负费用圈并验证最优</b><span class="cover">覆盖：定理 1（负费用圈判据）</span></div>
+  <div class="apply-q"><b>问题</b>　设网络 $V=\{s,a,b,t\}$，各弧的 $(\text{容量},\text{单位费用})$ 为 $(s,a):(2,1)$、$(s,b):(2,4)$、$(a,b):(2,1)$、$(a,t):(2,5)$、$(b,t):(2,1)$。现有一流值为 $2$ 的流 $f_1$：沿 $s\to a\to t$ 与 $s\to b\to t$ 各推 $1$ 单位（总费用 $6+5=11$）。用定理 1 改进 $f_1$ 至同流值最小费用，并证明结果已最优。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>在 $G_{f_1}$ 中寻找并消去第一个负费用圈</div>
+    <p id="b20">写出 $G_{f_1}$ 中的残量弧与费用：正向弧 $(s,a):(1,+1)$、$(s,b):(1,+4)$、$(a,b):(2,+1)$、$(a,t):(1,+5)$、$(b,t):(1,+1)$；反向弧 $(a,s):(1,-1)$、$(b,s):(1,-4)$、$(t,a):(1,-5)$、$(t,b):(1,-1)$。发现有向圈 $C_1: s\to a\to b\to s$，其费用为 $1+1-4=-2\lt 0$，瓶颈 $\delta_1=\min(1,2,1)=1$。沿 $C_1$ 推送 $1$ 单位得 $f_2$：$f_2(s,a)=2, f_2(s,b)=0, f_2(a,b)=1, f_2(a,t)=1, f_2(b,t)=1$，费用降至 $11-2=9$。</p>
+    <div class="as-why"><b>为什么</b>　定理 1 保证了沿负费用圈推送环流不改变总流量 $2$，同时严格降低总费用。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>继续在 $G_{f_2}$ 中消去残余负费用圈</div>
+    <p id="b21">在 $G_{f_2}$ 中仍有负费用圈 $C_2: a\to b\to t\to a$，其费用为 $1+1-5=-3\lt 0$，瓶颈 $\delta_2=\min(1,1,1)=1$。沿 $C_2$ 推送 $1$ 单位得 $f^*$：$f^*(s,a)=2, f^*(a,b)=2, f^*(b,t)=2$，其余为 $0$，总费用再降至 $9-3=6$。</p>
+    <div class="as-why"><b>为什么</b>　只要残量网尚存负圈，当前流就必定不是最优，必须继续消圈。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>用顶标势函数一键证明 $G_{f^*}$ 已无负圈</div>
+    <p id="b22">$G_{f^*}$ 剩余五条弧：正向弧 $(s,b):+4$、$(a,t):+5$，反向弧 $(a,s):-1$、$(b,a):-1$、$(t,b):-1$。赋顶点势能 $h(s)=0, h(a)=1, h(b)=2, h(t)=3$，检验每条弧的重赋权费用 $w_h(u,v)=w_f(u,v)+h(u)-h(v)$：$(s,b)$ 得 $4+0-2=2\ge 0$，$(a,t)$ 得 $5+1-3=3\ge 0$，三条反向弧均得 $-1+1=0\ge 0$。因沿任意有向圈累加时 $h(u)-h(v)$ 全部抵消，故任何圈的费用均 $\ge 0$。由定理 1，$f^*$ 为流量 $2$ 下的最小费用流（费用 $6$）。</p>
+    <div class="as-why"><b>为什么</b>　给出一组使全部残量弧约化费用非负的势函数 $h$，比穷举所有圈更严格、更直接地证明了无负圈。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　消圈法虽然直观，但任意消圈步数可能很大；而上面第 3 步无意间亮出的势函数 $h$，正是下面把最短增广路升级为非负权 Dijkstra 的核心钥匙。
+    <div class="tags"><span>环流分解</span><span>消负圈</span><span>势函数无负圈证书</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>最短增广路不变式与 Primal–Dual 对偶势函数</h2>
+
+<p id="b23">既然“无负圈 $\iff$ 同流值费用最优”，那么一个自然构造思路浮出水面：假设初始网络 $G_0$ 本身没有负费用圈（零流 $f_0\equiv 0$ 显然是最优的），之后每次只在残量网络 $G_f$ 中沿着<strong>费用最小的 $s$-$t$ 路径</strong>增广！只要每次增广后 $G_{f'}$ 依然保持“无负圈”，那么每一步得到的流在对应流值下都永远是最优的，直到无增广路时便直接收获最小费用最大流。</p>
+
+<div class="def">
+  <span class="tag">定义（可行势函数与约化费用）</span>
+  <p id="b24">给定带费用残量网络 $G_f=(V,E_f,w_f)$，称函数 $h:V\to\mathbb{R}$ 为 $G_f$ 上的一个<strong>可行势函数</strong>（feasible potential），若对每条残量弧 $(u,v)\in E_f$，其<strong>约化费用</strong>（reduced cost）均非负：</p>
+  $$w_h(u,v) := w_f(u,v) + h(u) - h(v) \ge 0.$$
+  <p id="b25">如同 §4.2 中的 Johnson 势函数，对任意路径 $P$（从 $x$ 到 $y$）与有向圈 $C$，势能项首尾相消，满足 $w_h(P)=w_f(P)+h(x)-h(y)$ 与 $w_h(C)=w_f(C)$。因此：存在可行势函数 $\iff$ $G_f$ 无负费用圈，且在 $w_h$ 下的最短 $s$-$t$ 路与在原权 $w_f$ 下的最短 $s$-$t$ 路完全相同！</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Primal–Dual 势函数更新定理」之前</b><span class="dsub">约化权非负 → 最短路紧等式 → 势能迭代</span></div>
+  <div class="derive-q"><b>问题</b>　已有 $G_f$ 的可行势函数 $h$（全边 $w_h\ge 0$），因而可以用一次 Dijkstra 求出 $w_h$ 下的最短路 $P$。沿 $P$ 增广得到 $G_{f'}$ 后，旧势能 $h$ 可能不再让新反向弧满足 $w_h\ge 0$。如何原地把 $h$ 修正为 $G_{f'}$ 的新可行势函数 $h'$，使得下一轮依然可以直接跑 Dijkstra？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">检查为什么旧势能 $h$ 会在新反向弧上失效</div>
+    <p id="b26">若弧 $(u,v)\in P$ 原本满足 $w_h(u,v)\gt 0$，增广后生成反向弧 $(v,u)$，它在旧势能下的约化费用是 $w_h(v,u) = -w_h(u,v) \lt 0$，破坏了非负性！要想让反向弧的约化费用也 $\ge 0$，唯一出路是调整势能，使得最短路 $P$ 上<strong>每条弧的新约化费用恰好归零</strong>。</p>
+    <div class="dcheck"><b>观察</b>　只要 $w_{h'}(u,v)=0$ 对所有 $(u,v)\in P$ 成立，反向弧自动满足 $w_{h'}(v,u)=-0=0\ge 0$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">用本轮 Dijkstra 算出的距离 $d(v)$ 叠加更新势能</div>
+    <p id="b27">设 $d(v)$ 为 $G_f$ 在非负权 $w_h$ 下从 $s$ 到 $v$ 的最短距离。由三角不等式，对 $G_f$ 中任意弧 $(u,v)$ 有 $d(v)\le d(u)+w_h(u,v)$，而对最短路 $P$ 上的弧恰取等号 $d(v)=d(u)+w_h(u,v)$！于是令 $h'(v)=h(v)+d(v)$，则新约化费用 $w_{h'}(u,v) = w_h(u,v)+d(u)-d(v)$ 在所有旧弧上 $\ge 0$，在 $P$ 的所有弧上恰好 $=0$！</p>
+    <div class="dcheck"><b>为什么</b>　加一个距离偏移 $d$ 恰好把“松弛不等式”变成了“新约化费用非负”，把“最短路紧等式”变成了“反向弧归零”。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">修补不可达顶点的细节漏洞</div>
+    <p id="b28">若某顶点 $u$ 在 $G_f$ 中从 $s$ 不可达（$d(u)=+\infty$），不能直接加 $+\infty$；若简单保持 $h'(u)=h(u)$ 不变，当存在从不可达点 $u$ 指向可达点 $v$ 的弧 $(u,v)$ 时，$h'(v)$ 增大了而 $h'(u)$ 没变，可能导致 $w_{h'}(u,v)$ 跌破 $0$！补救办法极其干净：统一截断为 $\tilde{d}(v) = \min(d(v), d(t))$，令 $h'(v) = h(v)+\tilde{d}(v)$。凡 $d(u)\gt d(t)$（含不可达点）均有 $\tilde{d}(u)=d(t)\ge \tilde{d}(v)$，不等式自动保全！</p>
+    <div class="dcheck"><b>验证</b>　最短路 $P$ 上各点距离均 $\le d(t)$，截断不影响 $P$ 上任何弧的紧等式，却让全图（含不可达点）的势能更新严格无懈可击。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>最短路增广不仅永久保持无负圈（进而每步最优），而且能把每次 Dijkstra 的副产品 $\tilde{d}(v)$ 直接叠加进势函数，全程无需再次调用 Bellman–Ford。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（最短增广路保持无负圈与 Primal–Dual 势函数定理）</span>
+  <p id="b29">设 $h$ 是残量网络 $G_f$ 上的可行势函数，$d(v)$ 为 $G_f$ 在非负约化费用 $w_h$ 下从 $s$ 到 $v$ 的最短距离（假设 $d(t)\lt\infty$），$P$ 为任意一条最短 $s$-$t$ 增广路。沿 $P$ 增广得到新流 $f'$，并定义更新后的势函数</p>
+  $$h'(v) = h(v) + \min\bigl(d(v),\, d(t)\bigr) \qquad (\forall\, v\in V).$$
+  <p id="b30">则 $h'$ 是 $G_{f'}$ 上的可行势函数（即对所有 $(u,v)\in E_{f'}$ 有 $w_{h'}(u,v)\ge 0$）。推论：$G_{f'}$ 不含负费用圈，从而 $f'$ 在流值 $|f'|$ 下总费用最小。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b31">记 $\tilde{d}(v)=\min(d(v), d(t))$，于是对任意弧 $(u,v)$ 有 $w_{h'}(u,v) = w_f(u,v) + h'(u) - h'(v) = w_h(u,v) + \tilde{d}(u) - \tilde{d}(v)$。对 $G_{f'}$ 中每条残量弧 $(u,v)\in E_{f'}$，分两类核验：</p>
+  <p id="b32"><strong>情形 1（原有弧）</strong>：$(u,v)\in E_f$。若 $d(u)\le d(t)$，则 $\tilde{d}(u)=d(u)$，由最短路三角不等式有 $\tilde{d}(v)\le d(v)\le d(u)+w_h(u,v)=\tilde{d}(u)+w_h(u,v)$，故 $w_{h'}(u,v)\ge 0$；若 $d(u)\gt d(t)$（含 $d(u)=\infty$），则 $\tilde{d}(u)=d(t)\ge \tilde{d}(v)$，又因 $h$ 可行知 $w_h(u,v)\ge 0$，从而 $w_{h'}(u,v)=w_h(u,v)+\tilde{d}(u)-\tilde{d}(v)\ge 0$。</p>
+  <p id="b33"><strong>情形 2（新增反向弧）</strong>：$(u,v)\in E_{f'}\setminus E_f$。此时其正向原弧 $(v,u)$ 必属于最短路 $P$。因 $w_h\ge 0$，沿 $P$ 距离单调递增且不超过 $d(t)$，故 $d(v)\le d(u)\le d(t)$，从而 $\tilde{d}(v)=d(v)$、$\tilde{d}(u)=d(u)$。由最短路最优子结构有 $d(u) = d(v) + w_h(v,u)$，移项得 $w_{h'}(v,u)=0$。于是反向弧满足</p>
+  $$w_{h'}(u,v) = w_{f'}(u,v) + h'(u) - h'(v) = -\bigl(w_f(v,u) + h'(v) - h'(u)\bigr) = -w_{h'}(v,u) = 0 \ge 0.$$
+  <p id="b34">综上，$h'$ 是 $G_{f'}$ 的可行势函数。对 $G_{f'}$ 中任意有向圈 $C$，势能项首尾相消，有 $w_{f'}(C) = \sum_{(u,v)\in C} w_{h'}(u,v) \ge 0$，故 $G_{f'}$ 无负费用圈。由定理 1，$f'$ 在流值 $|f'|$ 下总费用最小。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 4 点网络上完整演练 Primal–Dual 势函数迭代</b><span class="cover">覆盖：定理 2（Primal–Dual 势函数）</span></div>
+  <div class="apply-q"><b>问题</b>　设网络 $V=\{s,a,b,t\}$，各弧 $(\text{容量},\text{费用})$ 为 $(s,a):(2,1)$、$(s,b):(1,3)$、$(a,b):(1,1)$、$(a,t):(1,5)$、$(b,t):(2,2)$。从零流与 $h_0=(0,0,0,0)$ 出发，逐轮演示势函数更新并求出最小费用最大流。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第 1 轮：求 $w_{h_0}$ 最短路，增广并更新至 $h_1$</div>
+    <p id="b35">原边费用全非负，故 $h_0=(0,0,0,0)$ 可行。在 $w_{h_0}$ 上跑 Dijkstra 得 $d_1=(0,1,2,4)$，最短路 $P_1: s\to a\to b\to t$（原费用 $1+1+2=4$），瓶颈 $\Delta_1=\min(2,1,2)=1$。推流 $1$ 单位后总费用为 $4$。更新势能 $h_1 = h_0 + \min(d_1,4) = (0,1,2,4)$。核验新生反向弧 $(b,a)$（原费 $-1$）的约化费用：$w_{h_1}(b,a) = -1+2-1 = 0 \ge 0$；正向弧 $(s,b)$ 得 $3+0-2=1$，$(a,t)$ 得 $5+1-4=2$，全图非负！</p>
+    <div class="as-why"><b>为什么</b>　定理 2 保证新增的三条反向弧 $(a,s),(b,a),(t,b)$ 在 $h_1$ 下约化费用全部精确归零。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第 2 轮：在非负约化权 $w_{h_1}$ 上再次 Dijkstra 并更新 $h_2$</div>
+    <p id="b36">在 $G_{f_1}$ 上用 $w_{h_1}$ 跑 Dijkstra：$d_2(s)=0$，经 $(s,a)$（约化权 $0$）得 $d_2(a)=0$；经 $(s,b)$（约化权 $1$）得 $d_2(b)=1$；经 $(b,t)$（约化权 $0$）得 $d_2(t)=1$（而走 $a\to t$ 需 $0+2=2$）。故最短路 $P_2: s\to b\to t$，其真实单位费用为 $d_2(t)+h_1(t)-h_1(s) = 1+4-0 = 5$（核对：$3+2=5$）。瓶颈 $\Delta_2=\min(1,1)=1$，总流量增至 $2$，总费用 $4+5=9$。更新势能 $h_2 = h_1 + \min(d_2,1) = (0,1,3,5)$。</p>
+    <div class="as-why"><b>为什么</b>　不需要重新累加原边权，势差 $h_2(t)-h_2(s)=5$ 直接读出本轮最短路的真实单位费用。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第 3 轮：饱和最大流并验证边际费用单调性</div>
+    <p id="b37">此时 $(s,b)$ 与 $(b,t)$ 均已饱和。在 $G_{f_2}$ 上用 $w_{h_2}$ 跑 Dijkstra：$(s,a)$ 约化权 $1+0-1=0$，$(a,t)$ 约化权 $5+1-5=1$，故 $d_3(t)=1$，最短路 $P_3: s\to a\to t$，真实单位费用 $h_3(t)-h_3(s) = (5+1)-0 = 6$。增广 $\Delta_3=1$ 后 $s$ 的两条出边全满，终止。最终最大流为 $3$，最小总费用为 $4+5+6=15$，三轮单位费用 $4\le 5\le 6$ 单调不降。</p>
+    <div class="as-why"><b>为什么</b>　每次更新 $h'(t)=h(t)+d(t)$ 且 $d(t)\ge 0$，直接决定了最短增广路的单位费用绝不会变小。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　Primal–Dual 的精髓是把“带负权的最短路问题”改造成“初始一次 Bellman–Ford 求 $h_0$（若原图无负边则直接 $h_0\equiv 0$），此后每轮仅跑非负权 Dijkstra 并累加势能”。
+    <div class="tags"><span>势能非负不变式</span><span>截断 $\min(d(v),d(t))$</span><span>边际费用递增</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 220" role="img" aria-label="负费用圈消去对比图">
+    <!-- 左：含负费用圈的流 f1 -->
+    <text x="145" y="22" text-anchor="middle" class="ftext-b">流 f₁ 的残量网（费用 11，含负圈）</text>
+    <line x1="60" y1="112" x2="130" y2="68" class="ge-r"/>
+    <polygon points="134,66 125,67 129,74" class="arr-r"/>
+    <line x1="146" y1="74" x2="146" y2="146" class="ge-r"/>
+    <polygon points="146,150 142,142 150,142" class="arr-r"/>
+    <line x1="132" y1="158" x2="62" y2="122" class="ge-r" stroke-dasharray="5 3"/>
+    <polygon points="58,120 63,127 67,120" class="arr-r"/>
+    <line x1="162" y1="62" x2="232" y2="104" class="ge-d"/>
+    <polygon points="236,106 231,99 227,106" class="arr-ink"/>
+    <line x1="162" y1="162" x2="232" y2="120" class="ge"/>
+    <polygon points="236,118 227,118 231,125" class="arr-ink"/>
+    <circle cx="46" cy="115" r="15" class="gv-b"/>
+    <circle cx="146" cy="58" r="15" class="gv-r"/>
+    <circle cx="146" cy="166" r="15" class="gv-r"/>
+    <circle cx="246" cy="115" r="15" class="gv-a"/>
+    <text x="46" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="146" y="58" text-anchor="middle" dominant-baseline="central" class="vl-r">a</text>
+    <text x="146" y="166" text-anchor="middle" dominant-baseline="central" class="vl-r">b</text>
+    <text x="246" y="115" text-anchor="middle" dominant-baseline="central" class="vl">t</text>
+    <text x="86" y="76" text-anchor="middle" class="wgt halo">+1</text>
+    <text x="166" y="114" text-anchor="middle" class="wgt halo">+1</text>
+    <text x="88" y="154" text-anchor="middle" class="wgt halo">-4</text>
+    <text x="206" y="74" text-anchor="middle" class="wgt halo">+5</text>
+    <text x="206" y="156" text-anchor="middle" class="wgt halo">+1</text>
+    <text x="146" y="204" text-anchor="middle" class="vl-r">负圈 s→a→b→s：1+1−4 = −2</text>
+    <!-- 分隔 -->
+    <line x1="296" y1="16" x2="296" y2="208" class="ar-d"/>
+    <!-- 右：最优流 f* -->
+    <text x="450" y="22" text-anchor="middle" class="ftext-b">最优流 f* 的残量网（费用 6，无负圈）</text>
+    <line x1="436" y1="68" x2="366" y2="108" class="ge-p" stroke-dasharray="4 3"/>
+    <polygon points="362,110 371,110 367,103" class="arr-p"/>
+    <line x1="450" y1="150" x2="450" y2="78" class="ge-p" stroke-dasharray="4 3"/>
+    <polygon points="450,74 446,82 454,82" class="arr-p"/>
+    <line x1="536" y1="122" x2="466" y2="158" class="ge-p" stroke-dasharray="4 3"/>
+    <polygon points="462,160 471,160 467,153" class="arr-p"/>
+    <line x1="364" y1="122" x2="434" y2="158" class="ge-g"/>
+    <polygon points="438,160 433,153 429,160" class="arr-g"/>
+    <line x1="466" y1="64" x2="536" y2="104" class="ge-g"/>
+    <polygon points="540,106 535,99 531,106" class="arr-g"/>
+    <circle cx="350" cy="115" r="15" class="gv-b"/>
+    <circle cx="450" cy="58" r="15" class="gv-g"/>
+    <circle cx="450" cy="166" r="15" class="gv-g"/>
+    <circle cx="550" cy="115" r="15" class="gv-a"/>
+    <text x="350" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="450" y="58" text-anchor="middle" dominant-baseline="central" class="vl-g">a</text>
+    <text x="450" y="166" text-anchor="middle" dominant-baseline="central" class="vl-g">b</text>
+    <text x="550" y="115" text-anchor="middle" dominant-baseline="central" class="vl">t</text>
+    <text x="350" y="142" text-anchor="middle" class="gdim">h=0</text>
+    <text x="450" y="36" text-anchor="middle" class="gdim">h=1</text>
+    <text x="450" y="191" text-anchor="middle" class="gdim">h=2</text>
+    <text x="550" y="142" text-anchor="middle" class="gdim">h=3</text>
+    <text x="392" y="76" text-anchor="middle" class="wgt halo">-1(0)</text>
+    <text x="476" y="114" text-anchor="middle" class="wgt halo">-1(0)</text>
+    <text x="392" y="156" text-anchor="middle" class="wgt halo">+4(2)</text>
+    <text x="512" y="74" text-anchor="middle" class="wgt halo">+5(3)</text>
+    <text x="512" y="156" text-anchor="middle" class="wgt halo">-1(0)</text>
+    <text x="450" y="208" text-anchor="middle" class="vl-g">括号内为 w_h ≥ 0，证毕无负圈</text>
+  </svg>
+  <figcaption id="b38">图 1（对应例题应用 1）：左图 $G_{f_1}$ 含红色负费用圈 $s\to a\to b\to s$（费用 $-2$），说明费用 $11$ 非最优；右图消圈后达到费用 $6$，势函数 $h=(0,1,2,3)$ 将全部残量弧费用（含紫色反向弧）化为非负（括号内数字），直接证明最优性。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 195" role="img" aria-label="Primal-Dual 势函数重赋权示意">
+    <text x="300" y="20" text-anchor="middle" class="ftext-b">第 1 轮增广 P₁: s→a→b→t 后，势能 h₁=(0,1,2,4) 把负权反向弧拉回 0</text>
+    <!-- 边 -->
+    <line x1="94" y1="98" x2="218" y2="62" class="ge-g"/>
+    <polygon points="222,61 213,59 216,67" class="arr-g"/>
+    <line x1="94" y1="108" x2="218" y2="144" class="ge-b"/>
+    <polygon points="222,145 216,139 213,147" class="arr-b"/>
+    <line x1="238" y1="132" x2="238" y2="76" class="ge-p" stroke-dasharray="4 3"/>
+    <polygon points="238,72 234,80 242,80" class="arr-p"/>
+    <line x1="256" y1="58" x2="498" y2="96" class="ge"/>
+    <polygon points="502,97 495,92 493,100" class="arr-ink"/>
+    <line x1="256" y1="148" x2="498" y2="110" class="ge-b"/>
+    <polygon points="502,109 493,106 495,114" class="arr-b"/>
+    <!-- 顶点 -->
+    <circle cx="78" cy="103" r="16" class="gv-b"/>
+    <circle cx="238" cy="56" r="16" class="gv-g"/>
+    <circle cx="238" cy="150" r="16" class="gv-p"/>
+    <circle cx="518" cy="103" r="16" class="gv-a"/>
+    <text x="78" y="103" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="238" y="56" text-anchor="middle" dominant-baseline="central" class="vl-g">a</text>
+    <text x="238" y="150" text-anchor="middle" dominant-baseline="central" class="vl-p">b</text>
+    <text x="518" y="103" text-anchor="middle" dominant-baseline="central" class="vl">t</text>
+    <!-- 势能标签 -->
+    <rect x="44" y="128" width="68" height="20" rx="5" class="fnode-b"/>
+    <text x="78" y="142" text-anchor="middle" class="fsmall">h₁(s) = 0</text>
+    <rect x="204" y="24" width="68" height="20" rx="5" class="fnode-g"/>
+    <text x="238" y="38" text-anchor="middle" class="fsmall">h₁(a) = 1</text>
+    <rect x="204" y="170" width="68" height="20" rx="5" class="fnode-p"/>
+    <text x="238" y="184" text-anchor="middle" class="fsmall">h₁(b) = 2</text>
+    <rect x="484" y="128" width="68" height="20" rx="5" class="fnode-a"/>
+    <text x="518" y="142" text-anchor="middle" class="fsmall">h₁(t) = 4</text>
+    <!-- 约化权标注 -->
+    <text x="150" y="68" text-anchor="middle" class="wgt halo">w=1 → w_h=0</text>
+    <text x="150" y="144" text-anchor="middle" class="wgt halo">w=3 → w_h=1</text>
+    <text x="292" y="104" text-anchor="middle" class="wgt halo">反向弧 w=-1 → w_h=0</text>
+    <text x="394" y="68" text-anchor="middle" class="wgt halo">w=5 → w_h=2</text>
+    <text x="394" y="144" text-anchor="middle" class="wgt halo">w=2 → w_h=0</text>
+  </svg>
+  <figcaption id="b39">图 2（对应例题应用 2 的 $G_{f_1}$）：紫色反向弧 $(b,a)$ 原费为 $-1$，但经势函数 $h_1=(0,1,2,4)$ 重赋权后变为 $w_{h_1}=0$；蓝色路线 $s\to b\to t$ 以约化总费用 $1+0=1$ 成为第 2 轮 Dijkstra 最短路。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>费用函数的凸性定理：边际费用单调不降</span></div>
+  <p id="b40">设整数容量费用流网络 $N$ 初始无负费用圈，最大流为 $F$。对整数 $0\le k\le F$，记 $C(k)$ 为流量恰好为 $k$ 时的最小总费用。证明函数 $C(k)$ 是离散凸函数，即对一切 $1\le k\le F-1$ 满足</p>
+  $$C(k+1) - C(k) \ge C(k) - C(k-1).$$
+  <p class="sol" id="b41"><b>解</b>　采用逐单位最短增广路追踪。设 $f_{k-1}$ 为流量 $k-1$ 的最小费用流，$h_{k-1}$ 为其可行势函数（约定 $h_{k-1}(s)=0$）。按定理 2，从 $f_{k-1}$ 沿最短路增广 $1$ 单位得 $f_k$，该最短路的真实费用恰为 $h_k(t) - h_k(s) = h_k(t)$，故边际费用 $C(k)-C(k-1)=h_k(t)$。同理，从 $f_k$ 沿最短路再增广 $1$ 单位得 $f_{k+1}$，更新公式为 $h_{k+1}(t) = h_k(t) + d_{k+1}(t)$。因为在可行势函数 $h_k$ 下全部约化费用非负，故本轮最短距离必满足 $d_{k+1}(t)\ge 0$，立刻得到</p>
+  $$C(k+1) - C(k) = h_{k+1}(t) = h_k(t) + d_{k+1}(t) \ge h_k(t) = C(k) - C(k-1).$$
+  <p class="sol" id="b42">几何上，最小费用关于流量值是一条分段线性下凸折线：越往后运，便宜的通道越先被占满，每多运 $1$ 单位的边际成本只能越来越贵。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>不要求“最大流”的最小费用可行流（含负权收益边）</span></div>
+  <p id="b43">设网络 $N$ 初始无负费用圈，但部分弧费用 $w(e)\lt 0$（可理解为运货赚取补贴）。现在只要求在所有可行流（流量不必最大）中最小化总费用 $w(f)$，应何时停止最短路增广？</p>
+  <p class="sol" id="b44"><b>解</b>　由例 1 的凸性可知，最短增广路的单位真实费用 $h_k(t)-h_k(s)$ 随总流量 $k$ 单调不降。当 $h_k(t)-h_k(s)\lt 0$ 时，继续沿该最短路增广会严格降低总费用；一旦出现 $h_k(t)-h_k(s)\ge 0$，说明之后任意继续增广都会使总费用不减，而降低流量则会倒退回费用更高的前置状态（或者等价地：在 $G_{f_k}$ 中加入一条费用为 $0$、容量为 $+\infty$ 的弧 $(t,s)$，此时 $G_{f_k}$ 仍无负费用圈，因为最便宜的 $s$-$t$ 路费用已 $\ge 0$，从而 $f_k$ 对应环流费用最优！）。</p>
+  <p class="sol" id="b45">因此只需在初始时用 Bellman–Ford 算出初始势函数 $h_0$，之后不断沿最短路增广，<strong>直到无增广路或当前最短路真实费用 $\ge 0$ 时立即停止</strong>，所得流即为全局最小费用流。</p>
+</div>
+
+<div class="think">
+  <div class="tq">如果原始网络 $G_0$ 本身就含有<strong>负费用有向圈</strong>，最短增广路算法还能直接从零流 $f_0\equiv 0$ 启动吗？为什么？</div>
+  <div class="ta"><b>引导</b>　不能！零流本身已经违反了“无负圈”的不变式，Bellman–Ford 也无法求出初始可行势函数 $h_0$。标准处理思路是预先强制饱和所有负权弧（将其转化为 §7.3 的“有上下界可行流”问题，反向弧即变为正费用），从而先彻底消除初始负权边，再运行 Primal–Dual。</div>
+</div>
+
+<div class="think">
+  <div class="tq">从线性规划对偶视角看，势函数 $h(v)$ 究竟对应什么数学对象？为什么最优流在残量网中满足“$w_h(u,v)\ge 0$”？</div>
+  <div class="ta"><b>引导</b>　在最小费用流线性规划 $\min \sum w_e f_e$（约束为各点守恒与 $0\le f_e\le c_e$）中，顶点势能 $h(v)$ 正是各点流量守恒方程的对偶变量（影子价格）。互补松弛条件恰好要求：若 $f(e)\lt c(e)$（正向弧在残量网中）必有 $w_e+h(u)-h(v)\ge 0$；若 $f(e)\gt 0$（反向弧在残量网中）必有 $w_e+h(u)-h(v)\le 0$，即 $-w_e+h(v)-h(u)\ge 0$！合起来正是残量网全边约化费用非负。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · Primal–Dual 最小费用最大流骨架）</summary>
+  <p id="b46">以下精简代码假设初始弧权非负（故 $h_0\equiv 0$；若有负边无负圈，先跑一次 Bellman–Ford 初始化 <code>h</code> 即可），每轮执行一次 Dijkstra 并按定理 2 更新势能。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Primal–Dual 核心骨架 · 对应定理 2</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">struct</span> <span class="ty">Edge</span> { <span class="ty">int</span> to, rev; <span class="ty">long long</span> cap, cost; };
+<span class="ty">vector</span>&lt;<span class="ty">vector</span>&lt;<span class="ty">Edge</span>&gt;&gt; g; <span class="ty">vector</span>&lt;<span class="ty">long long</span>&gt; h, d; <span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; pv, pe;
+
+<span class="ty">pair</span>&lt;<span class="ty">long long</span>, <span class="ty">long long</span>&gt; <span class="fn">mcmf</span>(<span class="ty">int</span> s, <span class="ty">int</span> t) {
+    <span class="kw">const</span> <span class="ty">long long</span> INF = <span class="nu">4e18</span>;
+    <span class="ty">long long</span> flow = <span class="nu">0</span>, cost = <span class="nu">0</span>;
+    <span class="kw">using</span> P = <span class="ty">pair</span>&lt;<span class="ty">long long</span>, <span class="ty">int</span>&gt;;
+    <span class="kw">while</span> (<span class="kw">true</span>) {
+        fill(d.begin(), d.end(), INF);
+        <span class="ty">priority_queue</span>&lt;P, <span class="ty">vector</span>&lt;P&gt;, <span class="ty">greater</span>&lt;P&gt;&gt; pq;
+        d[s] = <span class="nu">0</span>; pq.push({<span class="nu">0</span>, s});
+        <span class="kw">while</span> (!pq.empty()) {
+            <span class="kw">auto</span> [du, u] = pq.top(); pq.pop();
+            <span class="kw">if</span> (du != d[u]) <span class="kw">continue</span>;
+            <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">0</span>; i &lt; (<span class="ty">int</span>)g[u].size(); ++i) {
+                <span class="kw">auto</span>&amp; e = g[u][i];
+                <span class="ty">long long</span> w = e.cost + h[u] - h[e.to]; <span class="cm">// 非负约化费用</span>
+                <span class="kw">if</span> (e.cap &gt; <span class="nu">0</span> &amp;&amp; d[e.to] &gt; du + w)
+                    d[e.to] = du + w, pv[e.to] = u, pe[e.to] = i, pq.push({d[e.to], e.to});
+            }
+        }
+        <span class="kw">if</span> (d[t] == INF) <span class="kw">break</span>;
+        <span class="kw">for</span> (<span class="ty">int</span> v = <span class="nu">0</span>; v &lt; (<span class="ty">int</span>)h.size(); ++v) h[v] += min(d[v], d[t]); <span class="cm">// 定理 2 势能更新</span>
+        <span class="ty">long long</span> f = INF;
+        <span class="kw">for</span> (<span class="ty">int</span> v = t; v != s; v = pv[v]) f = min(f, g[pv[v]][pe[v]].cap);
+        <span class="kw">for</span> (<span class="ty">int</span> v = t; v != s; v = pv[v]) {
+            <span class="kw">auto</span>&amp; e = g[pv[v]][pe[v]];
+            e.cap -= f; g[v][e.rev].cap += f;
+        }
+        flow += f; cost += f * (h[t] - h[s]);
+    }
+    <span class="kw">return</span> {flow, cost};
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 最小均值消圈与多项式复杂度</summary>
+  <p id="b47">虽然最短增广路（Primal–Dual）在实践与中小流量上表现极佳，但若容量为指数级整数，最坏增广次数仍可能与最大流值 $|F|$ 成正比（伪多项式）。若希望获得强多项式时间算法，Goldberg 与 Tarjan 证明：每次专门消去残量网络中<strong>平均边权最小</strong>的负费用圈（Minimum-Mean Cycle Canceling），可在 $O(|V|^2|E|^3\log |V|)$ 时间内终止；另一条经典路线是容量缩放（Capacity Scaling），逐比特引入容量并在每层维持可行势函数，复杂度为 $O(|E|\log U \cdot (|E|+|V|\log |V|))$。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b48">
+  <div class="q">设网络 $V=\{s,u,v,t\}$，弧 $(\text{容量},\text{费用})$ 为 $(s,u):(3,2)$、$(s,v):(2,5)$、$(u,v):(2,1)$、$(u,t):(1,6)$、$(v,t):(4,2)$。请用 Primal–Dual 算法手算每轮的约化费用、最短路、势函数更新与最终最小费用最大流，并写出费用函数 $C(0), C(1), \dots, C(5)$ 验证凸性。</div>
+  <div class="idea"><b>思路</b>　从 $h_0=(0,0,0,0)$ 开始逐轮求 Dijkstra 最短路并按 $h'(v)=h(v)+\min(d(v),d(t))$ 更新势能，每次增广后记录边际费用 $h'(t)-h'(s)$。</div>
+  <div class="ans"><b>答案</b>　第 1 轮：$d_1=(0,2,3,5)$，路 $s\to u\to v\to t$ 推 $2$，费用 $+10$，$h_1=(0,2,3,5)$。第 2 轮：残量弧 $(s,u):0,(s,v):2,(u,t):3,(v,t):0$，得 $d_2=(0,0,2,2)$，路 $s\to v\to t$ 推 $2$（真实单位费用 $7$），费用 $+14$，$h_2=(0,2,5,7)$。第 3 轮：$(s,u):0, (u,t):1$，得 $d_3(t)=1$，路 $s\to u\to t$ 推 $1$（真实单位费用 $8$），费用 $+8$。总最大流 $5$，最小总费用 $32$；费用序列 $C(0..5) = (0, 5, 10, 17, 24, 32)$，一阶差分 $(5,5,7,7,8)$ 单调不降。</div>
+</li>
+<li id="b49">
+  <div class="q"><strong>带凸费用弧的拆边建模</strong>：假设某条容量为整数 $k$ 的弧 $e=(u,v)$ 上，流过 $x\in\{0,1,\dots,k\}$ 单位流量的总费用为 $a x^2$（$a\gt 0$）。如何将其替换为若干条普通线性费用弧，使得最小费用最大流等价？若费用函数改为凹函数 $a\sqrt{x}$，同样的拆边还能保证正确吗？</div>
+  <div class="idea"><b>思路</b>　计算边际增量 $\Delta_i = a i^2 - a(i-1)^2 = a(2i-1)$，利用其单调递增性判断最小费用流会自动按什么顺序选用这些平行弧。</div>
+  <div class="ans"><b>答案</b>　将弧 $e$ 拆成 $k$ 条容量均为 $1$ 的平行弧，第 $i$ 条弧（$i=1,\dots,k$）的单位费用设为 $a(2i-1)$。由于费用 $a(1)\lt a(3)\lt\cdots\lt a(2k-1)$ 严格递增，任何最小费用流在选用总计 $x$ 单位流时必然优先填满前 $x$ 条最便宜的弧，总费用恰为 $\sum_{i=1}^x a(2i-1) = ax^2$。若改为凹函数 $a\sqrt{x}$，边际增量单调递减，最小费用流会跳过便宜的大编号弧去先占后面的弧（违反“前一条未满不能用后一条”的约束），因而拆边失效。</div>
+</li>
+<li id="b50">
+  <div class="q">证明：在定理 2 的设定下，若初始网络中所有弧费用均为非负实数，但我们<strong>不</strong>对 $d(v)$ 做截断（对不可达顶点保持 $h'(v)=h(v)$ 不变），请构造一个 4 顶点反例，使得更新后的 $h'$ 在 $G_{f'}$ 的某条弧上出现负约化费用。</div>
+  <div class="idea"><b>思路</b>　在 $G_f$ 中制造一个从 $s$ 不可达的顶点 $x$，并让 $x$ 有一条费用很小的弧指向一个从 $s$ 可达且 $d(y)\gt 0$ 的顶点 $y$。</div>
+  <div class="ans"><b>答案</b>　取 $V=\{s,x,y,t\}$，弧 $(s,y):(1,5)$、$(y,t):(1,1)$、$(x,y):(1,1)$，初始 $h_0=(0,0,0,0)$。第 1 轮从 $s$ 出发，$x$ 不可达，$d(s)=0, d(y)=5, d(t)=6$。若不截断并保持 $h_1(x)=0$，而令 $h_1(y)=5$，则残量弧 $(x,y)\in E_{f_1}$ 的约化费用变为 $w_{h_1}(x,y)=1 + 0 - 5 = -4 \lt 0$！若按定理 2 截断更新 $h_1(x)=0+\min(\infty,6)=6$，则 $w_{h_1}(x,y)=1+6-5=2\ge 0$，问题彻底消除。</div>
+</li>
+<li id="b51">
+  <div class="q">证明：给定费用流网络 $N$，如果把所有顶点的势函数同时加上一个常数 $C$（即 $h'(v)=h(v)+C$），或者只关心最小费用最大流而不关心中间过程，试说明为什么在无负圈条件下，同一流值 $K$ 的任意两个最小费用流 $f_1, f_2$，其差流 $f_2 - f_1$ 在 $G_{f_1}$ 中必可分解为若干个<strong>零费用有向圈</strong>之和。</div>
+  <div class="idea"><b>思路</b>　仿照定理 1 充分性的圈分解，结合 $w_f(C_i)\ge 0$ 与总和等于 $0$。</div>
+  <div class="ans"><b>答案</b>　加常数 $C$ 对 $h'(u)-h'(v)=h(u)-h(v)$ 无任何影响。对同流值最小费用流 $f_1, f_2$，有 $|f_1|=|f_2|=K$ 且 $w(f_1)=w(f_2)$。构造差环流 $d$ 在 $G_{f_1}$ 中分解为 $d=\sum_{i=1}^r \delta_i \mathbf{1}_{C_i}$（$\delta_i\gt 0$），于是 $\sum_{i=1}^r \delta_i w_{f_1}(C_i) = w(f_2)-w(f_1) = 0$。由定理 1 知 $G_{f_1}$ 无负费用圈，故每项 $w_{f_1}(C_i)\ge 0$。非负项的正线性组合为 $0$，必有每一项 $w_{f_1}(C_i)=0$，即所有分解圈均为零费用圈。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b52"><strong>Klein 负费用圈判据</strong>：可行流 $f$ 在同流值下费用最小 $\iff$ 残量网络 $G_f$ 不含负费用有向圈。</li>
+    <li id="b53"><strong>Primal–Dual 势函数定理</strong>：沿最短路增广并按 $h'(v)=h(v)+\min(d(v),d(t))$ 更新势能，全图（含新生反向弧与不可达点）约化费用保持非负，从而永久无负圈且每轮只需运行 Dijkstra。</li>
+    <li id="b54"><strong>凸性与衔接</strong>：最小费用关于流值呈离散下凸曲线（边际费用单调不降）。若原图含负费用圈或每条边强制有最低流量要求，就需要下一节的有上下界网络流理论。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

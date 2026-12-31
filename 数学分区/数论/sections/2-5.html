@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.5 素性判定与因数分解的数论原理 · 数论</title>
+<meta name="description" content="剖析 Fermat 伪素数与 Carmichael 数的 Korselt 判别法，证明二次探测定理与 Miller–Rabin 1/4 误差界，并建立生日悖论与 Pollard–Rho 的 ρ 形轨道周期检测理论。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="2.5">
+<main class="content">
+
+<header class="sec-head">
+  <h1>素性判定与因数分解的数论原理</h1>
+  <p class="lede" id="b0">判定一个大数是否为素数，和真正找出它的非平凡因子，是难度悬殊的两件事；同余平方根的刚性结构与有限轨道的生日碰撞，分别构筑了两者的理论基石。</p>
+  <div class="meta">
+    <span>第 2 章 · 同余</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="1-4.html">§1.4 筛法与素数分布</a> · <a href="2-2.html">§2.2 中国剩余定理</a> · <a href="2-3.html">§2.3 Fermat–Euler 与 Wilson 定理</a></span>
+    <span>关键词：<b>Carmichael 数</b> · <b>二次探测</b> · <b>Miller–Rabin</b> · <b>Pollard–Rho</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>试除法的壁垒与同余检验的兴起</h2>
+
+<p id="b1">在 <a href="1-4.html">§1.4</a> 中我们用筛法批量找出了 $1$ 到 $N$ 之间的全部素数；若只需检验<strong>单个</strong>正整数 $n$ 是否为素数，最朴素的试除法只需试到 $\sqrt{n}$。然而一旦 $n$ 达到 $10^{18}$ 甚至密码学常用的 $10^{300}$，$\sqrt{n}$ 依然大得令人绝望。</p>
+
+<p id="b2">能不能<strong>不找因子</strong>，只靠同余性质就判断 $n$ 是不是素数？<a href="2-3.html">§2.3</a> 的 Wilson 定理虽是充要条件，算 $(n-1)!$ 却比试除还慢；而 Fermat 小定理的快速幂只需 $O(\log n)$ 次乘法，似乎触手可及。本节正是沿着“用同余证伪合数”的思路层层推进：先看穿 Fermat 测试被 <strong>Carmichael 数</strong>彻底欺骗的软肋，再用<strong>二次探测定理</strong>堵住漏洞、严格证明 <strong>Miller–Rabin 测试的 $1/4$ 误差界</strong>；最后转向更难的因数分解问题，揭示 <strong>Pollard–Rho</strong> 如何把生日悖论与有限映射的“$\rho$”形轨道结合起来，把分解代价从 $O(\sqrt{n})$ 压降到 $O(n^{1/4})$。</p>
+
+<h2 id="s2"><span class="num">二</span>Fermat 伪素数与 Carmichael 数</h2>
+
+<p id="b3">给定奇整数 $n \ge 3$，任选一个与 $n$ 互素的底数 $a$（$1 \le a \le n-1$），检验 $a^{n-1} \equiv 1 \pmod n$。由 Fermat 小定理，若等式不成立，则 $n$ <strong>必为合数</strong>（此时称 $a$ 为 $n$ 的一个 Fermat 证人）。反之，如果等式成立，我们能否断定 $n$ 是素数？</p>
+
+<div class="def">
+  <span class="tag">定义（Fermat 伪素数与 Carmichael 数）</span>
+  <p id="b4">设 $n$ 为奇合数。若存在底数 $a$（$\gcd(a,n)=1$）满足 $a^{n-1} \equiv 1 \pmod n$，称 $n$ 为以 $a$ 为底的 <strong>Fermat 伪素数</strong>。若对<strong>一切</strong>满足 $\gcd(a,n)=1$ 的整数 $a$ 均有 $a^{n-1} \equiv 1 \pmod n$，则称合数 $n$ 为 <strong>Carmichael 数</strong>（绝对伪素数）。</p>
+</div>
+
+<p id="b5">以 $a=2$ 为底的最小 Fermat 伪素数是 $341 = 11 \times 31$（因为 $2^{10}\equiv 1\pmod{11}$ 且 $2^5\equiv 1\pmod{31}$，立即推出 $2^{340}\equiv 1\pmod{341}$）。不过对 $341$ 只要换一个底 $a=3$，算出 $3^{340} \equiv 56 \not\equiv 1 \pmod{341}$ 就能拆穿它。真正致命的是 Carmichael 数：无论换多少个与 $n$ 互素的底数，Fermat 测试统统放行！这样的怪数究竟长什么样？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Korselt 判别法」之前</b><span class="dsub">解剖最小例 561 → 排除平方素因子 → 找出整除条件 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　最小的 Carmichael 数是 $561 = 3 \times 11 \times 17$。为什么它能让所有与 $561$ 互素的底数 $a$ 都满足 $a^{560} \equiv 1 \pmod{561}$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">把模 $561$ 拆成三个素数模，看 $560$ 的特殊之处</div>
+    <p id="b6">根据中国剩余定理，$a^{560} \equiv 1 \pmod{561}$ 当且仅当 $a^{560}$ 模 $3, 11, 17$ 全部余 $1$。检查三个素数的 $p-1$：</p>
+    $$3 - 1 = 2 \mid 560,\qquad 11 - 1 = 10 \mid 560,\qquad 17 - 1 = 16 \mid 560.$$
+    <div class="dcheck"><b>观察</b>　每个素因子 $p$ 对应的 Fermat 周期 $p-1$ 竟然全都整除 $n-1=560$！于是对任何与 $561$ 互素的 $a$，三个小同余式自动全部成立。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">为什么 Carmichael 数里不能出现平方素因子 $p^2 \mid n$？</div>
+    <p id="b7">假设合数 $n$ 含有 $p^2 \mid n$，试着构造一个与 $n$ 互素、却在模 $p^2$ 下破坏 $a^{n-1} \equiv 1$ 的底数 $a$。由中国剩余定理，取 $a$ 满足 $a \equiv 1 + p \pmod{p^2}$ 且 $a \equiv 1 \pmod{n/p^e}$（$p^e \parallel n$），显然 $\gcd(a,n)=1$。用二项式定理模 $p^2$ 展开：</p>
+    $$a^{n-1} \equiv (1 + p)^{n-1} \equiv 1 + (n-1)p \pmod{p^2}.$$
+    <div class="dcheck"><b>为什么</b>　若要 $a^{n-1} \equiv 1 \pmod{p^2}$，必须有 $p^2 \mid (n-1)p$，即 $p \mid (n-1)$；但这与 $p \mid n$ 针锋相对！因此平方素因子绝对不能出现。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">反向验证：无平方因子时，$(p-1) \mid (n-1)$ 是否必须成立？</div>
+    <p id="b8">若 $n$ 无平方因子且为 Carmichael 数，对每个素因子 $p \mid n$，模 $p$ 缩系中存在周期恰好为 $p-1$ 的元素 $g$（即模 $p$ 的<strong>原根</strong>，我们将在第 3 章严格证明其存在性）。用 CRT 构造 $a$ 使 $a \equiv g \pmod p$ 且 $a \equiv 1 \pmod{n/p}$，则 $g^{n-1} \equiv a^{n-1} \equiv 1 \pmod p$ 强制要求 $(p-1) \mid (n-1)$。</p>
+    <div class="dcheck"><b>验证</b>　两条条件——“无平方因子”且“对每个 $p \mid n$ 有 $(p-1) \mid (n-1)$”——恰好完整刻画了全部 Carmichael 数。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>无需测试任何底数，仅凭素因数分解结构即可充要判定 Carmichael 数，这就是 Korselt 判别法。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 1（Korselt 判别法）</span>
+  <p id="b9">正合数 $n$ 是 Carmichael 数，当且仅当同时满足以下两条：</p>
+  <p id="b10">（1）$n$ 无平方因子（即 $n = p_1 p_2 \cdots p_k$ 为若干个互不相同素数的乘积）；</p>
+  <p id="b11">（2）对每个素因子 $p_i \mid n$，均有 $(p_i - 1) \mid (n - 1)$。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b12"><strong>（充分性）</strong>设 $n = p_1 p_2 \cdots p_k$（$p_i$ 两两不同，$k \ge 2$）且 $(p_i - 1) \mid (n-1)$ 对所有 $i$ 成立。任取 $\gcd(a, n)=1$，则对每个 $i$ 均有 $p_i \nmid a$。由 Fermat 小定理（<a href="2-3.html">§2.3</a>）得 $a^{p_i - 1} \equiv 1 \pmod{p_i}$，因 $(p_i - 1) \mid (n-1)$，两边取 $\frac{n-1}{p_i-1}$ 次幂立得 $a^{n-1} \equiv 1 \pmod{p_i}$。由于 $p_1, \dots, p_k$ 两两互素，由中国剩余定理（<a href="2-2.html">§2.2</a>）合并得 $a^{n-1} \equiv 1 \pmod n$，故 $n$ 是 Carmichael 数。</p>
+  <p id="b13"><strong>（必要性）</strong>设合数 $n$ 是 Carmichael 数。</p>
+  <p id="b14">先证（1）：反证，设存在素数 $p$ 使 $p^e \parallel n$ 且 $e \ge 2$。因 $\gcd(p^e, n/p^e)=1$，由中国剩余定理存在整数 $a$ 满足 $a \equiv 1 + p \pmod{p^e}$ 且 $a \equiv 1 \pmod{n/p^e}$。显然 $\gcd(a, p) = 1$ 且 $\gcd(a, n/p^e) = 1$，故 $\gcd(a, n)=1$。由 Carmichael 数定义，$a^{n-1} \equiv 1 \pmod n$，从而 $a^{n-1} \equiv 1 \pmod{p^2}$。另一方面，按二项式定理展开，所有含 $p^2$ 及更高次幂的项模 $p^2$ 均归零：</p>
+  $$a^{n-1} \equiv (1 + p)^{n-1} = 1 + (n-1)p + \sum_{j=2}^{n-1}\binom{n-1}{j}p^j \equiv 1 + (n-1)p \pmod{p^2}.$$
+  <p id="b15">两式相减得 $p^2 \mid (n-1)p$，即 $p \mid (n-1)$，这与 $p \mid n$ 矛盾。因此 $n$ 无平方因子。</p>
+  <p id="b16">再证（2）：对任意素因子 $p \mid n$，因 $n$ 无平方因子，有 $\gcd(p, n/p)=1$。取模 $p$ 的一个原根 $g$（即满足 $g^t \equiv 1 \pmod p \iff (p-1) \mid t$ 的整数；其存在性将在第 3 章原根定理中独立证明，不依赖本节结论）。由中国剩余定理存在整数 $a$ 满足 $a \equiv g \pmod p$ 且 $a \equiv 1 \pmod{n/p}$。显然 $\gcd(a, n)=1$，故 $a^{n-1} \equiv 1 \pmod n$，推出 $g^{n-1} \equiv 1 \pmod p$，从而 $(p-1) \mid (n-1)$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 Korselt 判别法甄别 Carmichael 数</b><span class="cover">覆盖：定理 1（Korselt 判别法）</span></div>
+  <div class="apply-q"><b>问题</b>　判断 $1105$、$1729$（著名的 Hardy–Ramanujan 出租车数）与 $341$ 中，哪些是 Carmichael 数。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>分解质因数并检查是否无平方因子</div>
+    <p id="b17">分别做素因数分解：$1105 = 5 \times 13 \times 17$；$1729 = 7 \times 13 \times 19$；$341 = 11 \times 31$。三个数均为不同素数之积，都通过条件（1）。</p>
+    <div class="as-why"><b>为什么</b>　条件（1）是第一道快速筛网：一旦出现任何平方素因子（如 $561\times 3 = 3^2\times 11\times 17$），立刻淘汰。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>逐一核验条件（2）：每个 $(p-1)$ 是否整除 $(n-1)$</div>
+    <p id="b18">对 $1105$：$n-1 = 1104$，检查 $4 \mid 1104$（商 $276$）、$12 \mid 1104$（商 $92$）、$16 \mid 1104$（商 $69$），全部成立！</p>
+    <p id="b19">对 $1729$：$n-1 = 1728 = 12^3$，检查 $6 \mid 1728$（商 $288$）、$12 \mid 1728$（商 $144$）、$18 \mid 1728$（商 $96$），全部成立！</p>
+    <p id="b20">对 $341$：$n-1 = 340$，$10 \mid 340$ 成立，但 $30 \nmid 340$，不成立。</p>
+    <div class="as-why"><b>为什么</b>　只需检查有限个素因子对应的整除式，就能一眼判定是否对全部 $\varphi(n)$ 个互素底数都成立。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>得出结论并回代说明反例</div>
+    <p id="b21">$1105$ 与 $1729$ 均是 Carmichael 数，而 $341$ 不是（例如取 $a=3$，模 $31$ 下 $3^{30} \equiv 1$，故 $3^{340} \equiv 3^{10} \equiv 25 \not\equiv 1 \pmod{31}$，从而 $3^{340} \not\equiv 1 \pmod{341}$）。</p>
+    <div class="as-why"><b>为什么</b>　Alford–Granville–Pomerance（1994）证明了 Carmichael 数有<strong>无穷多个</strong>，这彻底宣告了“单纯反复换底跑 Fermat 测试”在理论上存在无法修复的死角。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　Korselt 判别法既是构造和识别 Carmichael 数的工具（如经典的 Chernick 构造 $(6k+1)(12k+1)(18k+1)$，当三因子皆素数时必为 Carmichael 数，如 $k=1$ 得 $7\cdot 13\cdot 19=1729$），也是证明后续 Miller–Rabin 误差上界的关键引理（由此立知不存在仅有 $2$ 个素因子的 Carmichael 数）。
+    <div class="tags"><span>无平方因子</span><span>$(p-1) \mid (n-1)$</span><span>Fermat 测试的本质盲区</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>二次探测定理与 Miller–Rabin 误差界</h2>
+
+<p id="b22">既然 $a^{n-1} \equiv 1 \pmod n$ 会被 Carmichael 数骗过，我们就不能只看“终点是不是 $1$”，而应该盯着<strong>走到 $1$ 的最后几步</strong>：因为 $n$ 是奇数，$n-1$ 必为偶数，不妨把 $n-1$ 里的所有因子 $2$ 全部提出来，写成</p>
+
+$$n - 1 = 2^s \cdot d \qquad (s \ge 1,\; d \text{ 为奇数}).$$
+
+<p id="b23">从 $a^d$ 开始连续平方 $s$ 次，就得到一条通向 $a^{n-1}$ 的<strong>平方探测链</strong>：</p>
+
+$$a^d,\quad a^{2d},\quad a^{4d},\quad \dots,\quad a^{2^{s-1} d},\quad a^{2^s d} = a^{n-1} \pmod n.$$
+
+<p id="b24">如果 $n$ 是素数，方程 $x^2 \equiv 1 \pmod n$ 只能有平凡解 $x \equiv \pm 1 \pmod n$（这正是 <a href="2-3.html">§2.3</a> Wilson 定理证明中的关键事实——<strong>二次探测定理</strong>）。因此在这条探测链上，只要前一项不是 $1$、平方后却突然跳成了 $1$，那前一项<strong>必须是 $-1$</strong>！换言之，素数必须满足以下两条件之一：</p>
+
+<p id="b25">（i）首项就已经是 $1$：$a^d \equiv 1 \pmod n$；或（ii）链中某一项为 $-1$：存在 $0 \le r \lt s$ 使得 $a^{2^r d} \equiv -1 \pmod n$。</p>
+
+<p id="b26">我们把这一加强版检验称为 <strong>Miller–Rabin 强素性测试</strong>。若奇合数 $n$ 骗过了以 $a$ 为底的强测试，称 $a$ 为 $n$ 的一个<strong>强伪证人</strong>。这一次，还有没有像 Carmichael 数那样的“绝对强伪素数”？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Miller–Rabin 1/4 误差界」之前</b><span class="dsub">追踪 561 的探测链 → 观察多因子符号分裂 → 估算伪证人占比 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　Carmichael 数 $561 = 3 \times 11 \times 17$ 能骗过所有 Fermat 测试，它在 Miller–Rabin 强测试下表现如何？强伪证人最多能占所有底数的几分之几？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">对 $n = 561$ 跑一遍底数 $a=2$ 的平方探测链</div>
+    <p id="b27">分解 $560 = 2^4 \times 35$（$s=4,\; d=35$）。算得 $2^{35} \equiv 263 \pmod{561}$，一路平方：</p>
+    $$2^{35} \equiv 263 \xrightarrow{\text{平方}} 2^{70} \equiv 166 \xrightarrow{\text{平方}} 2^{140} \equiv 67 \xrightarrow{\text{平方}} 2^{280} \equiv 1 \pmod{561}.$$
+    <div class="dcheck"><b>观察</b>　$67^2 = 4489 \equiv 1 \pmod{561}$，但 $67 \not\equiv \pm 1 \pmod{561}$！探测链还没到终点就撞出了 $1$ 的非平凡平方根 $67$（实际上 $67 \equiv (1, 1, -1) \pmod{(3, 11, 17)}$），瞬间把 $561$ 撕下了伪装！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">看清“符号同步”约束：强伪证人被迫挤在一个极小的子群里</div>
+    <p id="b28">对任意含 $k \ge 2$ 个不同素因子的奇合数 $n = p_1^{e_1}\cdots p_k^{e_k}$，设 $t$ 是使得“存在某个 $b \in (\mathbb{Z}/n\mathbb{Z})^\times$ 满足 $b^{2^t d} \equiv -1 \pmod n$”的最大整数（$0 \le t \lt s$，因 $b=-1$ 满足 $(-1)^d \equiv -1$，故 $t$ 必存在）。</p>
+    <p id="b29">任何强伪证人 $a$ 要么满足 $a^d \equiv 1$，要么在某步 $r \le t$ 变成 $-1$；无论哪种情形，再平方到第 $t$ 步时必有 $a^{2^t d} \equiv +1$ 或 $-1 \pmod n$——也就是说，它在所有 $k$ 个素数幂模下的符号必须<strong>整齐划一</strong>（全为 $+1$ 或全为 $-1$），绝不允许像 $67$ 那样一部分是 $+1$、另一部分是 $-1$！</p>
+    <div class="dcheck"><b>为什么</b>　利用中国剩余定理把 $b$ 和 $1$ 在 $k$ 个分量上自由拼装，可以得到全部 $2^k$ 种符号向量 $(\pm 1, \dots, \pm 1)$，它们对应的元素集合大小完全相同！而强伪证人只占其中“全 $+1$”和“全 $-1$”这 $2$ 份，占比立缩为 $2 / 2^k = 1 / 2^{k-1}$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">补齐 $k=2$ 与素数幂 $k=1$ 两种边界，把上界锁死在 $1/4$</div>
+    <p id="b30">当 $k \ge 3$ 时，$1/2^{k-1} \le 1/4$ 已经到手！当 $k=2$ 时，$1/2^{2-1} = 1/2$，但由定理 1 可知两个素因子的合数<strong>绝不是</strong> Carmichael 数，因此必存在底数连 $a^{2^{t+1}d} \equiv 1 \pmod n$ 都不满足，把子群占比再砍掉至少一半，得到 $\frac{1}{2}\cdot\frac{1}{2} = \frac{1}{4}$！当 $k=1$（即 $n=p^e, e \ge 2$）时，模 $p^e$ 下 $a^{p^e-1}\equiv 1$ 迫使 $a^{p-1}\equiv 1 \pmod{p^e}$，解数至多 $p-1$ 个，占比至多 $1/p^{e-1}$（对 $p^e \gt 9$ 严格小于 $1/4$）。</p>
+    <div class="dcheck"><b>验证</b>　合数的所有三种结构（$k=1,\; k=2,\; k \ge 3$）全部落网，不存在任何“绝对强伪素数”！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>每个奇合数 $n \ge 9$ 的强伪证人都不超过 $\frac{n-1}{4}$ 个，独立随机测 $k$ 次的误判概率不超过 $4^{-k}$。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（二次探测定理与 Miller–Rabin 误差界）</span>
+  <p id="b31">（1）<strong>二次探测定理</strong>：若 $p$ 为奇素数，则 $x^2 \equiv 1 \pmod p$ 仅有解 $x \equiv \pm 1 \pmod p$；若奇合数 $n$ 至少有两个不同素因子，则 $x^2 \equiv 1 \pmod n$ 至少有 $4$ 个模 $n$ 互不同余的解。</p>
+  <p id="b32">（2）<strong>Rabin 误差上界</strong>：设 $n \ge 9$ 为奇合数，记 $n-1 = 2^s d$（$d$ 奇，$s \ge 1$）。在 $\{1, 2, \dots, n-1\}$ 中满足 Miller–Rabin 强测试条件（即 $a^d \equiv 1 \pmod n$ 或 $\exists\, 0 \le r \lt s$ 使 $a^{2^r d} \equiv -1 \pmod n$）的底数个数不超过 $\frac{n-1}{4}$（且当 $n \gt 9$ 时不超过 $\frac{1}{4}\varphi(n)$）。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b33"><strong>先证（1）。</strong>当 $p$ 为素数时，$x^2 \equiv 1 \pmod p \iff p \mid (x-1)(x+1)$，由 Euclid 引理（<a href="1-3.html">§1.3</a>）必有 $p \mid (x-1)$ 或 $p \mid (x+1)$，即 $x \equiv \pm 1 \pmod p$。反之，若奇合数 $n = uv$（$\gcd(u,v)=1$ 且 $u, v \ge 3$），由中国剩余定理，四组方程 $x \equiv \pm 1 \pmod u,\; x \equiv \pm 1 \pmod v$ 给出模 $n$ 的 $4$ 个两两不同余的解，其中两个异号解满足 $x \not\equiv \pm 1 \pmod n$。</p>
+  <p id="b34"><strong>再证（2）。</strong>记 $G = (\mathbb{Z}/n\mathbb{Z})^\times$（$|G| = \varphi(n) \le n-1$），记 $B$ 为 $\{1,\dots,n-1\}$ 中的全体强伪证人。任何 $a \in B$ 均满足 $a^{n-1} \equiv 1 \pmod n$，故必有 $\gcd(a, n)=1$，即 $B \subseteq G$。设 $n = p_1^{e_1} \cdots p_k^{e_k}$ 为标准素因数分解，分两种情形证明：</p>
+  <p id="b35"><strong>情形 1：$k=1$，即 $n = p^e$（$p$ 奇素数，$e \ge 2$）。</strong>任取 $a \in B$，有 $a^{p^e - 1} \equiv 1 \pmod{p^e}$，又由 Euler 定理有 $a^{p^{e-1}(p-1)} \equiv 1 \pmod{p^e}$。因 $\gcd(p^e - 1, p) = 1$ 且 $(p-1) \mid (p^e - 1)$，故 $\gcd(p^e - 1, \varphi(p^e)) = p - 1$。由 Bézout 恒等式（<a href="1-2.html">§1.2</a>）存在整数 $u, v$ 使 $u(p^e-1) + v\varphi(p^e) = p-1$，从而 $a^{p-1} \equiv 1 \pmod{p^e}$。</p>
+  <p id="b36">断言：对每个 $r \in \{1, \dots, p-1\}$，至多存在一个 $a \in \{1, \dots, p^e\}$ 满足 $a \equiv r \pmod p$ 且 $a^{p-1} \equiv 1 \pmod{p^e}$。否则若有两不同解 $a, b$ 同余于 $r \pmod p$，记 $b = a + c p^j$（$1 \le j \lt e,\; p \nmid c$）。因 $2j \ge j+1$，二项式展开得</p>
+  $$b^{p-1} = (a + c p^j)^{p-1} \equiv a^{p-1} + (p-1)a^{p-2} c p^j \pmod{p^{j+1}}.$$
+  <p id="b37">由 $b^{p-1} \equiv a^{p-1} \equiv 1 \pmod{p^e}$ 及 $j+1 \le e$，得 $p^{j+1} \mid (p-1)a^{p-2} c p^j$，即 $p \mid (p-1)a^{p-2} c$，与 $p \nmid (p-1), p \nmid a, p \nmid c$ 矛盾。由此 $|B| \le p - 1$，故</p>
+  $$\frac{|B|}{\varphi(p^e)} \le \frac{p-1}{p^{e-1}(p-1)} = \frac{1}{p^{e-1}}.$$
+  <p id="b38">当 $n \gt 9$ 时，要么 $p \ge 5$（$p^{e-1} \ge 5$），要么 $p=3, e \ge 3$（$p^{e-1} \ge 9$），均有 $|B| \le \frac{1}{4}\varphi(n) \lt \frac{n-1}{4}$。当 $n=9$ 时，$|B| \le 3-1 = 2 = \frac{9-1}{4}$ 亦成立。</p>
+  <p id="b39"><strong>情形 2：$k \ge 2$。</strong>因 $(-1)^d \equiv -1 \pmod n$，满足“存在 $b \in G$ 使 $b^{2^t d} \equiv -1 \pmod n$”的非负整数 $t \in \{0, \dots, s-1\}$ 集合非空，取其最大者记为 $t$，并固定一个对应的 $b \in G$。考察 $G$ 的两个乘法子群（均对乘法与模逆封闭）：</p>
+  $$H = \{a \in G : a^{2^t d} \equiv \pm 1 \pmod n\},\qquad K = \{a \in G : \forall\, i,\; a^{2^t d} \equiv \pm 1 \pmod{p_i^{e_i}}\}.$$
+  <p id="b40">由 $t$ 的极大性，对任何 $a \in B$，若 $a^d \equiv 1$ 则 $a^{2^t d} \equiv 1$；若 $a^{2^r d} \equiv -1$ 则必有 $r \le t$，从而 $r=t$ 时 $a^{2^t d}\equiv -1$、$r \lt t$ 时经平方得 $a^{2^t d} \equiv 1$。故 $B \subseteq H \subseteq K \subseteq G$。</p>
+  <p id="b41">定义映射 $\sigma: K \to \{\pm 1\}^k$ 为 $\sigma(a) = (a^{2^t d} \bmod p_1^{e_1}, \dots, a^{2^t d} \bmod p_k^{e_k})$。因为 $b^{2^t d} \equiv -1 \pmod{p_i^{e_i}}$ 对每个 $i$ 成立，任给符号向量 $\varepsilon = (\varepsilon_1, \dots, \varepsilon_k) \in \{\pm 1\}^k$，由中国剩余定理均可构造 $x_\varepsilon \in K$ 使 $x_\varepsilon \equiv b$（若 $\varepsilon_i = -1$）或 $x_\varepsilon \equiv 1$（若 $\varepsilon_i = +1$）$\pmod{p_i^{e_i}}$，从而 $\sigma(x_\varepsilon) = \varepsilon$，即 $\sigma$ 为满射。又因 $\sigma(a_1) = \sigma(a_2) \iff a_1 a_2^{-1} \in K_0 := \{u \in K : \sigma(u) = (+1,\dots,+1)\}$，乘以 $x_\varepsilon$ 给出 $K_0$ 到原像 $\sigma^{-1}(\varepsilon)$ 的双射，故 $2^k$ 个原像大小完全相等。而 $H$ 恰为全 $+1$ 与全 $-1$ 这两个原像之并，于是 $|K| / |H| = 2^k / 2 = 2^{k-1}$。</p>
+  <p id="b42">若 $k \ge 3$，则 $|G| / |H| \ge |K| / |H| = 2^{k-1} \ge 4$，立得 $|B| \le |H| \le \frac{1}{4}\varphi(n)$。</p>
+  <p id="b43">若 $k = 2$，则 $|K| / |H| = 2$。断言 $K \neq G$：若 $K = G$，则对一切 $a \in G$ 均有 $a^{2^{t+1}d} \equiv 1 \pmod n$，因 $t+1 \le s$ 推出 $a^{n-1} \equiv 1 \pmod n$，即 $n$ 为 Carmichael 数。由定理 1，$n = p_1 p_2$（设 $p_1 \lt p_2$）且 $(p_2 - 1) \mid (p_1 p_2 - 1) = p_1(p_2 - 1) + (p_1 - 1)$，于是 $(p_2 - 1) \mid (p_1 - 1)$，与 $0 \lt p_1 - 1 \lt p_2 - 1$ 矛盾！故 $K$ 是 $G$ 的真子群；将 $G$ 按陪集 $gK$ 划分（两陪集要么相等要么不相交，且大小均为 $|K|$），知 $|G|/|K|$ 为不小于 $2$ 的整数。从而 $|G| / |H| = (|G|/|K|)(|K|/|H|) \ge 2 \times 2 = 4$，同样得到 $|B| \le |H| \le \frac{1}{4}\varphi(n) \lt \frac{n-1}{4}$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 Miller–Rabin 拆穿 Carmichael 数 561</b><span class="cover">覆盖：定理 2（二次探测定理与 Miller–Rabin 误差界）</span></div>
+  <div class="apply-q"><b>问题</b>　对 $n = 561$ 以 $a = 2$ 为底执行一次 Miller–Rabin 强素性测试，并用发现的非平凡平方根顺手分解 $561$。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>分解 $n - 1 = 2^s d$ 并计算起点 $a^d \bmod n$</div>
+    <p id="b44">$561 - 1 = 560 = 16 \times 35 = 2^4 \times 35$，故 $s = 4,\; d = 35$。利用快速幂（或结合 $561=3\cdot 11\cdot 17$ 验算）算得</p>
+    $$2^{35} \equiv 263 \pmod{561}.$$
+    <p id="b45">起点 $263 \not\equiv \pm 1 \pmod{561}$，尚未通过测试，继续向后平方。</p>
+    <div class="as-why"><b>为什么</b>　只有把 $n-1$ 中的全部因子 $2$ 抽干，才能从尽可能靠左的位置开始监控每一次平方是否凭空变出 $1$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>依次平方并检查是否出现 $-1$ 或非平凡平方根</div>
+    <p id="b46">逐次模 $561$ 平方：</p>
+    $$r=1:\; 2^{70} \equiv 263^2 = 69169 \equiv 166 \pmod{561},$$
+    $$r=2:\; 2^{140} \equiv 166^2 = 27556 \equiv 67 \pmod{561},$$
+    $$r=3:\; 2^{280} \equiv 67^2 = 4489 \equiv 1 \pmod{561}.$$
+    <div class="as-why"><b>为什么</b>　在 $r=3$ 处结果突然变成 $1$，而它的平方根 $67 \not\equiv \pm 1 \pmod{561}$，直接违背二次探测定理（定理 2（1）），立即可断定 $561$ 是合数！</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>从非平凡平方根直接提取非平凡因子</div>
+    <p id="b47">由 $561 \mid (67^2 - 1) = (67-1)(67+1) = 66 \times 68$，而 $561$ 不整除其中任何一项，求最大公约数立得</p>
+    $$\gcd(67 - 1, 561) = \gcd(66, 561) = 33,\qquad \gcd(67 + 1, 561) = \gcd(68, 561) = 17,$$
+    <p id="b48">正好分解出 $561 = 33 \times 17 = 3 \times 11 \times 17$。</p>
+    <div class="as-why"><b>为什么</b>　这一步不仅验证了判断完全正确，还揭示了数论中的深层联系：找到 $1$ 模 $n$ 的一个非平凡平方根，在计算上就等价于找到了 $n$ 的一个非平凡因子！</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　若独立随机选 $k$ 个底数跑 Miller–Rabin 均通过，合数漏网的概率至多 $4^{-k}$（例如 $k=20$ 时误判率低于 $10^{-12}$）。更棒的是，在 $64$ 位无符号整数范围（$n \lt 2^{64}$）内，经穷举验证，只需确定性地测试前 $12$ 个素数底 $\{2,3,5,7,11,13,17,19,23,29,31,37\}$ 即可做到<strong>零误差确定性素性判定</strong>。
+    <div class="tags"><span>抽干因子 2 建探测链</span><span>单次误差 ≤ 1/4</span><span>非平凡平方根直接裂解合数</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>生日悖论与 Pollard–Rho 周期检测原理</h2>
+
+<p id="b49">Miller–Rabin 能在毫秒内告诉我们一个 $18$ 位整数是合数，却通常只给出“不是素数”的结论，而不给具体因子（当 $a^{n-1} \not\equiv 1 \pmod n$ 时，并没有产生 $1$ 的非平凡平方根）。如何比 $O(\sqrt{n})$ 试除法更快地找出合数 $n$ 的一个非平凡因子 $p$？</p>
+
+<p id="b50">John Pollard 在 1975 年提出了一个充满想象力的逆向思路：既然 $n$ 有一个不超过 $\sqrt{n}$ 的素因子 $p$，与其一个个去试除 $p$，不如在 $\{0, 1, \dots, n-1\}$ 中生成一串看似随机的整数 $x_0, x_1, x_2, \dots$，等待某两个数恰好落进<strong>同一个模 $p$ 剩余类</strong>——即 $x_i \equiv x_j \pmod p$ 但 $x_i \not\equiv x_j \pmod n$。一旦碰撞发生，$p \mid |x_i - x_j|$ 而 $n \nmid |x_i - x_j|$，于是</p>
+
+$$1 \lt \gcd(|x_i - x_j|, n) \lt n$$
+
+<p id="b51">立刻就把 $n$ 的非平凡因子捞了出来！</p>
+
+<p id="b52">为什么这样会快得多？这源于<strong>生日悖论</strong>：在一个大小为 $p$ 的集合里独立均匀随机抽样 $k$ 次，全部两两互不相同的概率由基本不等式 $1 - t \le e^{-t}$ 控制：</p>
+
+$$P_{\text{无碰撞}}(k) = \prod_{j=0}^{k-1} \left(1 - \frac{j}{p}\right) \le \prod_{j=0}^{k-1} e^{-j/p} = \exp\!\left(-\frac{k(k-1)}{2p}\right).$$
+
+<p id="b53">只要抽样次数达到 $k \approx \sqrt{2p \ln 2} \approx 1.18\sqrt{p}$，出现碰撞的概率就已经超过 $50\%$！因为最小素因子 $p \le \sqrt{n}$，所以期望只需 $O(\sqrt{p}) = O(n^{1/4})$ 个数就会撞出模 $p$ 同余对——对 $n = 10^{18}$ 而言，$n^{1/4} \approx 3 \times 10^4$，比 $\sqrt{n} = 10^9$ 快了整整五个数量级！</p>
+
+<p id="b54">但这里还藏着一个致命难题：如果在 $O(\sqrt{p})$ 个随机数里两两算 $\gcd(|x_i - x_j|, n)$，那配对数又回到了 $O(p) = O(\sqrt{n})$，白忙一场！如何既享受 $O(\sqrt{p})$ 的碰撞速度，又<strong>不用两两配对</strong>，只花 $O(1)$ 空间与 $O(\sqrt{p})$ 次检查就抓住碰撞？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Pollard–Rho 与 Floyd 遇合定理」之前</b><span class="dsub">确定性多项式迭代 → 模 p 轨道成 ρ 形 → 快慢双指针遇合 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　如何设计序列 $x_0, x_1, x_2, \dots \pmod n$，使得一旦在模未知因子 $p$ 下发生碰撞，后面就会自动锁死在周期环里，从而无需保存历史值就能被检测到？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">用多项式递推代替独立抽样：保持模 $p$ 同余兼容性</div>
+    <p id="b55">选一个带整数系数、行为类似伪随机的简单非线性多项式 $f(x) = x^2 + c$（通常取 $c \not\equiv 0, -2 \pmod n$ 以避免退化短环），令 $x_{k+1} = f(x_k) \bmod n$。记它的模 $p$ 投影为 $y_k = x_k \bmod p$。</p>
+    <div class="dcheck"><b>观察</b>　因为整系数多项式保持同余（<a href="2-1.html">§2.1</a>），$y_{k+1} \equiv f(y_k) \pmod p$ 仅由前一项 $y_k$ 唯一决定！因此只要出现首次碰撞 $y_i = y_j$（$i \lt j$），后面的项就会完全同步重复：$y_{i+1} = y_{j+1},\; y_{i+2} = y_{j+2}, \dots$，整条轨道变成一条先走尾巴、再永绕闭环的“$\rho$”形曲线！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">设计龟兔双指针，在看不到 $p$ 的前提下抓到环内碰撞</div>
+    <p id="b56">虽然我们不知道未知因子 $p$，看不到 $y_k$，但我们能同步维护两个只对 $n$ 取模的指针：慢指针每次走 $1$ 步（$x_m$），快指针每次走 $2$ 步（$x_{2m}$）。每步只需算一次 $\gcd(|x_{2m} - x_m|, n)$！</p>
+    <div class="dcheck"><b>为什么</b>　一旦慢指针 $y_m$ 进入环内且步数 $m$ 恰好是环长 $\lambda$ 的倍数，快指针多走了 $2m - m = m$ 步，正好比慢指针多绕环整数圈，于是 $y_{2m} = y_m$！等价地，$p \mid (x_{2m} - x_m)$，从而 $p \mid \gcd(|x_{2m} - x_m|, n)$——我们根本不需要知道 $p$，最大公约数会自动把它筛出来！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检查最坏步数与失败退路</div>
+    <p id="b57">设轨道尾巴长为 $\mu$、环长为 $\lambda$，根据生日悖论启发，对伪随机二次映射通常有 $\mu + \lambda = O(\sqrt{p})$。快慢指针首次相遇发生在第一个满足 $m \ge \mu$ 且 $\lambda \mid m$ 的正整数 $m$ 处，这必定满足 $m \le \mu + \lambda$，与首次碰撞同阶！唯一的小意外是若 $n$ 的所有素因子恰好在同一时刻 $m$ 撞车，则 $\gcd(|x_{2m} - x_m|, n) = n$，此时只需换一个常数 $c$ 或起点 $x_0$ 重新跑即可。</p>
+    <div class="dcheck"><b>验证</b>　空间复杂度降为 $O(1)$，检查次数从两两配对的 $O(p)$ 降到 $O(\mu + \lambda) = O(\sqrt{p}) = O(n^{1/4})$。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>有限集上任意确定性迭代必形成“$\rho$”形轨道，且 Floyd 快慢指针必在 $\mu + \lambda$ 步内首次遇合，这就是 Pollard–Rho 分解的数学心脏。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 3（有限映射的 $\rho$ 形轨道与 Floyd 遇合定理）</span>
+  <p id="b58">设 $S$ 为含 $p$ 个元素的有限集，$f: S \to S$ 为任意映射，由 $y_0 \in S$ 与 $y_{k+1} = f(y_k)$ 生成迭代序列。则：</p>
+  <p id="b59">（1）<strong>$\rho$ 形结构</strong>：存在唯一的最小非负整数 $\mu$（尾长）与最小正整数 $\lambda$（环长），使得 $\mu + \lambda \le p$，$y_0, y_1, \dots, y_{\mu+\lambda-1}$ 两两互不相同，且对一切 $i \ge \mu$ 恒有 $y_{i+\lambda} = y_i$；特别地，对任意 $a, b \ge \mu$，有 $y_a = y_b \iff \lambda \mid (b - a)$。</p>
+  <p id="b60">（2）<strong>Floyd 遇合</strong>：存在正整数 $m \le \mu + \lambda$ 使 $y_{2m} = y_m$；且满足 $y_{2m} = y_m$ 的最小正整数 $m$ 恰好是满足 $m \ge \mu$ 与 $\lambda \mid m$ 的最小正整数（即 $\mu = 0$ 时 $m = \lambda$，$\mu \ge 1$ 时 $m = \lceil \mu/\lambda \rceil \lambda$）。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b61"><strong>先证（1）。</strong>考察序列的前 $p+1$ 项 $y_0, y_1, \dots, y_p \in S$。因 $|S| = p$，由抽屉原理必存在 $0 \le i \lt j \le p$ 使得 $y_i = y_j$。取所有满足“存在 $i \lt j$ 使 $y_i = y_j$”的下标 $j$ 中的最小者记为 $j_0$，则 $y_0, y_1, \dots, y_{j_0 - 1}$ 必两两互不相同，且存在唯一的 $\mu \in \{0, \dots, j_0 - 1\}$ 使 $y_\mu = y_{j_0}$。令 $\lambda = j_0 - \mu \ge 1$，立得 $\mu + \lambda = j_0 \le p$。</p>
+  <p id="b62">对 $t \ge 0$ 施数学归纳法：当 $t=0$ 时 $y_{\mu+\lambda} = y_{j_0} = y_\mu$；若 $y_{\mu+t+\lambda} = y_{\mu+t}$，两边作用 $f$ 即得 $y_{\mu+t+1+\lambda} = y_{\mu+t+1}$。故对一切 $i \ge \mu$ 均有 $y_{i+\lambda} = y_i$。</p>
+  <p id="b63">任取 $a, b \ge \mu$。由周期性，可将 $a, b$ 各自减去 $\lambda$ 的适当非负整数倍，落入区间 $[\mu, \mu+\lambda-1]$ 内得到 $a', b'$，满足 $a' \equiv a \pmod \lambda,\; b' \equiv b \pmod \lambda$ 且 $y_a = y_{a'},\; y_b = y_{b'}$。因 $y_\mu, \dots, y_{\mu+\lambda-1}$ 两两互异，故</p>
+  $$y_a = y_b \iff y_{a'} = y_{b'} \iff a' = b' \iff \lambda \mid (b - a).$$
+  <p id="b64">显然任何满足该性质的 $(\mu, \lambda)$ 必满足 $\mu$ 是首次进入重复值的下标、$\lambda$ 是最小正周期，故唯一。</p>
+  <p id="b65"><strong>再证（2）。</strong>设正整数 $m$ 满足 $y_{2m} = y_m$。若 $m \lt \mu$，因 $y_0, \dots, y_{\mu+\lambda-1}$ 两两互异，而 $y_{2m}$ 在周期化后必等于某 $y_r$（$r \in [\mu, \mu+\lambda-1]$，当 $2m \ge \mu$ 时）或直接 $2m \lt \mu$，两者均与 $m \lt \mu$ 的项两两互异矛盾！因此 $y_{2m} = y_m$ 必蕴含 $m \ge \mu$。此时 $2m \gt m \ge \mu$，由（1）中充要条件得</p>
+  $$y_{2m} = y_m \iff m \ge \mu \text{ 且 } \lambda \mid (2m - m) = m.$$
+  <p id="b66">当 $\mu = 0$ 时，满足条件的最小正整数为 $m = \lambda = \mu + \lambda$；当 $\mu \ge 1$ 时，满足 $m \ge \mu$ 且 $\lambda \mid m$ 的最小正整数为 $m = \lceil \mu / \lambda \rceil \lambda \le \mu + \lambda - 1 \lt \mu + \lambda$。证毕。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>手推 Pollard–Rho 分解 $n = 8051$</b><span class="cover">覆盖：定理 3（有限映射的 $\rho$ 形轨道与 Floyd 遇合定理）</span></div>
+  <div class="apply-q"><b>问题</b>　取迭代多项式 $f(x) = (x^2 + 1) \bmod 8051$ 与起点 $x_0 = 2$，用 Floyd 快慢指针追踪 Pollard–Rho 找出 $8051$ 的非平凡因子。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>按 $f(x) = (x^2+1)\bmod 8051$ 依次生成前 $6$ 项</div>
+    <p id="b67">从 $x_0 = 2$ 出发逐项迭代：</p>
+    $$x_1 = 5,\quad x_2 = 26,\quad x_3 = 677,\quad x_4 = (677^2+1)\bmod 8051 = 7474,$$
+    $$x_5 = (7474^2+1)\bmod 8051 = 2839,\quad x_6 = (2839^2+1)\bmod 8051 = 871.$$
+    <div class="as-why"><b>为什么</b>　计算过程全程只对公开的合数 $8051$ 取模，根本不需要预先知道任何素因子。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>用 Floyd 快慢指针计算 $\gcd(|x_{2m} - x_m|, 8051)$</div>
+    <p id="b68">逐步推进步数 $m = 1, 2, 3$：</p>
+    <p id="b69">$m=1$：$(x_1, x_2) = (5, 26)$，$\gcd(|26 - 5|, 8051) = \gcd(21, 8051) = 1$；</p>
+    <p id="b70">$m=2$：$(x_2, x_4) = (26, 7474)$，$\gcd(|7474 - 26|, 8051) = \gcd(7448, 8051) = 1$；</p>
+    <p id="b71">$m=3$：$(x_3, x_6) = (677, 871)$，$\gcd(|871 - 677|, 8051) = \gcd(194, 8051) = 97$！</p>
+    <div class="as-why"><b>为什么</b>　仅仅走了 $3$ 步就揪出了素因子 $97$（而试除法要试完从 $2$ 到 $83$ 的所有素数）！</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>还原模 $97$ 的“$\rho$”形隐藏轨道并验证结果</div>
+    <p id="b72">用 $8051 / 97 = 83$ 完成分解 $8051 = 83 \times 97$。事后“掀开盖子”看序列在模 $97$ 下的投影 $y_k = x_k \bmod 97$：</p>
+    $$y_0 = 2 \to y_1 = 5 \to y_2 = 26 \to y_3 = 95 \to y_4 = 5 \to y_5 = 26 \to y_6 = 95 \pmod{97}.$$
+    <p id="b73">可见模 $97$ 轨道的尾长 $\mu = 1$、环长 $\lambda = 3$。由定理 3（2），满足 $m \ge 1$ 且 $3 \mid m$ 的最小正整数恰好是 $m = 3$，与我们在 $m=3$ 处精准捕获因子 $97$ 严丝合缝！</p>
+    <div class="as-why"><b>为什么</b>　同时检查模 $83$：$x_3 \equiv 13 \not\equiv 41 \equiv x_6 \pmod{83}$，两个素因子没有同时撞车，因此 $\gcd$ 恰好给出真因子 $97$ 而非平凡结果 $8051$。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　在现代大数分解流水线中，先用 Miller–Rabin 判定 $n$ 是合数，再用 Pollard–Rho 裂解出一个非平凡因子 $d$，然后递归分解 $d$ 与 $n/d$。实际中常配合 Brent 倍增周期检测（按 $2^k$ 步长固定锚点并累乘差值以减少 $\gcd$ 次数），其背后的数学原理与定理 3 的“$\rho$”形遇合完全一致。
+    <div class="tags"><span>生日碰撞 $O(\sqrt{p})$</span><span>多项式保持模 $p$ 同余</span><span>Floyd 零空间判环</span></div>
+  </div>
+</div>
+
+<h2 id="s5"><span class="num">五</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 214" role="img" aria-label="Carmichael 数 561 在底 2 下的 Miller-Rabin 二次探测链示意图">
+    <text x="290" y="22" class="ftext-b" text-anchor="middle">Miller–Rabin 二次探测链：n = 561（560 = 2⁴ × 35），底数 a = 2</text>
+    <!-- 5 个节点 -->
+    <rect x="20" y="64" width="84" height="50" rx="8" class="fnode-b"/>
+    <text x="62" y="85" class="ftext" text-anchor="middle">2³⁵ ≡ 263</text>
+    <text x="62" y="103" class="fsmall" text-anchor="middle">(2, 10, 8)</text>
+
+    <line x1="104" y1="89" x2="132" y2="89" class="vec"/>
+    <polygon points="136,89 128,85 128,93" class="arr-b"/>
+    <text x="120" y="80" class="fsmall" text-anchor="middle">平方</text>
+
+    <rect x="138" y="64" width="84" height="50" rx="8" class="fnode-b"/>
+    <text x="180" y="85" class="ftext" text-anchor="middle">2⁷⁰ ≡ 166</text>
+    <text x="180" y="103" class="fsmall" text-anchor="middle">(1, 1, 13)</text>
+
+    <line x1="222" y1="89" x2="250" y2="89" class="vec"/>
+    <polygon points="254,89 246,85 246,93" class="arr-b"/>
+    <text x="238" y="80" class="fsmall" text-anchor="middle">平方</text>
+
+    <rect x="256" y="64" width="88" height="50" rx="8" class="fnode-r"/>
+    <text x="300" y="85" class="ftext" text-anchor="middle">2¹⁴⁰ ≡ 67</text>
+    <text x="300" y="103" class="flab" text-anchor="middle">(1, 1, −1)</text>
+
+    <line x1="344" y1="89" x2="372" y2="89" class="vec-r"/>
+    <polygon points="376,89 368,85 368,93" class="arr-r"/>
+    <text x="360" y="80" class="flab" text-anchor="middle">平方!</text>
+
+    <rect x="378" y="64" width="84" height="50" rx="8" class="fnode-a"/>
+    <text x="420" y="85" class="ftext" text-anchor="middle">2²⁸⁰ ≡ 1</text>
+    <text x="420" y="103" class="fsmall" text-anchor="middle">(1, 1, 1)</text>
+
+    <line x1="462" y1="89" x2="486" y2="89" class="ar-d"/>
+    <polygon points="490,89 482,85 482,93" class="arr-ink"/>
+
+    <rect x="492" y="64" width="72" height="50" rx="8" class="fnode"/>
+    <text x="528" y="85" class="ftext" text-anchor="middle">2⁵⁶⁰ ≡ 1</text>
+    <text x="528" y="103" class="fsmall" text-anchor="middle">Fermat 放行</text>
+
+    <!-- 下方警报框 -->
+    <rect x="46" y="142" width="488" height="54" rx="8" class="fnode-r"/>
+    <text x="290" y="164" class="ftext" text-anchor="middle">括号内为模 (3, 11, 17) 的余数组：67 的分量符号不同步 (1, 1, −1) ≠ ±(1, 1, 1)</text>
+    <text x="290" y="184" class="flab" text-anchor="middle">67² ≡ 1 (mod 561) 给出非平凡平方根 → 证伪合数，且 gcd(67−1, 561) = 33</text>
+    <line x1="300" y1="114" x2="300" y2="138" class="vec-r"/>
+    <polygon points="300,142 296,134 304,134" class="arr-r"/>
+  </svg>
+  <figcaption id="b74">图 1：二次探测链撕开 Carmichael 数 $561$ 伪装的全过程。Fermat 测试只盯着最右端的 $2^{560} \equiv 1$ 因而上当；Miller–Rabin 沿着平方链往前追溯，精准捕获了分量符号不同步的非平凡平方根 $67$。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 232" role="img" aria-label="Pollard-Rho 在 n=8051 模 97 下的 ρ 形轨道与 Floyd 遇合图">
+    <text x="290" y="20" class="ftext-b" text-anchor="middle">Pollard–Rho 的隐藏“ρ”形轨道：f(x) = x² + 1 模未知因子 p = 97（尾长 μ=1，环长 λ=3）</text>
+    <!-- 尾巴节点 y0=2 -->
+    <circle cx="96" cy="176" r="24" class="fnode-a"/>
+    <text x="96" y="174" class="ftext" text-anchor="middle">y₀ = 2</text>
+    <text x="96" y="189" class="fsmall" text-anchor="middle">x₀=2</text>
+    <!-- 尾巴到入环点 y1=5 -->
+    <line x1="116" y1="162" x2="188" y2="118" class="vec-a"/>
+    <polygon points="193,115 184,115 189,122" class="arr-a"/>
+    <text x="142" y="132" class="flab" text-anchor="middle">尾巴 μ=1</text>
+    <!-- 环三节点：y1=5（左），y2=26（右上），y3=95（右下） -->
+    <circle cx="216" cy="106" r="25" class="fnode-b"/>
+    <text x="216" y="104" class="ftext" text-anchor="middle">y₁ = 5</text>
+    <text x="216" y="119" class="fsmall" text-anchor="middle">入环点</text>
+
+    <circle cx="348" cy="68" r="25" class="fnode-b"/>
+    <text x="348" y="66" class="ftext" text-anchor="middle">y₂ = 26</text>
+    <text x="348" y="81" class="fsmall" text-anchor="middle">x₂=26</text>
+
+    <circle cx="348" cy="164" r="27" class="fnode-g"/>
+    <text x="348" y="161" class="ftext-b" text-anchor="middle">y₃ = 95</text>
+    <text x="348" y="176" class="fsmall" text-anchor="middle">y₃ = y₆ 遇合!</text>
+
+    <!-- 环上三条有向弧 5->26->95->5 -->
+    <path d="M 240 96 Q 286 72 320 70" class="vec"/>
+    <polygon points="324,70 315,66 316,74" class="arr-b"/>
+
+    <path d="M 358 92 Q 374 116 361 135" class="vec"/>
+    <polygon points="359,138 366,133 359,129" class="arr-b"/>
+
+    <path d="M 322 158 Q 272 152 238 124" class="vec-g"/>
+    <polygon points="234,121 238,130 244,123" class="arr-g"/>
+    <text x="296" y="118" class="fsmall" text-anchor="middle">环长 λ = 3</text>
+
+    <!-- 右侧 Floyd 遇合说明卡片 -->
+    <rect x="406" y="54" width="154" height="142" rx="10" class="fnode-g"/>
+    <text x="483" y="76" class="ftext-b" text-anchor="middle">Floyd 快慢指针遇合</text>
+    <text x="483" y="100" class="fsmall" text-anchor="middle">m=1: y₁=5, y₂=26</text>
+    <text x="483" y="120" class="fsmall" text-anchor="middle">m=2: y₂=26, y₄=5</text>
+    <text x="483" y="142" class="ftext" text-anchor="middle">m=3: y₃=95, y₆=95</text>
+    <text x="483" y="164" class="flab" text-anchor="middle">x₃=677, x₆=871</text>
+    <text x="483" y="184" class="ftext-b" text-anchor="middle">gcd(194, 8051) = 97</text>
+  </svg>
+  <figcaption id="b75">图 2：Pollard–Rho 迭代序列在未知素因子 $p=97$ 下的“$\rho$”形轨道。尾巴长 $\mu=1$、环长 $\lambda=3$，Floyd 快慢指针恰在 $m=3$ 处同时落到 $y_3=y_6=95$，在模 $8051$ 层面通过 $\gcd(|x_6-x_3|, 8051)=97$ 自动显形。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>Carmichael 数的结构推论：必为奇数且至少含三个素因子</span></div>
+  <p id="b76">证明：每一个 Carmichael 数都是奇数，且至少包含 $3$ 个不同的素因子。</p>
+  <p class="sol" id="b77"><b>解</b>　<strong>（1）必为奇数。</strong>反证：若偶数合数 $n \ge 4$ 是 Carmichael 数，则 $n-1$ 为奇数。取 $a = n - 1 \equiv -1 \pmod n$，显然 $\gcd(n-1, n) = 1$，但</p>
+  $$a^{n-1} \equiv (-1)^{n-1} = -1 \not\equiv 1 \pmod n$$
+  <p class="sol" id="b78">（因 $n \ge 4 \implies n \nmid 2$），矛盾！故 $n$ 必为奇数。</p>
+  <p class="sol" id="b79"><strong>（2）至少含 $3$ 个不同素因子。</strong>由定理 1，$n$ 无平方因子且至少含 $2$ 个不同素因子。反证：设 $n = p_1 p_2$（$p_1 \lt p_2$ 为不同素数）。由 Korselt 判别法，$(p_2 - 1) \mid (n - 1)$。将 $n - 1$ 改写为</p>
+  $$n - 1 = p_1 p_2 - 1 = p_1(p_2 - 1) + (p_1 - 1).$$
+  <p class="sol" id="b80">由此推出 $(p_2 - 1) \mid (p_1 - 1)$。然而 $0 \lt p_1 - 1 \lt p_2 - 1$，大数不可能整除比它小的正整数，矛盾！因此 Carmichael 数至少有 $3$ 个不同素因子。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>普通伪素数在强探测下的瞬间现形</span></div>
+  <p id="b81">已知 $n = 341 = 11 \times 31$ 是以 $2$ 为底的最小 Fermat 伪素数（$2^{340} \equiv 1 \pmod{341}$）。检验 $n = 341$ 是否是以 $2$ 为底的强伪素数（即能否通过以 $a=2$ 为底的 Miller–Rabin 测试）。</p>
+  <p class="sol" id="b82"><b>解</b>　分解 $n - 1 = 340 = 4 \times 85 = 2^2 \times 85$，故 $s=2,\; d=85$。计算起点 $2^{85} \bmod 341$：分别对 $11$ 和 $31$ 取模，</p>
+  $$2^{85} = (2^{10})^8 \cdot 2^5 \equiv 1^8 \cdot 32 \equiv -1 \pmod{11},\qquad 2^{85} = (2^5)^{17} = 32^{17} \equiv 1 \pmod{31}.$$
+  <p class="sol" id="b83">注意到 $32 \equiv 1 \pmod{31}$ 且 $32 \equiv -1 \pmod{11}$，由中国剩余定理立得 $2^{85} \equiv 32 \pmod{341}$。显然 $32 \not\equiv \pm 1 \pmod{341}$。</p>
+  <p class="sol" id="b84">继续平方一次：$2^{170} \equiv 32^2 = 1024 = 3 \times 341 + 1 \equiv 1 \pmod{341}$。这里直接出现了非平凡平方根 $32$（未经过 $-1$ 就跳到了 $1$），故 $341$ <strong>不是</strong>以 $2$ 为底的强伪素数——而且顺手得到 $\gcd(32-1, 341)=31$ 与 $\gcd(32+1, 341)=11$。</p>
+</div>
+
+<div class="think">
+  <div class="tq">既然以 $a=2$ 为底的最小 Fermat 伪素数是 $341$，那是否存在能骗过以 $a=2$ 为底的 Miller–Rabin 测试的“强伪素数”？</div>
+  <div class="ta"><b>引导</b>　存在！以 $a=2$ 为底的最小强伪素数是 $2047 = 23 \times 89$：$2046 = 2^1 \times 1023$，而 $2^{11} = 2048 \equiv 1 \pmod{2047}$ 且 $11 \mid 1023$（$1023 = 11\times 93$），于是起点就有 $2^{1023} \equiv 1 \pmod{2047}$，骗过了底 $2$。但由定理 2，合数不可能骗过所有底数：对 $2047$ 换用底 $a=3$ 立刻暴露其合数本质。</div>
+</div>
+
+<div class="think">
+  <div class="tq">Pollard–Rho 中为什么特意强调迭代多项式 $f(x) = x^2 + c$ 不能取 $c = 0$ 或 $c = -2$？</div>
+  <div class="ta"><b>引导</b>　若 $c = 0$，则 $f(x) = x^2$，迭代退化为 $x_k = x_0^{2^k} \bmod n$，它在模 $p$ 下的阶分布极不随机且对 $x_0 = 0, 1$ 立刻锁死在不动点上；若 $c = -2$，注意到令 $x = t + t^{-1}$ 时有 $f(t + t^{-1}) = (t + t^{-1})^2 - 2 = t^2 + t^{-2}$，轨道其实被代数共轭到了 $t \mapsto t^2$，失去了良好的伪随机混合性质（且 $x_0 = \pm 2$ 是不动点）。取其他常数 $c$ 才能避免这种代数退化。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · Miller–Rabin 单底强探测核心，辅助理解）</summary>
+  <p id="b85">下面十余行代码直接对照定理 2 的平方探测链（其中 64 位整数乘法需用 <code>__int128</code> 防止溢出）；完整的确定性多底封装与 Pollard–Rho 倍增优化见算法分区《算竞教程》。</p>
+  <div class="codebox">
+    <div class="code-h"><span>Miller–Rabin 单底二次探测 · 对应定理 2</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">using</span> <span class="ty">u64</span> = <span class="ty">unsigned long long</span>;
+<span class="kw">using</span> <span class="ty">u128</span> = <span class="ty">__uint128_t</span>;
+
+<span class="ty">u64</span> <span class="fn">qpow</span>(<span class="ty">u64</span> a, <span class="ty">u64</span> b, <span class="ty">u64</span> mod) {
+    <span class="ty">u64</span> r = <span class="nu">1</span>;
+    <span class="kw">for</span> (a %= mod; b; b &gt;&gt;= <span class="nu">1</span>, a = (<span class="ty">u128</span>)a * a % mod)
+        <span class="kw">if</span> (b &amp; <span class="nu">1</span>) r = (<span class="ty">u128</span>)r * a % mod;
+    <span class="kw">return</span> r;
+}
+
+<span class="ty">bool</span> <span class="fn">check_base</span>(<span class="ty">u64</span> n, <span class="ty">u64</span> a) {
+    <span class="kw">if</span> (a % n == <span class="nu">0</span>) <span class="kw">return</span> <span class="kw">true</span>;
+    <span class="ty">u64</span> d = n - <span class="nu">1</span>;
+    <span class="ty">int</span> s = <span class="nu">0</span>;
+    <span class="kw">while</span> ((d &amp; <span class="nu">1</span>) == <span class="nu">0</span>) d &gt;&gt;= <span class="nu">1</span>, ++s;     <span class="cm">// 分解 n - 1 = 2^s * d</span>
+    <span class="ty">u64</span> x = <span class="fn">qpow</span>(a, d, n);
+    <span class="kw">if</span> (x == <span class="nu">1</span> || x == n - <span class="nu">1</span>) <span class="kw">return</span> <span class="kw">true</span>;
+    <span class="kw">for</span> (<span class="ty">int</span> r = <span class="nu">1</span>; r &lt; s; ++r) {          <span class="cm">// 沿平方探测链检查是否经过 -1</span>
+        x = (<span class="ty">u128</span>)x * x % n;
+        <span class="kw">if</span> (x == n - <span class="nu">1</span>) <span class="kw">return</span> <span class="kw">true</span>;
+    }
+    <span class="kw">return</span> <span class="kw">false</span>;                          <span class="cm">// 未见 -1 却到终点，或出现非平凡平方根</span>
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 从随机测试到 AKS 确定性多项式判定与现代密码学</summary>
+  <p id="b86">在广义 Riemann 猜想（GRH）成立的前提下，Eric Bach 证明只需检测不超过 $2(\ln n)^2$ 的全部底数就能让 Miller–Rabin 成为确定性多项式时间算法；而 2002 年 Agrawal–Kayal–Saxena（AKS）不依赖任何未证猜想，借助多项式环 $(\mathbb{Z}/n\mathbb{Z})[x]/(x^r - 1)$ 中对 $(x+a)^n \equiv x^n + a$ 的推广，首次无条件证明了“素性判定属于 $\mathrm{P}$”。与之形成鲜明对比的是，因数分解至今没有已知的经典多项式时间算法（最快的普通数域筛复杂度仍是亚指数级），正是“判素极快、分解极难”的巨大不对称性，撑起了 RSA 公钥密码体系的安全性。</p>
+</details>
+
+<h2 id="s6"><span class="num">六</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b87">
+  <div class="q">用 Korselt 判别法验证 $2465$ 和 $2821$ 是否为 Carmichael 数，并检验 $6601 = 7 \times 23 \times 41$ 是否为 Carmichael 数。</div>
+  <div class="idea"><b>思路</b>　先分解素因数确认无平方因子，再逐一检查每个素因子的 $(p-1)$ 是否整除 $(n-1)$。</div>
+  <div class="ans"><b>答案</b>　① $2465 = 5 \times 17 \times 29$，$2464$ 能被 $4$（商 $616$）、$16$（商 $154$）、$28$（商 $88$）整除，故是 Carmichael 数。② $2821 = 7 \times 13 \times 31$，$2820$ 能被 $6$（商 $470$）、$12$（商 $235$）、$30$（商 $94$）整除，故是 Carmichael 数。③ $6601 = 7 \times 23 \times 41$，$6600$ 能被 $6$（商 $1100$）、$22$（商 $300$）、$40$（商 $165$）整除，故也是 Carmichael 数。</div>
+</li>
+<li id="b88">
+  <div class="q">证明 Chernick 构造：对正整数 $k$，若 $6k+1,\; 12k+1,\; 18k+1$ 三个数全为素数，则它们的乘积 $n = (6k+1)(12k+1)(18k+1)$ 必为 Carmichael 数。</div>
+  <div class="idea"><b>思路</b>　三个因子显然互不相同，展开 $n - 1$ 证明其被 $36k$ 整除，而 $6k, 12k, 18k$ 全都是 $36k$ 的约数。</div>
+  <div class="ans"><b>答案</b>　因 $6k+1 \lt 12k+1 \lt 18k+1$ 均为素数，$n$ 显然无平方因子。展开得 $n - 1 = (1296k^3 + 396k^2 + 36k + 1) - 1 = 36k(36k^2 + 11k + 1)$，可见 $36k \mid (n-1)$。三个素因子减 $1$ 分别为 $6k, 12k, 18k$，它们均整除 $36k$，从而均整除 $n-1$。由 Korselt 判别法，$n$ 必为 Carmichael 数。</div>
+</li>
+<li id="b89">
+  <div class="q">对奇合数 $n = 91 = 7 \times 13$，写出 $x^2 \equiv 1 \pmod{91}$ 的全部 $4$ 个模 $91$ 互不同余的解；再以 $a = 3$ 为底对 $91$ 执行 Miller–Rabin 强测试，观察它如何在探测链中被证伪。</div>
+  <div class="idea"><b>思路</b>　前半题用 CRT 解 $x \equiv \pm 1 \pmod 7,\; x \equiv \pm 1 \pmod{13}$；后半题写 $90 = 2^1 \times 45$，算 $3^{45} \bmod 91$。</div>
+  <div class="ans"><b>答案</b>　① 四个解分别为 $x \equiv 1,\; 90$（平凡解）以及 $x \equiv 27$（满足 $\equiv -1\pmod 7,\; \equiv 1\pmod{13}$）与 $x \equiv 64$（满足 $\equiv 1\pmod 7,\; \equiv -1\pmod{13}$）。② $91 - 1 = 2^1 \times 45$，$s=1, d=45$。因 $3^6 \equiv 1 \pmod 7 \implies 3^{45} \equiv 3^3 = 27 \equiv -1 \pmod 7$，且 $3^3 = 27 \equiv 1 \pmod{13} \implies 3^{45} \equiv 1 \pmod{13}$，故由上问 $3^{45} \equiv 27 \pmod{91}$！起点 $27 \not\equiv \pm 1 \pmod{91}$，平方一步即得 $3^{90} \equiv 27^2 = 729 \equiv 1 \pmod{91}$，直接暴露非平凡平方根 $27$，证伪 $91$ 为合数。</div>
+</li>
+<li id="b90">
+  <div class="q">对 $n = 143 = 11 \times 13$，取迭代函数 $f(x) = (x^2 + 1) \bmod 143$ 与起点 $x_0 = 2$，手算序列 $x_0, x_1, x_2, x_3, x_4$ 并执行 Floyd 快慢指针周期检测，找出首次捕获非平凡因子的步数 $m$，并指出对应素因子下轨道的尾长 $\mu$ 与环长 $\lambda$。</div>
+  <div class="idea"><b>思路</b>　逐项算 $x_k \bmod 143$，并在 $m=1, 2, \dots$ 计算 $\gcd(|x_{2m} - x_m|, 143)$；再取模该素因子还原轨道验证定理 3。</div>
+  <div class="ans"><b>答案</b>　迭代得 $x_0=2,\; x_1=5,\; x_2=26,\; x_3=(677)\bmod 143 = 105,\; x_4=(105^2+1)\bmod 143 = 15$。快慢指针：$m=1$ 时 $\gcd(|26-5|, 143)=\gcd(21,143)=1$；$m=2$ 时 $\gcd(|15-26|, 143)=\gcd(11, 143) = 11$，在第 $2$ 步即捕获因子 $11$。看模 $11$ 轨道：$y_0=2 \to y_1=5 \to y_2=4 \to y_3=6 \to y_4=4$，故尾长 $\mu=2$、环长 $\lambda=2$，满足 $m \ge 2$ 且 $2 \mid m$ 的最小正整数确为 $m=2$。</div>
+</li>
+<li id="b91">
+  <div class="q">证明：对于任意正整数 $n \ge 3$，若以底 $a$ 进行一次 Fermat 测试失败（即 $a^{n-1} \not\equiv 1 \pmod n$ 且 $\gcd(a, n)=1$），则模 $n$ 缩系 $(\mathbb{Z}/n\mathbb{Z})^\times$ 中至少有<strong>一半</strong>元素也使 Fermat 测试失败。</div>
+  <div class="idea"><b>思路</b>　记 $F = \{x \in (\mathbb{Z}/n\mathbb{Z})^\times : x^{n-1} \equiv 1 \pmod n\}$，验证 $F$ 对乘法和模逆封闭，再用陪集 $aF$ 与 $F$ 不相交且等大说明 $|F| \le \frac{1}{2}\varphi(n)$。</div>
+  <div class="ans"><b>答案</b>　显然 $1 \in F$，若 $x, y \in F$ 则 $(xy)^{n-1} = x^{n-1}y^{n-1} \equiv 1 \pmod n$ 且 $(x^{-1})^{n-1} \equiv 1 \pmod n$，故 $F$ 是缩系的子群。已知存在 $a \notin F$（$\gcd(a, n)=1$），构造集合 $aF = \{ax \bmod n : x \in F\}$。因 $a$ 可逆，映射 $x \mapsto ax \bmod n$ 为单射，故 $|aF| = |F|$；又对任意 $x \in F$ 有 $(ax)^{n-1} \equiv a^{n-1}\cdot 1 \not\equiv 1 \pmod n$，故 $aF \cap F = \varnothing$。因此 $2|F| = |F| + |aF| \le \varphi(n)$，即至少一半缩系元素使 Fermat 测试失败。（这也反衬出：Fermat 测试只怕全体 $F = G$ 的 Carmichael 数，而 Miller–Rabin 通过二次探测彻底消灭了 $H = G$ 的可能！）</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b92"><strong>Korselt 判别法</strong>：合数 $n$ 是 Carmichael 数 $\iff$ 无平方因子且对所有 $p \mid n$ 有 $(p-1) \mid (n-1)$；由此知 Carmichael 数必为奇数且至少含 $3$ 个不同素因子。</li>
+    <li id="b93"><strong>二次探测定理与 Miller–Rabin</strong>：素数模下 $x^2 \equiv 1$ 仅有 $\pm 1$；把 $n-1 = 2^s d$ 展开成平方探测链后，任意奇合数 $n \ge 9$ 的强伪证人不超过 $\frac{n-1}{4}$，彻底杜绝绝对伪素数。</li>
+    <li id="b94"><strong>Pollard–Rho 原理</strong>：利用生日悖论在 $O(\sqrt{p}) = O(n^{1/4})$ 步内触发模未知素因子 $p$ 的碰撞，借助多项式迭代 $x_{k+1} = (x_k^2+c)\bmod n$ 的“$\rho$”形轨道与 Floyd 快慢指针，以 $O(1)$ 空间通过 $\gcd(|x_{2m}-x_m|, n)$ 自动提取非平凡因子。</li>
+    <li id="b95"><strong>向下衔接</strong>：本章多处触及“元素最小周期（阶）”与“模 $p$ 原根的存在性”，第 3 章将正式打开乘法群的循环结构与离散对数世界。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

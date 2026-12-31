@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5.3 割点、桥、双连通分量与圆方树 · 图论</title>
+<meta name="description" content="通过无向图 DFS 树与 low 值建立割点、桥的充要刻画，区分边双与点双等价关系，并构造块割树与广义圆方树。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="5.3">
+<main class="content">
+
+<header class="sec-head">
+  <h1>割点、桥、双连通分量与圆方树</h1>
+  <p class="lede" id="b0">删去一个点或一条边，连通图什么时候会裂开？用一次 DFS 的时间戳与回溯下界刻画脆弱枢纽，再把任意无向图分解为块与割点交替的圆方树。</p>
+  <div class="meta">
+    <span>第 5 章 · 深度优先搜索、连通性与 2-SAT</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="2-1.html">§2.1 树的等价刻画、直径与重心</a> · <a href="5-2.html">§5.2 强连通分量（SCC）与缩点</a></span>
+    <span>关键词：<b>割点与桥</b> · <b>边双/点双连通</b> · <b>Tarjan low 值</b> · <b>圆方树</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>连通的脆弱之处：从“连通”到“抗毁”</h2>
+
+<p id="b1">在 <a href="1-2.html">§1.2</a> 中，我们用连通分量把无向图切分成彼此隔离的“岛屿”；在 <a href="5-2.html">§5.2</a> 中，又把有向图的强连通分量缩成了一张 DAG。然而对一张已经连通的无向图而言，“连通”只是一个极低的标准——一棵树也是连通的，可删去其中任意一条边或任意一个非叶顶点，它立刻就会支离破碎。</p>
+
+<p id="b2">如果我们追问：一张连通无向图里，哪些单点或单边一旦失效就会导致全局断开？把这些“薄弱环节”剥离之后，剩下的紧致子结构是什么，它们彼此又如何拼接成整张图？这就引出了无向图结构理论中最核心的两对概念：<strong>割点与点双连通分量</strong>、<strong>桥与边双连通分量</strong>。更妙的是，一旦把点双连通分量抽象成“方点”，原图的任意复杂纠缠都会坍缩成一棵清晰的<strong>广义圆方树</strong>，让一般无向图上的必经点与简单路径问题退化为树上问题。</p>
+
+<h2 id="s2"><span class="num">二</span>割点、桥与 Tarjan <code>low</code> 值充要定理</h2>
+
+<div class="def">
+  <span class="tag">定义（割点、桥与两类双连通）</span>
+  <p id="b3">设 $G=(V,E)$ 为无向图（可含重边，不计自环对连通性的贡献）：</p>
+  <ul>
+    <li id="b4">若删去顶点 $v$ 及其关联边后，$G-v$ 的连通分量数严格大于 $G$ 的连通分量数，则称 $v$ 为<strong>割点</strong>（cut vertex / articulation point）；</li>
+    <li id="b5">若删去边 $e$ 后，$G-e$ 的连通分量数严格大于 $G$ 的连通分量数，则称 $e$ 为<strong>桥</strong>（bridge / cut edge）；</li>
+    <li id="b6">若 $G$ 连通且不含桥，称 $G$ 为<strong>边双连通图</strong>；$G$ 的极大边双连通子图称为<strong>边双连通分量</strong>（e-DCC）。若 $G$ 连通且不含割点，称 $G$ 为<strong>点双连通图</strong>；$G$ 的极大点双连通子图称为<strong>点双连通分量</strong>（v-DCC，亦称<strong>块</strong>，block）。</li>
+  </ul>
+</div>
+
+<p id="b7">在写定理之前，先澄清一个极易混淆的结构差异：<strong>“边双连通”是顶点集上的等价关系，而“点双连通”是边集上的等价关系</strong>。</p>
+
+<ul>
+  <li id="b8">在顶点集 $V$ 上定义关系 $u \sim_e v$ 为“$u=v$，或删去 $G$ 中任意一条边后 $u$ 与 $v$ 仍连通”。易验证 $\sim_e$ 具有自反性、对称性与传递性：若删去任意边 $e$ 后 $u$ 与 $v$ 连通且 $v$ 与 $w$ 连通，则 $u$ 与 $w$ 必连通。因此，所有边双连通分量将顶点集 $V$ 划分为<strong>两两不交</strong>的等价类，删去全部桥后剩下的每个连通块恰是一个边双连通分量；把每个边双连通分量缩成一个点，原图立刻化为一棵以桥为边的<strong>桥树</strong>（森林）。</li>
+  <li id="b9">若把同样的传递性搬到“删去任意一个顶点后仍连通”上，就会立刻失效：在路径 $a-b-c$ 中，$a,b$ 之间无第三点可断，$b,c$ 之间亦然，但删去 $b$ 就会把 $a$ 与 $c$ 断开。事实上，两个点双连通分量完全可以共享一个割点。真正满足传递性的是<strong>边集 $E$ 上的关系</strong>：$e_1 \sim_v e_2$ 当且仅当 $e_1 = e_2$，或存在一个同时经过 $e_1$ 与 $e_2$ 的简单圈。每个等价类的边诱导出的子图恰是一个非平凡点双连通分量（特别地，单条桥边与其两端自成一个仅含 $2$ 个顶点的点双连通分量）。</li>
+</ul>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Tarjan low 值定理」之前</b><span class="dsub">DFS 树约束 → 逃生路线 → 判据</span></div>
+  <div class="derive-q"><b>问题</b>　能否不做 $O(V+E)$ 次删点/删边重搜，仅凭一棵 DFS 生成树就一次性找出连通无向图的全部割点与桥？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">先看无向图 DFS 树长什么样：为什么没有横叉边？</div>
+    <p id="b10">在连通无向图 $G$ 上从根 $r$ 做深度优先搜索，得到 DFS 生成树 $T$ 与访问时间戳 $\mathrm{dfn}(u)$。设 $(u,v)$ 是任意一条不在 $T$ 中的边，不妨设 $\mathrm{dfn}(u) \lt \mathrm{dfn}(v)$。因为 $u$ 先被访问且无向边 $(u,v)$ 与 $u$ 关联，在递归退出 $u$ 之前，$v$ 必定已经被访问过；于是 $v$ 必然落在 $u$ 的 DFS 子树 $T_u$ 内。</p>
+    <div class="dcheck"><b>观察</b>　无向图的每条非树边都连接树中的一对祖孙节点（称为<strong>返祖边</strong>），绝对不存在跨越两棵独立子树的横叉边。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">考察子树 $T_v$ 的“逃生路线”</div>
+    <p id="b11">设 $(u,v)$ 是一条树边（$u$ 是 $v$ 的父亲）。由于没有横叉边，$T_v$ 内部顶点若想不经过树边 $(u,v)$ 到达 $T_v$ 外部，<strong>唯一</strong>的途径就是沿着一条从 $T_v$ 内部出发的返祖边直接跳到 $u$ 或 $u$ 的某个真祖先。于是我们只需记录从 $T_v$ 内出发、最多沿一条返祖边能跳到的最浅（$\mathrm{dfn}$ 最小）祖先，记作 $\mathrm{low}(v)$。</p>
+    <div class="dcheck"><b>为什么</b>　对树边 $(u,v)$，删边只断 $(u,v)$，仍允许 $T_v$ 通过返祖边连回 $u$ 自身；而删点 $u$ 连同 $u$ 的所有关联边一起抹去，$T_v$ 必须跳到 $u$ 的<strong>严格祖先</strong>（$\mathrm{dfn}$ 严格小于 $\mathrm{dfn}(u)$）才能逃生。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检查两个边界：根节点与重边</div>
+    <p id="b12">当 $u=r$ 是 DFS 树根时，它没有严格祖先，故任意子节点 $v$ 总满足 $\mathrm{low}(v)\ge \mathrm{dfn}(r)=1$。此时删去 $r$ 是否断图，取决于 $T$ 中 $r$ 的子节点个数：若只有 $1$ 个子树，删去 $r$ 后剩余部分仍在同一子树内连通；若至少有 $2$ 个子树，因无横叉边，它们在 $G-r$ 中必互不连通。此外，若 $u$ 与 $v$ 之间有重边，另一条平行边可充当绕过树边 $(u,v)$ 的返祖边，因此更新 $\mathrm{low}(v)$ 时只能跳过“走过来的那一条树边”，而不能笼统跳过父节点 $u$。</p>
+    <div class="dcheck"><b>验证</b>　对二顶点重边图，若错误跳过父节点 $u$，会把重边误判成桥；按“边编号而非父顶点”过滤即可消除此错。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>无向图 DFS 树没有横叉边，因此子树能否越过 $u$ 逃生完全由 $\mathrm{low}(v)$ 与 $\mathrm{dfn}(u)$ 的大小比较决定。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 5.1（Tarjan 割点与桥充要定理）</span>
+  <p id="b13">设 $T$ 是连通无向图 $G=(V,E)$ 以 $r$ 为根的 DFS 生成树，对每个顶点 $u$ 递归定义回溯下界</p>
+  $$\mathrm{low}(u)=\min\Big(\{\mathrm{dfn}(u)\}\cup\{\mathrm{low}(v):(u,v)\in T\}\cup\{\mathrm{dfn}(w):(u,w)\text{ 为非当前树边的返祖边}\}\Big).$$
+  <p id="b14">则：</p>
+  <ol>
+    <li id="b15">边 $e\in E$ 是桥，当且仅当 $e$ 是 $T$ 的树边 $(u,v)$（$u$ 为父）且满足 $\mathrm{low}(v)\gt \mathrm{dfn}(u)$；</li>
+    <li id="b16">非根节点 $u\ne r$ 是割点，当且仅当存在 $u$ 在 $T$ 中的子节点 $v$ 满足 $\mathrm{low}(v)\ge \mathrm{dfn}(u)$；</li>
+    <li id="b17">根节点 $r$ 是割点，当且仅当 $r$ 在 $T$ 中至少有 $2$ 个子节点。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b18">我们先确认 $\mathrm{low}(u)$ 的语义：由结构归纳法（按 DFS 树自底向上），$\mathrm{low}(u)$ 恰好等于从子树 $T_u$ 内某个顶点出发、经过零条或一条非树边所能到达的最小 $\mathrm{dfn}$ 值（且因无横叉边，任意从 $T_u$ 内部连向 $T_u$ 外部的非树边，另一端必是 $u$ 的祖先，其 $\mathrm{dfn}\le\mathrm{dfn}(u)$）。</p>
+  <p id="b19"><strong>（1）桥的充要性：</strong>任意非树边 $e=(x,y)$ 与 $T$ 中唯一的 $x$-$y$ 树路径构成一个简单圈，删去 $e$ 后仍可沿树路径连通，故非树边必不是桥。对树边 $e=(u,v)$（$u$ 为父），删去 $e$ 将 $T$ 分为 $T_v$ 与 $V\setminus T_v$ 两部分。若 $\mathrm{low}(v)\gt \mathrm{dfn}(u)$，则由 $\mathrm{low}$ 的语义，不存在任何非树边一端在 $T_v$、另一端在 $u$ 或 $u$ 的祖先中；又因无横叉边，$T_v$ 与 $V\setminus T_v$ 之间除 $e$ 外无任何边相连，故 $e$ 是桥。反之，若 $\mathrm{low}(v)\le \mathrm{dfn}(u)$，则存在某非树边 $(x,w)$ 满足 $x\in T_v$ 且 $w$ 为 $u$ 或 $u$ 的祖先，此时在 $G-e$ 中 $T_v$ 内任意点可通过 $x\to w$ 连回 $V\setminus T_v$，故 $G-e$ 仍连通，$e$ 不是桥。</p>
+  <p id="b20"><strong>（2）非根割点的充要性：</strong>设 $u\ne r$，则 $V\setminus T_u$ 非空（至少包含根 $r$）。若存在子节点 $v$ 使 $\mathrm{low}(v)\ge \mathrm{dfn}(u)$，则从 $T_v$ 出发不存在连向 $u$ 的真祖先的返祖边；又无横叉边，故 $T_v$ 在 $G-u$ 中与 $V\setminus T_u$ 之间没有任何边相连，$r$ 与 $v$ 不连通，因此 $u$ 是割点。反之，若对 $u$ 的每个子节点 $v$ 均有 $\mathrm{low}(v)\lt \mathrm{dfn}(u)$，则对每个 $T_v$ 都存在一条从 $T_v$ 内部连向 $u$ 的某个真祖先（必属于 $V\setminus T_u$）的返祖边；而 $V\setminus T_u$ 由树边连通（皆能沿父指针到达 $r$），故每个 $T_v$ 在 $G-u$ 中均与 $r$ 连通，从而 $G-u$ 连通，$u$ 不是割点。</p>
+  <p id="b21"><strong>（3）根割点的充要性：</strong>设 $r$ 的子树为 $T_{v_1},\dots,T_{v_d}$。因无横叉边，任意两棵不同子树 $T_{v_i}, T_{v_j}$ 之间无边相连。若 $d\ge 2$，删去 $r$ 后 $v_1$ 与 $v_2$ 属于不同连通块，故 $r$ 是割点；若 $d\le 1$，删去 $r$ 后剩余顶点全在同一棵树 $T_{v_1}$ 内（或为空），仍连通，故 $r$ 不是割点。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 7 顶点无向图上用 <code>dfn/low</code> 一次判定割点与桥</b><span class="cover">覆盖：定理 5.1</span></div>
+  <div class="apply-q"><b>问题</b>　设无向图 $G$ 的顶点集为 $\{1,2,3,4,5,6,7\}$，边集为 $(1,2),(2,3),(1,3),(3,4),(4,5),(5,6),(6,7),(4,7)$。从顶点 $1$ 出发按邻点编号升序做 DFS，求每个顶点的 $(\mathrm{dfn},\mathrm{low})$ 并判定全部割点与桥。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>生成 DFS 树并标注时间戳与返祖边</div>
+    <p id="b22">按编号升序搜索，访问顺序恰好是链 $1\to 2\to 3\to 4\to 5\to 6\to 7$，故 $\mathrm{dfn}(k)=k$（$k=1,\dots,7$）。其余两条非树边均为返祖边：$(3,1)$ 与 $(7,4)$。</p>
+    <div class="as-why"><b>为什么</b>　先区分树边与返祖边，才能在回溯阶段严格按定义分别用 $\mathrm{low}(v)$（树边）与 $\mathrm{dfn}(w)$（返祖边）更新。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>自底向上回溯计算 <code>low</code> 值</div>
+    <p id="b23">从叶子 $7$ 开始回溯：顶点 $7$ 有返祖边 $(7,4)$，得 $\mathrm{low}(7)=\min(7,\mathrm{dfn}(4))=4$；回溯到 $6,5,4$ 依次传递得 $\mathrm{low}(6)=\mathrm{low}(5)=\mathrm{low}(4)=4$。接着顶点 $3$ 除子节点 $4$ 外还有返祖边 $(3,1)$，故 $\mathrm{low}(3)=\min(3,\mathrm{low}(4),\mathrm{dfn}(1))=1$；再回溯得 $\mathrm{low}(2)=\mathrm{low}(1)=1$。</p>
+    <div class="as-why"><b>为什么</b>　对返祖边必须取 $\mathrm{dfn}(w)$ 而非 $\mathrm{low}(w)$：在求割点与点双时，不能连续借用两条返祖边越过割点。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>逐条核验判据并回代原图交叉检验</div>
+    <p id="b24">检桥（$\mathrm{low}(v)\gt\mathrm{dfn}(u)$）：仅树边 $(3,4)$ 满足 $\mathrm{low}(4)=4\gt 3=\mathrm{dfn}(3)$，故唯一桥为 $(3,4)$。检割点：非根处，$4$ 的子节点 $5$ 满足 $\mathrm{low}(5)=4\ge\mathrm{dfn}(4)$，$3$ 的子节点 $4$ 满足 $\mathrm{low}(4)=4\ge\mathrm{dfn}(3)$，其余非根子节点均严格小于父节点 $\mathrm{dfn}$；根 $1$ 仅有 $1$ 个子节点 $2$，不是割点。故割点为 $\{3,4\}$。回代原图：删去 $3$ 分离 $\{1,2\}$ 与 $\{4,5,6,7\}$，删去 $4$ 分离 $\{1,2,3\}$ 与 $\{5,6,7\}$，完全吻合。</p>
+    <div class="as-why"><b>为什么</b>　顺带可以看出点双与边双的差异：边双分量为 $\{1,2,3\}$ 与 $\{4,5,6,7\}$（顶点不交）；点双分量则有 $3$ 个——$\{1,2,3\}$、$\{3,4\}$、$\{4,5,6,7\}$，割点 $3,4$ 均被相邻块共享。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　看到无向图的“删单点/单边连通性”“两点间必经边/必经点”问题，立刻建立 DFS 树并比较 $\mathrm{low}(v)$ 与 $\mathrm{dfn}(u)$。切记三个易错点：桥用严格大于 $\gt$、割点用大于等于 $\ge$、根节点单独看子树个数。
+    <div class="tags"><span>无向图无横叉边</span><span>桥用 &gt; 割点用 ≥</span><span>重边按边过滤</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 215" role="img" aria-label="7 顶点无向图的 DFS 树、返祖边、桥与割点示意图">
+    <!-- 返祖边（虚弧线） -->
+    <path d="M 190 105 C 190 30, 50 30, 50 105" class="ge-d"/>
+    <path d="M 520 105 C 520 26, 280 26, 280 105" class="ge-d"/>
+    <!-- 树边 -->
+    <line x1="66" y1="105" x2="104" y2="105" class="ge-b"/>
+    <line x1="136" y1="105" x2="174" y2="105" class="ge-b"/>
+    <line x1="206" y1="105" x2="264" y2="105" class="ge-r"/>
+    <line x1="296" y1="105" x2="344" y2="105" class="ge-b"/>
+    <line x1="376" y1="105" x2="424" y2="105" class="ge-b"/>
+    <line x1="456" y1="105" x2="504" y2="105" class="ge-b"/>
+    <!-- 割点外圈 -->
+    <circle cx="190" cy="105" r="22" class="ring"/>
+    <circle cx="280" cy="105" r="22" class="ring"/>
+    <!-- 顶点 -->
+    <circle cx="50" cy="105" r="16" class="gv-b"/>
+    <circle cx="120" cy="105" r="16" class="gv-b"/>
+    <circle cx="190" cy="105" r="16" class="gv-r"/>
+    <circle cx="280" cy="105" r="16" class="gv-r"/>
+    <circle cx="360" cy="105" r="16" class="gv-g"/>
+    <circle cx="440" cy="105" r="16" class="gv-g"/>
+    <circle cx="520" cy="105" r="16" class="gv-g"/>
+    <!-- 编号 -->
+    <text x="50" y="105" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="120" y="105" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="190" y="105" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="280" y="105" text-anchor="middle" dominant-baseline="central" class="vl-r">4</text>
+    <text x="360" y="105" text-anchor="middle" dominant-baseline="central" class="vl-g">5</text>
+    <text x="440" y="105" text-anchor="middle" dominant-baseline="central" class="vl-g">6</text>
+    <text x="520" y="105" text-anchor="middle" dominant-baseline="central" class="vl-g">7</text>
+    <!-- dfn / low 标签 -->
+    <text x="50" y="142" text-anchor="middle" class="wgt">1 / 1</text>
+    <text x="120" y="142" text-anchor="middle" class="wgt">2 / 1</text>
+    <text x="190" y="146" text-anchor="middle" class="wgt">3 / 1</text>
+    <text x="280" y="146" text-anchor="middle" class="wgt">4 / 4</text>
+    <text x="360" y="142" text-anchor="middle" class="wgt">5 / 4</text>
+    <text x="440" y="142" text-anchor="middle" class="wgt">6 / 4</text>
+    <text x="520" y="142" text-anchor="middle" class="wgt">7 / 4</text>
+    <!-- 标注 -->
+    <text x="120" y="38" text-anchor="middle" class="glab halo">返祖边 (3,1)</text>
+    <text x="400" y="34" text-anchor="middle" class="glab halo">返祖边 (7,4)</text>
+    <text x="235" y="92" text-anchor="middle" class="vl-r halo">桥</text>
+    <text x="235" y="176" text-anchor="middle" class="gdim">下方数字为 dfn / low；红虚圈标出割点 3, 4；红边 (3,4) 满足 low(4)=4 &gt; dfn(3)=3</text>
+  </svg>
+  <figcaption id="b25">图 1：DFS 树上的返祖边决定了每棵子树能回跳的最浅位置。子树 $T_4$ 的返祖边 $(7,4)$ 最高只回到 $4$，既越不过 $3$（故 $(3,4)$ 为桥且 $3$ 为割点），又越不过 $4$ 自身（故 $4$ 也是割点）。</figcaption>
+</figure>
+
+<div class="warn">
+  <span class="tag">易错</span>
+  <p id="b26">在计算 $\mathrm{low}(u)$ 时，遇到已访问的祖先 $w$（返祖边）务必写 $\mathrm{low}(u) \leftarrow \min(\mathrm{low}(u), \mathrm{dfn}(w))$，<strong>不要</strong>误写成 $\min(\mathrm{low}(u), \mathrm{low}(w))$。若只求强连通分量或桥，后者碰巧不改变跨块边界，但在求<strong>割点与点双</strong>时会酿成错判：若 $w$ 本身是一个割点且 $\mathrm{low}(w) \lt \mathrm{dfn}(w)$，借用 $\mathrm{low}(w)$ 相当于允许子树经由 $w$ 逃出，把割点 $w$ 错误地判成了非割点。</p>
+</div>
+
+<h2 id="s3"><span class="num">三</span>块割结构、仙人掌与广义圆方树</h2>
+
+<p id="b27">找到了全部割点与点双连通分量之后，一个更深刻的结构问题浮现出来：既然不同点双连通分量可以共享割点，它们像积木一样拼成整张无向图时，会不会拼出一个“由块组成的大圈”？如果不会，它们构成的究竟是一棵怎样的树？</p>
+
+<div class="def">
+  <span class="tag">定义（广义圆方树与仙人掌图）</span>
+  <p id="b28">设 $G=(V,E)$ 是连通无向图（$|V|\ge 2$），其全部点双连通分量（块）为 $B_1,B_2,\dots,B_k$。构造无向二分图 $T_{\mathrm{RS}}(G)=(V\cup S, E_{\mathrm{RS}})$ 如下：</p>
+  <ul>
+    <li id="b29"><strong>圆点集</strong>即原图顶点集 $V$；</li>
+    <li id="b30"><strong>方点集</strong> $S=\{s_1,s_2,\dots,s_k\}$，每个点双连通分量 $B_j$ 对应唯一一个方点 $s_j$；</li>
+    <li id="b31"><strong>连边规则</strong>：对每个 $j\in\{1,\dots,k\}$ 与每个 $v\in B_j$，在圆点 $v$ 与方点 $s_j$ 之间连一条无向边；圆点与圆点之间、方点与方点之间均不连边。</li>
+  </ul>
+  <p id="b32">称 $T_{\mathrm{RS}}(G)$ 为 $G$ 的<strong>广义圆方树</strong>（传统图论亦称块割树，block-cut tree）。特别地，若连通无向图 $G$ 的每条边至多属于一个简单圈（即每个点双连通分量要么是单条边 $K_2$，要么是一个简单圈），则称 $G$ 为<strong>仙人掌图</strong>（cactus）。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「圆方树树性定理」之前</b><span class="dsub">跨块成圈矛盾 → 点数上界 → 必经点刻画</span></div>
+  <div class="derive-q"><b>问题</b>　为什么把原图的每个点双分量压成方点并连向其包含的圆点后，得到的一定是一棵树，且圆方树能精确回答原图上的必经点与简单路径经过性？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">假设圆方图里有圈，会发生什么矛盾？</div>
+    <p id="b33">由于圆点只连方点、方点只连圆点，圆方图中的任意简单圈必定圆方交替，形如 $v_1 - s_1 - v_2 - s_2 - \dots - v_m - s_m - v_1$（$m\ge 2$），其中 $v_1,\dots,v_m$ 两两不同，$s_1,\dots,s_m$ 两两不同。于是每对相邻圆点 $v_i, v_{i+1}$ 都同属块 $B_i$（$v_{m+1}=v_1$），在 $B_i$ 内部存在一条从 $v_i$ 到 $v_{i+1}$ 的简单路径 $P_i$。</p>
+    <div class="dcheck"><b>观察</b>　把 $P_1, P_2, \dots, P_m$ 首尾相接，若各块在交点之外不重合，就拼出了一个跨越多个块的大圈；而同属一个简单圈的边必须同属一个点双连通分量，矛盾！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">如何严格排除 $P_i$ 内部意外相交，并数清方点个数？</div>
+    <p id="b34">先注意到两不同点双连通分量 $B_a, B_b$ 至多共享 $1$ 个顶点（若共享两点 $x,y$，则 $B_a \cup B_b$ 删去任意一点仍连通，与 $B_a$ 的极大性矛盾）。进一步，若某个块 $B_j$ 之外的点能用两条独立路径连到 $B_j$ 的两个不同顶点，这些路径与 $B_j$ 合并后也无割点，同样破坏极大性。至于点数上界：把圆方树任意选一个方点为根，每往下扩展一个新方点，它只与父圆点重合 $1$ 个原图顶点，故至少引入 $1$ 个从未出现过的新圆点。</p>
+    <div class="dcheck"><b>为什么</b>　第一个块至少占 $2$ 个圆点，后续每个块至少净增 $1$ 个圆点，因此块数 $k \le n-1$，总顶点数 $n+k \le 2n-1$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">从树路径读出原图路径的“刚性骨架”</div>
+    <p id="b35">原图的每条边 $(x,y)$ 必定属于某个点双 $B_j$，对应圆方树中长为 $2$ 的路径 $x - s_j - y$。因此原图的任意 $u$-$v$ 简单路径都可以同步投影为圆方树上的一条 $u$-$v$ 游走，从而<strong>必然</strong>经过圆方树中 $u$-$v$ 唯一简单路径上的每一个圆点与每一个方点。</p>
+    <div class="dcheck"><b>验证</b>　反过来，在一个点数 $\ge 3$ 的点双连通分量中，由 Menger 定理（或点双定义），对任意三个互异顶点 $a,b,w$ 都存在从 $a$ 到 $b$ 且经过 $w$ 的简单路径——这使我们可以自由在每个经过的方点块内“绕道访问”块内任意顶点。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>广义圆方树不仅必然是一棵顶点数不超过 $2n-1$ 的树，而且它完整保留了原图所有割点分隔与简单路径可达的组合结构。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 5.2（广义圆方树的树性与路径刻画定理）</span>
+  <p id="b36">设 $G=(V,E)$ 是有 $n\ge 2$ 个顶点的连通无向图，其点双连通分量数为 $k$，$T_{\mathrm{RS}}(G)$ 为其广义圆方树。则：</p>
+  <ol>
+    <li id="b37"><strong>树性与规模：</strong>$T_{\mathrm{RS}}(G)$ 是一棵树，且满足 $k \le n-1$，总顶点数 $|V(T_{\mathrm{RS}})| = n+k \le 2n-1$；</li>
+    <li id="b38"><strong>割点刻画：</strong>圆点 $v\in V$ 是 $G$ 的割点，当且仅当 $v$ 在 $T_{\mathrm{RS}}(G)$ 中的度数 $\deg_{T_{\mathrm{RS}}}(v)\ge 2$；</li>
+    <li id="b39"><strong>路径刻画：</strong>对任意两不同圆点 $u,v\in V$，令 $\Pi(u,v)$ 为 $T_{\mathrm{RS}}(G)$ 中唯一的 $u$-$v$ 路径。则原图 $G$ 中所有 $u$-$v$ 简单路径必经的内部顶点，恰好是 $\Pi(u,v)$ 上的全部内部圆点；而原图存在经过顶点 $w$ 的 $u$-$v$ 简单路径，当且仅当 $w$ 属于 $\Pi(u,v)$ 上某个方点所对应的点双连通分量。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b40"><strong>（1）树性与规模：</strong>因 $G$ 连通，任意两圆点间存在原图路径，将每条边 $(x,y)$ 替换为其所属块的 $x-s_j-y$ 即得 $T_{\mathrm{RS}}(G)$ 中的通路；每个方点至少连向 $2$ 个圆点，故 $T_{\mathrm{RS}}(G)$ 连通。</p>
+  <p id="b41">反证无圈：假设 $T_{\mathrm{RS}}(G)$ 含简单圈 $C_{\mathrm{RS}} = v_1 - s_1 - v_2 - s_2 - \dots - v_m - s_m - v_1$（$m\ge 2$）。考虑原图子图 $H = B_1 \cup B_2 \cup \dots \cup B_m$。任取顶点 $z\in V(H)$，我们来验证 $H-z$ 仍连通：在每个块 $B_i$ 中，$B_i$ 本身点双连通，故删去 $z$ 后 $B_i - z$ 仍连通（哪怕 $z\in B_i$）。对环上的相邻两块 $B_i$ 与 $B_{i+1}$，它们共享圆点 $v_{i+1}$；由于 $v_1,\dots,v_m$ 两两不同，$z$ 至多等于其中某一个 $v_t$，删去 $z$ 后其余 $m-1$ 个衔接点 $v_i$（$i\ne t$）完好无损，故所有非空连通子图 $B_i-z$ 仍沿环的另一侧串联成一个整体！因此 $H$ 本身是点双连通子图且真包含 $B_1$，与 $B_1$ 是极大点双连通子图矛盾。故 $T_{\mathrm{RS}}(G)$ 无圈，必为树。</p>
+  <p id="b42">规模上界：对块数 $k$ 用数学归纳法（等价于按树叶子剥离）。当 $k=1$ 时 $n\ge 2$，有 $1 \le n-1$。当 $k\ge 2$ 时，取 $T_{\mathrm{RS}}$ 的一棵直径两端，易知端点的父方点（或最外层方点）$s_j$ 在树中至多与 $1$ 个度数 $\ge 2$ 的割点相连，其余 $|B_j|-1 \ge 1$ 个圆点皆为叶子且仅属于 $B_j$。删去方点 $s_j$ 及这 $|B_j|-1$ 个叶子圆点，剩余树对应一个恰有 $k-1$ 个块、$n' = n - (|B_j|-1) \le n-1$ 个圆点的连通图。由归纳假设 $k-1 \le n'-1 \le n-2$，故 $k \le n-1$，总点数 $n+k \le 2n-1$。</p>
+  <p id="b43"><strong>（2）割点刻画：</strong>若 $\deg_{T_{\mathrm{RS}}}(v)\ge 2$，则 $v$ 是树的内点，删去 $v$ 使 $T_{\mathrm{RS}}$ 分裂为至少两棵含圆点的子树，原图无法跨树连接，故 $v$ 是割点。若 $\deg_{T_{\mathrm{RS}}}(v)=1$，则 $v$ 仅属于唯一一个块 $B_j$；删去 $v$ 后，$B_j-v$ 仍连通（因 $B_j$ 无割点），且 $B_j$ 外的每个块通过 $B_j$ 内的其他割点照常与 $B_j-v$ 相连，故 $G-v$ 仍连通，$v$ 不是割点。</p>
+  <p id="b44"><strong>（3）路径刻画：</strong>将原图任意 $u$-$v$ 简单路径 $P$ 的每条边替换为其唯一所属方点，得到 $T_{\mathrm{RS}}$ 上一条从 $u$ 到 $v$ 的游走。树上任意 $u$-$v$ 游走必覆盖唯一简单路径 $\Pi(u,v)$，故 $\Pi(u,v)$ 上的每个内部圆点都是必经点；又若某次离开 $\Pi(u,v)$ 进入旁支子树，欲返回 $\Pi(u,v)$ 必须重复经过该旁支接入 $\Pi(u,v)$ 的那个圆点，破坏原图路径的简单性。因此，原图任意 $u$-$v$ 简单路径只能使用 $\Pi(u,v)$ 上各方点所对应的块内的顶点与边！反之，设 $\Pi(u,v) = c_0 - s_1 - c_1 - s_2 - \dots - s_t - c_t$（$c_0=u, c_t=v$），若 $w\in B_j$（$1\le j\le t$）：在除 $B_j$ 外的每个块 $B_i$ 内取一条 $c_{i-1}$ 到 $c_i$ 的简单路径；在块 $B_j$ 内，若 $w\in\{c_{j-1}, c_j\}$ 则任取 $c_{j-1}$-$c_j$ 路径，否则 $|B_j|\ge 3$，由点双连通性（Menger 定理：任意两点与第三点之间存在两条内点不交路径分别从 $w$ 到 $c_{j-1}$ 与 $c_j$）存在 $B_j$ 内经过 $w$ 的 $c_{j-1}$-$c_j$ 简单路径。各段路径仅在割点 $c_1,\dots,c_{t-1}$ 处衔接，拼接即得原图经过 $w$ 的 $u$-$v$ 简单路径。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>构造广义圆方树并判定必经点与可达中转点</b><span class="cover">覆盖：定理 5.2</span></div>
+  <div class="apply-q"><b>问题</b>　设 8 顶点无向图 $G$ 由 4 个点双连通分量拼接而成：$B_1=\{1,2,3\}$（三角形）、$B_2=\{3,4,5,6\}$（四元圈）、$B_3=\{3,7\}$（桥边）、$B_4=\{6,8\}$（桥边）。画出并写出 $T_{\mathrm{RS}}(G)$，据此回答：（a）所有 $1$-$8$ 简单路径必经哪些内部顶点？（b）是否存在经过顶点 $4$ 的 $1$-$8$ 简单路径？能否经过顶点 $7$？</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>建立圆点、方点与树边并核对规模</div>
+    <p id="b45">圆点为 $1,\dots,8$（$n=8$），方点为 $s_1,s_2,s_3,s_4$（$k=4\le 7$），总顶点数 $12\le 2\times 8-1=15$。连边：$s_1$ 连 $\{1,2,3\}$，$s_2$ 连 $\{3,4,5,6\}$，$s_3$ 连 $\{3,7\}$，$s_4$ 连 $\{6,8\}$。检查圆点度数：$\deg(3)=3$、$\deg(6)=2$，其余圆点度数皆为 $1$，故割点恰为 $\{3,6\}$。</p>
+    <div class="as-why"><b>为什么</b>　由定理 5.2（1）（2），圆点度数 $\ge 2$ 精确等价于割点，立即可校验块分解是否完备无遗漏。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>在圆方树上提取 $1$ 到 $8$ 的唯一路径</div>
+    <p id="b46">在 $T_{\mathrm{RS}}(G)$ 中，从圆点 $1$ 到圆点 $8$ 的唯一路径为 $\Pi(1,8) = 1 - s_1 - 3 - s_2 - 6 - s_4 - 8$。路径上的内部圆点为 $3, 6$，经过的方点为 $s_1, s_2, s_4$。</p>
+    <div class="as-why"><b>为什么</b>　树中任意两点间路径唯一，把原图中指数多条简单路径的公共骨架压缩成了一条确定的链。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>套用路径刻画读出答案并显式验证</div>
+    <p id="b47">（a）$\Pi(1,8)$ 的内部圆点为 $\{3,6\}$，故所有 $1$-$8$ 简单路径必经 $3$ 与 $6$。（b）路径上方点对应块的并集为 $B_1\cup B_2\cup B_4 = \{1,2,3,4,5,6,8\}$。顶点 $4\in B_2$ 在此并集内，故存在经过 $4$ 的简单路径（如 $1-3-4-5-6-8$）；顶点 $7$ 仅邻接方点 $s_3\notin \Pi(1,8)$，故任何 $1$-$8$ 简单路径都不可能经过 $7$（进入 $7$ 后必须重访割点 $3$ 才能返回）。</p>
+    <div class="as-why"><b>为什么</b>　这是定理 5.2（3）的典型威力：询问“是否存在 $u\to w\to v$ 的点不交简单路径”直接等价于判断 $w$ 在圆方树上是否为 $\Pi(u,v)$ 上某方点的邻居。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　只要题目涉及无向图的“简单路径必经点”“点双内任意绕行”“删点后两点连通性”“仙人掌环上独立计算”，都应第一时间建立广义圆方树，把原图转化成树上路径、LCA 或树形 DP 问题。
+    <div class="tags"><span>圆方交替树</span><span>总点数 ≤ 2n−1</span><span>方点汇聚块内信息</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 220" role="img" aria-label="原图点双分解与广义圆方树对照图">
+    <!-- 左半：原图 -->
+    <text x="135" y="20" text-anchor="middle" class="ftext-b">原图 G（4 个点双分量）</text>
+    <!-- 点双阴影区域 -->
+    <polygon points="36,75 36,155 112,115" class="fill-b"/>
+    <rect x="112" y="70" width="90" height="90" rx="14" class="fill-g"/>
+    <!-- 原图边 -->
+    <line x1="45" y1="80" x2="45" y2="150" class="ge-b"/>
+    <line x1="45" y1="80" x2="112" y2="115" class="ge-b"/>
+    <line x1="45" y1="150" x2="112" y2="115" class="ge-b"/>
+    <line x1="112" y1="115" x2="112" y2="185" class="ge-a"/>
+    <line x1="112" y1="115" x2="158" y2="74" class="ge-g"/>
+    <line x1="158" y1="74" x2="202" y2="115" class="ge-g"/>
+    <line x1="202" y1="115" x2="158" y2="156" class="ge-g"/>
+    <line x1="158" y1="156" x2="112" y2="115" class="ge-g"/>
+    <line x1="202" y1="115" x2="255" y2="115" class="ge-p"/>
+    <!-- 原图顶点 -->
+    <circle cx="45" cy="80" r="13" class="gv"/>
+    <circle cx="45" cy="150" r="13" class="gv"/>
+    <circle cx="112" cy="115" r="13" class="gv-r"/>
+    <circle cx="112" cy="185" r="13" class="gv"/>
+    <circle cx="158" cy="74" r="13" class="gv"/>
+    <circle cx="158" cy="156" r="13" class="gv"/>
+    <circle cx="202" cy="115" r="13" class="gv-r"/>
+    <circle cx="255" cy="115" r="13" class="gv"/>
+    <text x="45" y="80" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="45" y="150" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="112" y="115" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="112" y="185" text-anchor="middle" dominant-baseline="central" class="vl">7</text>
+    <text x="158" y="74" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="158" y="156" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+    <text x="202" y="115" text-anchor="middle" dominant-baseline="central" class="vl-r">6</text>
+    <text x="255" y="115" text-anchor="middle" dominant-baseline="central" class="vl">8</text>
+    <text x="64" y="115" text-anchor="middle" class="gdim">B₁</text>
+    <text x="158" y="118" text-anchor="middle" class="gdim">B₂</text>
+    <text x="128" y="176" class="gdim">B₃</text>
+    <text x="228" y="103" text-anchor="middle" class="gdim">B₄</text>
+
+    <!-- 中间映射箭头 -->
+    <line x1="278" y1="115" x2="314" y2="115" class="ar"/>
+    <polygon points="319,115 310,111 310,119" class="arr-ink"/>
+
+    <!-- 右半：圆方树 -->
+    <text x="462" y="20" text-anchor="middle" class="ftext-b">广义圆方树 T_RS(G)</text>
+    <!-- 树边 -->
+    <line x1="345" y1="72" x2="386" y2="115" class="ge"/>
+    <line x1="345" y1="158" x2="386" y2="115" class="ge"/>
+    <line x1="386" y1="115" x2="430" y2="115" class="ge-r"/>
+    <line x1="430" y1="115" x2="430" y2="155" class="ge"/>
+    <line x1="430" y1="155" x2="430" y2="195" class="ge"/>
+    <line x1="430" y1="115" x2="478" y2="115" class="ge-r"/>
+    <line x1="478" y1="115" x2="478" y2="66" class="ge"/>
+    <line x1="478" y1="115" x2="478" y2="164" class="ge"/>
+    <line x1="478" y1="115" x2="522" y2="115" class="ge-r"/>
+    <line x1="522" y1="115" x2="555" y2="115" class="ge-r"/>
+    <line x1="555" y1="115" x2="584" y2="115" class="ge-r"/>
+    <!-- 圆点 -->
+    <circle cx="345" cy="72" r="12" class="gv"/>
+    <circle cx="345" cy="158" r="12" class="gv"/>
+    <circle cx="430" cy="115" r="12" class="gv-r"/>
+    <circle cx="430" cy="195" r="12" class="gv"/>
+    <circle cx="478" cy="66" r="12" class="gv"/>
+    <circle cx="478" cy="164" r="12" class="gv"/>
+    <circle cx="522" cy="115" r="12" class="gv-r"/>
+    <circle cx="584" cy="115" r="12" class="gv"/>
+    <!-- 方点 -->
+    <rect x="375" y="104" width="22" height="22" rx="4" class="fnode-b"/>
+    <rect x="419" y="144" width="22" height="22" rx="4" class="fnode-a"/>
+    <rect x="467" y="104" width="22" height="22" rx="4" class="fnode-g"/>
+    <rect x="544" y="104" width="22" height="22" rx="4" class="fnode-p"/>
+    <!-- 标签 -->
+    <text x="345" y="72" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="345" y="158" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="430" y="115" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="430" y="195" text-anchor="middle" dominant-baseline="central" class="vl">7</text>
+    <text x="478" y="66" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="478" y="164" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+    <text x="522" y="115" text-anchor="middle" dominant-baseline="central" class="vl-r">6</text>
+    <text x="584" y="115" text-anchor="middle" dominant-baseline="central" class="vl">8</text>
+    <text x="386" y="115" text-anchor="middle" dominant-baseline="central" class="wgt">s₁</text>
+    <text x="430" y="155" text-anchor="middle" dominant-baseline="central" class="wgt">s₃</text>
+    <text x="478" y="115" text-anchor="middle" dominant-baseline="central" class="wgt">s₂</text>
+    <text x="555" y="115" text-anchor="middle" dominant-baseline="central" class="wgt">s₄</text>
+  </svg>
+  <figcaption id="b48">图 2：左图是 8 顶点原图及其 4 个点双分量；右图是对应的广义圆方树，圆点与方点严格交替，红线标出的主干恰好对应路径 $\Pi(1,8)$ 中的割点与方点骨架。</figcaption>
+</figure>
+
+<h2 id="s4"><span class="num">四</span>典型例题与结构辨析</h2>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>证明：连通无向图的每条边都位于至少一个简单圈上 $\iff$ 该图无桥</span></div>
+  <p id="b49">设 $G=(V,E)$ 是连通无向图，证明：图 $G$ 是边双连通图（不含桥），当且仅当 $G$ 的每一条边都至少包含在某一个简单圈中。</p>
+  <p class="sol" id="b50"><b>解</b>　分别证明两个方向。</p>
+  <p class="sol" id="b51">（$\Leftarrow$）若每条边 $e=(u,v)$ 都落在某个简单圈 $C$ 上，则删去 $e$ 后，圈的其余部分 $C-e$ 仍是连接 $u$ 与 $v$ 的路径。对原图任意连通的两点 $x,y$，若其间某条路径用到了 $e$，把 $e$ 替换为 $C-e$ 仍连通，故 $G-e$ 连通，$e$ 不是桥。因此 $G$ 无桥。</p>
+  <p class="sol" id="b52">（$\Rightarrow$）若 $G$ 无桥，任取边 $e=(u,v)\in E$。因 $e$ 不是桥，$G-e$ 仍连通，故在 $G-e$ 中存在连接 $u$ 与 $v$ 的一条简单路径 $P$。将边 $e$ 补回 $P$ 的两端，即得一个包含 $e$ 的简单圈 $P+e$。</p>
+  <p class="sol" id="b53">综上，无桥与“每条边皆在圈上”完全等价；这说明边双连通图的最小冗余就是每条边都有替代回环。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>加边使图边双连通的极小边数</span></div>
+  <p id="b54">设 $G$ 是一张连通无向图，把每个边双连通分量缩成一点后得到桥树 $T$，其中 $T$ 有 $L$ 个度为 $1$ 的叶子节点（$L\ge 2$）。证明：欲通过向 $G$ 添加最少条数的无向边使整张图变为边双连通图，所需的最少加边数恰为 $\lceil L/2 \rceil$。</p>
+  <p class="sol" id="b55"><b>解</b>　把问题完全投影到桥树 $T$ 上：向原图加边使整张图无桥，等价于向桥树 $T$ 加边使 $T$ 的每条树边都落入至少一个圈中。</p>
+  <p class="sol" id="b56"><strong>下界证明：</strong>对 $T$ 的每个叶子 $u$，与其关联的唯一树边若要落入某个圈，则至少有一条新加的边端点落在 $u$ 上（否则 $u$ 的度数仍为 $1$，该边仍是桥）。每条新边至多覆盖 $2$ 个叶子，故覆盖全部 $L$ 个叶子至少需要</p>
+  $$m_{\min} \ge \left\lceil \frac{L}{2} \right\rceil.$$
+  <p class="sol" id="b57"><strong>上界构造：</strong>任选 $T$ 的一个非叶节点为根，按 DFS 序依次排列所有叶子为 $l_1, l_2, \dots, l_L$。设 $k=\lfloor L/2\rfloor$，对每个 $i=1,\dots,k$ 连接新边 $(l_i, l_{i+k})$；若 $L$ 为奇数，再将多余的 $l_L$ 连向 $l_1$，共加 $\lceil L/2\rceil$ 条边。考察 $T$ 中任意一条树边 $e$：删去 $e$ 将 $T$ 分为上下两部分，下部子树的所有叶子在 DFS 序中构成一段连续区间 $I$，且因根非叶、子树不全是整棵树，若按重心为根（保证任一子树含叶数 $\le \lfloor L/2\rfloor$），必有 $1\le |I|\le k$。于是区间 $I$ 中必存在某个 $l_j$，其配对叶子 $l_{j+k}$ 或 $l_{j-k}$ 落在 $I$ 之外，这条跨界新边与 $T$ 构成包含 $e$ 的圈！因此 $T$ 的所有桥均被消除，最少加边数恰为 $\lceil L/2\rceil$。</p>
+</div>
+
+<div class="think">
+  <div class="tq">两个顶点的完全图 $K_2$（一条孤立边）既有桥又没有割点——这是否说明“点双连通图一定也是边双连通图”是错的？如果要求 $|V|\ge 3$，结论又如何？</div>
+  <div class="ta"><b>引导</b>　对 $K_2$ 而言，删去任意一个顶点后仅剩单点（仍连通），故 $K_2$ 无割点，但它的唯一一条边却是桥，因此“点双 $\Rightarrow$ 边双”在 $|V|=2$ 时不成立。一旦限定 $|V|\ge 3$，若图有桥 $e=(u,v)$，则 $u,v$ 中至少有一端还连着第三点 $w$，删去那一端就会把 $w$ 与另一端断开，从而必有割点！因此对 $|V|\ge 3$ 的图，“点双连通”严格强于“边双连通”。</div>
+</div>
+
+<div class="think">
+  <div class="tq">点双连通既然是边集上的等价关系，那孤立点（无关联边）在广义圆方树中该如何处理？如果一个连通图本身只有一个点，定理 5.2 的不等式 $k\le n-1$ 还能保持吗？</div>
+  <div class="ta"><b>引导</b>　对单个孤立点 $v$，它没有任何边，按“边等价类”定义它不产生方点（$k=0=n-1$），若将其记作单独一个退化点双分量（仅在算法分块时按需特判），需注意圆方树总点数上界对孤立点单建方点会变成 $2n$ 而非 $2n-1$。故严格理论中通常对 $|V|\ge 2$ 的连通分量定义块割树，孤立点单独视为仅含一个圆点的树。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · Tarjan 求点双并同步构造广义圆方树）</summary>
+  <p id="b58">以下二十余行核心骨架展示了如何在一次 DFS 中利用栈弹出点双连通分量，并在检测到 $\mathrm{low}(v)\ge \mathrm{dfn}(u)$ 时直接建出方点与圆方树边。</p>
+  <div class="codebox">
+    <div class="code-h"><span>参考实现 · Tarjan 点双与广义圆方树构造</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="cm">// G 为原无向图邻接表，T 为广义圆方树（1..n 为圆点，n+1..sq 为方点）</span>
+<span class="ty">int</span> dfn[N], low[N], timer = <span class="nu">0</span>, sq = n;
+vector&lt;<span class="ty">int</span>&gt; st;
+
+<span class="kw">void</span> <span class="fn">tarjan</span>(<span class="ty">int</span> u) {
+    dfn[u] = low[u] = ++timer;
+    st.push_back(u);
+    <span class="kw">for</span> (<span class="ty">int</span> v : G[u]) {
+        <span class="kw">if</span> (!dfn[v]) {
+            <span class="fn">tarjan</span>(v);
+            low[u] = min(low[u], low[v]);
+            <span class="kw">if</span> (low[v] &gt;= dfn[u]) {          <span class="cm">// 子树 v 无法越过 u：弹出一个点双分量</span>
+                <span class="ty">int</span> s = ++sq;                <span class="cm">// 新建方点 s</span>
+                <span class="ty">int</span> x;
+                <span class="kw">do</span> {
+                    x = st.back(); st.pop_back();
+                    T[s].push_back(x);
+                    T[x].push_back(s);
+                } <span class="kw">while</span> (x != v);            <span class="cm">// 注意停在 v，割点 u 留在栈中供上层复用</span>
+                T[s].push_back(u);
+                T[u].push_back(s);
+            }
+        } <span class="kw">else</span> {
+            low[u] = min(low[u], dfn[v]);    <span class="cm">// 返祖边用 dfn[v]，绝不用 low[v]</span>
+        }
+    }
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 边等价关系传递性的证明与 Menger 定理</summary>
+  <p id="b59">为什么“两条边同属一个简单圈”满足传递性？设 $e_1,e_2$ 共属简单圈 $C_1$，$e_2,e_3$ 共属简单圈 $C_2$（$e_1\ne e_3$）。记 $e_1=ab$，沿 $C_1-e_1$ 从 $a$ 走到 $b$ 必定经过 $e_2$，因此 $C_1-e_1$ 与 $C_2$ 必有交点。取沿 $C_1-e_1$ 从 $a$ 出发首次遇见 $C_2$ 的点 $x$，以及从 $b$ 反向出发首次遇见 $C_2$ 的点 $y$。易验证 $x\ne y$（否则删去 $x$ 会将 $C_1$ 中的 $e_2$ 与 $e_1$ 隔断，与 $C_1$ 是简单圈矛盾）。现在取 $C_2$ 上连接 $x$ 与 $y$ 且包含 $e_3$ 的那一段弧，与 $C_1$ 上经过 $e_1$ 的 $x$-$y$ 弧拼接，内部全无交点，便构成同时含 $e_1$ 与 $e_3$ 的简单圈。</p>
+  <p id="b60">更深一层，Whitney 定理与 Menger 定理指出：$|V|\ge 3$ 的无向图是点双连通的，当且仅当任意两顶点间存在至少 $2$ 条内部顶点不相交的路径；而图是边双连通的，当且仅当任意两顶点间存在至少 $2$ 条边不相交的路径。我们在第 7 章学完网络流后，将用最大流最小割定理给出 Menger 定理的统一证明。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b61">
+  <div class="q">设无向图 $G$ 有 $8$ 个顶点 $\{1,\dots,8\}$，边集为 $(1,2),(2,3),(3,4),(4,1),(2,4),(3,5),(5,6),(6,7),(7,5),(6,8)$。求 $G$ 的全部割点、桥、边双连通分量与点双连通分量，并写出其广义圆方树的边集。</div>
+  <div class="idea"><b>思路</b>　先从图结构识别极小圈（四边形加对角线 $\{1,2,3,4\}$、三角形 $\{5,6,7\}$ 与两条悬挂/连接边），再用从 $1$ 出发的 DFS 验证 `dfn/low`。</div>
+  <div class="ans"><b>答案</b>　割点为 $\{3,5,6\}$；桥为 $\{(3,5),(6,8)\}$。边双连通分量有 $3$ 个：$\{1,2,3,4\}$、$\{5,6,7\}$、$\{8\}$。点双连通分量有 $4$ 个：$B_1=\{1,2,3,4\}$、$B_2=\{3,5\}$、$B_3=\{5,6,7\}$、$B_4=\{6,8\}$。圆方树 $T_{\mathrm{RS}}$ 含方点 $s_1,s_2,s_3,s_4$，边集为 $s_1$ 连 $1,2,3,4$，$s_2$ 连 $3,5$，$s_3$ 连 $5,6,7$，$s_4$ 连 $6,8$。</div>
+</li>
+<li id="b62">
+  <div class="q">证明：在任意无向图 $G$ 中，每个顶点度数均为偶数的连通分量一定不含桥（即每个非平凡连通块必为边双连通图）。</div>
+  <div class="idea"><b>思路</b>　结合 <a href="1-1.html">§1.1</a> 的握手定理（奇度点个数必为偶数），对删去桥后的一侧连通分量统计度数之和。</div>
+  <div class="ans"><b>答案</b>　反证：设 $e=(u,v)$ 是某全偶度连通分量 $H$ 中的桥，删去 $e$ 后 $H$ 分裂为含 $u$ 的连通块 $H_1$ 与含 $v$ 的连通块 $H_2$。在诱导子图 $H_1$ 中，除 $u$ 的度数比原图少 $1$（变为奇数）外，其余所有顶点的度数仍为偶数。于是 $H_1$ 恰有 $1$ 个奇度顶点，与握手定理“任意图中奇度顶点数必为偶数”矛盾！故 $H$ 不含桥。</div>
+</li>
+<li id="b63">
+  <div class="q">证明：任意顶点数 $n\ge 2$ 的连通无向图 $G$ 中，至少存在两个<strong>非割点</strong>。</div>
+  <div class="idea"><b>思路</b>　可利用广义圆方树的叶子，或者直接取 $G$ 的任意一棵生成树 $T$ 的叶子。</div>
+  <div class="ans"><b>答案</b>　法一（生成树法）：因 $G$ 连通且 $n\ge 2$，取 $G$ 的一棵生成树 $T$。由树的性质，$T$ 至少有 $2$ 个度为 $1$ 的叶子节点 $x,y$。对任一叶子 $x$，删去 $x$ 后 $T-x$ 仍是连通的，从而包含 $T-x$ 的 $G-x$ 也必连通，故 $x$ 与 $y$ 均非割点。法二（圆方树法）：圆方树 $T_{\mathrm{RS}}$ 至少有 $2$ 个叶子；而每个方点至少连 $2$ 个圆点，故圆方树的叶子必为圆点，其度数为 $1$，由定理 5.2（2）知它们皆非割点。</div>
+</li>
+<li id="b64">
+  <div class="q">设 $G$ 是一张 $n$ 顶点的仙人掌图（每条边至多属于一个简单圈），证明 $G$ 的边数满足 $|E|\le \lfloor \frac{3(n-1)}{2} \rfloor$，并构造等号成立的图族（$n$ 为奇数）。</div>
+  <div class="idea"><b>思路</b>　利用圆方树分解：把仙人掌的每个点双分量（桥边或长为 $c_j\ge 3$ 的简单圈）的边数与点数增量做求和对比。</div>
+  <div class="ans"><b>答案</b>　设 $G$ 连通且有 $k$ 个点双分量 $B_1,\dots,B_k$，每个 $B_j$ 含 $n_j\ge 2$ 个顶点。由圆方树的树性，边数之和等于总点数减 $1$，即 $\sum_{j=1}^k n_j = (n+k)-1$，整理得 $\sum_{j=1}^k (n_j-1) = n-1$。在仙人掌中，若 $n_j=2$（桥），则 $|E(B_j)|=1 = n_j-1 \le \frac{3}{2}(n_j-1)$；若 $n_j\ge 3$（简单圈），则 $|E(B_j)| = n_j \le \frac{3}{2}(n_j-1)$（当且仅当 $n_j=3$ 取等）。对所有块求和得 $|E| = \sum_{j=1}^k |E(B_j)| \le \frac{3}{2}\sum_{j=1}^k (n_j-1) = \frac{3(n-1)}{2}$，取整即证。当 $n=2t+1$ 为奇数时，把 $t$ 个三角形在公共割点处拼接（“风车图”），恰有 $3t = \frac{3(n-1)}{2}$ 条边，取到等号。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b65">无向图 DFS 树没有横叉边；树边 $(u,v)$ 为桥 $\iff \mathrm{low}(v)\gt\mathrm{dfn}(u)$，非根 $u$ 为割点 $\iff \exists v,\ \mathrm{low}(v)\ge\mathrm{dfn}(u)$，根为割点 $\iff$ 子树数 $\ge 2$。</li>
+    <li id="b66">边双连通是<strong>顶点集</strong>上的等价关系（缩点得桥树）；点双连通是<strong>边集</strong>上的等价关系（割点可被多块共享，块割关系构成广义圆方树）。</li>
+    <li id="b67">广义圆方树圆方交替、顶点数 $\le 2n-1$，原图所有 $u$-$v$ 简单路径的必经内部顶点恰好是圆方树路径 $\Pi(u,v)$ 上的内部圆点。</li>
+    <li id="b68">易错提醒：返祖边更新 <code>low[u]</code> 必须用 <code>dfn[v]</code> 而非 <code>low[v]</code>；判桥遇到重边时必须按边编号跳过当前树边，而非跳过父顶点。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

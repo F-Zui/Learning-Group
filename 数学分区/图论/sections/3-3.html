@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3.3 动态树分解的势能思想 · 图论</title>
+<meta name="description" content="剖析偏好路径分解与 access 虚实边切换机制，用重虚边势能定理证明固定树与动态森林连断操作下的对数摊还界。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="3.3">
+<main class="content">
+
+<header class="sec-head">
+  <h1>动态树分解的势能思想</h1>
+  <p class="lede" id="b0">把静态重链解放成随访问路径动态改写的实链与虚边，用“重虚边计数”这一把势能尺子，量出单次最坏线性而长期均摊对数的深层规律。</p>
+  <div class="meta">
+    <span>第 3 章 · 树上分解与层次结构</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="3-1.html">§3.1 树链剖分的组合原理：重链与长链</a></span>
+    <span>关键词：<b>偏好路径分解</b> · <b>虚实边切换</b> · <b>重虚边势能</b> · <b>动态森林摊还</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>当树形与查询路径都在变化时，静态重链为何不够用</h2>
+
+<p id="b1">在 §3.1 中，重链剖分依赖一个隐含前提：整棵树的拓扑结构自始至终固定不变。一旦允许对森林执行动态连边（<code>link</code>）与删边（<code>cut</code>），静态预处理好的子树大小 $\operatorname{sz}(u)$ 与重儿子指针就会瞬间失效；即便树形不变，我们有时也希望把“刚被访问过的任意根路径”直接拉成一整条连贯的链，方便整条路径的整体操作。</p>
+
+<p id="b2">为此，Sleator 与 Tarjan 提出了<strong>偏好路径分解（Preferred Path Decomposition）</strong>：不再把主干边固定在重儿子上，而是让每个顶点把“最近一次访问经过的子节点”设为当前的<strong>实边</strong>，其余父子边设为<strong>虚边</strong>。每当访问某个顶点 $v$（执行 $\mathrm{access}(v)$），就把从 $v$ 到树根的整条路径一键打通为一条完整的实链。</p>
+
+<p id="b3">乍看之下，这个想法似乎充满风险：在一条长为 $n$ 的链上，若初始所有边都是虚边，单次 $\mathrm{access}$ 就要把 $n - 1$ 条虚边全部改成实边，最坏耗时 $\Theta(n)$！为什么连续执行 $m$ 次访问、甚至夹杂任意动态连边与删边后，平均每次操作的虚实切换次数却被死死锁在 $O(\log n)$ 以内？答案藏在<strong>静态重轻几何</strong>与<strong>动态虚实状态</strong>交汇产生的<strong>势能函数</strong>之中。</p>
+
+<h2 id="s2"><span class="num">二</span>偏好路径分解与重虚边势能定理</h2>
+
+<div class="def">
+  <span class="tag">定义（偏好路径分解、$\mathrm{access}$ 切换与重虚边势能）</span>
+  <p id="b4">设 $T = (V, E)$ 为 $n$ 顶点有根树。若为每个顶点指定至多一个子节点作为<strong>偏好子节点</strong>，将连向偏好子节点的父子边称为<strong>实边</strong>，其余父子边称为<strong>虚边</strong>，则实边集合将 $V(T)$ 划分为若干条顶点两两不交的向下路径，称为<strong>偏好路径（实链）</strong>。</p>
+  <p id="b5">对顶点 $v \in V$ 执行操作 $\mathrm{access}(v)$ 定义为：将根 $r$ 到 $v$ 的路径上全部边改为实边，同时将该路径上各顶点原先连向路径外子节点的实边（以及 $v$ 自身向下的实边，若存在）改为虚边。</p>
+  <p id="b6">另外，沿用子树大小 $\operatorname{sz}(u)$，称父子边 $(p, u)$ 为<strong>严格重边</strong>（本节简称<strong>重边</strong>）当且仅当 $\operatorname{sz}(u) \gt \frac{1}{2}\operatorname{sz}(p)$，否则称为<strong>轻边</strong>。定义当前偏好路径状态的<strong>重虚边势能</strong>为</p>
+  $$\Phi = \bigl|\{e \in E(T) : e \text{ 是重边且当前为虚边}\}\bigr|.$$
+</div>
+
+<p id="b7">先核对严格重边的两条基础性质：第一，对任意顶点 $p$，不可能同时有两个不同子节点 $u_1, u_2$ 满足 $\operatorname{sz}(u_i) \gt \frac{1}{2}\operatorname{sz}(p)$（否则 $\operatorname{sz}(u_1) + \operatorname{sz}(u_2) \gt \operatorname{sz}(p)$，矛盾），因此<strong>每个顶点至多有一条向下的重边</strong>；第二，对任意轻边 $(p, u)$ 均有 $\operatorname{sz}(u) \le \frac{1}{2}\operatorname{sz}(p)$，即 $\operatorname{sz}(p) \ge 2\operatorname{sz}(u)$，故与 §3.1 同理，<strong>任意点到根的路径上至多有 $\lfloor \log_2 n \rfloor$ 条轻边</strong>。</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「重虚边势能定理」之前</b><span class="dsub">困境 → 边分类 → 势能抵消 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　单次 $\mathrm{access}(v_i)$ 沿路径上行，可能把大量虚边改成实边（记总次数为 $k_i$）。我们该如何区分“本来就很稀少的切换”与“看似昂贵、实则在还债的切换”？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：把 $k_i$ 条“虚转实”的边按重轻一分为二</div>
+    <p id="b8">在 $\mathrm{access}(v_i)$ 经过的 $v_i \leadsto r$ 路径上，将本次由虚边转为实边的 $k_i$ 条边分成两类：$h_i$ 条<strong>重虚边</strong>与 $l_i$ 条<strong>轻虚边</strong>，于是 $k_i = h_i + l_i$。因为整条路径上全部轻边加起来都不超过 $\lfloor \log_2 n \rfloor$ 条，所以立刻有 $l_i \le \lfloor \log_2 n \rfloor$。</p>
+    <div class="dcheck"><b>观察</b>　真正可能突破对数界、变得很大（甚至 $\Theta(n)$）的只有 $h_i$。只要能找到一种势能，每切换一条重虚边就让势能降 $1$，就能把 $h_i$ 彻底消掉！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：用重虚边总数 $\Phi$ 吸收 $h_i$，再追查 $\Phi$ 何时会上升</div>
+    <p id="b9">令势能 $\Phi$ 为当前树中重虚边的条数。本次 $\mathrm{access}(v_i)$ 把 $h_i$ 条重虚边改成了实边，直接导致 $\Phi$ 下降 $h_i$！但与此同时，路径上一些旧的实边被挤下台变成了虚边；如果某条被挤掉的旧实边恰好是重边，就会让 $\Phi$ 上升 $1$。</p>
+    <p id="b10">关键的一笔来了：假设在路径上的某父节点 $p$ 处，旧实边 $(p, c)$ 是重边且因路径上新接入的边 $(p, u)$（$u \neq c$）而被迫变为虚边。既然 $p$ 至多只有一条重边，且 $(p, c)$ 已经是重边，那么刚由虚转实的 $(p, u)$ <strong>必然是一条轻边</strong>！</p>
+    <div class="dcheck"><b>为什么</b>　每一条新诞生的重虚边（除 $v_i$ 自身下方至多 $1$ 条被切断的实边外），背后都必须有一条由虚转实的<strong>轻边</strong>去顶替它！因此 $\Phi$ 的增量至多只有 $l_i + 1$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：写出摊还代价并检查非负性与边界</div>
+    <p id="b11">合并增减两项，得势能变化满足 $\Delta \Phi_i = \Phi_i - \Phi_{i-1} \le (l_i + 1) - h_i$。于是摊还切换次数为</p>
+    $$\hat{k}_i = k_i + \Delta \Phi_i = (h_i + l_i) + \Delta \Phi_i \le 2l_i + 1 \le 2\lfloor \log_2 n \rfloor + 1.$$
+    <div class="dcheck"><b>验证</b>　势能始终满足 $0 \le \Phi \le n - 1$。累加 $m$ 次操作时，中间势能 $\Phi_1, \dots, \Phi_{m-1}$ 全部望远镜抵消，只留下 $\Phi_0 - \Phi_m \le \Phi_0 \le n - 1$，完全无需关心初始实边怎么选！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>借助静态重轻骨架衡量动态虚实切换，每多花一次重虚边切换就消耗 $1$ 点势能，而每产生 $1$ 点新势能又必须以跨过轻边为代价，从而把长期切换均摊锁死在对数级。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理（固定树上的重虚边势能定理 · Sleator–Tarjan）</span>
+  <p id="b12">在任意 $n$ 顶点有根树 $T$ 上，从任意初始偏好路径状态出发连续执行 $m$ 次访问操作 $\mathrm{access}(v_1), \dots, \mathrm{access}(v_m)$。记第 $i$ 次操作中由虚边转为实边的次数为 $k_i$，操作后的重虚边势能为 $\Phi_i$（初始为 $\Phi_0$），则对每个 $1 \le i \le m$ 均有</p>
+  $$k_i + \Phi_i - \Phi_{i-1} \le 2\lfloor \log_2 n \rfloor + 1,$$
+  <p id="b13">从而全部 $m$ 次操作的总虚实切换次数满足</p>
+  $$\sum_{i=1}^{m} k_i \le m(2\lfloor \log_2 n \rfloor + 1) + \Phi_0 \le m(2\lfloor \log_2 n \rfloor + 1) + n - 1.$$
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b14">考察第 $i$ 次操作 $\mathrm{access}(v_i)$。因为树 $T$ 的拓扑结构不变，所有边的“重/轻”属性保持不变，势能变化 $\Phi_i - \Phi_{i-1}$ 仅来源于重边在“实/虚”状态间的切换。</p>
+  <p id="b15">设本次操作在路径 $v_i \leadsto r$ 上共将 $k_i$ 条虚边转为实边，其中包含 $h_i$ 条重边和 $l_i$ 条轻边，则 $k_i = h_i + l_i$。因任意点到根路径上轻边总数不超过 $\lfloor \log_2 n \rfloor$，必有 $l_i \le \lfloor \log_2 n \rfloor$。</p>
+  <p id="b16">下面统计势能变化 $\Phi_i - \Phi_{i-1}$：</p>
+  <p id="b17">① 上述 $h_i$ 条重边由虚边变为实边，使重虚边数精确减少 $h_i$；</p>
+  <p id="b18">② 若某条原本为实边的重边 $(p, c)$ 在本次操作中变为虚边，只可能发生于两种情形：要么 $p = v_i$（即 $v_i$ 原先向下的那条唯一实边被切断，这样的边至多 $1$ 条）；要么 $p$ 是 $v_i$ 的严格祖先，且 $p$ 的另一子节点 $u \neq c$ 位于路径 $v_i \leadsto r$ 上并在本次操作中使边 $(p, u)$ 由虚转实。因为顶点 $p$ 至多只有一条向下的重边，既然 $(p, c)$ 是重边，$(p, u)$ 必为轻边！故第二种情形至多发生 $l_i$ 次。</p>
+  <p id="b19">综合 ①②，重虚边势能的变化满足</p>
+  $$\Phi_i - \Phi_{i-1} \le (l_i + 1) - h_i.$$
+  <p id="b20">两边同加 $k_i = h_i + l_i$，重虚边数 $h_i$ 恰好消去，得到</p>
+  $$k_i + \Phi_i - \Phi_{i-1} \le 2l_i + 1 \le 2\lfloor \log_2 n \rfloor + 1.$$
+  <p id="b21">对 $i = 1, \dots, m$ 求和并利用 $\Phi_m \ge 0$ 与 $\Phi_0 \le n - 1$，立得</p>
+  $$\sum_{i=1}^{m} k_i \le m(2\lfloor \log_2 n \rfloor + 1) + \Phi_0 - \Phi_m \le m(2\lfloor \log_2 n \rfloor + 1) + n - 1.$$
+  <p id="b22">由此证明全部 $m$ 次访问的总虚实边切换次数受对数摊还界严格控制。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 9 顶点树上逐次核对 $\mathrm{access}$ 的切换数与势能账本</b><span class="cover">覆盖：定理（固定树上的重虚边势能定理 · Sleator–Tarjan）</span></div>
+  <div class="apply-q"><b>问题</b>　设以 $1$ 为根的 9 顶点树，其边集包含 $1\text{-}2$、$1\text{-}3$、$2\text{-}4$、$2\text{-}5$、$4\text{-}7$、$7\text{-}9$、$9\text{-}8$ 与 $3\text{-}6$，初始所有边均为虚边。标出全部严格重边，并依次模拟 $\mathrm{access}(8)$、$\mathrm{access}(6)$、$\mathrm{access}(5)$，逐步核验 $k_i + \Delta\Phi_i \le 2l_i + 1$。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：计算各点子树大小并确定全部严格重边</div>
+    <p id="b23">各点子树规模为：$\operatorname{sz}(8)=1$、$\operatorname{sz}(9)=2$、$\operatorname{sz}(7)=3$、$\operatorname{sz}(4)=4$、$\operatorname{sz}(5)=1$、$\operatorname{sz}(2)=6$、$\operatorname{sz}(6)=1$、$\operatorname{sz}(3)=2$、$\operatorname{sz}(1)=9$。逐边核对 $\operatorname{sz}(u) \gt \frac{1}{2}\operatorname{sz}(p)$：严格重边恰有 $4$ 条，为 $(1,2)$（$6 \gt 4.5$）、$(2,4)$（$4 \gt 3$）、$(4,7)$（$3 \gt 2$）、$(7,9)$（$2 \gt 1.5$）；其余 $4$ 条边 $(9,8)$、$(2,5)$、$(1,3)$、$(3,6)$ 均为轻边。初始全虚，故 $\Phi_0 = 4$。</p>
+    <div class="as-why"><b>为什么</b>　注意 $(9,8)$ 与 $(3,6)$ 虽是独生子边，但 $\operatorname{sz}(u) = 1 = \frac{1}{2}\operatorname{sz}(p)$ 不满足严格大于，故按定义归为轻边。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：模拟 $\mathrm{access}(8)$ 与 $\mathrm{access}(6)$</div>
+    <p id="b24">① $\mathrm{access}(8)$（路径 $8\text{-}9\text{-}7\text{-}4\text{-}2\text{-}1$）：共有 $k_1 = 5$ 条虚边转实（$h_1 = 4$ 条重边，$l_1 = 1$ 条轻边 $(9,8)$），无旧实边被挤出。此时全部重边均已变实，故 $\Phi_1 = 0, \Delta\Phi_1 = -4$，核对 $k_1 + \Delta\Phi_1 = 5 - 4 = 1 \le 2(1)+1 = 3$。</p>
+    <p id="b25">② $\mathrm{access}(6)$（路径 $6\text{-}3\text{-}1$）：将轻边 $(3,6)$ 与 $(1,3)$ 转为实边（$k_2 = 2, h_2 = 0, l_2 = 2$）；在顶点 $1$ 处挤掉旧实重边 $(1,2)$ 使其变虚，故 $\Phi_2 = 1, \Delta\Phi_2 = +1$，核对 $k_2 + \Delta\Phi_2 = 2 + 1 = 3 \le 2(2)+1 = 5$。</p>
+    <div class="as-why"><b>为什么</b>　第一次访问虽一口气改了 $5$ 条边，但其中 $4$ 条直接由势能库存 $\Phi_0 = 4$ 买单；第二次访问新造出重虚边 $(1,2)$，背后正是轻边 $(1,3)$ 上位所致。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：模拟 $\mathrm{access}(5)$ 并核总账</div>
+    <p id="b26">③ $\mathrm{access}(5)$（路径 $5\text{-}2\text{-}1$）：虚转实的边为轻边 $(2,5)$ 与重边 $(1,2)$（$k_3 = 2, h_3 = 1, l_3 = 1$）；在 $2$ 处挤掉重边 $(2,4)$（势能 $+1$），在 $1$ 处挤掉轻边 $(1,3)$（势能 $+0$），同时重边 $(1,2)$ 变实（势能 $-1$）。于是 $\Phi_3 = 1$（仅 $(2,4)$ 为重虚边），$\Delta\Phi_3 = 0$，核对 $k_3 + \Delta\Phi_3 = 2 \le 2(1)+1 = 3$。三次总切换 $5+2+2 = 9$，远小于定理上界 $3 \times (2\lfloor\log_2 9\rfloor + 1) + 4 = 25$。</p>
+    <div class="as-why"><b>为什么</b>　总账恒满足 $\sum k_i = \sum \hat{k}_i + \Phi_0 - \Phi_m$，势能清晰地充当了“跨操作储蓄罐”。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　写势能证明时，核心不是盲猜公式，而是先把昂贵步骤（$h_i$）与便宜步骤（$l_i$）分开，再让势能 $\Phi$ 直接等于“可能触发昂贵步骤的隐患个数”。
+    <div class="tags"><span>严格重边唯一性</span><span>势能买单机制</span><span>摊还分析模板</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>动态连断（Link / Cut）下的势能不变界</h2>
+
+<p id="b27">如果树本身不再静止，而是支持在森林中动态连边 $\mathrm{link}$ 与删边 $\mathrm{cut}$，静态的“重/轻”标签就会随着子树大小的变化而发生翻转！惊人的是，只要按<strong>当前动态森林 $F$ 的子树规模</strong>实时定义重虚边势能 $\Phi(F)$，并且遵循动态树的标准协议——连边前先 $\mathrm{access}(v)$、删边前先 $\mathrm{access}(u)$——单次连边或删边本身带来的势能跃升仍然被死死锁在 $O(\log n)$ 以内。</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「动态连断势能界定理」之前</b><span class="dsub">拓扑变动 → 逐类排查 → 切后轻边 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　在 $n$ 顶点动态森林中，加入一条边 $(v, u)$（$u$ 为另一棵树的根）或删去一条边 $(p(u), u)$ 时，整条祖先路径上所有顶点的 $\operatorname{sz}$ 都会同时改变。为什么这不会让整条路径上的 $\Theta(n)$ 条虚边一口气从轻边变成重边？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">第一步：先看 $\mathrm{link}(u, v)$——为什么必须“先 $\mathrm{access}(v)$ 再加虚边 $(v, u)$”？</div>
+    <p id="b28">执行 $\mathrm{access}(v)$ 后，从 $v$ 到其树根 $r$ 的整条路径上的每一条边都已是<strong>实边</strong>，它们全都不计入重虚边势能 $\Phi$！接着将根 $u$ 作为虚子节点挂在 $v$ 下方，树中只有 $v \leadsto r$ 路径上的祖先 $x$ 的子树规模 $\operatorname{sz}(x)$ 增大了 $\operatorname{sz}(u)$。</p>
+    <p id="b29">对于挂在这些祖先 $x$ 旁边的任何旧虚边 $(x, w)$，分子 $\operatorname{sz}(w)$ 没变而分母 $\operatorname{sz}(x)$ 增大，比值 $\operatorname{sz}(w)/\operatorname{sz}(x)$ 严格变小，绝不可能从轻边变成重边！唯一可能新增重虚边的，只有刚连上的那一条新虚边 $(v, u)$ 本身！</p>
+    <div class="dcheck"><b>观察</b>　因此只要先做 $\mathrm{access}(v)$，加边步骤本身引起的势能增量至多只有 $\Delta \Phi_{\mathrm{link}} \le 1$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">第二步：再看 $\mathrm{cut}(u)$——删去 $(p(u), u)$ 后，哪些虚边可能“逆袭”成重边？</div>
+    <p id="b30">先执行 $\mathrm{access}(u)$，同样使 $u \leadsto r$ 整条路径变为实边。随后删去实边 $(p(u), u)$，路径 $p(u) \leadsto r$ 上各祖先 $x$ 的子树规模均减去 $\operatorname{sz}(u)$ 变为 $\operatorname{sz}'(x)$。于是挂在某个祖先 $x$ 旁边的旧轻虚边 $(x, w)$，现在可能因为分母变小而跃升为严格重边，即 $\operatorname{sz}(w) \gt \frac{1}{2}\operatorname{sz}'(x)$。</p>
+    <div class="dcheck"><b>为什么</b>　把“切后的树 $F'$”当成一棵全新的静态树来审视！如果 $x$ 是 $p(u)$ 的严格祖先，且它的某条虚边 $(x, w)$ 在 $F'$ 中成了唯一严格重边，那么 $x$ 在路径 $p(u) \leadsto r$ 上向下的那条路径边 $(x, x_{\text{prev}})$ 在 $F'$ 中<strong>必然沦为一条轻边</strong>！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">第三步：精确处理边界 $x = p(u)$ 本身，封死一切缝隙</div>
+    <p id="b31">对于 $p(u)$ 的所有严格祖先，每诞生 $1$ 条新重虚边，就必然在切后树 $F'$ 的路径 $p(u) \leadsto r$ 上对应 $1$ 条轻边（设共 $k$ 条）。同时别忘了检查 $p(u)$ 自身：虽然 $(p(u), u)$ 已被切掉，但 $p(u)$ 自身仍可能有至多 $1$ 条旁支虚边 $(p(u), w_0)$ 变成新重虚边！</p>
+    <p id="b32">若 $p(u)$ 没诞生新重虚边，总增量至多 $k \le \lfloor \log_2 n' \rfloor \le \lfloor \log_2 n \rfloor$；若 $p(u)$ 诞生了新重虚边 $(p(u), w_0)$，则必有 $\operatorname{sz}(w_0) \gt \frac{1}{2}\operatorname{sz}'(p(u))$，由于 $w_0$ 为 $p(u)$ 的真子树，迫使 $\operatorname{sz}(w_0) \ge 2$ 且 $\operatorname{sz}'(p(u)) \ge 3$！从 $\operatorname{sz}'(p(u)) \ge 3$ 出发再向上跨过 $k$ 条轻边，切后树规模至少为 $3 \cdot 2^k \le n' \lt n$，故 $k + 1 \le \lfloor \log_2(2n'/3) \rfloor \le \lfloor \log_2 n \rfloor$！</p>
+    <div class="dcheck"><b>验证</b>　两种情形合起来，删边步骤本身引起的势能增量严格不超过 $\lfloor \log_2 n \rfloor$，一分不差！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>即使允许森林动态连边与删边，重虚边势能仍被优雅地控制在每次操作 $O(\log n)$ 增量之内，整个动态森林的长期虚实边切换次数依然维持摊还对数界。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理（动态森林连断下的重虚边势能界定理）</span>
+  <p id="b33">设 $n$ 顶点动态有根森林 $F$ 支持以下三种操作，并以当前森林 $F$ 的子树规模定义动态重虚边势能 $\Phi(F)$：</p>
+  <p id="b34">① $\mathrm{access}(v)$：将 $v$ 到所在树根的路径变为实链；</p>
+  <p id="b35">② $\mathrm{link}(u, v)$（$u$ 为另一棵树的根）：先执行 $\mathrm{access}(v)$，再加入虚边 $(v, u)$；</p>
+  <p id="b36">③ $\mathrm{cut}(u)$（$u$ 非根）：先执行 $\mathrm{access}(u)$，再删去实边 $(p(u), u)$。</p>
+  <p id="b37">则连边步骤本身引起的势能增量满足 $\Delta \Phi_{\mathrm{link}} \le 1$，删边步骤本身引起的势能增量满足 $\Delta \Phi_{\mathrm{cut}} \le \lfloor \log_2 n \rfloor$。从而任意 $m$ 次上述动态森林操作序列的总虚实边切换次数为 $O(m \log n + n)$。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b38">先证 $\mathrm{link}(u, v)$ 的加边步骤。前置 $\mathrm{access}(v)$ 执行完毕后，$v$ 到其树根 $r$ 的路径上全部边均为实边，无任何虚边。加入虚边 $(v, u)$ 后，森林中子树规模发生变化的顶点仅限于路径 $v \leadsto r$ 上的各顶点 $x$，且其规模均严格增大 $\operatorname{sz}(u)$。对任意已有的虚边 $(y, w)$：</p>
+  <p id="b39">若 $y$ 不在路径 $v \leadsto r$ 上，则 $\operatorname{sz}(y)$ 与 $\operatorname{sz}(w)$ 均不变；若 $y$ 在路径 $v \leadsto r$ 上，则因 $w$ 不在路径上，$\operatorname{sz}(w)$ 不变而 $\operatorname{sz}(y)$ 严格增大，故 $\operatorname{sz}(w)/\operatorname{sz}(y)$ 严格减小，该虚边绝不可能从轻边变为重边。因此，加边步骤至多因新虚边 $(v, u)$ 本身使势能增加 $1$，即 $\Delta \Phi_{\mathrm{link}} \le 1$。</p>
+  <p id="b40">再证 $\mathrm{cut}(u)$ 的删边步骤。前置 $\mathrm{access}(u)$ 执行完毕后，路径 $u \leadsto r$ 上全部边均为实边。删去实边 $(p(u), u)$ 得到新森林 $F'$，记包含 $p(u)$ 的残余树规模为 $n' \le n - 1$，各点新子树规模为 $\operatorname{sz}'(\cdot)$。仅有路径 $p(u) \leadsto r$ 上的顶点 $x$ 规模减小，故只有以这些 $x$ 为父节点的既有虚边 $(x, w)$ 可能从轻边变为重边，且每个 $x$ 处至多有 $1$ 条这样的严格重边。</p>
+  <p id="b41">设 $p(u)$ 的严格祖先中共有 $k$ 个顶点处诞生了新的重虚边。对其中任意一个严格祖先 $x$，记其在路径 $p(u) \leadsto r$ 上的直接下驱顶点为 $x_{\text{prev}}$，新重虚边为 $(x, w)$（$w \neq x_{\text{prev}}$）。在 $F'$ 中，$\operatorname{sz}'(w) \gt \frac{1}{2}\operatorname{sz}'(x)$，因每个顶点至多有一条严格重边，故路径边 $(x, x_{\text{prev}})$ 在 $F'$ 中必为轻边，即 $\operatorname{sz}'(x) \ge 2\operatorname{sz}'(x_{\text{prev}})$。沿路径 $p(u) \leadsto r$ 递推这 $k$ 条轻边，立得</p>
+  $$n' \ge 2^k \cdot \operatorname{sz}'(p(u)).$$
+  <p id="b42">分两种情形讨论 $p(u)$ 自身：若 $p(u)$ 处没有诞生新重虚边，则 $\operatorname{sz}'(p(u)) \ge 1$，总增量 $\Delta \Phi_{\mathrm{cut}} = k \le \lfloor \log_2 n' \rfloor \le \lfloor \log_2 n \rfloor$；若 $p(u)$ 处诞生了 $1$ 条新重虚边 $(p(u), w_0)$，则由 $\operatorname{sz}'(w_0) \gt \frac{1}{2}\operatorname{sz}'(p(u))$ 与 $\operatorname{sz}'(p(u)) \ge \operatorname{sz}'(w_0) + 1$ 推出 $\operatorname{sz}'(w_0) \ge 2$ 且 $\operatorname{sz}'(p(u)) \ge 3$，代入上式得 $n - 1 \ge n' \ge 3 \cdot 2^k \gt 2^{k+1}$，故 $k + 1 \le \lfloor \log_2(n - 1) \rfloor \le \lfloor \log_2 n \rfloor$，总增量 $\Delta \Phi_{\mathrm{cut}} = k + 1 \le \lfloor \log_2 n \rfloor$。</p>
+  <p id="b43">最后，结合前一定理：每次 $\mathrm{access}$ 摊还虚转实次数不超过 $2\lfloor \log_2 n \rfloor + 1$，每次 $\mathrm{link}$ 或 $\mathrm{cut}$ 仅包含 $1$ 次 $\mathrm{access}$ 外加不超过 $\lfloor \log_2 n \rfloor$ 的势能增量，故任意 $m$ 次操作的总虚实边切换次数不超过 $m(3\lfloor \log_2 n \rfloor + 1) + \Phi_0 = O(m \log n + n)$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 12 顶点树上执行 $\mathrm{cut}$ 并观察新重虚边与切后轻边的对应</b><span class="cover">覆盖：定理（动态森林连断下的重虚边势能界定理）</span></div>
+  <div class="apply-q"><b>问题</b>　构造以 $1$ 为根的 12 顶点树：路径 $1\text{-}2\text{-}3$，顶点 $3$ 下挂 $2$ 个叶（故 $\operatorname{sz}(3)=3$），顶点 $2$ 旁挂 $2$ 点子树 $T_4$（$\operatorname{sz}(4)=2$），顶点 $1$ 旁挂 $5$ 点子树 $T_6$（$\operatorname{sz}(6)=5$）。先执行 $\mathrm{access}(3)$，再执行 $\mathrm{cut}(3)$ 删去边 $(2, 3)$，验证切前切后的全部重虚边变化。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>第一步：核验 $\mathrm{access}(3)$ 后、切割前的势能状态</div>
+    <p id="b44">切割前 $\operatorname{sz}(3)=3$、$\operatorname{sz}(4)=2$、$\operatorname{sz}(2)=1+3+2=6$、$\operatorname{sz}(6)=5$、$\operatorname{sz}(1)=1+6+5=12$。经 $\mathrm{access}(3)$ 后，路径 $1\text{-}2\text{-}3$ 为实边；挂在路径旁的两条虚边分别为 $(2, 4)$（$2 \le 6/2$，轻边）与 $(1, 6)$（$5 \le 12/2$，轻边）。故这两条虚边均非重虚边。</p>
+    <div class="as-why"><b>为什么</b>　切前两条旁支恰好都压在半数阈值以下，使切割成为检验“虚边逆袭变重”的最严苛场景。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>第二步：删去实边 $(2, 3)$ 并重算残余树的子树规模</div>
+    <p id="b45">删去 $(2, 3)$ 后，包含根 $1$ 的残余树 $F'$ 规模降为 $n' = 9$：$\operatorname{sz}'(2) = 6 - 3 = 3$，$\operatorname{sz}'(1) = 12 - 3 = 9$，而旁支 $\operatorname{sz}'(4) = 2$ 与 $\operatorname{sz}'(6) = 5$ 不变。此时在 $2$ 处有 $2 \gt 3/2$，在 $1$ 处有 $5 \gt 9/2$，于是 $(2, 4)$ 与 $(1, 6)$ <strong>双双变为新的重虚边</strong>，$\Delta \Phi_{\mathrm{cut}} = +2$。</p>
+    <div class="as-why"><b>为什么</b>　本例同时触发了证明中的两类位置：$p(u) = 2$ 自身诞生 $1$ 条，严格祖先 $1$ 处诞生 $1$ 条。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>第三步：检验切后轻边与证明不等式</div>
+    <p id="b46">审视切后树 $F'$ 中的路径边 $(1, 2)$：因 $\operatorname{sz}'(2) = 3 \le 9/2$，$(1, 2)$ 果然沦为了 $F'$ 中的轻边！且因为 $p(u)=2$ 自身诞生了重虚边，必有 $\operatorname{sz}'(2) = 3 \ge 3$，满足 $n' = 9 \ge 3 \cdot 2^1 = 6$，总增量 $\Delta \Phi_{\mathrm{cut}} = 2 \le \lfloor \log_2 12 \rfloor = 3$。</p>
+    <div class="as-why"><b>为什么</b>　即便同时在 $p(u)$ 与多个严格祖先处触发逆袭，每多触发一次严格祖先就逼迫 $n'$ 至少翻倍一次，因此绝无爆发可能。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　动态树势能证明的精髓在于“用操作后的新树做参照系”：不要死盯切前的旧规模，而是在切后的新树里找轻边，立刻就能把祖先上的变化锁死在对数内。
+    <div class="tags"><span>切后参照系</span><span>先 access 再连边</span><span>动态森林势能</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>结构图示、典型例题与进阶视角</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 250" role="img" aria-label="偏好路径分解与 access 虚实边切换前后对比图">
+    <!-- 左半：access(5) 前 -->
+    <text x="132" y="20" text-anchor="middle" class="ftext-b">access(5) 之前（Φ = 1）</text>
+    <!-- 实边蓝色粗线，虚边灰虚线，重虚边红虚线 -->
+    <line x1="132" y1="48" x2="82" y2="100" class="ge-r" stroke-dasharray="5 4"/>
+    <line x1="132" y1="48" x2="192" y2="100" class="ge-b"/>
+    <line x1="192" y1="100" x2="192" y2="158" class="ge-b"/>
+    <line x1="82" y1="100" x2="52" y2="158" class="ge-b"/>
+    <line x1="82" y1="100" x2="116" y2="158" class="ge-d"/>
+    <line x1="52" y1="158" x2="52" y2="212" class="ge-b"/>
+
+    <circle cx="132" cy="48" r="14" class="gv-b"/>
+    <circle cx="82" cy="100" r="14" class="gv"/>
+    <circle cx="192" cy="100" r="14" class="gv-b"/>
+    <circle cx="192" cy="158" r="14" class="gv-b"/>
+    <circle cx="52" cy="158" r="14" class="gv"/>
+    <circle cx="52" cy="212" r="14" class="gv"/>
+    <circle cx="116" cy="158" r="14" class="gv-a"/>
+
+    <text x="132" y="48" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="82" y="100" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="192" y="100" text-anchor="middle" dominant-baseline="central" class="vl-b">3</text>
+    <text x="192" y="158" text-anchor="middle" dominant-baseline="central" class="vl-b">6</text>
+    <text x="52" y="158" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="52" y="212" text-anchor="middle" dominant-baseline="central" class="vl">7</text>
+    <text x="116" y="158" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
+
+    <text x="80" y="66" class="glab halo" style="fill:var(--red)">重虚边</text>
+    <text x="122" y="128" class="gdim">轻虚</text>
+    <text x="22" y="128" class="gdim">重实</text>
+    <text x="132" y="238" text-anchor="middle" class="gdim">红虚线 (1,2) 是唯一重虚边</text>
+
+    <!-- 转换箭头 -->
+    <line x1="252" y1="125" x2="306" y2="125" class="ge-b"/>
+    <polygon points="310,125 302,121 302,129" class="arr-b"/>
+    <text x="280" y="114" text-anchor="middle" class="ftext-b">access(5)</text>
+
+    <!-- 右半：access(5) 后 -->
+    <text x="430" y="20" text-anchor="middle" class="ftext-b">access(5) 之后（Φ = 1，ΔΦ = 0）</text>
+    <line x1="430" y1="48" x2="380" y2="100" class="ge-b"/>
+    <line x1="430" y1="48" x2="490" y2="100" class="ge-d"/>
+    <line x1="490" y1="100" x2="490" y2="158" class="ge-b"/>
+    <line x1="380" y1="100" x2="350" y2="158" class="ge-r" stroke-dasharray="5 4"/>
+    <line x1="380" y1="100" x2="414" y2="158" class="ge-b"/>
+    <line x1="350" y1="158" x2="350" y2="212" class="ge-b"/>
+
+    <circle cx="430" cy="48" r="14" class="gv-b"/>
+    <circle cx="380" cy="100" r="14" class="gv-b"/>
+    <circle cx="490" cy="100" r="14" class="gv"/>
+    <circle cx="490" cy="158" r="14" class="gv"/>
+    <circle cx="350" cy="158" r="14" class="gv"/>
+    <circle cx="350" cy="212" r="14" class="gv"/>
+    <circle cx="414" cy="158" r="14" class="gv-b"/>
+
+    <text x="430" y="48" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="380" y="100" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="490" y="100" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="490" y="158" text-anchor="middle" dominant-baseline="central" class="vl">6</text>
+    <text x="350" y="158" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="350" y="212" text-anchor="middle" dominant-baseline="central" class="vl">7</text>
+    <text x="414" y="158" text-anchor="middle" dominant-baseline="central" class="vl-b">5</text>
+
+    <text x="336" y="128" class="glab halo" style="fill:var(--red)">新重虚</text>
+    <text x="478" y="68" class="gdim">降为轻虚</text>
+    <text x="430" y="238" text-anchor="middle" class="gdim">h=1 消势能，l=1 挤出 (2,4) 补 +1</text>
+  </svg>
+  <figcaption id="b47">偏好路径的 $\mathrm{access}(5)$ 切换：蓝色粗线表示实边，虚线表示虚边，红色虚线标出重虚边。$(1,2)$ 由重虚变实使 $\Phi$ 减 $1$；轻边 $(2,5)$ 上位把旧重实边 $(2,4)$ 挤为虚边使 $\Phi$ 加 $1$，净变化 $\Delta\Phi = 0$。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 235" role="img" aria-label="动态 cut 操作后新重虚边与切后轻边对应示意图">
+    <!-- 左半：切前 -->
+    <text x="135" y="20" text-anchor="middle" class="ftext-b">cut(3) 前：全实路径 + 两条轻虚边</text>
+    <line x1="115" y1="48" x2="115" y2="108" class="ge-b"/>
+    <line x1="115" y1="108" x2="115" y2="176" class="ge-b"/>
+    <line x1="115" y1="48" x2="205" y2="92" class="ge-d"/>
+    <line x1="115" y1="108" x2="205" y2="152" class="ge-d"/>
+    <!-- 剪刀切线 -->
+    <line x1="88" y1="142" x2="142" y2="142" class="ge-r" stroke-dasharray="3 3"/>
+    <text x="64" y="146" class="glab" style="fill:var(--red)">切去</text>
+
+    <circle cx="115" cy="48" r="14" class="gv-b"/>
+    <circle cx="115" cy="108" r="14" class="gv-b"/>
+    <rect x="83" y="162" width="64" height="32" rx="8" class="fnode-r"/>
+    <rect x="173" y="76" width="64" height="32" rx="8" class="fnode"/>
+    <rect x="173" y="136" width="64" height="32" rx="8" class="fnode"/>
+
+    <text x="115" y="48" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="115" y="108" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="115" y="178" text-anchor="middle" class="ftext">T₃ (sz=3)</text>
+    <text x="205" y="92" text-anchor="middle" class="ftext">T₆ (sz=5)</text>
+    <text x="205" y="152" text-anchor="middle" class="ftext">T₄ (sz=2)</text>
+    <text x="66" y="52" class="wgt">sz=12</text>
+    <text x="66" y="112" class="wgt">sz=6</text>
+    <text x="135" y="218" text-anchor="middle" class="gdim">切前 5 ≤ 6、2 ≤ 3，均为轻虚边</text>
+
+    <!-- 箭头 -->
+    <line x1="256" y1="115" x2="302" y2="115" class="ge-r"/>
+    <polygon points="306,115 298,111 298,119" class="arr-r"/>
+
+    <!-- 右半：切后 -->
+    <text x="430" y="20" text-anchor="middle" class="ftext-b">cut(3) 后：残余树 n′=9，路径边 (1,2) 沦为轻边</text>
+    <line x1="400" y1="48" x2="400" y2="122" class="ge-b"/>
+    <line x1="400" y1="48" x2="492" y2="92" class="ge-r" stroke-dasharray="5 4"/>
+    <line x1="400" y1="122" x2="492" y2="158" class="ge-r" stroke-dasharray="5 4"/>
+
+    <circle cx="400" cy="48" r="14" class="gv-b"/>
+    <circle cx="400" cy="122" r="14" class="gv-b"/>
+    <rect x="460" y="76" width="64" height="32" rx="8" class="fnode-r"/>
+    <rect x="460" y="142" width="64" height="32" rx="8" class="fnode-r"/>
+
+    <text x="400" y="48" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="400" y="122" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="492" y="92" text-anchor="middle" class="ftext">T₆ (5&gt;4.5)</text>
+    <text x="492" y="158" text-anchor="middle" class="ftext">T₄ (2&gt;1.5)</text>
+    <text x="352" y="52" class="wgt">sz′=9</text>
+    <text x="352" y="126" class="wgt">sz′=3</text>
+    <text x="330" y="88" class="glab halo" style="fill:var(--blue)">切后轻边!</text>
+    <text x="430" y="218" text-anchor="middle" class="gdim">每在严格祖先诞生 1 条重虚边，必迫出 1 条切后轻边</text>
+  </svg>
+  <figcaption id="b48">动态 $\mathrm{cut}(3)$ 的势能几何：切去 $T_3$ 后，虽然 $T_6$ 与 $T_4$ 均逆袭成为重虚边（红虚线），但在严格祖先 $1$ 处，残余路径边 $(1,2)$（$\operatorname{sz}'=3 \le 9/2$）被迫沦为切后树中的轻边，从而把总增量锁死在 $\lfloor \log_2 n \rfloor$ 以内。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>单次线性最坏 vs 长期均摊常数：路径树 $P_n$ 上的极端行为</span></div>
+  <p id="b49">在以 $1$ 为根的 $n$ 顶点路径树 $P_n$（$1\text{-}2\text{-}\dots\text{-}n$）上，设初始所有 $n-1$ 条边均为虚边。求依次执行 $\mathrm{access}(n)$ 与任意后续 $m - 1$ 次 $\mathrm{access}(v_i)$ 的总虚实边切换次数上界，并说明为何单次最坏 $\Theta(n)$ 与均摊 $O(1)$ 并不矛盾。</p>
+  <p class="sol" id="b50"><b>解</b>　在路径树 $P_n$ 上，对每个 $1 \le j \le n - 2$ 都有 $\operatorname{sz}(j+1) = n - j \gt \frac{n - j + 1}{2} = \frac{1}{2}\operatorname{sz}(j)$，故前 $n - 2$ 条边全是严格重边，仅末边 $(n-1, n)$ 满足 $1 = \frac{1}{2}\cdot 2$ 为轻边！因此全树只有 $1$ 条轻边，初始势能 $\Phi_0 = n - 2$。</p>
+  <p class="sol" id="b51">第 $1$ 次执行 $\mathrm{access}(n)$ 时，将全部 $n - 1$ 条边由虚转实（$k_1 = n - 1$），势能瞬间由 $n - 2$ 跌至 $0$，摊还代价仅 $k_1 + \Delta \Phi_1 = (n - 1) - (n - 2) = 1$！</p>
+  <p class="sol" id="b52">此后任意第 $i \ge 2$ 次执行 $\mathrm{access}(v_i)$：若 $v_i$ 位于当前实链内部，仅切断 $v_i$ 下方 $1$ 条实边（虚转实次数 $k_i = 0$，势能至多 $+1$）；若 $v_i$ 在当前实链下方，则只需把中间重虚边重新接实，而每次由重实变虚最多发生 $1$ 次（在之前某次操作末端），故全程 $m$ 次操作总切换次数满足</p>
+  $$\sum_{i=1}^{m} k_i \le (n - 1) + (m - 1) = n + m - 2.$$
+  <p class="sol" id="b53">当 $m \ge n$ 时，平均每次访问的切换次数甚至不超过 $2$（常数均摊），单次的 $n-1$ 仅仅是在一次性兑现初始积攒的势能 $\Phi_0 = n - 2$。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>边界辨析：若 $\mathrm{link}(u, v)$ 跳过前置 $\mathrm{access}(v)$，势能最多增加多少？</span></div>
+  <p id="b54">设两棵树 $T_1, T_2$ 规模分别为 $|T_1| = 2^k - 1$ 与 $|T_2| = 2^k$（$k \ge 2$）。若不先执行 $\mathrm{access}(v)$，直接把 $T_2$ 的根 $u$ 作为虚子节点挂在 $T_1$ 的顶点 $v$ 下方，证明：重虚边势能 $\Phi$ 的增量上界为 $\lfloor \log_2 |T_1| \rfloor + 1$，并构造使该上界精确取等的紧例。</p>
+  <p class="sol" id="b55"><b>解</b>　先证上界。直接连边后，子树规模增大的顶点恰好是 $T_1$ 中 $v \leadsto r$ 路径上的各点。对于挂在该路径旁的旧虚边，分母增大而分子不变，绝不会由轻变重；唯一可能由轻变重的旧虚边只能位于路径 $v \leadsto r$ 自身之上。因为连边前路径 $v \leadsto r$ 在 $T_1$ 中至多包含 $\lfloor \log_2 |T_1| \rfloor$ 条轻边，所以旧虚边中至多有 $\lfloor \log_2 |T_1| \rfloor$ 条逆袭成重虚边；再加上刚连上的新虚边 $(v, u)$ 本身至多贡献 $+1$，故总增量不超过 $\lfloor \log_2 |T_1| \rfloor + 1$。</p>
+  <p class="sol" id="b56">再构造紧例。取 $T_1$ 为满二叉树（顶点数 $2^k - 1$，每条边都是轻边）且所有边初始均为虚边（$\Phi_0 = 0$）；取 $v$ 为 $T_1$ 的任意一个深度为 $k - 1$ 的叶节点，记根到 $v$ 的路径为 $r = x_0 \text{-} x_1 \text{-} \dots \text{-} x_{k-1} = v$（含 $k - 1$ 条轻虚边）。将规模为 $2^k$ 的树 $T_2$ 的根 $u$ 作为虚子节点直接接在 $v$ 下方。接边后对每个 $0 \le i \le k - 2$，有 $\operatorname{sz}'(x_i) = 2^{k-i} - 1 + 2^k$ 与 $\operatorname{sz}'(x_{i+1}) = 2^{k-i-1} - 1 + 2^k$，从而</p>
+  $$2\operatorname{sz}'(x_{i+1}) - \operatorname{sz}'(x_i) = (2^{k-i} - 2 + 2^{k+1}) - (2^{k-i} - 1 + 2^k) = 2^k - 1 \gt 0.$$
+  <p class="sol" id="b57">故路径上的全部 $k - 1$ 条旧虚边以及新虚边 $(v, u)$（因 $2^k \gt \frac{1}{2}(2^k + 1)$）同时成为重虚边，增量恰为 $k = \lfloor \log_2(2^k - 1) \rfloor + 1$！相比之下，遵循协议先执行 $\mathrm{access}(v)$ 不仅把连边本身的势能增量从 $\lfloor \log_2 |T_1| \rfloor + 1$ 压紧到 $1$，还把 $v \leadsto r$ 收束到同一条实链中，使辅助树无需沿整条根路径逐层修改。</p>
+</div>
+
+<div class="think">
+  <div class="tq">为什么本节定义重边时特意采用严格不等式 $\operatorname{sz}(u) \gt \frac{1}{2}\operatorname{sz}(p)$，而不是沿用 §3.1 中“任选 $\operatorname{sz}$ 最大子节点”的定义？</div>
+  <div class="ta"><b>引导</b>　严格不等式保证了两个极佳性质：① 每个顶点的重儿子（若存在）由子树规模唯一确定，完全消除平局任选的歧义；② 在动态 $\mathrm{cut}$ 证明中，只要旁支虚边满足 $\operatorname{sz}'(w) \gt \frac{1}{2}\operatorname{sz}'(x)$，路径边就必然满足 $\operatorname{sz}'(x_{\text{prev}}) \lt \frac{1}{2}\operatorname{sz}'(x)$ 而自动沦为轻边，不需要额外维护“平局时谁是重儿子”的历史约定。</div>
+</div>
+
+<div class="think">
+  <div class="tq">若把每条实链用普通的平衡二叉搜索树（如红黑树或 Treap，按深度有序）维护，每次虚实边切换对应一次分裂与合并，单次 $\mathrm{access}$ 的均摊时间复杂度是多少？怎样才能把两个 $\log$ 压成一个 $\log$？</div>
+  <div class="ta"><b>引导</b>　每条实链上的分裂/合并需要 $O(\log n)$ 时间，而本节定理保证每次 $\mathrm{access}$ 均摊发生 $O(\log n)$ 次虚实边切换，二者相乘即得 $O(\log^2 n)$ 均摊时间。要消去多余的 $\log n$，Sleator 与 Tarjan 改用 <strong>Splay 树</strong>维护每条实链，使跨越虚边的多次伸展旋转在同一套对数秩势能下发生望远镜抵消（见下方进阶视角）。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · 辅助理解，可选）</summary>
+  <p id="b58">以下 20 行抽象代码直接模拟偏好路径森林上的 $\mathrm{access}(v)$ 虚实边切换过程，并实时记录本次切换经过的虚边条数，便于与定理 1 的账本逐行对照（完整 Link-Cut Tree 工程实现详见算法分区《算竞教程》）。</p>
+  <div class="codebox">
+    <div class="code-h"><span>偏好路径上的 access 虚实边切换模型 · 对应定理 1</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="cm">// fa[u] 为原树父节点，pref[u] 为当前偏好子节点（0 表示无实儿子）</span>
+<span class="ty">int</span> <span class="fn">access_count_switches</span>(<span class="ty">int</span> v) {
+    <span class="ty">int</span> switches = <span class="nu">0</span>;
+    <span class="cm">// 1. 切断 v 原先向下的实边（若为重边，势能 +1）</span>
+    pref[v] = <span class="nu">0</span>;
+    <span class="cm">// 2. 沿父指针上行到根，将路径上的虚边逐一转为实边</span>
+    <span class="kw">for</span> (<span class="ty">int</span> u = v; fa[u] != <span class="nu">0</span>; u = fa[u]) {
+        <span class="ty">int</span> p = fa[u];
+        <span class="kw">if</span> (pref[p] != u) {
+            <span class="cm">// (p, u) 由虚转实；原实边 (p, pref[p]) 被挤出变为虚边</span>
+            pref[p] = u;
+            ++switches;
+        }
+    }
+    <span class="kw">return</span> switches;
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 从重虚边势能到 Link-Cut Tree 的单 $\log$ 访问引理</summary>
+  <p id="b59">用普通平衡树维护每条偏好路径时，每次虚实切换都要付出 $O(\log n)$ 代价，乘以均摊 $O(\log n)$ 次切换得到 $O(\log^2 n)$。为了突破至单 $O(\log n)$ 均摊时间，Sleator 与 Tarjan（1985）在 Link-Cut Tree 中用 <strong>Splay 树</strong>作为每条实链的辅助树，并引入<strong>对数秩势能</strong>：</p>
+  <p id="b60">对辅助森林中的每个顶点 $x$，记 $s(x)$ 为 $x$ 在辅助树子树（连同挂在该子树上的全部虚子树）中覆盖的原树顶点数，定义秩 $r(x) = \lfloor \log_2 s(x) \rfloor$ 与全局势能 $\Psi = \sum_{x \in V} r(x)$。根据 Splay 树的<strong>访问引理（Access Lemma）</strong>，把 $x$ 伸展到所在辅助树根 $t$ 的摊还旋转次数不超过 $3(r(t) - r(x)) + 1$。在 $\mathrm{access}(v)$ 沿虚边一路向上伸展 $x_0, x_1, \dots, x_k$ 时，由于前一条实链的整棵辅助树恰好作为下一节点 $x_{i+1}$ 的虚子树，满足 $r_{\text{后}}(x_i) \le r_{\text{前}}(x_{i+1})$，于是相邻两项发生<strong>跨虚边望远镜抵消</strong>：</p>
+  $$\sum_{i=0}^{k} 3\bigl(r_{\text{后}}(x_i) - r_{\text{前}}(x_i)\bigr) \le 3\bigl(r(\text{树根}) - r_{\text{前}}(v)\bigr) \le 3\lfloor \log_2 n \rfloor.$$
+  <p id="b61">而每次伸展遗留的常数 $+1$ 共有 $k$ 个，恰好由本节定理的重虚边势能 $\Phi$ 买单（均摊至多 $2\lfloor \log_2 n \rfloor + 1$）。两把势能尺子（对数秩势能 $\Psi$ + 重虚边势能 $\Phi$）叠加，便构成了动态树单 $O(\log n)$ 摊还复杂度的完整数学骨架。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b62">
+  <div class="q">设以 $1$ 为根的 8 顶点树边集为 $\{1\text{-}2, 1\text{-}3, 2\text{-}4, 2\text{-}5, 4\text{-}7, 4\text{-}8, 3\text{-}6\}$。初始实边集为 $\{(1,3), (3,6), (2,5)\}$。请列出全部严格重边、计算初始势能 $\Phi_0$，并手算依次执行 $\mathrm{access}(7)$ 与 $\mathrm{access}(6)$ 后的切换数 $k_1, k_2$ 及势能 $\Phi_1, \Phi_2$。</div>
+  <div class="idea"><b>思路</b>　先算全树 $\operatorname{sz}$，按 $\operatorname{sz}(u) \gt \frac{1}{2}\operatorname{sz}(p)$ 判别严格重边，再对照定义逐条跟踪实/虚翻转。</div>
+  <div class="ans"><b>答案</b>　$\operatorname{sz}(7)=\operatorname{sz}(8)=\operatorname{sz}(5)=\operatorname{sz}(6)=1$，$\operatorname{sz}(4)=3$，$\operatorname{sz}(2)=5$，$\operatorname{sz}(3)=2$，$\operatorname{sz}(1)=8$。严格重边为 $(1,2)$（$5 \gt 4$）与 $(2,4)$（$3 \gt 2.5$），共 $2$ 条（注意 $(4,7), (4,8)$ 均 $1 \le 1.5$，$(3,6)$ 为 $1 \le 1$，均为轻边）。初始两者均为虚边，故 $\Phi_0 = 2$。执行 $\mathrm{access}(7)$（路径 $7\text{-}4\text{-}2\text{-}1$）：三条虚边 $(4,7),(2,4),(1,2)$ 变实（$k_1 = 3, h_1 = 2, l_1 = 1$），旧实边 $(2,5)$ 与 $(1,3)$ 变虚（均为轻边），故 $\Phi_1 = 0$，核对 $3 + (0-2) = 1 \le 2(1)+1 = 3$。执行 $\mathrm{access}(6)$（路径 $6\text{-}3\text{-}1$）：仅 $(1,3)$ 由虚转实（$k_2 = 1, h_2 = 0, l_2 = 1$，$(3,6)$ 本就是实边！），在 $1$ 处挤出重边 $(1,2)$ 变虚，故 $\Phi_2 = 1$，核对 $1 + (1-0) = 2 \le 2(1)+1 = 3$。</div>
+</li>
+<li id="b63">
+  <div class="q">在深度为 $d$ 的满二叉树（顶点数 $n = 2^{d+1} - 1$）中，说明全树一共有多少条严格重边，并由此直接给出满二叉树上<strong>单次</strong> $\mathrm{access}(v)$ 的最坏虚实边切换次数上界。</div>
+  <div class="idea"><b>思路</b>　满二叉树中每个内部节点的左右两棵子树规模完全相等！检查是否满足严格大于一半。</div>
+  <div class="ans"><b>答案</b>　在满二叉树中，每个内部节点 $p$ 的两个子节点 $u_1, u_2$ 规模完全相等，满足 $\operatorname{sz}(u_i) = (\operatorname{sz}(p) - 1)/2 \lt \frac{1}{2}\operatorname{sz}(p)$，因此全树共有 <strong>$0$ 条</strong>严格重边！每条边都是轻边，初始与任意时刻势能恒有 $\Phi \equiv 0$；并且树高本身就是 $d = \lfloor \log_2 n \rfloor$，因此单次 $\mathrm{access}(v)$ 的最坏虚转实次数绝不会超过 $d = \lfloor \log_2 n \rfloor$（甚至无需摊还，单次最坏即对数级）。</div>
+</li>
+<li id="b64">
+  <div class="q">（对比 $\mathrm{link}$ 与 $\mathrm{cut}$ 跳过前置 $\mathrm{access}$ 时的势能表现）证明：在 $\mathrm{cut}(u)$ 操作中，即便<strong>不先执行</strong> $\mathrm{access}(u)$ 而直接删去边 $(p(u), u)$，动态重虚边势能的增量仍然严格不超过 $\lfloor \log_2 n \rfloor$。</div>
+  <div class="idea"><b>思路</b>　检查 $p(u) \leadsto r$ 路径上原有的某条<strong>轻虚边</strong> $(x, x_{\text{prev}})$，在分子分母同时减去 $\operatorname{sz}(u)$ 后，比值是变大还是变小？</div>
+  <div class="ans"><b>答案</b>　删去 $(p(u), u)$ 后，所有子树规模减小的顶点构成路径 $p(u) \leadsto r$。对路径上的任意一条既有虚边 $(x, x_{\text{prev}})$，记切前 $a = \operatorname{sz}(x_{\text{prev}})$、$b = \operatorname{sz}(x)$、$c = \operatorname{sz}(u)$，显然 $0 \lt c \lt a \lt b$。计算比值差：
+  $$\frac{a - c}{b - c} - \frac{a}{b} = \frac{c(a - b)}{b(b - c)} \lt 0.$$
+  因此路径上的边在切割后比重严格下降，绝不可能由轻边变成重边！可能由轻变重的，仍然只能是挂在路径各顶点 $x$ 旁边的虚边 $(x, w)$。于是完全沿用定理 2 的切后轻边计数论证（不依赖路径边为实边），立得直接删边同样满足 $\Delta \Phi \le \lfloor \log_2 n \rfloor$。（这与 $\mathrm{link}$ 形成鲜明对照：加边时 $\frac{a+c}{b+c} \gt \frac{a}{b}$，若不先 $\mathrm{access}(v)$，路径上的轻虚边可能翻身为重虚边，导致额外多出至多 $\lfloor \log_2 n \rfloor$ 的势能增量。）</div>
+</li>
+<li id="b65">
+  <div class="q">（动态换根 $\mathrm{makeroot}(v)$ 的势能分析）在动态树中，把顶点 $v$ 换作所在树的新根通常分两步实现：先执行 $\mathrm{access}(v)$ 将原根 $r$ 到 $v$ 的路径 $P$ 变为一条完整实链，再把路径 $P$ 上所有边的父子方向整体反转（实边仍保持为实边，树中其余边的方向与虚实状态完全不变）。证明：第二步“反转实链方向”本身引起的动态重虚边势能增量至多为 $\lfloor \log_2 n \rfloor$。</div>
+  <div class="idea"><b>思路</b>　反转后 $P$ 上所有边依然是实边，不贡献势能；只需考察挂在 $P$ 旁边的虚边 $(x, w)$，套用“在反转后的新树中看轻边”的参照系技巧！</div>
+  <div class="ans"><b>答案</b>　反转后，路径 $P$ 上的全部边保持为实边，均不计入 $\Phi$。对树中任意一条不在 $P$ 上的虚边 $(x, w)$：若 $x \notin P$，其父子子树规模完全不变；若 $x \in P$，反转后 $w$ 仍是 $x$ 的虚子节点且子树 $T_w$ 的规模 $\operatorname{sz}(w)$ 不变，只有 $x$ 在以 $v$ 为新根的树 $T'$ 中的子树规模变为 $\operatorname{sz}'(x)$。假若 $(x, w)$ 在 $T'$ 中成为新的重虚边，即 $\operatorname{sz}(w) \gt \frac{1}{2}\operatorname{sz}'(x)$，那么分两种情形：若 $x \neq r$，则 $x$ 在 $T'$ 中沿路径 $P$ 向下（朝向旧根 $r$）的那条实边 $(x, x_{\text{next}})$ 必成为 $T'$ 中的一条轻边（因 $x$ 至多有一条重边）；若 $x = r$（$P$ 在 $T'$ 中的最深端点），则必有 $\operatorname{sz}(w) \ge 2$ 且 $\operatorname{sz}'(r) \ge 3$。因为 $P$ 是新树 $T'$ 中从新根 $v$ 到顶点 $r$ 的一条根路径，设其中有 $k$ 个严格祖先处诞生了新重虚边（对应 $T'$ 中 $k$ 条轻边），与定理 2 的证明完全同理：若 $r$ 处无新重虚边则总增量 $k \le \lfloor \log_2 n \rfloor$；若 $r$ 处有新重虚边则 $n \ge 3 \cdot 2^k \gt 2^{k+1}$，总增量 $k + 1 \le \lfloor \log_2 n \rfloor$。故换根反转引起的势能增量至多为 $\lfloor \log_2 n \rfloor$。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b66"><strong>核心势能</strong>：用静态/动态严格重边（$\operatorname{sz}(u) \gt \frac{1}{2}\operatorname{sz}(p)$）与动态虚实状态交叉定义 $\Phi = |\{\text{重虚边}\}|$。</li>
+    <li id="b67"><strong>固定树 $\mathrm{access}$ 摊还</strong>：每次虚转实的 $h_i$ 条重虚边直接消耗势能，新挤出的重虚边背后必有轻边上位，故 $\hat{k}_i = k_i + \Delta \Phi_i \le 2l_i + 1 \le 2\lfloor \log_2 n \rfloor + 1$。</li>
+    <li id="b68"><strong>动态连断与换根</strong>：先 $\mathrm{access}$ 再操作，保证 $\Delta \Phi_{\mathrm{link}} \le 1$，$\Delta \Phi_{\mathrm{cut}} \le \lfloor \log_2 n \rfloor$，$\Delta \Phi_{\mathrm{evert}} \le \lfloor \log_2 n \rfloor$，从而任意动态森林操作序列的总虚实边切换次数维持 $O(m \log n + n)$。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

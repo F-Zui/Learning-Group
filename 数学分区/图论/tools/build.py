@@ -88,7 +88,7 @@ def index_html():
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · 目录</title>
-<meta name="description" content="{title}：从顶点与边出发的图论入门课——定义、定理、证明、例题、习题、算法代码与逻辑流程图。">
+<meta name="description" content="{desc}">
 <script src="assets/theme.js"></script>
 <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -121,7 +121,7 @@ def index_html():
 
   <div class="toolbar" id="toolbar">
     <form class="search" id="srForm" role="search">
-      <input id="q" type="search" placeholder="检索全站：割点 / 最大流 / 四色 …" aria-label="检索全站" autocomplete="off">
+      <input id="q" type="search" placeholder="{hint}" aria-label="检索全站" autocomplete="off">
       <button class="q-clear" id="qClear" type="button" aria-label="清空检索" hidden>×</button>
     </form>
     <button class="chip on" type="button" data-filter="all">全部</button>
@@ -154,6 +154,8 @@ def index_html():
 </html>
 """
     return (tpl.replace("{title}", MODULE["title"])
+               .replace("{desc}", MODULE.get("description", MODULE["title"]))
+               .replace("{hint}", MODULE.get("searchHint", "检索全站"))
                .replace("{kicker}", MODULE["kicker"])
                .replace("{lede}", MODULE["lede"])
                .replace("{total}", str(total))

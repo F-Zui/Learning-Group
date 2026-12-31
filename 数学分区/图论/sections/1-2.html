@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>1.2 路、圈与连通性 · 图论入门</title>
-<meta name="description" content="图论入门第 1 章：途径、迹、路、圈、连通分量、BFS 最短路与二分图判定。">
+<title>1.2 路、圈、连通性与二分图 · 图论</title>
+<meta name="description" content="定义途径、迹、路、圈与连通分量，证明 BFS 层次距离定理与边跨层性质，并由此严格证明二分图等价于不含奇圈。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,275 +13,390 @@
 </head>
 <body data-sec="1.2">
 <main class="content">
+
 <header class="sec-head">
-  <h1>路、圈与连通性</h1>
-  <p class="lede" id="b0">区分“走过”“不重复地走过”与“简单路径”，用 BFS 一次算出连通块、最短距离与二分图判定。学完能把“能不能到达”“最少几步”和“有没有奇圈”用同一段代码解决。</p>
+  <h1>路、圈、连通性与二分图</h1>
+  <p class="lede" id="b0">把单个顶点周围的边连成全局通道：用 BFS 层次树精准刻画最短距离，并借奇偶分层一举打通“二分图等价于不含奇圈”的经典定理。</p>
   <div class="meta">
-    <span>第 1 章 · 图的语言</span>
+    <span>第 1 章 · 度、连通性与遍历</span>
     <span>难度 <b>●○○</b></span>
-    <span>前置：<a href="1-1.html">§1.1 度与握手定理</a></span>
-    <span>关键词：<b>连通分量</b> · <b>BFS</b> · <b>二分图</b></span>
+    <span>前置：<a href="1-1.html">§1.1 顶点、边、度与度序列</a></span>
+    <span>关键词：<b>路与圈</b> · <b>连通分量</b> · <b>BFS 层次树</b> · <b>二分图</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>从“挨着”到“走得到”</h2>
+<h2 id="s1"><span class="num">一</span>从“相邻”到“可达”：路、圈与连通块</h2>
 
-<p id="b1">上一节只关心两点之间有没有一条边。现实问题却总是“能不能过去”：地铁能不能从 A 站坐到 Z 站，社交网络里两个人隔几个人，迷宫有没有出口。这些问的都是<b>一连串边</b>，而不是单条边。</p>
-
-<p id="b2">“一连串边”有很多种走法，图论把它们分成几档：允许重复点、允许重复边、两者都不允许。名字要分清，否则定理的条件会读错——这是初学者最常踩的坑。</p>
-
-<h2 id="s2"><span class="num">二</span>途径、迹、路与圈</h2>
+<p id="b1">相邻关系只发生在一步之内，但图论关心的大多数问题都是跨越多步的：两点之间能否到达？最少经过几条边？能不能把所有顶点分成互斥的两组，使每条边都只跨接两组之间？为精准讨论“行走”，必须先分清四个名字相近、含义递进的术语。</p>
 
 <div class="def">
-  <span class="tag">定义（四种走法）</span>
-  <p id="b3">设 $G=(V,E)$。形如 $v_0e_1v_1e_2\cdots e_kv_k$ 的序列，其中 $e_i=v_{i-1}v_i$，称为一条<b>途径</b>（walk），$k$ 是它的长度。若 $e_1,\dots,e_k$ 互不相同，称为<b>迹</b>（trail）；若 $v_0,\dots,v_k$ 互不相同，称为<b>路</b>（path，也叫简单路径）。起点与终点重合的迹若除起终点外顶点互异，称为<b>圈</b>（cycle）；长度为奇数的圈叫奇圈。</p>
-  <p id="b4">若 $u$ 到 $v$ 存在路，称 $u$ 与 $v$ <b>连通</b>；若图中任意两点都连通，称 $G$ 为<b>连通图</b>。连通关系是等价关系，它把 $V$ 分成若干<b>连通分量</b>。$u,v$ 之间最短路的长度称为<b>距离</b> $d(u,v)$。</p>
+  <span class="tag">定义（途径、迹、路与圈）</span>
+  <p id="b2">在无向图 $G=(V,E)$ 中，称有限交替序列 $v_0, e_1, v_1, \dots, e_k, v_k$（其中 $e_i$ 连接 $v_{i-1}$ 与 $v_i$，简单图可简记为顶点序列 $v_0 v_1 \dots v_k$）为从 $v_0$ 到 $v_k$ 长度为 $k$ 的<strong>途径</strong>（walk）。</p>
+  <ul>
+    <li id="b3">若途径中所有<strong>边</strong>互不重复，称为<strong>迹</strong>（trail）。</li>
+    <li id="b4">若途径中所有<strong>顶点</strong>互不重复，称为<strong>路</strong>（path）。</li>
+    <li id="b5">若 $v_0 = v_k$ 且 $k \ge 1$，称为<strong>闭途径</strong>；若 $k \ge 3$ 且 $v_0, v_1, \dots, v_{k-1}$ 互不相同（仅首尾重合 $v_k=v_0$），则称为长度为 $k$ 的<strong>圈</strong>（cycle），简称 $k$-圈（$C_k$）。长度为奇数的圈称为<strong>奇圈</strong>。</li>
+  </ul>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="路与圈的示意图">
-    <!-- 普通边 -->
-    <path d="M60,150 L170,70" class="ge"/>
-    <path d="M60,150 L170,230" class="ge"/>
-    <path d="M170,230 L280,150" class="ge-d"/>
-    <path d="M390,70 L390,230" class="ge"/>
-    <path d="M280,150 L390,230" class="ge"/>
-    <!-- 高亮的路 1-2-4-5 -->
-    <path d="M60,150 L170,70" class="ge-b"/>
-    <path d="M170,70 L280,150" class="ge-b"/>
-    <path d="M280,150 L390,70" class="ge-b"/>
-    <!-- 高亮的圈 4-5-7-6-4 -->
-    <path d="M390,70 L500,150" class="ge-r"/>
-    <path d="M500,150 L390,230" class="ge-r"/>
-    <path d="M390,230 L280,150" class="ge-r"/>
-    <circle cx="60" cy="150" r="16" class="gv"/>
-    <circle cx="170" cy="70" r="16" class="gv"/>
-    <circle cx="170" cy="230" r="16" class="gv"/>
-    <circle cx="280" cy="150" r="16" class="gv"/>
-    <circle cx="390" cy="70" r="16" class="gv"/>
-    <circle cx="390" cy="230" r="16" class="gv"/>
-    <circle cx="500" cy="150" r="16" class="gv"/>
-    <text x="60" y="150" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
-    <text x="170" y="70" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
-    <text x="170" y="230" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
-    <text x="280" y="150" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
-    <text x="390" y="70" text-anchor="middle" dominant-baseline="central" class="vl">5</text>
-    <text x="390" y="230" text-anchor="middle" dominant-baseline="central" class="vl">6</text>
-    <text x="500" y="150" text-anchor="middle" dominant-baseline="central" class="vl">7</text>
-    <text x="196" y="42" class="fsmall">路 1→2→4→5</text>
-    <text x="440" y="290" class="fsmall" text-anchor="middle">圈 4→5→7→6→4</text>
-    <text x="222" y="200" class="gdim">虚线：1→3→4 也是一条路</text>
-  </svg>
-  <figcaption id="b5">1 到 4 有两条路：蓝色的 $1\to2\to4$ 与虚线的 $1\to3\to4$，长度都是 2，所以 $d(1,4)=2$。红色的 $4\to5\to7\to6\to4$ 是圈，长度 4；它把“走回头路”排除在外，所以圈一定不重复顶点。</figcaption>
-</figure>
+<p id="b6">一条基本事实是：<strong>只要存在从 $u$ 到 $v$ 的途径，就一定存在从 $u$ 到 $v$ 的路</strong>。证明只用一句话：在所有从 $u$ 到 $v$ 的途径中取长度最短的一条 $W$；若 $W$ 中有某个顶点重复出现（$v_i = v_j,\, i \lt j$），删去其间的闭段 $v_i \dots v_j$ 就会得到更短的 $u$-$v$ 途径，与最短性矛盾。</p>
 
-<div class="insight">
-  <span class="tag">读法</span>
-  <p id="b6">三种走法是逐层加严的：<b>途径</b>什么都可以重复；<b>迹</b>只要求边不重复（一笔画走的就是迹）；<b>路</b>要求点也不重复。定理里写“存在一条路”时，通常可以先把途径缩短成路——这就是下面这条引理。</p>
+<div class="def">
+  <span class="tag">定义（连通性、连通分量与图距离）</span>
+  <p id="b7">在无向图 $G$ 中，若存在从 $u$ 到 $v$ 的路，称 $u$ 与 $v$ <strong>连通</strong>，记作 $u \sim v$。容易验证 $\sim$ 满足自反性、对称性与传递性（将 $u$-$w$ 路与 $w$-$v$ 路拼成 $u$-$v$ 途径再截短为路），因而是 $V(G)$ 上的等价关系。</p>
+  <ul>
+    <li id="b8">每个等价类导出的子图称为 $G$ 的一个<strong>连通分量</strong>（极大连通子图）；若恰有 $1$ 个连通分量，称 $G$ 是<strong>连通图</strong>。</li>
+    <li id="b9">两点 $u, v$ 的<strong>距离</strong> $d_G(u,v)$ 定义为最短 $u$-$v$ 路的边数（若不连通记 $d_G(u,v)=\infty$）。连通图的最大点对距离 $\max_{u,v} d_G(u,v)$ 称为图的<strong>直径</strong>。</li>
+  </ul>
+</div>
+
+<h2 id="s2"><span class="num">二</span>广度优先搜索与层次距离定理</h2>
+
+<p id="b10">从给定源点 $s$ 出发，如何把与 $s$ 连通的所有顶点按距离 $0,1,2,\dots$ 一层层剥离出来？做法极其自然：第 $0$ 层只有 $s$，第 $1$ 层是 $s$ 的所有邻点，第 $2$ 层是第 $1$ 层所有尚未出现过的新邻点，以此类推——这就是<strong>广度优先搜索（BFS）</strong>背后的数学分层。</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「BFS 层次距离定理」之前</b><span class="dsub">波纹扩张 → 距离归纳 → 边跨层限制 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　按“尚未访问的邻点放入下一层”的规则构造顶点层 $L_0, L_1, L_2, \dots$，为什么每个点落入的层号恰好就是最短距离？原图的边能跨越多少层？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">上界与下界夹逼层号</div>
+    <p id="b11">若顶点 $v$ 首次出现在 $L_{k+1}$，按构造它必与 $L_k$ 中某个顶点 $u$ 相邻，说明从 $s$ 经 $u$ 到 $v$ 至多走 $k+1$ 步（即 $d_G(s,v) \le k+1$）。另一方面，$v$ 没有落在 $L_0,\dots,L_k$ 之中，如果前 $k$ 层恰好囊括了所有距离 $\le k$ 的点，那么 $d_G(s,v)$ 就不可能 $\le k$，于是只能恰等于 $k+1$。</p>
+    <div class="dcheck"><b>观察</b>　对层号 $k$ 作数学归纳，双向包含关系会自动锁死 $L_k = \{v : d_G(s,v) = k\}$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">检查任意一条边两端的层号差</div>
+    <p id="b12">在无向图中任取一条边 $uv$（位于 $s$ 所在连通分量内）。如果 $u$ 在第 $3$ 层，那么从 $s$ 先走 $3$ 步到 $u$ 再走一步边 $uv$，就能在 $4$ 步之内抵达 $v$，故 $v$ 的层号不可能超过 $4$。把 $u,v$ 角色互换，同样知 $u$ 的层号不超过 $v$ 的层号加 $1$。</p>
+    <div class="dcheck"><b>为什么</b>　这正是距离三角不等式 $d(s,v) \le d(s,u) + 1$ 与 $d(s,u) \le d(s,v) + 1$ 的直接推论：无向边绝不能“跳层”！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">为每个非源点指定一个父节点</div>
+    <p id="b13">对 $k \ge 1$ 与每个 $v \in L_k$，至少存在一个 $u \in L_{k-1}$ 与 $v$ 相邻；任选其一记为 $\mathrm{parent}(v)$，便得到一棵以 $s$ 为根的 <strong>BFS 层次树</strong> $T$。从任意点 $v \in L_k$ 沿父指针回溯，恰经 $k$ 步到达 $s$，即得一条真实最短路。</p>
+    <div class="dcheck"><b>验证</b>　原图非树边只有两种可能：连接相邻两层（层差 $1$），或连接同一层内的两点（层差 $0$）。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>BFS 分层不仅精确给出全连通分量的最短距离，还把原图的每一条边死死限制在层差 $\le 1$ 之内。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">引理（路可以变短）</span>
-  <p id="b7">若 $u$ 与 $v$ 之间存在途径，则存在一条从 $u$ 到 $v$ 的路，且其长度不超过原途径。</p>
+  <span class="tag">定理 1（BFS 层次距离与边跨层定理）</span>
+  <p id="b14">设 $G=(V,E)$ 为无向图，$s \in V$。递归定义顶点层 $L_0 = \{s\}$，以及对每个 $k \ge 0$：</p>
+  $$L_{k+1} = \Bigl\{ v \in V \setminus \bigcup_{i=0}^{k} L_i \;\Big|\; \exists u \in L_k,\, uv \in E \Bigr\}.$$
+  <p id="b15">则：</p>
+  <ol>
+    <li id="b16">对任意 $k \ge 0$ 与 $v \in V$，有 $v \in L_k \iff d_G(s,v) = k$；且并集 $\bigcup_{k \ge 0} L_k$ 恰为 $s$ 所在的连通分量顶点集；</li>
+    <li id="b17">对 $s$ 所在连通分量内的任意边 $uv \in E$，记其所在层号为 $\ell(u), \ell(v)$，恒有 $|\ell(u) - \ell(v)| \le 1$。</li>
+  </ol>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b8">在所有 $u\to v$ 的途径中取一条最短的。若它某个顶点重复出现，即 $v_i=v_j$（$i\lt j$），则把中间那一段 $v_ie_{i+1}\cdots e_jv_j$ 整段删去，剩下的仍是一条 $u\to v$ 的途径，长度严格更短，与最短性矛盾。所以最短途径没有重复顶点，它就是路。<span class="qed">∎</span></p>
+  <p id="b18">对 $k \ge 0$ 用数学归纳法证明 $L_k = \{v \in V : d_G(s,v) = k\}$。</p>
+  <p id="b19">基础情形 $k=0$：$d_G(s,v)=0 \iff v=s \iff v \in L_0$，显然成立。</p>
+  <p id="b20">设命题对所有 $0 \le i \le k$ 成立，从而 $\bigcup_{i=0}^k L_i = \{v \in V : d_G(s,v) \le k\}$。</p>
+  <ul>
+    <li id="b21">若 $v \in L_{k+1}$，则一方面 $v \notin \bigcup_{i=0}^k L_i$，由归纳假设知 $d_G(s,v) \ge k+1$；另一方面存在 $u \in L_k$ 使 $uv \in E$，由归纳假设 $d_G(s,u)=k$，将最短 $s$-$u$ 路拼接边 $uv$ 即得长为 $k+1$ 的 $s$-$v$ 途径，故 $d_G(s,v) \le k+1$。夹逼得 $d_G(s,v)=k+1$。</li>
+    <li id="b22">反之，若 $d_G(s,v) = k+1$，则 $v \notin \bigcup_{i=0}^k L_i$。取一条长度为 $k+1$ 的最短 $s$-$v$ 路，设 $v$ 的前驱顶点为 $u$。则该路的前 $k$ 步给出 $d_G(s,u) \le k$；若 $d_G(s,u) \lt k$，拼接 $uv$ 将得到短于 $k+1$ 的 $s$-$v$ 途径，矛盾。故 $d_G(s,u)=k$，由归纳假设 $u \in L_k$，又 $uv \in E$，于是 $v \in L_{k+1}$。</li>
+  </ul>
+  <p id="b23">归纳完成。顶点 $v$ 与 $s$ 连通当且仅当 $d_G(s,v) \lt \infty$，从而 $\bigcup_{k \ge 0} L_k$ 恰为 $s$ 所在连通分量。</p>
+  <p id="b24">最后证性质 (2)：对连通分量内任意边 $uv \in E$，在最短 $s$-$u$ 路后接上 $uv$ 知 $d_G(s,v) \le d_G(s,u) + 1$，即 $\ell(v) \le \ell(u) + 1$；同理 $\ell(u) \le \ell(v) + 1$，故 $|\ell(u)-\ell(v)| \le 1$。<span class="qed">∎</span></p>
 </div>
 
-<h2 id="s3"><span class="num">三</span>二分图：用两种颜色说清结构</h2>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 7 阶图上手动分层并判定同层边</b><span class="cover">覆盖：定理 1（BFS 层次距离）</span></div>
+  <div class="apply-q"><b>问题</b>　设 $7$ 阶无向图顶点为 $s, a, b, c, d, e, f$，边集为 $\{sa, sb, ac, ad, bd, ce, de, ef, df\}$。从 $s$ 出发构造 BFS 分层 $L_0, L_1, \dots$，写出各点到 $s$ 的最短距离，并找出所有“同层边”。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>按定理 1 逐层扩张</div>
+    <p id="b25">$L_0 = \{s\}$；$s$ 的邻点构成 $L_1 = \{a, b\}$；$L_1$ 的未访问邻点构成 $L_2 = \{c, d\}$；$L_2$ 的未访问邻点构成 $L_3 = \{e, f\}$。全部 $7$ 个点已覆盖，故图连通。</p>
+    <div class="as-why"><b>为什么</b>　严格排除已出现顶点后，每一步新加入的恰为距离增 $1$ 的顶点集。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>读出最短距离并检验边跨层差</div>
+    <p id="b26">直接读得 $d(s,a)=d(s,b)=1$，$d(s,c)=d(s,d)=2$，$d(s,e)=d(s,f)=3$。检查全部 $9$ 条边：跨层边 $sa,sb,ac,ad,bd,ce,de,df$ 均满足层差 $1$；无任何层差 $\ge 2$ 的边。</p>
+    <div class="as-why"><b>为什么</b>　若手算中突然发现某条边连接 $L_1$ 与 $L_3$，立刻说明分层遗漏了邻点，这是绝佳的自检手段。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>识别同层边 $ef$ 的结构含义</div>
+    <p id="b27">唯有边 $ef$ 的两端同处 $L_3$（层差为 $0$）。沿着父指针从 $e, f$ 回溯：$e \to d$ 与 $f \to d$ 在 $L_2$ 的 $d$ 处立刻汇合，形成三角形 $d-e-f-d$——一条长度为 $3$ 的奇圈！</p>
+    <div class="as-why"><b>为什么</b>　同层边的存在正是奇圈暴露的信号，这一观察马上把我们带入下一条主定理。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　在无权图中求最短路、划分连通分量或寻找最短圈时，BFS 分层是最锐利的结构分解工具；特别是“边层差 $\le 1$”这一约束，往往直接封死了反常结构的退路。
+    <div class="tags"><span>无权最短路</span><span>连通分量</span><span>层差约束</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>二分图与奇圈的充要刻画</h2>
+
+<p id="b28">在排课、匹配与冲突分组中，最常问的问题是：能否把顶点集一分为二，使得所有边都只发生在两组之间、组内毫无冲突？</p>
 
 <div class="def">
-  <span class="tag">定义（二分图）</span>
-  <p id="b9">若 $V$ 能分成两个互不相交的集合 $X,Y$，使得每条边的两个端点分别落在 $X$ 与 $Y$ 中（同一集合内部没有边），则称 $G$ 为<b>二分图</b>，$(X,Y)$ 称为它的一个<b>二划分</b>。</p>
+  <span class="tag">定义（二分图与完全二分图）</span>
+  <p id="b29">若无向图 $G=(V,E)$ 的顶点集可划分为两个互不相交的子集 $V = X \sqcup Y$（允许一方为空），使得 $E$ 中每条边都恰好一个端点在 $X$、一个端点在 $Y$，则称 $G$ 为<strong>二分图</strong>（bipartite graph），称 $(X,Y)$ 为其一个<strong>二部划分</strong>（等价地，$G$ 可用黑白两色给顶点染色，使相邻顶点异色）。</p>
+  <p id="b30">若 $X$（$|X|=p$）与 $Y$（$|Y|=q$）之间两两都有边相连，称该图为<strong>完全二分图</strong>，记作 $K_{p,q}$。</p>
 </div>
 
-<p id="b10">二分图是“能用两种颜色染好”的图：把 $X$ 染黑、$Y$ 染白，每条边两端异色。它什么时候存在？判据只与圈有关。</p>
+<p id="b31">偶圈（如 $C_4, C_6$）显然可以黑白交替染色，而奇圈（如 $C_3, C_5$）走一圈回来必定撞色，所以二分图<strong>绝不可能包含奇圈</strong>。惊人的是，反过来也完全成立：只要不含奇圈，整张图就一定能完美二染色！</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「二分图等价刻画定理」之前</b><span class="dsub">必要障碍 → BFS 奇偶染色 → 同层边造奇圈 → 定理</span></div>
+  <div class="derive-q"><b>问题</b>　假设连通图 $G$ 不含任何奇圈，我们手里没有任何现成划分，怎样系统地构造出合法的二部划分 $(X,Y)$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">让 BFS 层的奇偶性自动决定颜色</div>
+    <p id="b32">任选起点 $s$，作出 BFS 分层 $L_0, L_1, L_2, \dots$。把所有偶数层放进 $X = \bigcup_{k\text{ 偶}} L_k$，所有奇数层放进 $Y = \bigcup_{k\text{ 奇}} L_k$。为什么这样分最有希望成功？因为定理 1 已经保证了每条边的层差至多为 $1$！</p>
+    <div class="dcheck"><b>观察</b>　所有跨层边（层差 $=1$）自动连接一偶一奇，天然合法！唯一可能破坏二染色的，只剩下<strong>同层边</strong>（层差 $=0$）。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">假设出现同层边 $uv$，用 BFS 树逼出奇圈</div>
+    <p id="b33">若存在边 $uv \in E$ 使 $u, v$ 同在第 $k$ 层，就在 BFS 树里从 $u$ 和 $v$ 同时顺着父指针往根 $s$ 走。它们最晚在根 $s$ 处相遇，因此一定存在<strong>第一个公共祖先</strong> $w$（设在 $L_t$ 层，$0 \le t \lt k$）。</p>
+    <p id="b34">从 $w$ 到 $u$ 走了 $k-t$ 步，从 $w$ 到 $v$ 也走了 $k-t$ 步，且因为 $w$ 是“首次相遇点”，这两条树路除了 $w$ 之外绝无其他公共顶点！把它们与边 $uv$ 首尾相接，就围成了一条真正的简单圈，长度为 $(k-t) + (k-t) + 1 = 2(k-t) + 1$ —— 这是一个奇圈！</p>
+    <div class="dcheck"><b>为什么</b>　必须取“第一个公共祖先” $w$ 而不是直接回溯到根 $s$：若回溯到 $s$，两条路径在 $s$ 到 $w$ 之间可能重合，拼出的只是奇闭途径而非简单奇圈！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">补上非连通图的处理</div>
+    <p id="b35">如果 $G$ 不连通，只需对每个连通分量分别做 BFS 奇偶染色，再把各分量的偶层并入 $X$、奇层并入 $Y$，分量之间没有边，自然不产生冲突。</p>
+    <div class="dcheck"><b>验证</b>　非连通图是二分图当且仅当它的每个连通分量都是二分图，而奇圈必然完整落在一个连通分量内。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>BFS 奇偶分层要么直接产出合法的二部划分，要么借同层边与最近公共祖先显式构造出一个奇圈作为反证证书。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（König：二分图与奇圈）</span>
-  <p id="b11">图 $G$ 是二分图，当且仅当 $G$ 中不含奇圈。</p>
+  <span class="tag">定理 2（二分图的奇圈刻画，König 1916）</span>
+  <p id="b36">一个无向图 $G$ 是二分图，当且仅当 $G$ 不含奇圈。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b12">（必要性）设 $(X,Y)$ 是二划分。沿圈走一圈，顶点必在 $X,Y$ 之间交替，回到起点时交替了偶数次，故圈长为偶数。</p>
-  <p id="b13">（充分性）设 $G$ 无奇圈。对每个连通分量取一个起点 $s$，按 $d(s,v)$ 的奇偶把顶点分成 $X$（偶）与 $Y$（奇）。任取边 $uv$，由 BFS 的性质 $|d(s,u)-d(s,v)|\le1$。若 $u,v$ 同属 $X$ 或同属 $Y$，则 $d(s,u)$ 与 $d(s,v)$ 同奇偶，只能相等；于是从 $s$ 到 $u$、$s$ 到 $v$ 的两条最短路加上边 $uv$ 构成一个长度为奇数的闭途径，其中必含奇圈，矛盾。故每条边都跨 $X,Y$，$G$ 是二分图。<span class="qed">∎</span></p>
+  <p id="b37">（必要性）设 $G$ 有二部划分 $(X,Y)$，且 $v_0 v_1 \dots v_{k-1} v_0$ 是 $G$ 中任意一条长度为 $k$ 的圈。不妨设 $v_0 \in X$。因为每条边两端分属 $X$ 与 $Y$，沿圈行走时顶点严格在 $X$ 与 $Y$ 间交替：对偶数下标 $i$ 有 $v_i \in X$，对奇数下标 $i$ 有 $v_i \in Y$。因 $v_{k-1} v_0 \in E$ 且 $v_0 \in X$，必有 $v_{k-1} \in Y$，从而 $k-1$ 为奇数，即圈长 $k$ 必为偶数。故 $G$ 不含奇圈。</p>
+  <p id="b38">（充分性）假设 $G$ 不含奇圈（特别地，不含自环，因自环可视作 $1$-圈；本文按简单图论之，若含重边亦不影响论证）。因各连通分量互不影响，不妨设 $G$ 连通。任选源点 $s \in V$，按定理 1 构造 BFS 分层 $L_0, L_1, \dots, L_r$ 并为每个 $v \in L_k$（$k \ge 1$）选定一个父节点 $\mathrm{parent}(v) \in L_{k-1}$，得到 BFS 树 $T$。</p>
+  <p id="b39">令 $X = \bigcup_{k\text{ 为偶数}} L_k$，$Y = \bigcup_{k\text{ 为奇数}} L_k$。我们断言：任意边 $uv \in E$ 的两端不在同一层。若不然，设存在 $uv \in E$ 满足 $u, v \in L_k$（$k \ge 1$）。在树 $T$ 中从 $u$ 与 $v$ 分别沿唯一树路回溯至 $s$，设两条路首次相遇的公共顶点为 $w \in L_t$（$0 \le t \lt k$）。则树路 $P_1 : w \leadsto u$ 与 $P_2 : w \leadsto v$ 长度均为 $k-t$，且除端点 $w$ 外两路完全无公共顶点。将 $P_1$、边 $uv$ 与 $P_2$ 的逆序拼接，即得 $G$ 中一条简单圈，其长度为</p>
+  $$(k - t) + 1 + (k - t) = 2(k - t) + 1,$$
+  <p id="b40">为奇数，与 $G$ 不含奇圈矛盾！因此由定理 1(2)，每条边 $uv \in E$ 必满足 $|\ell(u)-\ell(v)|=1$，从而一端在偶层 $X$、一端在奇层 $Y$。故 $(X,Y)$ 是 $G$ 的合法二部划分。<span class="qed">∎</span></p>
 </div>
 
-<p id="b14">这个证明顺带给出了算法：从任意点出发做 BFS，按层数奇偶染色，一旦发现一条边两端同色，就找到了奇圈。下面把三件事——连通块、最短距离、二分图判定——合到同一段 BFS 里。</p>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 BFS 奇偶分层判定两个 6 阶图是否为二分图</b><span class="cover">覆盖：定理 2（二分图与奇圈）</span></div>
+  <div class="apply-q"><b>问题</b>　图 $G_1$ 为 $6$-圈 $1-2-3-4-5-6-1$ 加弦 $14$；图 $G_2$ 为同一 $6$-圈加弦 $25$ 与 $35$。分别判定 $G_1$ 与 $G_2$ 是否为二分图：若是给出二部划分，若否给出奇圈证书。</div>
 
-<h2 id="s4"><span class="num">四</span>BFS：一层一层往外推</h2>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>在 $G_1$ 上从顶点 $1$ 作 BFS 奇偶分层</div>
+    <p id="b41">$L_0 = \{1\}$，$L_1 = \{2, 4, 6\}$，$L_2 = \{3, 5\}$。于是候选划分为 $X = L_0 \cup L_2 = \{1,3,5\}$，$Y = L_1 = \{2,4,6\}$。</p>
+    <div class="as-why"><b>为什么</b>　直接执行定理 2 证明中的构造：只需一次 BFS 即可产出唯一候选划分（在连通分量内二部划分至多互换 $X,Y$）。</div>
+  </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="BFS 分层示意图">
-    <line x1="130" y1="30" x2="130" y2="270" class="ge-d"/>
-    <line x1="250" y1="30" x2="250" y2="270" class="ge-d"/>
-    <line x1="370" y1="30" x2="370" y2="270" class="ge-d"/>
-    <text x="70" y="24" class="fsmall" text-anchor="middle">L0</text>
-    <text x="190" y="24" class="fsmall" text-anchor="middle">L1</text>
-    <text x="310" y="24" class="fsmall" text-anchor="middle">L2</text>
-    <text x="430" y="24" class="fsmall" text-anchor="middle">L3</text>
-    <path d="M70,150 L180,80 M70,150 L180,220" class="ge-b"/>
-    <path d="M180,80 L300,60 M180,80 L300,150 M180,220 L300,150 M180,220 L300,240" class="ge"/>
-    <path d="M300,60 L420,90 M300,150 L420,90 M300,150 L420,210 M300,240 L420,210" class="ge"/>
-    <circle cx="70" cy="150" r="17" class="gv-a"/>
-    <circle cx="180" cy="80" r="15" class="gv-b"/>
-    <circle cx="180" cy="220" r="15" class="gv-b"/>
-    <circle cx="300" cy="60" r="15" class="gv-g"/>
-    <circle cx="300" cy="150" r="15" class="gv-g"/>
-    <circle cx="300" cy="240" r="15" class="gv-g"/>
-    <circle cx="420" cy="90" r="15" class="gv-r"/>
-    <circle cx="420" cy="210" r="15" class="gv-r"/>
-    <text x="70" y="150" text-anchor="middle" dominant-baseline="central" class="vl">s</text>
-    <text x="180" y="80" text-anchor="middle" dominant-baseline="central" class="vl">a</text>
-    <text x="180" y="220" text-anchor="middle" dominant-baseline="central" class="vl">b</text>
-    <text x="300" y="60" text-anchor="middle" dominant-baseline="central" class="vl">c</text>
-    <text x="300" y="150" text-anchor="middle" dominant-baseline="central" class="vl">d</text>
-    <text x="300" y="240" text-anchor="middle" dominant-baseline="central" class="vl">e</text>
-    <text x="420" y="90" text-anchor="middle" dominant-baseline="central" class="vl">f</text>
-    <text x="420" y="210" text-anchor="middle" dominant-baseline="central" class="vl">g</text>
-    <text x="70" y="186" class="gdim" text-anchor="middle">dist 0</text>
-    <text x="180" y="112" class="gdim" text-anchor="middle">1</text>
-    <text x="300" y="92" class="gdim" text-anchor="middle">2</text>
-    <text x="420" y="122" class="gdim" text-anchor="middle">3</text>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>核验 $G_1$ 的全部 7 条边</div>
+    <p id="b42">核对 $12, 23, 34, 45, 56, 61, 14$：所有边均连接 $X=\{1,3,5\}$ 与 $Y=\{2,4,6\}$，无同层边，故 $G_1$ 是二分图。</p>
+    <div class="as-why"><b>为什么</b>　全部边都满足层差为 $1$ 时，无需再穷举检验是否含奇圈，$(X,Y)$ 本身就是不可辩驳的二分图证书。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>在 $G_2$ 上检测同层冲突并提取奇圈</div>
+    <p id="b43">在 $G_2$ 中从 $1$ 出发：$L_0 = \{1\}$，$L_1 = \{2, 6\}$，$L_2 = \{3, 5\}$，$L_3 = \{4\}$。检查弦 $35$：两端同在 $L_2$！沿父指针回溯：$3 \to 2 \to 1$ 与 $5 \to 6 \to 1$（或在考虑弦 $25$ 时，$5 \to 2$ 与 $3 \to 2$ 首次相遇于 $w=2 \in L_1$），立即给出奇圈 $2-3-5-2$（长为 $3$），故 $G_2$ 非二分图。</p>
+    <div class="as-why"><b>为什么</b>　同层边必诱导奇圈；在 $G_2$ 中选 $2$ 为 $3$ 与 $5$ 的共同父节点，立刻得到最短的奇圈 $2-3-5-2$。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　二分图判定体现了图论中典型的<strong>双向证书思想</strong>：“是”的证书是二部划分 $(X,Y)$，“否”的证书是一条显式奇圈，二者必居其一，且一次 BFS 即可同时产出。
+    <div class="tags"><span>二分图判定</span><span>奇偶分层</span><span>奇圈证书</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>图示、典型例题与精简代码</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 215" role="img" aria-label="BFS 层次树与边跨层性质">
+    <rect x="20" y="18" width="540" height="36" rx="6" class="fill-b"/>
+    <rect x="20" y="64" width="540" height="38" rx="6" class="fill-g"/>
+    <rect x="20" y="112" width="540" height="38" rx="6" class="fill-b"/>
+    <rect x="20" y="160" width="540" height="38" rx="6" class="fill-g"/>
+
+    <text x="42" y="40" class="flab">L₀ (d=0)</text>
+    <text x="42" y="87" class="flab">L₁ (d=1)</text>
+    <text x="42" y="135" class="flab">L₂ (d=2)</text>
+    <text x="42" y="183" class="flab">L₃ (d=3)</text>
+
+    <line x1="290" y1="36" x2="205" y2="83" class="ge-b"/>
+    <line x1="290" y1="36" x2="375" y2="83" class="ge-b"/>
+    <line x1="205" y1="83" x2="155" y2="131" class="ge-b"/>
+    <line x1="205" y1="83" x2="290" y2="131" class="ge-b"/>
+    <line x1="375" y1="83" x2="290" y2="131" class="ge-d"/>
+    <line x1="155" y1="131" x2="210" y2="179" class="ge-b"/>
+    <line x1="290" y1="131" x2="210" y2="179" class="ge-d"/>
+    <line x1="290" y1="131" x2="360" y2="179" class="ge-b"/>
+    <line x1="210" y1="179" x2="360" y2="179" class="ge-r"/>
+
+    <circle cx="290" cy="36" r="13" class="gv-b"/>
+    <circle cx="205" cy="83" r="13" class="gv-g"/>
+    <circle cx="375" cy="83" r="13" class="gv-g"/>
+    <circle cx="155" cy="131" r="13" class="gv-b"/>
+    <circle cx="290" cy="131" r="13" class="gv-b"/>
+    <circle cx="210" cy="179" r="13" class="gv-g"/>
+    <circle cx="360" cy="179" r="13" class="gv-g"/>
+
+    <text x="290" y="36" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="205" y="83" text-anchor="middle" dominant-baseline="central" class="vl-g">a</text>
+    <text x="375" y="83" text-anchor="middle" dominant-baseline="central" class="vl-g">b</text>
+    <text x="155" y="131" text-anchor="middle" dominant-baseline="central" class="vl-b">c</text>
+    <text x="290" y="131" text-anchor="middle" dominant-baseline="central" class="vl-b">d</text>
+    <text x="210" y="179" text-anchor="middle" dominant-baseline="central" class="vl-g">e</text>
+    <text x="360" y="179" text-anchor="middle" dominant-baseline="central" class="vl-g">f</text>
+
+    <text x="285" y="172" text-anchor="middle" class="wgt halo">同层边 Δℓ=0</text>
+    <text x="485" y="106" text-anchor="middle" class="fsmall">蓝实线：BFS 树边</text>
+    <text x="485" y="126" text-anchor="middle" class="fsmall">虚线：跨层非树边</text>
+    <text x="485" y="146" text-anchor="middle" class="fsmall">红实线：同层冲突边</text>
   </svg>
-  <figcaption id="b15">BFS 把图按到 $s$ 的距离分层：先访问全部 $L_1$，再访问 $L_2$，依此类推。每条边只能连接同层或相邻层的两个点，不能跨越两层以上——这个“只能差 1”的性质，就是最短路正确性与二分图判定的共同来源。</figcaption>
+  <figcaption id="b44">图 1（BFS 层次树）：按距离分层后，蓝绿背景交替对应偶层与奇层；无向边层差绝不超过 $1$，唯有 $L_3$ 内的红边 $ef$ 打破了交替染色。</figcaption>
 </figure>
 
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · BFS：最短路 + 连通块 + 二分图判定</span><span class="lang">C++17</span></div>
-  <pre class="code"><code>vector&lt;<span class="ty">int</span>&gt; g[N];
-<span class="ty">int</span> dist[N], col[N];        <span class="cm">// dist 未访问时为 -1；col 取 0/1</span>
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 205" role="img" aria-label="同层边通过最近公共祖先诱导奇圈">
+    <line x1="210" y1="36" x2="210" y2="74" class="ge-d"/>
+    <line x1="210" y1="74" x2="145" y2="120" class="ge-r"/>
+    <line x1="145" y1="120" x2="115" y2="168" class="ge-r"/>
+    <line x1="210" y1="74" x2="275" y2="120" class="ge-r"/>
+    <line x1="275" y1="120" x2="305" y2="168" class="ge-r"/>
+    <line x1="115" y1="168" x2="305" y2="168" class="ge-r"/>
 
-<span class="cm">// 从 s 出发遍历一个连通块；返回这个块是否二分</span>
-<span class="ty">bool</span> <span class="fn">bfs</span>(<span class="ty">int</span> s) {
-    queue&lt;<span class="ty">int</span>&gt; q;
-    dist[s] = <span class="nu">0</span>; col[s] = <span class="nu">0</span>;
-    q.push(s);
-    <span class="kw">while</span> (!q.empty()) {
-        <span class="ty">int</span> u = q.front(); q.pop();
-        <span class="kw">for</span> (<span class="ty">int</span> v : g[u]) {
-            <span class="kw">if</span> (dist[v] == <span class="nu">-1</span>) {            <span class="cm">// 第一次到达：入队的下一个层次</span>
-                dist[v] = dist[u] + <span class="nu">1</span>;
-                col[v] = col[u] ^ <span class="nu">1</span>;       <span class="cm">// 相邻层异色</span>
-                q.push(v);
-            } <span class="kw">else</span> <span class="kw">if</span> (col[v] == col[u]) {
-                <span class="kw">return</span> <span class="kw">false</span>;             <span class="cm">// 同层同色边 → 奇圈</span>
-            }
-        }
-    }
-    <span class="kw">return</span> <span class="kw">true</span>;
-}
+    <circle cx="210" cy="36" r="13" class="gv"/>
+    <circle cx="210" cy="74" r="14" class="gv-a"/>
+    <circle cx="145" cy="120" r="13" class="gv-b"/>
+    <circle cx="275" cy="120" r="13" class="gv-b"/>
+    <circle cx="115" cy="168" r="14" class="gv-r"/>
+    <circle cx="305" cy="168" r="14" class="gv-r"/>
 
-<span class="cm">// 主程序：先标 dist = -1，再对每个未访问点调用并计数连通块</span>
-<span class="ty">int</span> comp = <span class="nu">0</span>;
-<span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">1</span>; i &lt;= n; ++i)
-    <span class="kw">if</span> (dist[i] == <span class="nu">-1</span>) { ++comp; <span class="kw">if</span> (!<span class="fn">bfs</span>(i)) <span class="fn">puts</span>(<span class="st">"有奇圈"</span>); }</code></pre>
-</div>
+    <text x="210" y="36" text-anchor="middle" dominant-baseline="central" class="vl">s</text>
+    <text x="210" y="74" text-anchor="middle" dominant-baseline="central" class="vl">w</text>
+    <text x="145" y="120" text-anchor="middle" dominant-baseline="central" class="vl-b">p₁</text>
+    <text x="275" y="120" text-anchor="middle" dominant-baseline="central" class="vl-b">p₂</text>
+    <text x="115" y="168" text-anchor="middle" dominant-baseline="central" class="vl-r">u</text>
+    <text x="305" y="168" text-anchor="middle" dominant-baseline="central" class="vl-r">v</text>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 320" role="img" aria-label="BFS 流程图">
-    <defs><marker id="a12" markerWidth="10" markerHeight="10" refX="8" refY="3.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L8,3.5 L0,7 Z"/></marker></defs>
-    <rect x="200" y="14" width="160" height="34" rx="8" class="fnode-b"/>
-    <text x="280" y="36" text-anchor="middle" class="ftext">dist[s] = 0，col[s] = 0，入队</text>
-    <polygon points="280,74 356,104 280,134 204,104" class="fnode-a"/>
-    <text x="280" y="101" text-anchor="middle" class="ftext">队列非空？</text>
-    <rect x="404" y="86" width="120" height="36" rx="8" class="fnode-g"/>
-    <text x="464" y="109" text-anchor="middle" class="ftext">返回 true</text>
-    <rect x="180" y="160" width="200" height="34" rx="8" class="fnode"/>
-    <text x="280" y="182" text-anchor="middle" class="ftext">u 出队，枚举邻居 v</text>
-    <polygon points="280,220 360,248 280,276 200,248" class="fnode-a"/>
-    <text x="280" y="245" text-anchor="middle" class="ftext">v 访问过？</text>
-    <text x="280" y="261" text-anchor="middle" class="fsmall">dist[v] ≠ -1</text>
-    <rect x="392" y="196" width="148" height="34" rx="8" class="fnode-r"/>
-    <text x="466" y="218" text-anchor="middle" class="fsmall">同色？→ 返回 false</text>
-    <rect x="120" y="286" width="176" height="30" rx="6" class="fnode-g"/>
-    <text x="208" y="306" text-anchor="middle" class="fsmall">dist/col 赋值，v 入队</text>
-    <path d="M280 48 L280 74" class="ar" marker-end="url(#a12)"/>
-    <path d="M356 104 L404 104" class="ar" marker-end="url(#a12)"/>
-    <path d="M280 134 L280 160" class="ar" marker-end="url(#a12)"/>
-    <path d="M280 194 L280 220" class="ar" marker-end="url(#a12)"/>
-    <path d="M360 248 L392 234" class="ar" marker-end="url(#a12)"/>
-    <path d="M200 248 L120 248 L120 286" class="ar" marker-end="url(#a12)"/>
-    <path d="M120 286 L64 286 L64 104 L204 104" class="ar-d" marker-end="url(#a12)"/>
-    <text x="378" y="96" class="flab">否</text>
-    <text x="330" y="240" class="flab">是</text>
-    <text x="150" y="228" class="flab">否</text>
-    <text x="72" y="190" class="fsmall">回到循环</text>
+    <text x="242" y="76" class="gdim">Lₜ (LCA)</text>
+    <text x="82" y="172" class="gdim">Lₖ</text>
+    <text x="336" y="172" class="gdim">Lₖ</text>
+    <text x="210" y="186" text-anchor="middle" class="wgt">同层边 uv（+1 步）</text>
+    <text x="118" y="102" text-anchor="middle" class="wgt">k−t 步</text>
+    <text x="302" y="102" text-anchor="middle" class="wgt">k−t 步</text>
+
+    <rect x="368" y="48" width="174" height="108" rx="9" class="fnode-r"/>
+    <text x="455" y="74" text-anchor="middle" class="ftext">奇圈长度计算</text>
+    <text x="455" y="98" text-anchor="middle" class="fsmall">两支路互不交于 w 以下</text>
+    <text x="455" y="122" text-anchor="middle" class="ftext">L = 2(k − t) + 1</text>
+    <text x="455" y="142" text-anchor="middle" class="gdim">必为简单奇圈</text>
   </svg>
-  <figcaption id="b16">BFS 只有一条主线：出队、枚举邻居、没访问过就压入下一层。判断二分图靠的是分支里那一句“同色则失败”；判断连通块则靠外层对每个未访问点再起一次 BFS。</figcaption>
+  <figcaption id="b45">图 2（奇圈染色冲突图）：同层边 $uv$ 两端沿 BFS 树回溯至首个公共祖先 $w \in L_t$，两段长为 $k-t$ 的点不交树路加上边 $uv$ 恰好围成长为 $2(k-t)+1$ 的简单奇圈。</figcaption>
 </figure>
 
-<div class="warn">
-  <span class="tag">易错</span>
-  <p id="b17">判断二分图时，<b>不能</b>只检查“新点”的染色，还要检查已经访问过的边。上面的代码里 <code>else if (col[v] == col[u])</code> 处理的就是这类边；少了这一句，含奇圈的图也会被判成二分图。另外，BFS 只能在<b>无权</b>图上求最短路，带权图要换 Dijkstra。</p>
-</div>
-
-<h2 id="s5"><span class="num">五</span>例题</h2>
-
 <div class="ex">
-  <div class="ex-h">例 1 <span>用分层证明“相邻层”</span></div>
-  <p id="b18">设 $s$ 是连通图 $G$ 的一个顶点，$L_i=\lbrace v: d(s,v)=i\rbrace$。证明：对任意边 $uv$，$|i-j|\le 1$，其中 $i=d(s,u)$，$j=d(s,v)$。</p>
-  <p class="sol" id="b19"><b>解</b>　不妨设 $i\le j$。取一条从 $s$ 到 $u$ 的最短路（长度 $i$），再接上边 $uv$，得到一条从 $s$ 到 $v$ 的长度为 $i+1$ 的途径。途径的长度不会小于最短路的长度，所以 $j\le i+1$。又已知 $i\le j$，于是 $0\le j-i\le1$，即 $|i-j|\le1$。<span class="qed">∎</span></p>
+  <div class="ex-h">例 1 <span>最小度保证连通性的精确阈值</span></div>
+  <p id="b46">设 $G$ 是 $n$ 阶简单图，证明：若 $\delta(G) \ge \dfrac{n-1}{2}$，则 $G$ 必为连通图；并说明阈值 $\dfrac{n-1}{2}$ 不能再降低。</p>
+  <p class="sol" id="b47"><b>解</b>　反证：若 $G$ 不连通，则它至少有两个连通分量，其中顶点数最少的连通分量 $C$ 满足 $|V(C)| \le \lfloor n/2 \rfloor$。任取 $v \in V(C)$，其所有邻点只能落在 $C$ 内部，故</p>
+  $$\deg_G(v) \le |V(C)| - 1 \le \frac{n}{2} - 1 \lt \frac{n-1}{2},$$
+  <p class="sol" id="b48">与 $\delta(G) \ge \frac{n-1}{2}$ 矛盾！因此 $G$ 必连通。阈值是紧的：当 $n=2k$ 为偶数时，取两个互不相交的完全图 $K_k \sqcup K_k$，其最小度为 $k-1 = \frac{n}{2}-1$，图不连通。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>棋盘上的马</span></div>
-  <p id="b20">国际象棋的棋盘按黑白交替染色，马每次走“日”字。证明：马每走一步都会从一种颜色跳到另一种颜色。</p>
-  <p class="sol" id="b21"><b>解</b>　把 64 个格子作为顶点，马能一步到达的两格连边。马走“日”是横 2 纵 1 或横 1 纵 2，两种走法都改变格子坐标之和的奇偶性（$2+1=3$ 与 $1+2=3$ 都是奇数），所以必然换色。</p>
-  <p class="sol" id="b22">因此棋盘图是二分图，二划分正是黑白两色。马回到原格所需的步数必为偶数——这解释了为什么“马从角上出发，奇数步回不到角上”。</p>
+  <div class="ex-h">例 2 <span>图与补图必至少其一连通</span></div>
+  <p id="b49">证明：对任意无向简单图 $G$，图 $G$ 与其补图 $\bar{G}$ 中至少有一个是连通图；更强地，若 $G$ 不连通，则 $\bar{G}$ 不仅连通，且直径至多为 $2$。</p>
+  <p class="sol" id="b50"><b>解</b>　设 $G$ 不连通，任取两个不同顶点 $u, v \in V$。</p>
+  <ul>
+    <li id="b51">情形一：$u$ 与 $v$ 位于 $G$ 的<strong>不同</strong>连通分量中。那么在 $G$ 中必有 $uv \notin E(G)$，从而在补图 $\bar{G}$ 中直接有边 $uv \in E(\bar{G})$，故 $d_{\bar{G}}(u,v) = 1$。</li>
+    <li id="b52">情形二：$u$ 与 $v$ 位于 $G$ 的<strong>同一</strong>连通分量 $C$ 中。由于 $G$ 不连通，存在不属于 $C$ 的第三个顶点 $w$。于是 $uw \notin E(G)$ 且 $vw \notin E(G)$，在 $\bar{G}$ 中就有长为 $2$ 的路 $u - w - v$，故 $d_{\bar{G}}(u,v) \le 2$。</li>
+  </ul>
+  <p class="sol" id="b53">综合两种情形，$\bar{G}$ 中任意两点距离 $\le 2$，即 $\bar{G}$ 连通且直径 $\le 2$。</p>
 </div>
-
-<h2 id="s6"><span class="num">六</span>习题</h2>
-
-<ol class="exs">
-<li id="b23">
-  <div class="q">一个图有 8 个点、9 条边，且连通，它至少有几个圈？</div>
-  <div class="idea"><b>思路</b>　树是连通且无圈的图，$n$ 个点最多 $n-1$ 条边；每多一条边就多一个圈（确切说多一个圈秩）。</div>
-  <div class="ans"><b>答案</b>　至少 $9-8+1=2$ 个独立圈。一般地，连通图的“圈秩”是 $m-n+1$，它是最少的独立圈个数。</div>
-</li>
-<li id="b24">
-  <div class="q">证明：若 $G$ 不连通，则 $G$ 的补图 $\overline{G}$ 一定连通。</div>
-  <div class="idea"><b>思路</b>　取两个点，若它们分属不同的连通块，补图里直接相邻；若都在同一块，找一块外的点中转。</div>
-  <div class="ans"><b>答案</b>　设 $u,v$ 属于不同连通块，则 $uv\notin E(G)$，故 $uv\in E(\overline G)$，直接连通。若 $u,v$ 同属一块 $C$，取另一块中的点 $w$，则 $uw,vw\notin E(G)$（跨块无边），故 $uw,vw\in E(\overline G)$，$u\to w\to v$ 连通。所以 $\overline G$ 连通。</div>
-</li>
-<li id="b25">
-  <div class="q">判断 $C_5$（五边形）与 $K_{2,3}$ 是否为二分图。</div>
-  <div class="idea"><b>思路</b>　找奇圈，或尝试二划分。</div>
-  <div class="ans"><b>答案</b>　$C_5$ 含长度 5 的奇圈，不是二分图。$K_{2,3}$ 按两侧划分为 $X$（2 个点）与 $Y$（3 个点），所有边都跨两侧，是二分图。</div>
-</li>
-<li id="b26">
-  <div class="q">一张网格图有 $(n+1)\times(m+1)$ 个格点，相邻格点连边。从 $(0,0)$ 到 $(n,m)$ 的最短路有多长？有多少条？</div>
-  <div class="idea"><b>思路</b>　每步只能横或纵走一格，路径长度固定；不同路径就是横纵步的排列。</div>
-  <div class="ans"><b>答案</b>　长度 $n+m$；路径数为 $\binom{n+m}{n}$，因为要在 $n+m$ 步中选出 $n$ 步向右。</div>
-</li>
-<li id="b27">
-  <div class="q">为什么 BFS 第一次访问某个点时，得到的距离就是最短距离？</div>
-  <div class="idea"><b>思路</b>　用队列的“先进先出”说明出队顺序按距离非减。</div>
-  <div class="ans"><b>答案</b>　队列中点的距离单调不减，且每次扩展只把距离加 1。若存在更短的到达方式，它必然先于当前层被处理，与“第一次访问”矛盾。这正是分层性质 $|d(u)-d(v)|\le1$ 的另一种说法。</div>
-</li>
-</ol>
 
 <div class="think">
-  <div class="tq">如果图中有重边，BFS 的“第一次访问”还成立吗？自环呢？</div>
-  <div class="ta"><b>引导</b>　重边不影响距离，只会让同一条边被枚举两次；自环会让 $u$ 与自己同色，从而被判成“有奇圈”——长度为 1 的圈。多数定义要求圈长至少 3，所以含自环的图通常直接不算简单图，需要单独约定。</div>
+  <div class="tq">把定理 2 中的“奇圈”换成“奇数长度的闭途径”，结论还等价吗？把“奇”换成“偶”呢？</div>
+  <div class="ta"><b>引导</b>　奇数情形<strong>完全等价</strong>：对最短的奇闭途径 $W$ 反证——若 $W$ 有重复内点，该点将 $W$ 剖成两条更短的闭途径，因总长为奇数，两段中必有一段为奇数，与最短性矛盾，故最短奇闭途径必是简单奇圈！但偶数情形<strong>绝不等价</strong>：任意一条边来回走一次 $u-v-u$ 都是长为 $2$ 的偶闭途径，但树不含任何圈。</div>
+</div>
+
+<div class="think">
+  <div class="tq">在有向图中，从源点 $s$ 沿出边做 BFS 分层，定理 1 的两条性质还能全部保留吗？</div>
+  <div class="ta"><b>引导</b>　性质 (1)（$v \in L_k \iff d_D(s,v)=k$）完全保留，证明一字不改；但性质 (2) 会变弱为单边不等式 $\ell(v) \le \ell(u) + 1$！例如一条从 $L_3$ 指回 $L_0$ 的有向边 $u \to s$ 完全合法，此时 $\ell(u) - \ell(s) = 3 \gt 1$。</div>
 </div>
 
 <details class="deep">
-  <summary>进阶 · 距离、直径与“六度分隔”（Wilson Ch. 2）</summary>
-  <p id="b28">连通图的<b>直径</b>是 $\max_{u,v}d(u,v)$，<b>半径</b>是 $\min_u\max_v d(u,v)$，两者满足 $\mathrm{rad}(G)\le\mathrm{diam}(G)\le2\,\mathrm{rad}(G)$。社交网络的“六度分隔”说的就是直径很小；真实网络常用“小世界”模型刻画，而竞赛里更常见的是求直径的两次 BFS 技巧（只对树成立）。</p>
+  <summary>参考代码（C++17 · BFS 分层与二分图二染色判定，辅助理解）</summary>
+  <p id="b54">下面二十余行代码将定理 1 的分层距离与定理 2 的奇偶染色合二为一：未访问点记 <code>dist = -1</code>，遇同层（或同奇偶）邻点即确认存在奇圈。</p>
+  <div class="codebox">
+    <div class="code-h"><span>BFS 层次距离与二分图判定</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">#include</span> <span class="st">&lt;queue&gt;</span>
+<span class="kw">#include</span> <span class="st">&lt;vector&gt;</span>
+<span class="kw">using namespace</span> std;
+
+<span class="ty">bool</span> <span class="fn">is_bipartite</span>(<span class="ty">int</span> n, <span class="kw">const</span> vector&lt;vector&lt;<span class="ty">int</span>&gt;&gt;&amp; adj) {
+    vector&lt;<span class="ty">int</span>&gt; dist(n + <span class="nu">1</span>, -<span class="nu">1</span>);               <span class="cm">// 记录 BFS 层号 ℓ(v)</span>
+    <span class="kw">for</span> (<span class="ty">int</span> s = <span class="nu">1</span>; s &lt;= n; ++s) {             <span class="cm">// 遍历每个连通分量</span>
+        <span class="kw">if</span> (dist[s] != -<span class="nu">1</span>) <span class="kw">continue</span>;
+        queue&lt;<span class="ty">int</span>&gt; q;
+        dist[s] = <span class="nu">0</span>;
+        q.push(s);
+        <span class="kw">while</span> (!q.empty()) {
+            <span class="ty">int</span> u = q.front(); q.pop();
+            <span class="kw">for</span> (<span class="ty">int</span> v : adj[u]) {
+                <span class="kw">if</span> (dist[v] == -<span class="nu">1</span>) {
+                    dist[v] = dist[u] + <span class="nu">1</span>;     <span class="cm">// 放入下一层 L_{k+1}</span>
+                    q.push(v);
+                } <span class="kw">else if</span> ((dist[u] &amp; <span class="nu">1</span>) == (dist[v] &amp; <span class="nu">1</span>)) {
+                    <span class="kw">return false</span>;              <span class="cm">// 同层边：必诱导出奇圈</span>
+                }
+            }
+        }
+    }
+    <span class="kw">return true</span>;
+}</code></pre>
+  </div>
 </details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b55">
+  <div class="q">设 $7$ 阶无向图顶点为 $1,2,3,4,5,6,7$，边集为 $\{12,13,24,35,46,56,47,67\}$。从顶点 $1$ 出发写出 BFS 分层 $L_0,L_1,\dots$，并判定该图是否为二分图；若非二分图，用定理 2 的方法指出一条显式奇圈。</div>
+  <div class="idea"><b>思路</b>　逐层扩张 $L_0, L_1, L_2, L_3$，重点检查边 $47, 67$ 与 $46$ 两端的层号是否相同。</div>
+  <div class="ans"><b>答案</b>　分层结果：$L_0=\{1\}$，$L_1=\{2,3\}$，$L_2=\{4,5\}$，$L_3=\{6,7\}$。检查边 $67$，两端同处于 $L_3$！取 $4 \in L_2$ 作为 $6$ 与 $7$ 的公共父节点，立即得到长为 $3$ 的奇圈 $4-6-7-4$，故该图不是二分图。</div>
+</li>
+<li id="b56">
+  <div class="q">证明：若 $k$-正则二分图 $G=(X \sqcup Y, E)$ 满足 $k \ge 1$，则必有 $|X| = |Y|$。</div>
+  <div class="idea"><b>思路</b>　结合 §1.1 的双重计数思想：从左部 $X$ 出发数边数，再从右部 $Y$ 出发数边数。</div>
+  <div class="ans"><b>答案</b>　因为 $G$ 是二分图，每条边恰好有一个端点在 $X$、一个端点在 $Y$。按 $X$ 中顶点统计边数得 $|E| = \sum_{x \in X} \deg(x) = k|X|$；按 $Y$ 中顶点统计边数得 $|E| = \sum_{y \in Y} \deg(y) = k|Y|$。因 $k \ge 1$，消去 $k$ 即得 $|X| = |Y|$。</div>
+</li>
+<li id="b57">
+  <div class="q">设 $n$ 阶无向简单图 $G$ 恰好有 $c$ 个连通分量。证明其边数 $m = |E(G)|$ 满足不等式
+  $$n - c \le m \le \binom{n - c + 1}{2}.$$
+  </div>
+  <div class="idea"><b>思路</b>　下界对每个连通分量按“逐边加入减少连通块数”或归纳法证 $m_i \ge n_i - 1$；上界利用凸性：把两个大小 $\ge 2$ 的分量调整为 $(a+1, b-1)$ 会使 $\binom{a}{2}+\binom{b}{2}$ 严格增大。</div>
+  <div class="ans"><b>答案</b>　（下界）从 $n$ 个孤立点（$n$ 个连通块）开始逐条加边，每加一条边至多合并两个连通分量、使分量数减 $1$；要减至 $c$ 个分量，至少需加 $n-c$ 条边，故 $m \ge n-c$。（上界）设各分量顶点数为 $n_1,\dots,n_c \ge 1$（$\sum n_i = n$），则 $m \le \sum_{i=1}^c \binom{n_i}{2}$。若有两个分量满足 $n_i \ge n_j \ge 2$，将它们改为 $n_i+1$ 与 $n_j-1$，则上界增量 $\binom{n_i+1}{2}+\binom{n_j-1}{2}-\binom{n_i}{2}-\binom{n_j}{2} = n_i - n_j + 1 \gt 0$。故最大值在 $c-1$ 个单点分量与 $1$ 个 $(n-c+1)$ 阶完全图时取到，即 $m \le \binom{n-c+1}{2}$。</div>
+</li>
+<li id="b58">
+  <div class="q">设 $G$ 是连通无向图，且不含任何长度为偶数的圈。证明：$G$ 中任意两个不同的奇圈至多共享一个顶点（不可能共享一条边）。</div>
+  <div class="idea"><b>思路</b>　若两奇圈 $C_1, C_2$ 共享至少两个顶点，考虑其中一条圈上的一段“外绕弧”连接两公共点，把另一奇圈分成的两条弧长度一奇一偶，必能拼出偶圈！</div>
+  <div class="ans"><b>答案</b>　反证：设两不同奇圈 $C_1, C_2$ 至少有两个公共顶点。因 $C_1 \ne C_2$，在 $C_2$ 上必存在一条非空路 $P$（端点 $u,v \in V(C_1)$，$u \ne v$），其所有内点（及边）均不在 $C_1$ 上。顶点 $u,v$ 将奇圈 $C_1$ 分成两条内点不交的 $u$-$v$ 路 $Q_1, Q_2$，由于 $|Q_1| + |Q_2| = |C_1|$ 为奇数，$|Q_1|$ 与 $|Q_2|$ 必一奇一偶。无论 $|P|$ 是奇是偶，总能从 $Q_1, Q_2$ 中挑出与 $|P|$ 奇偶性相同的一条 $Q_i$，与 $P$ 拼成一条长度为 $|P|+|Q_i|$（偶数）的简单圈，矛盾！</div>
+</li>
+</ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b29">途径可重复点边，迹只不重复边，路两者都不重复；圈是闭合且简单的迹。</li>
-    <li id="b30">连通关系是等价关系，等价类就是连通分量。</li>
-    <li id="b31">BFS 分层：每条边只连接同层或相邻层，所以第一次访问即最短。</li>
-    <li id="b32">$G$ 是二分图 $\iff$ $G$ 无奇圈；判定方法是 BFS 黑白染色。</li>
-    <li id="b33">下一站：边数最少的连通图——树。</li>
+    <li id="b59"><strong>BFS 层次定理</strong>：按未访问邻点逐层扩张得到的层号 $\ell(v)$ 恰等于无权最短距离 $d_G(s,v)$，且连通分量内任意无向边满足 $|\ell(u)-\ell(v)| \le 1$。</li>
+    <li id="b60"><strong>二分图刻画</strong>：$G$ 是二分图 $\iff$ $G$ 不含奇圈；BFS 奇偶分层要么直接给出二部划分 $(X,Y)$，要么通过同层边与最近公共祖先 $w$ 构造长为 $2(k-t)+1$ 的简单奇圈。</li>
+    <li id="b61"><strong>下一节衔接</strong>：从“两点间找一条路”进一步追问“能否一条路走遍所有边或所有点”，下一节进入<strong>欧拉图与哈密顿图</strong>的鲜明对照。</li>
   </ul>
 </div>
 </main>

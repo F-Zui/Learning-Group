@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7.4 网络流经典建模与 0/1 分数规划 · 图论</title>
+<meta name="description" content="证明最大权闭合子图与最小割等价定理（Picard 定理）、DAG 最小路径覆盖与 Dilworth 定理的网络流证明，以及 0/1 分数规划单调性与 Dinkelbach 零点定理。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="7.4">
+<main class="content">
+
+<header class="sec-head">
+  <h1>网络流经典建模与 0/1 分数规划</h1>
+  <p class="lede" id="b0">网络流的真正威力远不止于运货：把顶点划入 $S$ 或 $T$ 是一次二元决策，把 DAG 拆点成二分图可一键证出 Dilworth 定理，而把比值极值化为线性零点便打通了最大密度子图。</p>
+  <div class="meta">
+    <span>第 7 章 · 网络流与组合优化建模</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="7-1.html">§7.1 最大流最小割定理与分层网络</a> · <a href="5-1.html">§5.1 有向无环图（DAG）与拓扑排序</a></span>
+    <span>关键词：<b>最大权闭合子图</b> · <b>DAG 路径覆盖</b> · <b>Dilworth 定理</b> · <b>0/1 分数规划</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>为什么许多“与运输无关”的组合题，底层都是最小割？</h2>
+
+<p id="b1">读完前三节，很容易以为网络流只适用于“管道容量、货物调度”这类物理运输模型。然而在现代组合优化中，最大流最小割定理最震撼的应用恰恰出现在<strong>完全看不见水流</strong>的问题里：依赖项目筛选、偏序集链划分、稠密子图挖掘……</p>
+
+<p id="b2">其中的思维跃迁其实只有一句话：<strong>一个 $s$-$t$ 割 $(S,T)$ 本质上就是给每个顶点 $v$ 做一次 $0/1$ 二元决策</strong>（归入 $S$ 侧代表“选”，归入 $T$ 侧代表“不选”）。跨割弧的有限容量表达“做某项选择必须付出的代价”，而容量为 $+\infty$ 的有向弧 $(u,v)$ 则表达一条不可违背的逻辑蕴含——“如果选了 $u$（$u\in S$），就绝不允许不选 $v$（$v\in T$）”。本节围绕三条经典等价定理，系统展示这把组合建模的瑞士军刀。</p>
+
+<h2 id="s2"><span class="num">二</span>最大权闭合子图与最小割等价定理（Picard 定理）</h2>
+
+<div class="def">
+  <span class="tag">定义（闭合子图与最大权闭合子图）</span>
+  <p id="b3">设 $D=(V,A)$ 为有向图，每个顶点 $v\in V$ 赋有实权 $w(v)\in\mathbb{R}$。称顶点子集 $U\subseteq V$ 为 $D$ 的一个<strong>闭合子图</strong>（closure），若 $U$ 没有向外的出弧，即</p>
+  $$\forall\, (u,v)\in A,\qquad u\in U \implies v\in U.$$
+  <p id="b4"><strong>最大权闭合子图问题</strong>要求在所有闭合子图 $U\subseteq V$ 中最大化点权之和 $w(U)=\sum_{v\in U} w(v)$。</p>
+</div>
+
+<p id="b5">可以把正权点想成“能赚钱的项目”，负权点想成“要花钱购置的前置设备”，有向弧 $(u,v)$ 表示“做项目 $u$ 必须先满足依赖 $v$”。难点在于多个项目可能<strong>共享</strong>昂贵的公共依赖：单独做任何一个项目都亏本，但打包一起做却能分摊成本实现盈利！</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「Picard 最大权闭合子图定理」之前</b><span class="dsub">正权理想收益 → 把收益改写成非负损失 → 最小割</span></div>
+  <div class="derive-q"><b>问题</b>　最大权闭合子图求的是<strong>最大和</strong>，且点权有正有负；最小割求的是<strong>最小和</strong>，且弧容量必须非负。怎样把前者严丝合缝地改写成后者？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">先拿走全部正权作为“理想天花板”，转而最小化“遗憾损失”</div>
+    <p id="b6">记正权点集 $V^+=\{v\in V: w(v)\gt 0\}$，负权点集 $V^-=\{v\in V: w(v)\lt 0\}$，理想总收益 $W^+ = \sum_{v\in V^+} w(v)$。对任意集合 $U\subseteq V$，计算它与理想天花板的差距：</p>
+    $$W^+ - w(U) = \sum_{v\in V^+\setminus U} w(v) + \sum_{v\in V^-\cap U} \bigl(-w(v)\bigr).$$
+    <div class="dcheck"><b>观察</b>　右端每一项都是<strong>严格非负</strong>的！第一项是“放弃正权点的机会损失”，第二项是“选用负权点的直接支出”。最大化 $w(U)$ 彻底等价于最小化这个非负损失！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">把两项非负损失分别做成连向 $s$ 与 $t$ 的割边</div>
+    <p id="b7">令 $s$-$t$ 割的 $S$ 侧对应选中集合（即 $U = S\setminus\{s\}$），$T$ 侧对应未选集合。那么：放弃 $v\in V^+$（$v\in T$）损失 $w(v)$，恰好对应割断弧 $(s,v)$（容量 $w(v)$）；选用 $v\in V^-$（$v\in S$）损失 $-w(v)$，恰好对应割断弧 $(v,t)$（容量 $-w(v)$）。</p>
+    <div class="dcheck"><b>为什么</b>　无论 $v\in V^+$ 还是 $v\in V^-$，只要处于“产生损失”的那一侧，它对应的源/汇边就正好从 $S$ 跨向 $T$，被计入割容量。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">用容量 $+\infty$ 的原图依赖弧封锁非闭合集合</div>
+    <p id="b8">对原图每条依赖弧 $(u,v)\in A$，在网络中连弧 $(u,v)$ 并设容量为 $+\infty$。于是任何有限容量的 $s$-$t$ 割 $(S,T)$ 都绝不能让 $u\in S$ 而 $v\in T$，这恰好就是 $U=S\setminus\{s\}$ 闭合的充要条件！</p>
+    <div class="dcheck"><b>验证</b>　空集 $U=\emptyset$ 总是闭合的，对应的割 $(\{s\}, V\cup\{t\})$ 容量为有限值 $W^+$，所以最小割一定有限，绝不会误取到非闭合集合。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>最大权闭合子图与上述流网络的最小割之间存在精确的补值双射，最大收益等于 $W^+ - \text{最小割}$。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 1（最大权闭合子图等价定理 · Picard 定理）</span>
+  <p id="b9">给定带点权有向图 $(D=(V,A), w)$，构造流网络 $N_D$：加入源汇 $s,t$；对每个 $v\in V^+=\{v:w(v)\gt 0\}$ 连弧 $(s,v)$，容量 $w(v)$；对每个 $v\in V^-=\{v:w(v)\lt 0\}$ 连弧 $(v,t)$，容量 $-w(v)$；对每条原弧 $(u,v)\in A$ 连弧 $(u,v)$，容量 $+\infty$。记 $W^+=\sum_{v\in V^+} w(v)$。则映射 $(S,T)\mapsto U=S\setminus\{s\}$ 是 $N_D$ 的<strong>有限容量 $s$-$t$ 割</strong>与 $D$ 的<strong>闭合子图</strong>之间的一一对应，且满足</p>
+  $$w(U) = W^+ - c(S,T).$$
+  <p id="b10">从而 $\max_{U\text{ 闭合}} w(U) = W^+ - \min_{(S,T)} c(S,T)$。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b11">任取 $N_D$ 的 $s$-$t$ 割 $(S,T)$，令 $U=S\setminus\{s\}$，则 $V\setminus U = T\setminus\{t\}$。因 $N_D$ 中唯一容量为 $+\infty$ 的弧是原图弧 $(u,v)\in A$，故 $c(S,T)\lt\infty$ 当且仅当不存在 $(u,v)\in A$ 满足 $u\in U$ 且 $v\in V\setminus U$，这正是 $U$ 为闭合子图的定义。显然该对应为双射。</p>
+  <p id="b12">当 $c(S,T)\lt\infty$ 时，跨割从 $S$ 指向 $T$ 的弧仅有两类：源点 $s$ 指向 $V^+\cap (V\setminus U)$ 的弧，以及 $V^-\cap U$ 指向汇点 $t$ 的弧（权为 $0$ 的点不连源汇边）。故</p>
+  $$c(S,T) = \sum_{v\in V^+\setminus U} w(v) + \sum_{v\in V^-\cap U} (-w(v)).$$
+  <p id="b13">用 $W^+ = \sum_{v\in V^+\cap U} w(v) + \sum_{v\in V^+\setminus U} w(v)$ 减去上式，得</p>
+  $$W^+ - c(S,T) = \sum_{v\in V^+\cap U} w(v) + \sum_{v\in V^-\cap U} w(v) = \sum_{v\in U} w(v) = w(U).$$
+  <p id="b14">又因割 $(\{s\}, V\cup\{t\})$ 容量为 $W^+\lt\infty$，故最小割必有限，对其取极值即得 $\max_{U\text{ 闭合}} w(U) = W^+ - \min_{(S,T)} c(S,T)$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用最小割发现“单做全亏、合做反赚”的最优闭合子图</b><span class="cover">覆盖：定理 1（Picard 定理）</span></div>
+  <div class="apply-q"><b>问题</b>　某研发计划含两个收益项目 $p_1(+6)$、$p_2(+5)$ 与三项前置设备 $q_1(-4)$、$q_2(-3)$、$q_3(-3)$，依赖弧为 $p_1\to q_1$、$p_1\to q_2$、$p_2\to q_2$、$p_2\to q_3$。用定理 1 求出最大权闭合子图及其总收益。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>按正负点权建网 $N_D$ 并计算理想天花板 $W^+$</div>
+    <p id="b15">正权点为 $p_1, p_2$，故 $W^+ = 6 + 5 = 11$，连弧 $(s,p_1):6$、$(s,p_2):5$。负权点为 $q_1,q_2,q_3$，连弧 $(q_1,t):4$、$(q_2,t):3$、$(q_3,t):3$。四条依赖弧 $(p_1,q_1),(p_1,q_2),(p_2,q_2),(p_2,q_3)$ 容量均设为 $+\infty$。</p>
+    <div class="as-why"><b>为什么</b>　若分别评估，$p_1$ 单独需花 $4+3=7$ 净亏 $-1$，$p_2$ 单独需花 $3+3=6$ 净亏 $-1$，贪心会直接全弃（收益 $0$）；必须通过全局最小割捕捉共享依赖 $q_2$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>在 $N_D$ 中求最大流并读出最小割 $S$</div>
+    <p id="b16">依次推送四条路径流：$s\to p_1\to q_1\to t$ 推 $4$，$s\to p_1\to q_2\to t$ 推 $2$，$s\to p_2\to q_2\to t$ 推 $1$，$s\to p_2\to q_3\to t$ 推 $3$。总流量为 $4+2+1+3=10$，此时 $(q_1,t),(q_2,t),(q_3,t)$ 全部饱和，汇点入流已满，故最大流 $=$ 最小割 $= 10$。在残量网中从 $s$ 搜索：经 $(s,p_2)$（残量 $1$）达 $p_2$，经 $\infty$ 弧达 $q_2,q_3$，经反向弧 $(q_2,p_1)$（残量 $2$）达 $p_1$，再经 $\infty$ 弧达 $q_1$，故 $S=\{s,p_1,p_2,q_1,q_2,q_3\}$，$T=\{t\}$。</p>
+    <div class="as-why"><b>为什么</b>　反向弧 $(q_2,p_1)$ 把 $p_1$ 也拉进了 $S$ 侧，直观反映了 $p_1,p_2$ 通过共享设备 $q_2$ 形成了协同捆绑。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>读出闭合子图 $U=S\setminus\{s\}$ 并核对权值</div>
+    <p id="b17">由定理 1，最优闭合子图为 $U = \{p_1,p_2,q_1,q_2,q_3\}$，最大总收益为 $W^+ - c(S,T) = 11 - 10 = +1$。直接求和检验：$6+5-4-3-3=+1$，严格优于空集的 $0$ 和单选任一项目的 $-1$。</p>
+    <div class="as-why"><b>为什么</b>　即使原图有圈（非 DAG），定理 1 同样完全成立——闭合子图只要求强连通分量同进同出，无需无环前提。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　凡见到“选 $A$ 就必须选 $B$”的依赖选择问题，立即检查是否属于最大权闭合子图：正权连源、负权连汇、依赖连 $+\infty$，答案永远是 $W^+ - \text{最小割}$。
+    <div class="tags"><span>$W^+ - \text{mincut}$</span><span>共享依赖协同</span><span>允许原图有环</span></div>
+  </div>
+</div>
+
+<h2 id="s3"><span class="num">三</span>DAG 最小路径覆盖与 Dilworth 定理</h2>
+
+<div class="def">
+  <span class="tag">定义（DAG 路径覆盖与偏序集链/反链）</span>
+  <p id="b18">设 $D=(V,A)$ 为有向无环图（DAG）。一组<strong>顶点不相交</strong>的有向简单路（允许单个顶点构成的零长路）若覆盖了 $V$ 中全部顶点，称为 $D$ 的一个<strong>点不相交路径覆盖</strong>；最少所需路径条数记为 $p(D)$。</p>
+  <p id="b19">设 $(P,\prec)$ 为有限严格偏序集（满足非自反性与传递性）。子集 $C\subseteq P$ 若其中任意两元素皆可比较，称为一条<strong>链</strong>（chain）；子集 $A\subseteq P$ 若其中任意两不同元素皆不可比较，称为一条<strong>反链</strong>（antichain）。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「DAG 路径覆盖与 Dilworth 定理」之前</b><span class="dsub">路径合并计数 → 拆点二分图匹配 → 最小割读反链</span></div>
+  <div class="derive-q"><b>问题</b>　用最少的点不相交路径盖住一个 $n$ 点 DAG，看起来像“找几条长路”，怎样把它变成一次标准的二分图匹配，再顺手把偏序集里的 Dilworth 定理一块证出来？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">反过来数“合并次数”：每选一条弧，路径数恰好减 $1$</div>
+    <p id="b20">初始时把 $n$ 个顶点看作 $n$ 条长度为 $0$ 的独立路径。若从中选出弧子集 $F\subseteq A$ 组成点不相交路径覆盖，则每个顶点在 $F$ 中至多有 $1$ 条出弧、至多有 $1$ 条入弧（且因为 $D$ 无环，$F$ 绝不会凑出有向圈！）。每添入 $1$ 条弧，就把两条路径首尾相接为一条，路径总数精确减 $1$，故路径数 $= n - |F|$！</p>
+    <div class="dcheck"><b>观察</b>　“每点出度 $\le 1$ 且入度 $\le 1$”正是把每个顶点 $v$ 拆成左部出点 $v_{\text{out}}$ 与右部入点 $v_{\text{in}}$ 后的<strong>二分图匹配</strong>！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">把拆点二分图放进流网络，用最小割提取“极小点覆盖”</div>
+    <p id="b21">给偏序集 $(P,\prec)$ 建比较 DAG $D^*$（$u\to v \iff u\prec v$）。因为 $\prec$ 具有传递性，$D^*$ 的点不相交路径覆盖恰好就是 $P$ 的链划分！把拆点二分图 $B_{D^*}$ 变成单位容量流网络（$s\to u_{\text{out}}$ 容 $1$，$u_{\text{out}}\to v_{\text{in}}$ 容 $+\infty$，$v_{\text{in}}\to t$ 容 $1$）。设最小割为 $(S,T)$，则令 $K = (V_{\text{out}}\cap T) \cup (V_{\text{in}}\cap S)$，其大小恰等于最小割容量 $=$ 最大匹配 $\nu(B_{D^*})$，且由于无跨割 $\infty$ 弧，$K$ 覆盖了二分图的全部边！</p>
+    <div class="dcheck"><b>为什么</b>　这短短两行其实就是 König 定理的最大流最小割证明，不需要额外引用任何外部定理！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">扔掉 $K$ 触及的全部元素，剩下的居然必是一条大小 $\ge n-|K|$ 的反链</div>
+    <p id="b22">考察集合 $I = \{v\in P : v_{\text{out}}\notin K \text{ 且 } v_{\text{in}}\notin K\}$。每个属于 $K$ 的点（不管是左部还是右部）至多淘汰 $P$ 中 $1$ 个元素，故 $|I| \ge n - |K| = n - \nu(B_{D^*})$。而且 $I$ 中任意两点 $u,v$ 不可能有 $u\prec v$——否则边 $(u_{\text{out}}, v_{\text{in}})$ 的两端都不在 $K$ 中，与 $K$ 是点覆盖矛盾！于是 $I$ 是一条反链，且大小已经顶到了最小链数的天花板！</p>
+    <div class="dcheck"><b>验证</b>　反链中任意两元素不可能落入同一条链（鸽巢原理），故最小链数 $\ge \max|I|$；两端夹逼立即取等！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>拆点流网络一箭双雕——既算清了 DAG 最小路径覆盖数 $n-\nu(B_D)$，又给出了 Dilworth 定理的完全构造性证明。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2（DAG 最小路径覆盖与 Dilworth 定理）</span>
+  <ol>
+    <li id="b23"><strong>（DAG 点不相交最小路径覆盖）</strong>设 $D=(V,A)$ 是 $n$ 顶点 DAG，构造拆点二分图 $B_D = (V_{\text{out}}\cup V_{\text{in}}, E_B)$，其中 $(u_{\text{out}}, v_{\text{in}})\in E_B \iff (u,v)\in A$。则 $D$ 的最小点不相交路径覆盖数满足
+      $$p(D) = n - \nu(B_D),$$
+      其中 $\nu(B_D)$ 为 $B_D$ 的最大匹配边数。</li>
+    <li id="b24"><strong>（Dilworth 定理）</strong>在任意有限偏序集 $(P,\prec)$ 中，将 $P$ 划分为若干条链所需的最少链数，等于 $P$ 中最大反链的元素个数。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b25"><strong>第一条</strong>：任取 $B_D$ 的一个匹配 $M\subseteq E_B$，将其还原为 $D$ 的弧子集 $F_M = \{(u,v)\in A: (u_{\text{out}},v_{\text{in}})\in M\}$。因 $M$ 为匹配，子图 $(V, F_M)$ 中每个顶点出度 $\le 1$ 且入度 $\le 1$，故其连通分量只能是有向路或有向圈；又因 $D$ 是 DAG 不含圈，所以 $(V,F_M)$ 必为若干条点不相交有向路的并。每条含 $k$ 个顶点的路恰含 $k-1$ 条弧，累加全部 $p$ 条路得 $|F_M| = n - p$，即 $p = n - |M|$。反之，任意含 $p$ 条路的点不相交路径覆盖，其全部 $n-p$ 条弧在 $B_D$ 中构成大小为 $n-p$ 的匹配。由此双射立得 $p(D) = n - \nu(B_D)$。</p>
+  <p id="b26"><strong>第二条</strong>：记 $n=|P|$，令 $D^*=(P, A^*)$ 为偏序集的比较 DAG，其中 $(u,v)\in A^* \iff u\prec v$。由传递性，偏序集的任意链对应 $D^*$ 中的有向简单路，故最少链划分数恰好等于 $p(D^*) = n - \nu(B_{D^*})$。</p>
+  <p id="b27">一方面（弱对偶），任意反链 $I$ 中至多只能有 $1$ 个元素落在同一条链中，因此 $\max |I| \le p(D^*)$。</p>
+  <p id="b28">另一方面（强对偶构造），对二分图 $B_{D^*}$ 建流网络 $N$：源点 $s$ 向所有 $u_{\text{out}}\in V_{\text{out}}$ 连容量 $1$ 的弧，所有 $v_{\text{in}}\in V_{\text{in}}$ 向汇点 $t$ 连容量 $1$ 的弧，每条 $(u_{\text{out}},v_{\text{in}})\in E_B$ 连容量 $+\infty$ 的弧。由 §7.1 定理 1 与整性定理，$N$ 的最大流等于 $\nu(B_{D^*})$，且存在最小割 $(S,T)$ 满足 $c(S,T)=\nu(B_{D^*})\lt\infty$。令</p>
+  $$K = (V_{\text{out}}\cap T) \cup (V_{\text{in}}\cap S).$$
+  <p id="b29">因无跨割 $\infty$ 弧，$c(S,T)$ 恰好计数了 $(s, u_{\text{out}})$（$u_{\text{out}}\in T$）与 $(v_{\text{in}}, t)$（$v_{\text{in}}\in S$）的总条数，故 $|K| = c(S,T) = \nu(B_{D^*})$。而且对任意 $u\prec v$，不可能同时出现 $u_{\text{out}}\in S$ 与 $v_{\text{in}}\in T$（否则跨割 $\infty$ 弧使容量无穷），故必有 $u_{\text{out}}\in K$ 或 $v_{\text{in}}\in K$。现在定义</p>
+  $$I = \{v\in P : v_{\text{out}}\notin K \;\text{且}\; v_{\text{in}}\notin K\}.$$
+  <p id="b30">首先，$I$ 是反链：若存在 $u,v\in I$ 满足 $u\prec v$，则 $(u_{\text{out}}, v_{\text{in}})$ 满足两端均不在 $K$ 中，矛盾。其次，由并集上界，$P\setminus I = \{v: v_{\text{out}}\in K\}\cup\{v: v_{\text{in}}\in K\}$ 的大小不超过 $|K\cap V_{\text{out}}| + |K\cap V_{\text{in}}| = |K|$，从而</p>
+  $$|I| = n - |P\setminus I| \ge n - |K| = n - \nu(B_{D^*}) = p(D^*).$$
+  <p id="b31">结合弱对偶得 $\max|I| = p(D^*)$，且 $I$ 即为构造出的最大反链。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在 5 元偏序集上同时构造最小链划分与最大反链</b><span class="cover">覆盖：定理 2（路径覆盖与 Dilworth）</span></div>
+  <div class="apply-q"><b>问题</b>　设偏序集 $P=\{1,2,3,4,5\}$ 由覆盖关系 $1\prec 3$、$1\prec 4$、$2\prec 4$、$2\prec 5$、$3\prec 5$ 生成（补足传递关系 $1\prec 5$）。用定理 2 求出最小链划分，并从拆点最小割中直接读出最大反链。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>构造比较 DAG 的拆点二分图 $B_{D^*}$ 并求最大匹配</div>
+    <p id="b32">$D^*$ 共有 $6$ 条弧：$(1,3),(1,4),(1,5),(2,4),(2,5),(3,5)$。在 $B_{D^*}$ 中（左部 $1_o,\dots,5_o$，右部 $1_i,\dots,5_i$），找到大小为 $3$ 的匹配 $M = \{(1_o,3_i), (3_o,5_i), (2_o,4_i)\}$。</p>
+    <div class="as-why"><b>为什么</b>　必须先补全传递弧 $(1,5)$ 得到比较 DAG $D^*$，否则仅在哈斯图上求点不相交路径覆盖可能漏掉跨点跳转的链。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>用最小割找到大小为 $3$ 的点覆盖 $K$，确认 $\nu(B_{D^*})=3$</div>
+    <p id="b33">验证集合 $K = \{1_o, 2_o, 5_i\}$（对应流网络最小割 $T\cap V_{\text{out}}=\{1_o,2_o\}$，$S\cap V_{\text{in}}=\{5_i\}$）：$1_o$ 盖住 $(1,3),(1,4),(1,5)$，$2_o$ 盖住 $(2,4),(2,5)$，$5_i$ 盖住 $(3,5)$，全部 $6$ 条弧无一遗漏！故 $|K|=3=\nu(B_{D^*})$，由定理 2 得最小链划分数为 $5 - 3 = 2$。</p>
+    <div class="as-why"><b>为什么</b>　同时给出大小均为 $3$ 的匹配 $M$ 与点覆盖 $K$，无需穷举即可严格封死最优性。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>由 $M$ 还原最小链划分，由 $K$ 读出最大反链</div>
+    <p id="b34">沿匹配 $M$ 串接路径得 $2$ 条链：$C_1 = (1\prec 3\prec 5)$ 与 $C_2 = (2\prec 4)$，恰好覆盖 $P$。由定理 2 构造反链 $I = \{v\in P : v_o\notin K\text{ 且 } v_i\notin K\}$：排除 $1$（因 $1_o\in K$）、$2$（因 $2_o\in K$）、$5$（因 $5_i\in K$），剩下 $I = \{3, 4\}$！检查偏序关系：$3$ 与 $4$ 不可比较，故 $I=\{3,4\}$ 是大小为 $2$ 的最大反链。</p>
+    <div class="as-why"><b>为什么</b>　最小链划分与最大反链分别来自同一流网络的原始解（最大流/匹配）与对偶解（最小割/点覆盖）。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　偏序集中的“最少分成几组全序链”等价于“最多能挑出几个互不可比的元素”，而求具体反链无需暴力搜索，直接从最小割的点覆盖 $K$ 中取补集即可。
+    <div class="tags"><span>拆点二分图</span><span>最小割即点覆盖</span><span>原始-对偶双构造</span></div>
+  </div>
+</div>
+
+<h2 id="s4"><span class="num">四</span>0/1 分数规划单调性与最大密度子图</h2>
+
+<p id="b35">在图论与组合优化中，我们常遇到优化<strong>比值</strong>而非线性之和的问题：例如寻找一张无向图中<strong>边数与点数之比最大</strong>的非空子图（最大密度子图 $\max_{\emptyset\ne U\subseteq V} \frac{|E(U)|}{|U|}$），或寻找有向图中平均边权最小的环（最小均值圈）。比值目标是非线性的，似乎无法直接套用最大流或最短路——但只需引入一个实参数 $\lambda$，非线性分式立刻坍塌为线性函数！</p>
+
+<div class="def">
+  <span class="tag">定义（0/1 分数规划与参数辅助函数）</span>
+  <p id="b36">设有限非空可行集 $\mathcal{F}\subseteq \{0,1\}^n$ 上定义了分子线性函数 $A(x)=\sum_{i=1}^n a_i x_i$ 与严格正分母 $B(x)=\sum_{i=1}^n b_i x_i \gt 0$（$\forall x\in\mathcal{F}$）。<strong>0/1 分数规划</strong>要求计算最优比值</p>
+  $$\lambda^* = \max_{x\in\mathcal{F}} \frac{A(x)}{B(x)}.$$
+  <p id="b37">对参数 $\lambda\in\mathbb{R}$，定义<strong>参数辅助函数</strong> $f(\lambda) = \max_{x\in\mathcal{F}} \bigl(A(x) - \lambda B(x)\bigr)$。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「0/1 分数规划单调性与 Dinkelbach 定理」之前</b><span class="dsub">去分母变线性 → 逐点取极大 → 单调凸曲线找零点</span></div>
+  <div class="derive-q"><b>问题</b>　想知道最优比值 $\lambda^*$ 到底是多少，直接做分数优化无从下手。如果改成问一个“是非判定问题”——“是否存在方案 $x\in\mathcal{F}$ 使比值严格超过 $\lambda$？”，会发生什么？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">利用 $B(x)\gt 0$ 两边同乘去分母，把分式问题变成线性最大化</div>
+    <p id="b38">因为分母恒正，不等式 $\frac{A(x)}{B(x)} \gt \lambda$ 与 $A(x) - \lambda B(x) \gt 0$ 逐点完全等价！于是“存在 $x\in\mathcal{F}$ 使比值 $\gt\lambda$”等价于“最大值 $f(\lambda) = \max_{x\in\mathcal{F}}(A(x)-\lambda B(x)) \gt 0$”。每一项变成了普通线性权 $a_i - \lambda b_i$！</p>
+    <div class="dcheck"><b>观察</b>　分母 $B(x)\gt 0$ 是去分母不改变不等号方向的根本前提，绝不可忽略（例如必须排除 $U=\emptyset$）。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">把 $f(\lambda)$ 画出来：一族向下倾斜直线的上包络线</div>
+    <p id="b39">固定每个 $x\in\mathcal{F}$，函数 $g_x(\lambda) = A(x) - \lambda B(x)$ 是一条斜率为 $-B(x)\lt 0$ 的严格递减直线。而 $f(\lambda)=\max_{x\in\mathcal{F}} g_x(\lambda)$ 是有限条严格递减直线的逐点最大值！因此 $f(\lambda)$ 必然<strong>连续、严格递减、分段线性下凸</strong>，且当 $\lambda\to -\infty$ 时趋于 $+\infty$、$\lambda\to +\infty$ 时趋于 $-\infty$，故有<strong>唯一零点</strong> $\lambda^*$。</p>
+    <div class="dcheck"><b>为什么</b>　唯一零点直接保证了二分答案 $\lambda$ 的正确性：测得 $f(\lambda)\gt 0$ 说明 $\lambda$ 猜小了，测得 $f(\lambda)\lt 0$ 说明猜大了。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">比二分更妙：沿当前最优方案的切线直接跳到横轴（Dinkelbach 迭代）</div>
+    <p id="b40">如果在当前猜测 $\lambda_k$ 处求得最优方案 $x^{(k)}$ 满足 $f(\lambda_k)=A(x^{(k)})-\lambda_k B(x^{(k)})\gt 0$，不妨顺着直线 $g_{x^{(k)}}(\lambda)$ 直接求它与横轴的交点：$\lambda_{k+1} = \frac{A(x^{(k)})}{B(x^{(k)})}$！因为 $f(\lambda)$ 是下凸的，这条直线是 $f$ 在 $\lambda_k$ 处的支撑切线，它与横轴的交点 $\lambda_{k+1}$ 必满足 $\lambda_k \lt \lambda_{k+1} \le \lambda^*$，这就是离散版的牛顿法！</p>
+    <div class="dcheck"><b>验证</b>　由于有限集 $\mathcal{F}$ 中不同的比值只有有限个，严格递增的序列 $\{\lambda_k\}$ 必在有限步内精确命中 $f(\lambda_k)=0$，无需担心浮点精度截断。</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>任何 0/1 分数规划问题都等价于求单调凸函数 $f(\lambda)$ 的唯一零点，并可用有限步精确收敛的 Dinkelbach 迭代求解。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 3（0/1 分数规划单调性与 Dinkelbach 零点定理）</span>
+  <p id="b41">设 $\mathcal{F}$ 为有限非空集合，且对一切 $x\in\mathcal{F}$ 满足 $B(x)\gt 0$，记 $\lambda^* = \max_{x\in\mathcal{F}} \frac{A(x)}{B(x)}$。则参数辅助函数 $f(\lambda)=\max_{x\in\mathcal{F}}(A(x)-\lambda B(x))$ 在 $\mathbb{R}$ 上连续、严格递减且分段线性下凸，并满足三分律：</p>
+  $$f(\lambda)\gt 0 \iff \lambda\lt \lambda^*,\qquad f(\lambda)=0 \iff \lambda=\lambda^*,\qquad f(\lambda)\lt 0 \iff \lambda\gt \lambda^*.$$
+  <p id="b42">此外，从任意初始值 $\lambda_0\le \lambda^*$ 出发执行 <strong>Dinkelbach 迭代</strong>：每步取 $x^{(k)}\in\arg\max_{x\in\mathcal{F}}(A(x)-\lambda_k B(x))$，若 $f(\lambda_k)=0$ 则停止，否则置 $\lambda_{k+1}=A(x^{(k)})/B(x^{(k)})$。该迭代生成的序列严格递增，且必在有限步内精确抵达 $\lambda^*$。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b43"><strong>连续性与下凸性</strong>：对每个 $x\in\mathcal{F}$，仿射函数 $g_x(\lambda)=A(x)-\lambda B(x)$ 连续且下凸；有限个连续下凸函数的逐点最大值 $f(\lambda)=\max_{x\in\mathcal{F}} g_x(\lambda)$ 仍连续且分段线性下凸。</p>
+  <p id="b44"><strong>严格递减性</strong>：任取 $\lambda_1\lt \lambda_2$，设 $x_2\in\mathcal{F}$ 使 $f(\lambda_2)=A(x_2)-\lambda_2 B(x_2)$。由于 $B(x_2)\gt 0$，有</p>
+  $$f(\lambda_2) = A(x_2) - \lambda_2 B(x_2) \lt A(x_2) - \lambda_1 B(x_2) \le \max_{x\in\mathcal{F}}\bigl(A(x)-\lambda_1 B(x)\bigr) = f(\lambda_1).$$
+  <p id="b45"><strong>三分律</strong>：因 $\mathcal{F}$ 有限，取最大值 $x^*\in\mathcal{F}$ 使 $\lambda^* = A(x^*)/B(x^*)$。则 $f(\lambda^*)\ge A(x^*)-\lambda^* B(x^*)=0$；又对任意 $x\in\mathcal{F}$ 有 $A(x)/B(x)\le\lambda^*$ 即 $A(x)-\lambda^* B(x)\le 0$，故 $f(\lambda^*)=0$。再结合 $f$ 的严格递减性，立刻得 $\lambda\lt\lambda^*\iff f(\lambda)\gt 0$ 与 $\lambda\gt\lambda^*\iff f(\lambda)\lt 0$。</p>
+  <p id="b46"><strong>Dinkelbach 有限收敛性</strong>：若当前 $\lambda_k\lt\lambda^*$，则 $f(\lambda_k)=A(x^{(k)})-\lambda_k B(x^{(k)})\gt 0$，除以 $B(x^{(k)})\gt 0$ 得 $\lambda_{k+1}=A(x^{(k)})/B(x^{(k)})\gt \lambda_k$；又由 $\lambda^*$ 的定义知 $\lambda_{k+1}\le\lambda^*$。因此序列 $\{\lambda_k\}$ 严格递增且永不越过 $\lambda^*$。既然每个 $\lambda_{k+1}$ 都是有限集 $\mathcal{F}$ 中某个元素的比值 $A(x)/B(x)$，不同元素只有有限个，序列必在有限步内终止于 $f(\lambda_k)=0$，此时由三分律即有 $\lambda_k=\lambda^*$。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>闭合子图 + Dinkelbach 迭代求 5 点图的最大密度子图</b><span class="cover">覆盖：定理 1 与定理 3</span></div>
+  <div class="apply-q"><b>问题</b>　设无向图 $G=(V,E)$ 有 $5$ 个顶点 $\{1,2,3,4,5\}$ 与 $6$ 条边 $\{12,23,31,14,34,45\}$（即顶点 $\{1,2,3,4\}$ 构成去一边的 $K_4$ 菱形，外挂尾巴 $4\text{-}5$）。用最大权闭合子图与 Dinkelbach 迭代求出最大密度子图 $\max_{\emptyset\ne U\subseteq V} \frac{|E(U)|}{|U|}$。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>把判定函数 $f(\lambda)=\max_{U\ne\emptyset}(|E(U)|-\lambda|U|)$ 转化为最大权闭合子图</div>
+    <p id="b47">建有向依赖图 $D$：把每条无向边 $e=\{u,v\}\in E$ 看作权为 $+1$ 的“边点”，把每个原顶点 $v\in V$ 看作权为 $-\lambda$ 的“顶点点”，连依赖弧 $e\to u$ 与 $e\to v$（选一条边必须同时选它的两个端点）。于是 $D$ 的任意闭合子图恰对应原图的一个导出子图 $U$，权值为 $|E(U)|-\lambda|U|$！按定理 1，$W^+=|E|=6$，且 $f(\lambda)\gt 0$ 当且仅当非空闭合子图的最大权 $\gt 0$（空集权为 $0$，恰不会误判为 $\gt 0$）。</p>
+    <div class="as-why"><b>为什么</b>　这是定理 1 与定理 3 的教科书级合体：分数规划消除除法，闭合子图把“选边必选端点”化为最小割！</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>执行 Dinkelbach 迭代：从 $\lambda_0=1$ 跳到 $6/5$ 再跳到 $5/4$</div>
+    <p id="b48">取 $\lambda_0 = 1$：在闭合子图网络中求最大权，取全图 $U^{(0)}=\{1,2,3,4,5\}$ 得权值 $6 - 1\times 5 = +1\gt 0$（事实上菱形 $\{1,2,3,4\}$ 也得 $5-4=+1$）。若取 $U^{(0)}=V$，则更新 $\lambda_1 = |E(U^{(0)})|/|U^{(0)}| = 6/5 = 1.2$。下一轮以 $\lambda_1=1.2$ 求最大权闭合子图：全图权值为 $6 - 1.2\times 5 = 0$，但菱形 $U^{(1)}=\{1,2,3,4\}$ 的权值为 $5 - 1.2\times 4 = +0.2\gt 0$！于是更新 $\lambda_2 = 5/4 = 1.25$。</p>
+    <div class="as-why"><b>为什么</b>　每轮都严格提升下界 $1 \lt 6/5 \lt 5/4$，且直接舍弃了低密度的尾巴顶点 $5$。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>在 $\lambda_2=5/4$ 处验证 $f(5/4)=0$，锁定唯一最优解</div>
+    <p id="b49">当 $\lambda_2=5/4$ 时，逐大小检验所有非空子集 $U$ 的 $|E(U)|-\frac{5}{4}|U|$：$|U|=1$ 时为 $-5/4$；$|U|=2$ 时至多 $1-5/2=-3/2$；$|U|=3$ 时至多 $3-15/4=-3/4$；$|U|=4$ 时菱形 $\{1,2,3,4\}$ 恰得 $5-5=0$；$|U|=5$ 时全图得 $6-25/4=-1/4$。故 $f(5/4)=0$，迭代终止！由定理 3，最大密度子图为 $U^*=\{1,2,3,4\}$，最大密度 $\lambda^*=5/4$。</p>
+    <div class="as-why"><b>为什么</b>　只需 $2$ 次迭代便精确抵达分数 $5/4$，无需任何小数误差估计。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　遇到“最大化 $\sum a_i / \sum b_i$”且去掉分母后的线性子问题可由网络流/最短路/树形结构求解时，第一时间写出 $f(\lambda)$ 并用三分律（二分或 Dinkelbach）求解。
+    <div class="tags"><span>最大密度子图</span><span>闭合子图+分数规划</span><span>有限步精确收敛</span></div>
+  </div>
+</div>
+
+<h2 id="s5"><span class="num">五</span>结构图示与典型例题</h2>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 220" role="img" aria-label="最大权闭合子图最小割网络示意">
+    <rect x="20" y="26" width="438" height="174" rx="14" class="fill-b"/>
+    <rect x="476" y="26" width="104" height="174" rx="14" class="fill-a"/>
+    <line x1="467" y1="18" x2="467" y2="206" class="ge-r" stroke-dasharray="6 4"/>
+    <text x="150" y="44" text-anchor="middle" class="glab">S = {s, p₁, p₂, q₁, q₂, q₃}</text>
+    <text x="528" y="44" text-anchor="middle" class="glab">T = {t}</text>
+    <!-- 源到正权点 -->
+    <line x1="78" y1="108" x2="178" y2="78" class="ge-b"/>
+    <polygon points="182,77 173,75 175,83" class="arr-b"/>
+    <line x1="78" y1="122" x2="178" y2="152" class="ge-g"/>
+    <polygon points="182,153 175,147 173,155" class="arr-g"/>
+    <!-- 依赖 ∞ 边 -->
+    <line x1="214" y1="74" x2="342" y2="62" class="ge"/>
+    <polygon points="346,62 338,58 339,66" class="arr-ink"/>
+    <line x1="214" y1="80" x2="344" y2="112" class="ge"/>
+    <polygon points="348,113 341,107 339,115" class="arr-ink"/>
+    <line x1="214" y1="150" x2="344" y2="118" class="ge"/>
+    <polygon points="348,117 339,115 341,123" class="arr-ink"/>
+    <line x1="214" y1="156" x2="342" y2="168" class="ge"/>
+    <polygon points="346,168 339,164 338,172" class="arr-ink"/>
+    <!-- 负权点到汇（全割断红边） -->
+    <line x1="378" y1="66" x2="510" y2="108" class="ge-r"/>
+    <polygon points="514,109 508,103 505,111" class="arr-r"/>
+    <line x1="378" y1="115" x2="508" y2="115" class="ge-r"/>
+    <polygon points="512,115 504,111 504,119" class="arr-r"/>
+    <line x1="378" y1="164" x2="510" y2="122" class="ge-r"/>
+    <polygon points="514,121 505,119 508,127" class="arr-r"/>
+    <!-- 顶点 -->
+    <circle cx="62" cy="115" r="15" class="gv-b"/>
+    <circle cx="198" cy="75" r="15" class="gv-g"/>
+    <circle cx="198" cy="155" r="15" class="gv-g"/>
+    <circle cx="362" cy="60" r="15" class="gv-p"/>
+    <circle cx="362" cy="115" r="15" class="gv-p"/>
+    <circle cx="362" cy="170" r="15" class="gv-p"/>
+    <circle cx="528" cy="115" r="15" class="gv-a"/>
+    <text x="62" y="115" text-anchor="middle" dominant-baseline="central" class="vl-b">s</text>
+    <text x="198" y="75" text-anchor="middle" dominant-baseline="central" class="vl-g">p₁</text>
+    <text x="198" y="155" text-anchor="middle" dominant-baseline="central" class="vl-g">p₂</text>
+    <text x="362" y="60" text-anchor="middle" dominant-baseline="central" class="vl-p">q₁</text>
+    <text x="362" y="115" text-anchor="middle" dominant-baseline="central" class="vl-p">q₂</text>
+    <text x="362" y="170" text-anchor="middle" dominant-baseline="central" class="vl-p">q₃</text>
+    <text x="528" y="115" text-anchor="middle" dominant-baseline="central" class="vl">t</text>
+    <!-- 标注 -->
+    <text x="128" y="84" text-anchor="middle" class="wgt halo">6</text>
+    <text x="128" y="148" text-anchor="middle" class="wgt halo">5</text>
+    <text x="278" y="58" text-anchor="middle" class="wgt halo">∞</text>
+    <text x="282" y="92" text-anchor="middle" class="wgt halo">∞</text>
+    <text x="282" y="142" text-anchor="middle" class="wgt halo">∞</text>
+    <text x="278" y="174" text-anchor="middle" class="wgt halo">∞</text>
+    <text x="436" y="76" text-anchor="middle" class="wgt halo">4</text>
+    <text x="436" y="110" text-anchor="middle" class="wgt halo">3</text>
+    <text x="436" y="156" text-anchor="middle" class="wgt halo">3</text>
+    <text x="300" y="214" text-anchor="middle" class="vl-r">W⁺ = 6+5 = 11，最小割 c(S,T) = 4+3+3 = 10 ⇒ 最大权闭合子图收益 = +1</text>
+  </svg>
+  <figcaption id="b50">图 1（对应例题应用 1）：正权点连源、负权点连汇、依赖弧赋容量 $\infty$。共享设备 $q_2$ 使两个单做皆亏的项目打包进入 $S$，三条红色割边总容量 $10\lt W^+=11$。</figcaption>
+</figure>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 225" role="img" aria-label="DAG 拆点二分图与 Dilworth 对偶图">
+    <!-- 左：偏序集与链/反链 -->
+    <text x="135" y="20" text-anchor="middle" class="ftext-b">偏序集 P（2 条链 vs 反链 {3,4}）</text>
+    <!-- 链1: 1->3->5 (蓝), 链2: 2->4 (绿) -->
+    <line x1="78" y1="68" x2="78" y2="108" class="ge-b"/>
+    <polygon points="78,112 74,104 82,104" class="arr-b"/>
+    <line x1="78" y1="138" x2="128" y2="176" class="ge-b"/>
+    <polygon points="132,179 128,171 123,177" class="arr-b"/>
+    <line x1="186" y1="68" x2="186" y2="108" class="ge-g"/>
+    <polygon points="186,112 182,104 190,104" class="arr-g"/>
+    <!-- 其他偏序弧（灰虚） -->
+    <line x1="90" y1="64" x2="172" y2="116" class="ge-d"/>
+    <line x1="180" y1="68" x2="148" y2="172" class="ge-d"/>
+    <!-- 反链圈出 {3,4} -->
+    <rect x="48" y="106" width="168" height="36" rx="18" class="fill-a"/>
+    <circle cx="78" cy="54" r="14" class="gv-b"/>
+    <circle cx="186" cy="54" r="14" class="gv-g"/>
+    <circle cx="78" cy="124" r="14" class="gv-a"/>
+    <circle cx="186" cy="124" r="14" class="gv-a"/>
+    <circle cx="142" cy="186" r="14" class="gv-b"/>
+    <text x="78" y="54" text-anchor="middle" dominant-baseline="central" class="vl-b">1</text>
+    <text x="186" y="54" text-anchor="middle" dominant-baseline="central" class="vl-g">2</text>
+    <text x="78" y="124" text-anchor="middle" dominant-baseline="central" class="vl">3</text>
+    <text x="186" y="124" text-anchor="middle" dominant-baseline="central" class="vl">4</text>
+    <text x="142" y="186" text-anchor="middle" dominant-baseline="central" class="vl-b">5</text>
+    <text x="132" y="124" text-anchor="middle" class="flab">反链 {3,4}</text>
+    <!-- 分隔线 -->
+    <line x1="268" y1="16" x2="268" y2="212" class="ar-d"/>
+    <!-- 右：f(lambda) 单调下凸零点曲线 -->
+    <text x="438" y="20" text-anchor="middle" class="ftext-b">0/1 分数规划 f(λ) 凸曲线与 Dinkelbach 跳跃</text>
+    <!-- 坐标轴 -->
+    <line x1="305" y1="158" x2="572" y2="158" class="ar"/>
+    <polygon points="576,158 568,154 568,162" class="arr-ink"/>
+    <line x1="322" y1="196" x2="322" y2="42" class="ar"/>
+    <polygon points="322,38 318,46 326,46" class="arr-ink"/>
+    <text x="572" y="174" text-anchor="end" class="gdim">λ</text>
+    <text x="308" y="48" text-anchor="end" class="gdim">f(λ)</text>
+    <!-- 刻度: λ=0.8->x=342, λ=1.0->x=402, λ=1.2->x=462, λ=1.25->x=477, λ=1.4->x=522 -->
+    <!-- y 轴: f=0 -> y=158, 1 unit = 60px -->
+    <!-- 线1 (全图 6 - 5λ): λ=0.8 -> f=2 (342,38); λ=1.0 -> f=1 (402,98); λ=1.2 -> f=0 (462,158); λ=1.3 -> f=-0.5 (492,188) -->
+    <line x1="342" y1="38" x2="492" y2="188" class="ge-d"/>
+    <!-- 线2 (菱形 5 - 4λ): λ=0.8 -> f=1.8 (342,50); λ=1.0 -> f=1 (402,98); λ=1.2 -> f=0.2 (462,146); λ=1.25 -> f=0 (477,158); λ=1.4 -> f=-0.6 (522,194) -->
+    <line x1="342" y1="50" x2="522" y2="194" class="ge-d"/>
+    <!-- 上包络线 f(λ): (342,38) -> (402,98) -> (477,158) -> (522,194) -->
+    <polyline points="342,38 402,98 477,158 522,194" class="ge-b"/>
+    <!-- Dinkelbach 跳跃线 -->
+    <line x1="402" y1="158" x2="402" y2="98" class="ge-r" stroke-dasharray="3 3"/>
+    <line x1="402" y1="98" x2="462" y2="158" class="ge-r"/>
+    <line x1="462" y1="158" x2="462" y2="146" class="ge-r" stroke-dasharray="3 3"/>
+    <line x1="462" y1="146" x2="477" y2="158" class="ge-g"/>
+    <!-- 关键点 -->
+    <circle cx="402" cy="98" r="3.5" class="fdot"/>
+    <circle cx="462" cy="146" r="3.5" class="fdot"/>
+    <circle cx="477" cy="158" r="4.5" class="gv-r"/>
+    <text x="402" y="175" text-anchor="middle" class="wgt">1</text>
+    <text x="454" y="175" text-anchor="middle" class="wgt">6/5</text>
+    <text x="492" y="175" text-anchor="middle" class="vl-r">5/4=λ*</text>
+    <text x="372" y="54" text-anchor="start" class="fsmall">6−5λ</text>
+    <text x="518" y="144" text-anchor="middle" class="fsmall">5−4λ</text>
+    <text x="438" y="214" text-anchor="middle" class="glab">沿当前切线求横截距：λ₀=1 → λ₁=6/5 → λ₂=5/4 精确归零</text>
+  </svg>
+  <figcaption id="b51">图 2：左图展示例题应用 2 中 $2$ 条极小链与最大反链 $\{3,4\}$ 的对偶；右图展示例题应用 3 中上包络线 $f(\lambda)$ 的单调下凸形态与 Dinkelbach 切线跳跃过程。</figcaption>
+</figure>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>最小割建模：带“同时选取奖励”的二元选择问题</span></div>
+  <p id="b52">有 $n$ 项物品，每项若选入集合 $A$ 获收益 $a_i\ge 0$，选入集合 $B$ 获收益 $b_i\ge 0$。此外给定若干组合奖励：若集合 $C_j\subseteq\{1,\dots,n\}$ 中所有物品都选入 $A$，额外获益 $r_j\ge 0$；若都选入 $B$，额外获益 $q_j\ge 0$。如何将其规约为标准最小割问题？</p>
+  <p class="sol" id="b53"><b>解</b>　延续“理想天花板减去非负最小割”的思路。设理想总收益为 $W = \sum_i (a_i+b_i) + \sum_j (r_j+q_j)$。令 $S$ 侧表示选入 $A$、$T$ 侧表示选入 $B$：</p>
+  <ul>
+    <li id="b54">对每个物品 $i$，连 $(s,i)$ 容量 $a_i$（若 $i\in T$ 选入 $B$，则放弃 $a_i$），连 $(i,t)$ 容量 $b_i$（若 $i\in S$ 选入 $A$，则放弃 $b_i$）；</li>
+    <li id="b55">对每个 $A$ 侧组合奖励 $C_j$，新建虚点 $x_j$，连 $(s,x_j)$ 容量 $r_j$，并对所有 $i\in C_j$ 连 $(x_j, i)$ 容量 $+\infty$；</li>
+    <li id="b56">对每个 $B$ 侧组合奖励 $C_j$，新建虚点 $y_j$，连 $(y_j,t)$ 容量 $q_j$，并对所有 $i\in C_j$ 连 $(i, y_j)$ 容量 $+\infty$。</li>
+  </ul>
+  <p class="sol" id="b57">检验虚点 $x_j$ 的最小割行为：只要 $C_j$ 中<strong>存在哪怕一个</strong> $i\in T$，为免切断 $+\infty$ 弧就必须令 $x_j\in T$，从而被迫割断 $(s,x_j)$ 损失 $r_j$；只有当全部 $i\in C_j$ 都在 $S$ 中时，才能把 $x_j$ 留在 $S$ 中保住 $r_j$！对称地，$y_j$ 仅在全部 $i\in C_j$ 都在 $T$ 中时才能免于损失 $q_j$。故最大总收益精确等于 $W - \min_{(S,T)} c(S,T)$。</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>可重顶点路径覆盖：为何必须先求传递闭包（附 5 点反例）</span></div>
+  <p id="b58">在 DAG $D=(V,A)$ 中，如果允许覆盖 $V$ 的多条有向路<strong>共享公共顶点</strong>（可重路径覆盖），请说明为何不能直接套用定理 2（1）的 $n-\nu(B_D)$，构造一个 5 顶点反例，并给出正确规约。</p>
+  <p class="sol" id="b59"><b>解</b>　构造 5 顶点“X 形”DAG：$V=\{a,b,c,d,e\}$，四条弧 $(a,c),(b,c),(c,d),(c,e)$。若要求路径<strong>顶点不相交</strong>，因为至多只有一条路径能经过中心点 $c$，拆点二分图 $B_D$ 中最多匹配 $2$ 条弧（如 $(a_o,c_i)$ 与 $(c_o,d_i)$），故 $p(D)=5-2=3$（例如 $a\to c\to d$、$b$、$e$）。但若允许<strong>顶点可重</strong>，只需 $2$ 条路径 $a\to c\to d$ 与 $b\to c\to e$ 就能盖住全部 $5$ 个顶点！</p>
+  <p class="sol" id="b60">根本原因在于：允许共享顶点等价于允许某条路径在碰到已被占用的点 $c$ 时直接“跨过 $c$ 跳到 $c$ 可达的下游点 $e$”。因此，先对 $D$ 求<strong>传递闭包</strong> $D^*$（若 $u$ 可达 $v$ 则连弧 $(u,v)$），再对 $D^*$ 求点不相交最小路径覆盖 $n-\nu(B_{D^*})$，即恰好等于原图 $D$ 的最小可重路径覆盖数！在上面的 X 形反例中，$D^*$ 新增了跨点弧 $(b,e)$ 等，匹配 $\{(a_o,c_i),(c_o,d_i),(b_o,e_i)\}$ 大小升至 $3$，给出正确最小路径数 $5-3=2$，同时也等于最大反链 $\{a,b\}$ 的大小。</p>
+</div>
+
+<div class="think">
+  <div class="tq">在例题应用 3 用最大权闭合子图判定最大密度子图是否满足 $f(\lambda)\gt 0$ 时，空集 $U=\emptyset$ 也是合法闭合子图（权值为 $0$）。为什么我们仍能用“$W^+ - \text{最小割} \gt 0$”来准确判定<strong>非空</strong>子图是否存在使 $|E(U)|-\lambda|U|\gt 0$，而不会受空集干扰？</div>
+  <div class="ta"><b>引导</b>　空集的权值恒为 $0$，而我们问的是严格不等式 $\max_{U\ne\emptyset}(|E(U)|-\lambda|U|)\gt 0$！如果存在非空子图权值严格大于 $0$，它必然严格击败空集的 $0$，使闭合子图最大权 $W^+-\text{mincut}\gt 0$；反之若所有非空子图权值 $\le 0$，则闭合子图最大权恰被空集兜底为 $0$（绝不会大于 $0$）。因此“闭合子图最大权 $\gt 0$”与“存在非空子图密度 $\gt\lambda$”完全等价，空集丝毫不造成误判！</div>
+</div>
+
+<div class="think">
+  <div class="tq">把定理 2（Dilworth 定理）中的偏序集换成一个<strong>一般有向无环图</strong> $D$（不要求传递性），“最小点不相交路径覆盖数”是否还等于“最大独立集大小”？如果不相等，请立即找一个小反例。</div>
+  <div class="ta"><b>引导</b>　不相等！例 2 的 5 点 X 形 DAG 就是一个现成反例（甚至更小的 3 点路 $a\to b\to c$ 都不行，因为 $\{a,c\}$ 在非传递图里无边相连成了大小为 $2$ 的独立集，而最小路径覆盖只需要 $1$ 条路 $a\to b\to c$！）。Dilworth 定理的反链要求任意两点之间连<strong>间接有向路</strong>都不能存在，这正是传递闭包把“有路可达”全部变成直接弧的深层原因。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · Dinkelbach + 闭合子图求最大密度子图骨架）</summary>
+  <p id="b61">以下约 28 行代码将定理 1（闭合子图最小割）与定理 3（Dinkelbach 迭代）合二为一，求无向图的最大密度子图。</p>
+  <div class="codebox">
+    <div class="code-h"><span>最大密度子图 · 对应定理 1 与定理 3</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="ty">double</span> <span class="fn">maxDensity</span>(<span class="ty">int</span> n, <span class="kw">const</span> <span class="ty">vector</span>&lt;<span class="ty">pair</span>&lt;<span class="ty">int</span>,<span class="ty">int</span>&gt;&gt;&amp; edges) {
+    <span class="ty">int</span> m = edges.size(), s = n + m, t = n + m + <span class="nu">1</span>;
+    <span class="ty">double</span> lam = <span class="nu">0.0</span>;
+    <span class="kw">while</span> (<span class="kw">true</span>) {
+        <span class="ty">DinicD</span> D(n + m + <span class="nu">2</span>);             <span class="cm">// 浮点容量 Dinic</span>
+        <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">0</span>; i &lt; m; ++i) {
+            D.addEdge(s, n + i, <span class="nu">1.0</span>);    <span class="cm">// 正权边点 (+1) 连源</span>
+            D.addEdge(n + i, edges[i].first, <span class="nu">1e12</span>);
+            D.addEdge(n + i, edges[i].second, <span class="nu">1e12</span>);
+        }
+        <span class="kw">for</span> (<span class="ty">int</span> v = <span class="nu">0</span>; v &lt; n; ++v) D.addEdge(v, t, lam); <span class="cm">// 负权顶点 (-λ) 连汇</span>
+        <span class="ty">double</span> val = m - D.maxflow(s, t); <span class="cm">// 定理 1：f(λ) = W+ - mincut</span>
+        <span class="kw">if</span> (val &lt;= <span class="nu">1e-9</span>) <span class="kw">break</span>;          <span class="cm">// 定理 3：f(λ)=0 抵达最优 λ*</span>
+        <span class="kw">auto</span> inS = D.reachableFrom(s);   <span class="cm">// 读出最优闭合子图 U = S \ {s}</span>
+        <span class="ty">int</span> cntV = <span class="nu">0</span>, cntE = <span class="nu">0</span>;
+        <span class="kw">for</span> (<span class="ty">int</span> v = <span class="nu">0</span>; v &lt; n; ++v) cntV += inS[v];
+        <span class="kw">for</span> (<span class="ty">int</span> i = <span class="nu">0</span>; i &lt; m; ++i) cntE += inS[n + i];
+        lam = (<span class="ty">double</span>)cntE / cntV;       <span class="cm">// Dinkelbach 精确跳跃</span>
+    }
+    <span class="kw">return</span> lam;
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · Goldberg 的 $O(n)$ 点压缩网络与次模函数最小化</summary>
+  <p id="b62">在例题应用 3 中，我们用最大权闭合子图构造了含 $n+m+2$ 个顶点的网络；实际上 Goldberg 发现了更紧凑的 $n+2$ 点构造：利用恒等式 $2|E(U)| = \sum_{v\in U}\deg(v) - |\partial(U)|$（导出子图内部边数的两倍等于度数和减去割边数），化简得 $2\lambda|U| - 2|E(U)| = |\partial(U)| + \sum_{v\in U}(2\lambda - \deg(v))$，直接把每条原无向边连双向容量 $1$ 的弧、连 $(s,v)$ 容量 $U_{\max}$、连 $(v,t)$ 容量 $U_{\max}+2\lambda-\deg(v)$ 即可在仅 $n+2$ 个顶点上求同一最小割！站在更高视角看，闭合子图、例 1 组合奖励以及最大密度子图之所以都能化归为最小割，本质上是因为它们的目标函数在集合布尔格上满足<strong>次模性</strong>（submodularity），而 $s$-$t$ 割容量恰是一类最易在多项式时间内精确最小化的次模函数。</p>
+</details>
+
+<h2 id="s6"><span class="num">六</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b63">
+  <div class="q"><strong>最小权点覆盖的闭合子图视角</strong>：设 $G=(X\cup Y, E)$ 为带非负点权 $w: X\cup Y\to\mathbb{R}_{\ge 0}$ 的二分图，要求选出一个点权和最小的点覆盖 $K$（即每条边 $xy\in E$ 至少有一个端点在 $K$ 中）。请将其建模为标准 $s$-$t$ 最小割，并说明为何该模型与定理 1 完全一致。</div>
+  <div class="idea"><b>思路</b>　让 $S$ 侧在 $X$ 中代表“未选入 $K$”、在 $Y$ 中代表“已选入 $K$”（或反过来），使每条边 $xy$ 禁止同时处于“均未选”的状态。</div>
+  <div class="ans"><b>答案</b>　建流网络：源点 $s$ 向每个 $x\in X$ 连弧 $(s,x)$ 容量 $w(x)$；每个 $y\in Y$ 向汇点 $t$ 连弧 $(y,t)$ 容量 $w(y)$；对每条边 $xy\in E$ 连弧 $(x,y)$ 容量 $+\infty$。对任意有限容量割 $(S,T)$，取 $K = (X\cap T)\cup(Y\cap S)$，则总权 $w(K)=c(S,T)$，且无跨割 $\infty$ 弧保证不存在 $x\in X\cap S, y\in Y\cap T$（即不存在两端皆不在 $K$ 中的边）。故最小权点覆盖等于该网络最小割。从定理 1 看，最大化独立集点权和等价于令 $X$ 点权为 $+w(x)$、$Y$ 点权为 $-w(y)$（选 $x$ 必不能选邻点 $y$，即把 $y$ 视为“放弃 $y$ 需付 $w(y)$”）的闭合子图，两者只是补集表述。</div>
+</li>
+<li id="b64">
+  <div class="q"><strong>Erdős–Szekeres 单调子序列定理的 Dilworth 证明</strong>：利用定理 2（Dilworth 定理），在 5 行以内证明：任意由 $ab+1$ 个互异实数组成的序列 $x_1, x_2, \dots, x_{ab+1}$，要么包含一个长度至少为 $a+1$ 的严格递增子序列，要么包含一个长度至少为 $b+1$ 的严格递减子序列。</div>
+  <div class="idea"><b>思路</b>　在下标集合 $\{1,2,\dots,ab+1\}$ 上定义二维偏序：$i\prec j \iff (i\lt j \text{ 且 } x_i\lt x_j)$，辨认该偏序下的链与反链分别对应什么子序列！</div>
+  <div class="ans"><b>答案</b>　在 $P=\{1,2,\dots,ab+1\}$ 上定义严格偏序 $i\prec j \iff (i\lt j \text{ 且 } x_i\lt x_j)$，易验其传递性。在此偏序下，一条链对应一个严格递增子序列；一条反链中任意两下标 $i\lt j$ 皆不可比，由实数互异必有 $x_i\gt x_j$，故反链恰好对应一个严格递减子序列！若不存在长度 $\ge a+1$ 的递增子序列，则每条链长度 $\le a$；要覆盖全部 $ab+1$ 个元素，由鸽巢原理至少需要 $\lceil(ab+1)/a\rceil = b+1$ 条链。由 Dilworth 定理，必存在大小至少为 $b+1$ 的反链，即长度至少为 $b+1$ 的严格递减子序列。</div>
+</li>
+<li id="b65">
+  <div class="q"><strong>对偶的 Mirsky 定理</strong>：在有限偏序集 $(P,\prec)$ 中，将 $P$ 划分为若干条<strong>反链</strong>所需的最少反链数，等于 $P$ 中<strong>最长链</strong>的元素个数。请直接利用 DAG 拓扑最长路给出一个比 Dilworth 更简洁的构造性证明。</div>
+  <div class="idea"><b>思路</b>　令 $h(v)$ 为以 $v$ 为终点的最长链所含元素个数，按 $h(v)$ 的取值把 $P$ 分层。</div>
+  <div class="ans"><b>答案</b>　设最长链长度为 $L$。一方面，最长链上的 $L$ 个元素两两可比，绝不可能落入同一条反链，故最少反链划分数 $\ge L$。另一方面，在比较 DAG $D^*$ 中，对每个 $v\in P$ 定义 $h(v)\in\{1,2,\dots,L\}$ 为以 $v$ 结尾的最长链的顶点数，令 $A_k=\{v\in P: h(v)=k\}$（$k=1,\dots,L$）。若同一层 $A_k$ 中存在两元素 $u\prec v$，则把 $v$ 接在以 $u$ 结尾的长度为 $k$ 的链后面，可得长度至少为 $k+1$ 的链，从而 $h(v)\ge k+1\gt k$，矛盾！因此每个 $A_k$ 都是反链，$P=A_1\cup\cdots\cup A_L$ 是大小为 $L$ 的反链划分。</div>
+</li>
+<li id="b66">
+  <div class="q"><strong>带权最大密度子图与 Dinkelbach 步数</strong>：在 4 顶点完全图 $K_4$ 上，把所有边权设为 $1$，四个顶点的点权分别设为 $b_1=1, b_2=1, b_3=2, b_4=3$。求最大比值 $\lambda^* = \max_{\emptyset\ne U\subseteq V} \frac{|E(U)|}{\sum_{v\in U} b_v}$，并从 $\lambda_0=0$、初始选全图 $U^{(0)}=V$ 出发完整手算一遍 Dinkelbach 迭代。</div>
+  <div class="idea"><b>思路</b>　逐次计算 $f(\lambda)=\max_{U\ne\emptyset}(|E(U)|-\lambda\sum_{v\in U} b_v)$ 并更新 $\lambda_{k+1} = |E(U^{(k)})|/B(U^{(k)})$，注意比较 $\{1,2,3\}$ 与全图。</div>
+  <div class="ans"><b>答案</b>　当 $\lambda_0=0$ 时，全图 $U^{(0)}=\{1,2,3,4\}$ 显然最大化 $|E(U)|=6$，分母 $B(V)=1+1+2+3=7$，故更新 $\lambda_1 = 6/7$。检查各候选子集在 $\lambda_1=6/7$ 时的值 $A(U)-\frac{6}{7}B(U)$：全图得 $0$；三点集 $\{1,2,3\}$ 有 $3$ 条边、$B=1+1+2=4$，得 $3 - 24/7 = -3/7\lt 0$；两点集 $\{1,2\}$ 有 $1$ 条边、$B=2$，得 $1 - 12/7 = -5/7\lt 0$；其余同大小子集分母更大故值更小。因此 $f(6/7)=0$，仅 $1$ 次跳跃即终止！最大比值为 $\lambda^*=6/7$，在全图 $U^*=\{1,2,3,4\}$ 处取得。</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b67"><strong>最大权闭合子图（Picard）</strong>：正权连源、负权连汇、依赖连 $+\infty$，有限割与闭合子图一一对应，最大权 $= W^+ - \text{最小割}$。</li>
+    <li id="b68"><strong>DAG 路径覆盖与 Dilworth</strong>：拆点二分图给出 $p(D)=n-\nu(B_D)$；对偏序比较 DAG 的流网络最小割取补集直接构造最大反链，一举证出最少链划分数 $=$ 最大反链大小；可重路径覆盖须先求传递闭包。</li>
+    <li id="b69"><strong>0/1 分数规划</strong>：分母恒正时 $f(\lambda)=\max(A(x)-\lambda B(x))$ 严格递减且下凸，三分律给出唯一零点 $\lambda^*$；Dinkelbach 沿切线跳跃在有限步内精确收敛，与闭合子图联手即解最大密度子图。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

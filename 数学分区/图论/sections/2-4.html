@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2.4 有向生成树：最小树形图理论 · 图论</title>
+<meta name="description" content="严格刻画有向生成树（树形图）的等价条件，剖析无向 MST 贪心在有向图中失效的根源，并证明朱刘 / Edmonds 缩环与展开最优性定理。">
+<script src="../assets/theme.js"></script>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/course.css">
+<script src="../assets/toc.js"></script>
+<script defer src="../assets/app.js"></script>
+</head>
+<body data-sec="2.4">
+<main class="content">
+
+<header class="sec-head">
+  <h1>有向生成树：最小树形图理论</h1>
+  <p class="lede" id="b0">给每条边加上方向后，Kruskal 与 Prim 两条无向贪心全线失灵。如何把“每个非根点各自挑最便宜入边”的朴素想法一路改造成精确算法？答案是朱永津、刘振宏与 Edmonds 发现的缩环重赋权与展开定理。</p>
+  <div class="meta">
+    <span>第 2 章 · 树与生成树理论</span>
+    <span>难度 <b>●●●</b></span>
+    <span>前置：<a href="2-1.html">§2.1 树的等价刻画、直径与重心</a> · <a href="2-2.html">§2.2 最小生成树理论与次小生成树</a></span>
+    <span>关键词：<b>树形图</b> · <b>最小树形图</b> · <b>朱刘算法</b> · <b>缩环展开</b></span>
+  </div>
+</header>
+
+<h2 id="s1"><span class="num">一</span>给边加上方向，为什么 MST 贪心立刻崩溃</h2>
+
+<p id="b1">在带权有向图 $D=(V, A, w)$ 中指定一个源头（根）$r \in V$，我们希望选出边权之和最小的一组有向边，使得从 $r$ 出发可以沿有向边到达图中的每一个顶点。把这样的极小有向连通骨架称为以 $r$ 为根的<strong>最小树形图（Minimum Spanning Arborescence，MSA）</strong>。</p>
+
+<p id="b2">初看之下，这似乎只是“有向版的最小生成树”。然而一旦试着用 §2.2 的 Kruskal 或 Prim 贪心去解，只需 $3$ 个顶点就能立刻把它们双双击穿：取 $r = 1$，有向边为 $(1 \to 2,\, 3)$、$(1 \to 3,\, 4)$、$(2 \to 3,\, 10)$、$(3 \to 2,\, 1)$。从根 $1$ 出发做 Prim 贪心，第一步会抢走离开 $1$ 的最轻边 $(1 \to 2,\, 3)$，接着为了到达 $3$ 只得再选 $(1 \to 3,\, 4)$，总权 $7$；可是真正的最优解是 $(1 \to 3,\, 4)$ 加 $(3 \to 2,\, 1)$，总权只有 $5$！类似地，对 $3$ 点图 $(2 \to 3,\, 1)$、$(1 \to 3,\, 2)$、$(3 \to 2,\, 3)$、$(1 \to 2,\, 10)$，若像 Kruskal 那样先抢全局最轻边 $(2 \to 3,\, 1)$，则节点 $3$ 的唯一入边名额被占满，被迫买下天价边 $(1 \to 2,\, 10)$（总权 $11$），彻底错过最优解 $(1 \to 3,\, 2) + (3 \to 2,\, 3) = 5$。</p>
+
+<p id="b3">为什么无向图里百战百胜的切分性质失效了？因为有向生成树同时受两套约束支配：既要无圈（图拟阵约束），又要<strong>每个非根顶点的入度恰好为 $1$</strong>（划分拟阵约束）。在两个拟阵的交集上，单步局部贪心不再安全——我们必须回到树形图自身的结构刻画，重新寻找真正的不变量。</p>
+
+<h2 id="s2"><span class="num">二</span>有向生成树（树形图）的等价刻画</h2>
+
+<div class="def">
+  <span class="tag">定义（外向树形图）</span>
+  <p id="b4">设 $D = (V, A)$ 是 $n$ 阶有向图，$r \in V$ 为指定根节点。若生成子图 $T = (V, F)$（$F \subseteq A$）满足 $|F| = n - 1$ 且从 $r$ 出发沿 $T$ 中的有向边可以到达每一个顶点 $v \in V$，则称 $T$ 为 $D$ 中以 $r$ 为根的<strong>外向树形图（$r$-arborescence）</strong>，简称<strong>$r$-树形图</strong>。</p>
+</div>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「树形图等价刻画」之前</b><span class="dsub">统计入度 → 排除有向圈 → 倒推回根 → 等价条件</span></div>
+  <div class="derive-q"><b>问题</b>　如果不去从根 $r$ 做遍历检查可达性，而是给每个非根顶点 $v \neq r$ 各自指派恰好一条入边，所得的 $n-1$ 条边什么时候恰好构成一棵 $r$-树形图？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">从总边数 $n-1$ 锁定每个顶点的精确入度</div>
+    <p id="b5">若从 $r$ 可达所有点，则每个 $v \neq r$ 至少要有一条入边（$\deg_T^-(v) \ge 1$）。但全图一共只有 $|F| = n - 1$ 条边，所有顶点的入度之和恰好等于 $n - 1$！这像鸽巢一样把入度死死锁住：根 $r$ 的入度必为 $0$，而每个非根顶点 $v \neq r$ 的入度<strong>恰好为 $1$</strong>。</p>
+    <div class="dcheck"><b>观察</b>　“每个非根点选 $1$ 条入边、根不选入边”是 $r$-树形图的必要条件，而且总边数自然等于 $n-1$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">只满足入度条件还缺什么？唯一拦路虎是有向圈</div>
+    <p id="b6">如果给每个 $v \neq r$ 随便选一条入边，会发生什么坏事？假设选出的边里出现了有向圈 $C$。因为 $C$ 上每个顶点唯一的入边名额已经被圈里的前驱占用了，圈外没有任何一条选中的边能进入 $C$——于是 $C$ 成了一座根 $r$ 永远进不去的孤岛！</p>
+    <div class="dcheck"><b>为什么</b>　入度均为 $1$ 时，有向圈与外部完全绝缘，这正是破坏可达性的唯一病灶。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检查反面：只要没有有向圈，是否连无向圈也不可能存在？</div>
+    <p id="b7">假设 $\deg_T^-(r)=0$、$\forall v \neq r$ 有 $\deg_T^-(v)=1$，且不含任何<strong>有向圈</strong>。从任意点 $v$ 出发，不断逆着唯一的入边往回走：因为图有限且没有有向圈，不可能走回已经踏过的点，所以只能一直退到入度为 $0$ 的终点——而全图入度为 $0$ 的点只有 $r$！把这段回溯翻转过来，就是从 $r$ 到 $v$ 的有向路！既然底图已经连通且边数为 $n-1$，由 §2.1 定理 2.1，底图自动就是一棵树！</p>
+    <div class="dcheck"><b>验证</b>　只需禁掉“有向圈”，甚至不用检查弱连通或无向圈，就足以保证 $T$ 是合法的 $r$-树形图！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>构造 $r$-树形图的本质，就是为每个非根点各选一条入边，且使选出的边集不含任何有向圈。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2.9（树形图的等价刻画）</span>
+  <p id="b8">设 $D = (V, A)$ 是 $n$ 阶有向图，$r \in V$，$T = (V, F)$ 是 $D$ 的生成子图。以下三个命题互相等价：</p>
+  <ol>
+    <li id="b9">$T$ 是 $r$-树形图（$|F| = n - 1$，且从 $r$ 出发在 $T$ 中可达所有顶点）；</li>
+    <li id="b10">$\deg_T^-(r) = 0$，对所有 $v \in V \setminus \{r\}$ 有 $\deg_T^-(v) = 1$，且 $T$ 不含任何有向圈；</li>
+    <li id="b11">$\deg_T^-(r) = 0$，对所有 $v \in V \setminus \{r\}$ 有 $\deg_T^-(v) = 1$，且 $T$ 的底图（忽略边方向后的无向图）是一棵树。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b12"><strong>$(1) \implies (2)$：</strong>由 $r$ 可达每个 $v \in V \setminus \{r\}$，知 $\deg_T^-(v) \ge 1$。又因 $\sum_{v \in V} \deg_T^-(v) = |F| = n - 1$，而 $V \setminus \{r\}$ 恰有 $n - 1$ 个顶点，故必有 $\deg_T^-(r) = 0$ 且对所有 $v \neq r$ 有 $\deg_T^-(v) = 1$。若 $T$ 含有一个有向圈 $C$，则由 $\deg_T^-(r) = 0$ 知 $r \notin C$；而 $C$ 中每个顶点唯一的入边都来自 $C$ 内部，故不存在从 $V \setminus C$ 指向 $C$ 的边，从而 $r$ 无法到达 $C$ 中任何顶点，矛盾。故 $T$ 不含有向圈。</p>
+  <p id="b13"><strong>$(2) \implies (3)$：</strong>任取顶点 $v_0 \in V$，反复沿当前顶点的唯一入边逆行生成序列 $v_0, v_1, v_2, \dots$（满足 $(v_{k+1}, v_k) \in F$），直到遇入度为 $0$ 的顶点停下。因为 $V$ 有限且 $T$ 无有向圈，序列中绝不出现重复顶点，故必在有限步后停于唯一入度为 $0$ 的顶点 $r$。逆转该序列即得一条从 $r$ 到 $v_0$ 的有向路。由此知 $T$ 的底图连通，又其边数 $|F| = \sum_{v \in V} \deg_T^-(v) = n - 1$，由 §2.1 定理 2.1 知底图必为树（无重边、无自环、无圈）。</p>
+  <p id="b14"><strong>$(3) \implies (1)$：</strong>底图是树即得 $|F| = n - 1$ 且不含任何圈（特别是不含有向圈），再按 $(2) \implies (3)$ 中的逆行论证立知 $r$ 可沿有向路到达所有顶点。三者等价证毕。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用入度与有向圈判据快速检验合法树形图</b><span class="cover">覆盖：定理 2.9（树形图的等价刻画）</span></div>
+  <div class="apply-q"><b>问题</b>　在 $4$ 阶有向图中指定根 $r = 1$，考察两个 $3$-边子图：$F_1 = \{(1,2),\, (3,4),\, (4,3)\}$ 与 $F_2 = \{(1,4),\, (4,2),\, (2,3)\}$。分别用定理 2.9 判定它们是否为 $1$-树形图。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>先核对所有顶点的入度条件</div>
+    <p id="b15">在 $F_1$ 中：$\deg^-(1)=0,\, \deg^-(2)=1,\, \deg^-(3)=1,\, \deg^-(4)=1$；在 $F_2$ 中：$\deg^-(1)=0,\, \deg^-(2)=1,\, \deg^-(3)=1,\, \deg^-(4)=1$。两者居然都完美满足入度条件！</p>
+    <div class="as-why"><b>为什么</b>　这一步凸显了为什么单靠入度条件不够——两个子图的入度分布完全相同，差别只在是否成环。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>检查是否含有向圈</div>
+    <p id="b16">在 $F_1$ 中，$(3,4)$ 与 $(4,3)$ 组成一个有向 $2$-圈 $3 \to 4 \to 3$，违反定理 2.9 的条件 $(2)$，故 $F_1$ 不是 $1$-树形图（顶点 $3, 4$ 构成了根 $1$ 不可达的孤岛）。在 $F_2$ 中，从任意点逆行入边均有限步回到 $1$（$3 \leftarrow 2 \leftarrow 4 \leftarrow 1$），无有向圈。</p>
+    <div class="as-why"><b>为什么</b>　定理 2.9 的条件 $(2)$ 把全局可达性判定等价转化为了“入度条件 + 无有向圈”两项局部可核查的条件。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>验证底图结构与唯一路径</div>
+    <p id="b17">$F_2$ 的底图是一条 $4$ 阶无向路径 $1\text{-}4\text{-}2\text{-}3$（确为树），且从 $1$ 到 $2, 3, 4$ 各自恰有一条有向路，确认 $F_2$ 是合法 $1$-树形图。</p>
+    <div class="as-why"><b>为什么</b>　同时印证了定理 2.9 的三条刻画在实际判定中完全一致。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　只要保证了“根入度 $0$、非根入度 $1$”，找最小树形图的全部障碍就只剩下一个：消除选出的最小入边集里的有向圈！
+    <div class="tags"><span>非根入度恰为 1</span><span>无有向圈即连通</span><span>反例拆解</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 560 205" role="img" aria-label="有向图 Prim 贪心失效与最小入边成环示意图">
+    <!-- 左图：Prim 贪心反例 -->
+    <text x="130" y="20" text-anchor="middle" class="ftext-b">反例：为何 Prim 从根贪心失效</text>
+    <!-- 1->2 (w=3) 虚/红 -->
+    <line x1="130" y1="54" x2="66" y2="142" class="ge-r"/>
+    <polygon points="63,146 72,141 65,136" class="arr-r"/>
+    <text x="80" y="96" class="wgt halo">3（Prim 先选）</text>
+    <!-- 1->3 (w=4) 蓝 -->
+    <line x1="130" y1="54" x2="194" y2="142" class="ge-b"/>
+    <polygon points="197,146 195,136 188,141" class="arr-b"/>
+    <text x="178" y="96" class="wgt halo">4</text>
+    <!-- 3->2 (w=1) 蓝 -->
+    <line x1="194" y1="158" x2="78" y2="158" class="ge-b"/>
+    <polygon points="73,158 82,154 82,162" class="arr-b"/>
+    <text x="132" y="176" text-anchor="middle" class="wgt halo">1（最优解总权 4+1=5）</text>
+
+    <circle cx="130" cy="54" r="14" class="gv-a"/>
+    <circle cx="56" cy="156" r="14" class="gv"/>
+    <circle cx="204" cy="156" r="14" class="gv-b"/>
+    <text x="130" y="54" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="56" y="156" text-anchor="middle" dominant-baseline="central" class="vl">2</text>
+    <text x="204" y="156" text-anchor="middle" dominant-baseline="central" class="vl-b">3</text>
+    <text x="130" y="196" text-anchor="middle" class="gdim">Prim 得 3+4=7 &gt; 5</text>
+
+    <!-- 分隔 -->
+    <line x1="278" y1="18" x2="278" y2="196" class="ar-d"/>
+
+    <!-- 右图：最小入边成环障碍 -->
+    <text x="424" y="20" text-anchor="middle" class="ftext-b">独立选最小入边的唯一障碍：有向圈</text>
+    <circle cx="445" cy="122" r="56" class="fill-a"/>
+    <!-- 1->2, 1->4 虚线 -->
+    <line x1="316" y1="122" x2="386" y2="82" class="ge-d"/>
+    <polygon points="390,80 380,81 384,88" class="arr-ink"/>
+    <text x="342" y="92" class="wgt halo">8</text>
+    <line x1="316" y1="122" x2="386" y2="162" class="ge-d"/>
+    <polygon points="390,164 384,156 380,163" class="arr-ink"/>
+    <text x="342" y="158" class="wgt halo">9</text>
+    <!-- 圈 2->3->4->2 -->
+    <line x1="406" y1="74" x2="486" y2="114" class="ge-r"/>
+    <polygon points="490,116 484,108 480,115" class="arr-r"/>
+    <text x="458" y="84" class="wgt halo">2</text>
+
+    <line x1="490" y1="130" x2="418" y2="164" class="ge-r"/>
+    <polygon points="414,166 424,166 420,159" class="arr-r"/>
+    <text x="462" y="162" class="wgt halo">3</text>
+
+    <line x1="404" y1="156" x2="404" y2="92" class="ge-r"/>
+    <polygon points="404,88 400,97 408,97" class="arr-r"/>
+    <text x="392" y="124" class="wgt halo">1</text>
+
+    <circle cx="316" cy="122" r="14" class="gv-a"/>
+    <circle cx="404" cy="72" r="14" class="gv-r"/>
+    <circle cx="502" cy="122" r="14" class="gv-r"/>
+    <circle cx="404" cy="170" r="14" class="gv-r"/>
+    <text x="316" y="122" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="404" y="72" text-anchor="middle" dominant-baseline="central" class="vl-r">2</text>
+    <text x="502" y="122" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="404" y="170" text-anchor="middle" dominant-baseline="central" class="vl-r">4</text>
+    <text x="424" y="196" text-anchor="middle" class="gdim">最小入边集 E* 形成红圈 C，与根 1 隔绝</text>
+  </svg>
+  <figcaption id="b18">有向图的两大核心现象：左图说明 Prim 从根贪心会错失更优解；右图显示当各非根点独立挑最小入边时，唯一可能出错的情形就是选出一条脱离根 $1$ 的有向圈 $C$。</figcaption>
+</figure>
+
+<h2 id="s3"><span class="num">三</span>朱刘 / Edmonds 缩环与展开最优性定理</h2>
+
+<p id="b19">定理 2.9 给了我们极清晰的起点：先丢掉“无有向圈”的约束，让每个非根顶点 $v \in V \setminus \{r\}$ 各自独立挑出自己权值最小的一条入边 $e^*(v)$（权值记为 $m(v)$），组成边集 $E^*$。由于任意 $r$-树形图在每个 $v \neq r$ 处都必须选一条入边，总权绝不可能低于下界 $\sum_{v \neq r} m(v)$！</p>
+
+<p id="b20">如果 $E^*$ 碰巧没有有向圈，那么由定理 2.9 它立刻就是达到下界的最小树形图，直接收工！真正的精彩发生在 $E^*$ <strong>出现了有向圈 $C$</strong> 的时候：我们必须从圈外放至少一条边进来打破圈 $C$，但从哪一点破开、破开后会不会牵一发动全身？</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「朱刘缩环最优性定理」之前</b><span class="dsub">入边权平移 → 破环代价 → 缩点归约 → 单入口引理</span></div>
+  <div class="derive-q"><b>问题</b>　面对零权最小入边圈 $C$，若想用一条圈外边 $(u, v)$（$u \notin C, v \in C$）换掉圈里原本指向 $v$ 的边 $e^*(v)$，这一换的“净增代价”是多少？会不会存在某个最优树形图需要同时从圈外拉两条边进 $C$？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">先用入边权平移把圈 $C$ 变成“免费圈”</div>
+    <p id="b21">注意到每棵 $r$-树形图在每个非根顶点 $v$ 处<strong>恰选一条入边</strong>。如果我们把指向 $v$ 的<strong>所有</strong>入边权都统一减去常数 $m(v)$，得到新边权 $w'(u, v) = w(u, v) - m(v) \ge 0$，那么任何一棵 $r$-树形图的总权都精确减少 $\sum_{v \neq r} m(v)$，最优解集合纹丝不动！而在新权 $w'$ 下，每条最小入边 $e^*(v)$（包括圈 $C$ 上的每一条边）权值全变成了 $0$！</p>
+    <div class="dcheck"><b>观察</b>　圈外边 $(u, v)$ 的新权 $w'(u, v) = w(u, v) - m(v)$ 恰好就是“用 $(u,v)$ 顶替 $e^*(v)$ 来破开圈 $C$”的精确净增代价！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">把零权圈 $C$ 捏成一个超点 $v_C$，猜测缩点前后最优值相等</div>
+    <p id="b22">既然圈 $C$ 里每条边的新权都是 $0$，从外部任意进入 $C$ 的某个点 $v_0$ 后，沿着零权圈 $C \setminus \{e^*(v_0)\}$ 免费兜一圈就能白白到达 $C$ 里的所有其他顶点！因此我们可以把整圈 $C$ 缩成一个超点 $v_C$，在更小的图 $D/C$（顶点数严格减少 $|C|-1 \ge 1$）上递归求最小树形图 $T'$；算出 $T'$ 后，看 $T'$ 用哪条边 $e_0=(u_0, v_0)$ 进了 $v_C$，展开时只需顺手把 $e^*(v_0)$ 扔掉、补上 $C \setminus \{e^*(v_0)\}$ 即可！</p>
+    <div class="dcheck"><b>为什么</b>　展开时 $T'$ 的总权与还原出的原图树形图 $T$ 的新权完全相等（补上的 $|C|-1$ 条圈边新权全为 $0$），故立得 $\operatorname{opt}_{w'}(D) \le \operatorname{opt}_{w'}(D/C)$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">处理最难的情形：原图最优树形图若有多条边进入 $C$ 如何归约</div>
+    <p id="b23">要证反方向 $\operatorname{opt}_{w'}(D/C) \le \operatorname{opt}_{w'}(D)$，必须在 $D$ 的任意最小树形图 $T$ 中，把它改造成“只从圈外进 $C$ 一次”且不增权的新树形图 $T^*$！怎么做才不产生新环？<strong>诀窍是挑 $C$ 中在 $T$ 里深度最浅的顶点 $v_0$</strong>（即从 $r$ 到 $v_0$ 的路此前从未踏入 $C$）：保留 $v_0$ 在 $T$ 中的入边 $e_0=(u_0, v_0)$，而把 $C$ 中其余每个顶点 $v \in C \setminus \{v_0\}$ 的入边全换成零权圈边 $e^*(v)$！因为 $w' \ge 0$，总权只降不升；并且绝对不会产生有向圈——若有圈必经过唯一入口 $(u_0, v_0)$，逆着 $T$ 的树边往回走会回到 $C$ 中某个点 $x$，那就意味着 $x \in C$ 是 $v_0$ 在 $T$ 中的真祖先，深度比 $v_0$ 更浅，直接矛盾！</p>
+    <div class="dcheck"><b>验证</b>　这一步精妙地证明了“必存在单入口的最优树形图”，从而把 $T^*$ 里的圈 $C$ 缩掉就完美得到 $D/C$ 的树形图，双向不等式严丝合缝！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>缩去零权圈 $C$ 不改变重赋权后的最小树形图权值，递归求解并破环展开必得全局最优解。</div>
+</div>
+
+<div class="thm">
+  <span class="tag">定理 2.10（朱刘 / Edmonds 缩环与展开最优性定理）</span>
+  <p id="b24">设带权有向图 $D = (V, A, w)$（已删去自环及指向根 $r$ 的边）中，每个 $v \in V \setminus \{r\}$ 至少有一条入边，记 $e^*(v)$ 为其权值最小入边，权为 $m(v) = w(e^*(v))$。定义重赋权 $w'(u, v) = w(u, v) - m(v) \ge 0$，记 $E^* = \{e^*(v) : v \in V \setminus \{r\}\}$。</p>
+  <ol>
+    <li id="b25">若 $E^*$ 不含有向圈，则 $E^*$ 就是 $D$ 的最小 $r$-树形图，权和为 $\sum_{v \neq r} m(v)$；</li>
+    <li id="b26">若 $E^*$ 含有一个有向圈 $C$，将 $C$ 缩为单点 $v_C$ 得缩点图 $D/C$（保留原 $w'$ 权值、删除两端均在 $C$ 内的边，其余端点在 $C$ 内者改接 $v_C$）。则 $D$ 存在 $r$-树形图当且仅当 $D/C$ 存在 $r$-树形图，且最小权和满足</li>
+  </ol>
+  $$\operatorname{opt}_w(D) = \operatorname{opt}_{w'}(D/C) + \sum_{v \in V \setminus \{r\}} m(v).$$
+  <ol start="3">
+    <li id="b27">若 $T'$ 是 $D/C$ 在权 $w'$ 下的最小 $r$-树形图，记 $T'$ 中进入 $v_C$ 的唯一边在原图中对应 $e_0 = (u_0, v_0)$（$u_0 \notin C,\, v_0 \in C$），则将 $T'$ 的边还原至原图并补入 $C \setminus \{e^*(v_0)\}$，所得边集 $T$ 必是 $D$ 在原权 $w$ 下的最小 $r$-树形图。</li>
+  </ol>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b28">先证<strong>入边权平移引理</strong>：对 $D$ 的任意 $r$-树形图 $T$，由定理 2.9 知每个 $v \in V \setminus \{r\}$ 在 $T$ 中恰有一条入边，故</p>
+  $$w(T) = \sum_{(u,v) \in T} \bigl(w'(u,v) + m(v)\bigr) = w'(T) + \sum_{v \in V \setminus \{r\}} m(v).$$
+  <p id="b29">因此 $T$ 在原权 $w$ 下最优当且仅当 $T$ 在非负新权 $w'$ 下最优，且 $\operatorname{opt}_w(D) = \operatorname{opt}_{w'}(D) + \sum_{v \neq r} m(v)$。</p>
+  <p id="b30"><strong>（1）无圈情形：</strong>当 $E^*$ 不含有向圈时，由定理 2.9 知 $E^*$ 是 $r$-树形图，且每条边满足 $w'(e^*(v)) = 0$，故 $w'(E^*) = 0$。因 $w' \ge 0$，$E^*$ 在 $w'$ 下最优，从而在 $w$ 下亦最优。</p>
+  <p id="b31"><strong>（2）与（3）有圈情形：</strong>只需证明 $\operatorname{opt}_{w'}(D) = \operatorname{opt}_{w'}(D/C)$ 及存在性等价，并检验展开构造。</p>
+  <p id="b32"><em>方向一（展开，证 $\operatorname{opt}_{w'}(D) \le \operatorname{opt}_{w'}(D/C)$）：</em>设 $T'$ 是 $D/C$ 的任意 $r$-树形图，进入 $v_C$ 的唯一边原像为 $e_0 = (u_0, v_0)$（$u_0 \notin C, v_0 \in C$）。令 $T$ 为 $T'$ 各边原像与 $C \setminus \{e^*(v_0)\}$ 之并。验证 $T$ 的边数为 $|T'| + (|C| - 1) = (n - |C|) + (|C| - 1) = n - 1$。再证可达性：在 $T'$ 中 $r$ 可达 $v_C$，故在 $T$ 中 $r$ 可达 $v_0$，沿有向路 $C \setminus \{e^*(v_0)\}$ 可从 $v_0$ 到达 $C$ 中任意顶点；对 $T'$ 中任意经过 $v_C$ 后从某原像边 $(x, y)$（$x \in C, y \notin C$）离开的有向路，只需在 $v_0$ 与 $x$ 之间插入 $C \setminus \{e^*(v_0)\}$ 上的有向路，即得 $T$ 中从 $r$ 到所有 $y \notin C$ 的有向路。由定理 2.9，$T$ 是 $D$ 的 $r$-树形图。因 $C$ 上各边均有 $w' = 0$，故 $w'(T) = w'(T')$，立得 $\operatorname{opt}_{w'}(D) \le \operatorname{opt}_{w'}(D/C)$。</p>
+  <p id="b33"><em>方向二（单入口替换与收缩，证 $\operatorname{opt}_{w'}(D/C) \le \operatorname{opt}_{w'}(D)$）：</em>设 $T$ 是 $D$ 的任意 $r$-树形图。因为 $C \subseteq V \setminus \{r\}$ 非空，在 $T$ 中选取到根 $r$ 边数（深度）最小的顶点 $v_0 \in C$，记 $T$ 中指向 $v_0$ 的唯一边为 $e_0 = (u_0, v_0)$。由 $v_0$ 深度最小知 $P_T(r, v_0)$ 上除 $v_0$ 外不含 $C$ 中顶点，特别有 $u_0 \notin C$。</p>
+  <p id="b34">构造边集 $T^*$：保留 $T$ 中所有指向 $(V \setminus C) \cup \{v_0\}$ 的边，将每个 $v \in C \setminus \{v_0\}$ 在 $T$ 中的入边替换为 $e^*(v) \in C$。显然 $\deg_{T^*}^-(r) = 0$ 且所有非根顶点入度为 $1$。断言 $T^*$ 不含任何有向圈：反设 $T^*$ 含有一个有向圈 $Q$。</p>
+  <ul>
+    <li id="b35">$Q$ 不可能全在 $V \setminus C$ 内，因为该区域内 $T^*$ 的边全是 $T$ 的边，而 $T$ 无圈；</li>
+    <li id="b36">$Q$ 不可能全在 $C$ 内，因为 $T^*$ 在 $C$ 内部只保留了有向路 $C \setminus \{e^*(v_0)\}$；</li>
+    <li id="b37">故 $Q$ 必从外部进入 $C$，从而必经过 $T^*$ 中唯一指向 $C$ 的外部边 $e_0 = (u_0, v_0)$。从 $u_0$ 沿 $Q$ 逆行直至首次碰到 $C$ 中的某个顶点 $x$，这一段从 $x$ 到 $u_0$ 的有向路上所有边均指向 $V \setminus C$，因此全部属于原树形图 $T$！接上 $(u_0, v_0) \in T$ 即说明 $x \in C$ 是 $v_0$ 在 $T$ 中的真祖先，深度严格小于 $v_0$，矛盾！</li>
+  </ul>
+  <p id="b38">于是按定理 2.9，$T^*$ 是 $D$ 的 $r$-树形图；且所有新换入的边均属于 $C$（$w' = 0$），被换掉的边满足 $w' \ge 0$，故 $w'(T^*) \le w'(T)$。现在把 $T^*$ 中的 $C$ 缩为 $v_C$（删去 $|C|-1$ 条零权边 $C \setminus \{e^*(v_0)\}$），得 $D/C$ 的生成子图 $T'$：其边数为 $(n-1) - (|C|-1) = |V(D/C)| - 1$，且 $T^*$ 中从 $r$ 到各点的有向路自然投影为 $T'$ 中从 $r$ 到各点的有向可达路。由定理 2.9，$T'$ 是 $D/C$ 的 $r$-树形图，且 $w'(T') = w'(T^*) \le w'(T)$。由此推出 $\operatorname{opt}_{w'}(D/C) \le \operatorname{opt}_{w'}(D)$。</p>
+  <p id="b39">双向合并即得 $\operatorname{opt}_{w'}(D) = \operatorname{opt}_{w'}(D/C)$；特别地，当 $T'$ 在 $D/C$ 中最优时，方向一展开的 $T$ 满足 $w'(T) = w'(T') = \operatorname{opt}_{w'}(D)$，必为 $D$ 的最小 $r$-树形图。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>在一张 $4$ 阶有向图上完整手算一轮缩环与展开</b><span class="cover">覆盖：定理 2.10（朱刘 / Edmonds 缩环与展开最优性定理）</span></div>
+  <div class="apply-q"><b>问题</b>　有向图 $D$ 顶点为 $\{1, 2, 3, 4\}$，根 $r = 1$，有向边为 $(1,2,8),\, (1,3,10),\, (1,4,9),\, (2,3,2),\, (3,4,3),\, (4,2,1)$。用朱刘定理求最小 $1$-树形图的权和与具体边集。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>为每个非根点找最小入边并判环</div>
+    <p id="b40">各非根点的最小入边：$e^*(2) = (4,2)$（权 $1$）、$e^*(3) = (2,3)$（权 $2$）、$e^*(4) = (3,4)$（权 $3$）。第一轮基数和为 $1 + 2 + 3 = 6$。检查边集 $E^* = \{(4,2),\, (2,3),\, (3,4)\}$，发现构成唯一有向圈 $C: 2 \to 3 \to 4 \to 2$。</p>
+    <div class="as-why"><b>为什么</b>　不能直接结束，因为 $E^*$ 含圈 $C$，必须执行重赋权与缩环。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>重赋权 $w'(u,v) = w(u,v) - m(v)$ 并在缩点图 $D/C$ 上求解</div>
+    <p id="b41">计算进入 $C$ 的三条外部边的新权：$(1,2)$ 得 $8 - 1 = 7$；$(1,3)$ 得 $10 - 2 = 8$；$(1,4)$ 得 $9 - 3 = 6$。将 $C$ 缩成超点 $v_C$ 后，图 $D/C$ 仅有两点 $\{1, v_C\}$ 与三条平行边 $1 \to v_C$（权 $7, 8, 6$）。选最小入边得权 $6$，对应原边 $e_0 = (1, 4)$，无圈结束！总最小权和为 $6 + 6 = 12$。</p>
+    <div class="as-why"><b>为什么</b>　虽然 $(1,2,8)$ 表面上比 $(1,4,9)$ 更便宜，但减去各自要顶替的圈内边权（$1$ 对 $3$）后，从 $4$ 破环的净增代价 $6$ 反而比从 $2$ 破环的 $7$ 更小！</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>破环展开并枚举全部方案交叉检验</div>
+    <p id="b42">保留入口边 $e_0 = (1, 4)$，从圈 $C$ 中删去指向 $4$ 的圈边 $e^*(4) = (3, 4)$，保留 $(4, 2)$ 与 $(2, 3)$，得到最小树形图 $T = \{(1,4,9),\, (4,2,1),\, (2,3,2)\}$，权和 $9 + 1 + 2 = 12$。对比其余单入口方案：经 $(1,2)$ 破环得 $8+2+3=13$，经 $(1,3)$ 破环得 $10+3+1=14$，多入口方案均 $\ge 18$，确认 $12$ 为严格全局最优。</p>
+    <div class="as-why"><b>为什么</b>　展开时准确丢掉入口终点 $v_0 = 4$ 的原圈入边，才能保证每个非根点入度恰为 $1$ 且从根可达。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　每缩去一个含至少 $2$ 个点的有向圈，图顶点数至少减 $1$，因此至多迭代 $n - 1$ 轮必终止（每轮扫描全部边耗时 $O(m)$，故经典朱刘算法复杂度为 $O(nm)$）。
+    <div class="tags"><span>入边权平移</span><span>缩环降阶</span><span>破环展开</span></div>
+  </div>
+</div>
+
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 580 230" role="img" aria-label="朱刘算法缩环重赋权与展开破环对照图">
+    <!-- 左半：缩环与重赋权 -->
+    <text x="142" y="20" text-anchor="middle" class="ftext-b">① 重赋权 w' = w − m(v) 并缩圈 C</text>
+    <circle cx="190" cy="118" r="64" class="fill-a"/>
+    <text x="190" y="196" text-anchor="middle" class="flab">零权圈 C 缩为超点 v_C</text>
+    <!-- 外部入边 -->
+    <line x1="44" y1="118" x2="132" y2="78" class="ge"/>
+    <polygon points="136,76 126,76 129,83" class="arr-ink"/>
+    <text x="74" y="84" class="wgt halo">8−1=7</text>
+
+    <line x1="44" y1="118" x2="220" y2="118" class="ge-d"/>
+    <polygon points="224,118 215,114 215,122" class="arr-ink"/>
+    <text x="114" y="110" class="wgt halo">10−2=8</text>
+
+    <line x1="44" y1="118" x2="132" y2="158" class="ge-g"/>
+    <polygon points="136,160 129,153 126,160" class="arr-g"/>
+    <text x="74" y="160" class="wgt halo">9−3=6 ★</text>
+
+    <!-- 圈 C 边（w'=0） -->
+    <line x1="158" y1="74" x2="224" y2="108" class="ge-r"/>
+    <polygon points="228,110 222,102 218,109" class="arr-r"/>
+    <line x1="226" y1="128" x2="162" y2="158" class="ge-r"/>
+    <polygon points="158,160 168,160 164,153" class="arr-r"/>
+    <line x1="148" y1="148" x2="148" y2="90" class="ge-r"/>
+    <polygon points="148,86 144,95 152,95" class="arr-r"/>
+
+    <circle cx="44" cy="118" r="14" class="gv-a"/>
+    <circle cx="148" cy="70" r="14" class="gv-r"/>
+    <circle cx="240" cy="118" r="14" class="gv-r"/>
+    <circle cx="148" cy="164" r="14" class="gv-r"/>
+    <text x="44" y="118" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="148" y="70" text-anchor="middle" dominant-baseline="central" class="vl-r">2</text>
+    <text x="240" y="118" text-anchor="middle" dominant-baseline="central" class="vl-r">3</text>
+    <text x="148" y="164" text-anchor="middle" dominant-baseline="central" class="vl-r">4</text>
+
+    <!-- 中间大箭头 -->
+    <line x1="274" y1="118" x2="314" y2="118" class="ge-b"/>
+    <polygon points="319,118 310,113 310,123" class="arr-b"/>
+    <text x="295" y="104" text-anchor="middle" class="glab">缩点求最优</text>
+    <text x="295" y="136" text-anchor="middle" class="glab">再破环展开</text>
+
+    <!-- 右半：展开后的最小树形图 -->
+    <text x="448" y="20" text-anchor="middle" class="ftext-b">② 选入边 (1→4) 并删去原圈边 (3→4)</text>
+    <!-- 选中的 1->4 -->
+    <line x1="354" y1="118" x2="438" y2="158" class="ge-g"/>
+    <polygon points="442,160 436,153 432,160" class="arr-g"/>
+    <text x="386" y="156" class="wgt halo">w=9</text>
+    <!-- 保留的 4->2 与 2->3 -->
+    <line x1="454" y1="148" x2="454" y2="90" class="ge-b"/>
+    <polygon points="454,86 450,95 458,95" class="arr-b"/>
+    <text x="440" y="120" class="wgt halo">1</text>
+
+    <line x1="464" y1="74" x2="530" y2="108" class="ge-b"/>
+    <polygon points="534,110 528,102 524,109" class="arr-b"/>
+    <text x="506" y="84" class="wgt halo">2</text>
+
+    <!-- 被删去的 3->4（虚线） -->
+    <line x1="532" y1="128" x2="468" y2="158" class="ge-d"/>
+    <text x="514" y="156" class="gdim">弃 (3→4)</text>
+
+    <circle cx="354" cy="118" r="14" class="gv-a"/>
+    <circle cx="454" cy="70" r="14" class="gv-b"/>
+    <circle cx="546" cy="118" r="14" class="gv-b"/>
+    <circle cx="454" cy="164" r="14" class="gv-g"/>
+    <text x="354" y="118" text-anchor="middle" dominant-baseline="central" class="vl">1</text>
+    <text x="454" y="70" text-anchor="middle" dominant-baseline="central" class="vl-b">2</text>
+    <text x="546" y="118" text-anchor="middle" dominant-baseline="central" class="vl-b">3</text>
+    <text x="454" y="164" text-anchor="middle" dominant-baseline="central" class="vl-g">4</text>
+    <text x="454" y="206" text-anchor="middle" class="ftext-b">最小树形图：1→4→2→3，总权 9+1+2 = 12</text>
+  </svg>
+  <figcaption id="b43">朱刘缩环与展开流程：左图经入边权平移后，进入圈 $C$ 的最优净增边是 $(1 \to 4)$（$w'=6$）；右图展开时用 $(1 \to 4)$ 顶替原圈边 $(3 \to 4)$，立即得到全局最小树形图。</figcaption>
+</figure>
+
+<h2 id="s4"><span class="num">四</span>典型例题、思考点与精简实现</h2>
+
+<div class="ex">
+  <div class="ex-h">例 1 <span>不定根最小树形图的虚拟超级根归约</span></div>
+  <p id="b44">给定带权有向图 $D=(V, A, w)$，不事先指定根节点，要求选取某个根 $r \in V$ 并构造一棵总权最小的 $r$-树形图（称<strong>不定根最小树形图</strong>）。如何只运行一次定根朱刘算法精确求出答案，并判断何时原图根本不存在任何树形图？</p>
+  <p class="sol" id="b45"><b>解</b>　构造一个虚拟超级根 $r_0 \notin V$，并从 $r_0$ 向原图每个顶点 $v \in V$ 各连一条有向边 $(r_0, v)$，赋一个统一的大边权 $M$（要求 $M$ 严格大于原图所有正权边权值之和，例如取 $M = 1 + \sum_{e \in A} \max(0, w(e))$，若存在负权边可先令所有原边权加上偏移或直接取 $M = 1 + \sum_{e \in A} |w(e)|$）。记新图为 $D^*$。</p>
+  <p class="sol" id="b46">对新图 $D^*$ 的任意 $r_0$-树形图 $T^*$，记从 $r_0$ 出发的边数为 $k \ge 1$：</p>
+  <ul>
+    <li id="b47">若 $k = 1$（唯一出边为 $(r_0, r)$），删去 $r_0$ 及其唯一出边后，$T^* \setminus \{(r_0, r)\}$ 恰好是原图 $D$ 的一棵 $r$-树形图，且总权为 $w(T^*) - M \lt M$（当原边权非负时，总权满足 $w(T^*) \lt 2M$）；</li>
+    <li id="b48">若 $k \ge 2$，则总权至少为 $2M - \sum_{e \in A} |w(e)| \gt M + \sum_{e \in A} |w(e)|$，严格大于任何单根树形图在 $D^*$ 中对应的总权！</li>
+  </ul>
+  <p class="sol" id="b49">因此，在 $D^*$ 上求最小 $r_0$-树形图 $T^*$：若 $T^*$ 中恰有 $1$ 条边从 $r_0$ 出发（不妨为 $(r_0, r)$），则 $r$ 就是最优根且原图最优值为 $w(T^*) - M$；若 $T^*$ 中至少有 $2$ 条边从 $r_0$ 出发（等价于原边权非负时 $w(T^*) \ge 2M$），则说明原图不存在任何单根树形图！</p>
+</div>
+
+<div class="ex">
+  <div class="ex-h">例 2 <span>存在性判定：强连通分量视角下的树形图存在充要条件</span></div>
+  <p id="b50">证明：给定有向图 $D=(V,A)$ 与指定根 $r \in V$，存在 $r$-树形图的充要条件是从 $r$ 可以沿有向路到达每个顶点 $v \in V$；进一步证明，存在<strong>某个</strong>根 $r$ 使得 $D$ 有 $r$-树形图，当且仅当缩去所有强连通分量后的凝聚图（参见 §5.2）中恰有唯一的零入度分量。</p>
+  <p class="sol" id="b51"><b>解</b>　<strong>第一问：</strong>必要性由定义显然。充分性：若 $r$ 可达所有顶点，从 $r$ 做一次广度优先搜索（BFS），记录每个非根顶点 $v$ 首次被访问时的入边 $(p(v), v)$。显然每个 $v \neq r$ 入度恰为 $1$、$r$ 入度为 $0$，且每条树边均由浅层指向深层，绝不可能构成有向圈。由定理 2.9，这 $n-1$ 条 BFS 树边即构成一棵 $r$-树形图。</p>
+  <p class="sol" id="b52"><strong>第二问：</strong>记把每个强连通分量缩为单点所得有向无环图（DAG）为 $\mathcal{G}$。因为 $\mathcal{G}$ 是有限无环图，至少存在一个入度为 $0$ 的分量。若存在两个不同的零入度分量 $C_1, C_2$，则无论选哪个顶点作根 $r$，$r$ 至多位于其中之一，绝不可能沿有向路到达另一个零入度分量，故无树形图；反之若 $\mathcal{G}$ 恰有唯一零入度分量 $C_0$，任取 $r \in C_0$，从任意分量沿入边在有限 DAG 中逆行必止于唯一零入度分量 $C_0$，故 $r$ 可达全图所有顶点，由第一问必存在 $r$-树形图。</p>
+</div>
+
+<div class="think">
+  <div class="tq">如果在原图 $D$ 中存在<strong>负权边</strong>，甚至存在<strong>负权有向圈</strong>，定理 2.10 与朱刘算法还成立吗？</div>
+  <div class="ta"><b>引导</b>　<strong>完全成立！</strong>检查定理 2.10 的证明：我们从未要求原边权 $w(e) \ge 0$！不管原边权是正是负，只要对每个 $v \neq r$ 减去它的最小入边权 $m(v)$，得到的新边权 $w'(u,v) = w(u,v) - m(v)$ 就自动全部非负（$w' \ge 0$），平移引理对负权边同样精确成立！甚至就算原图有负权有向圈，在每棵 $r$-树形图中最多只能用到该圈里的 $|C|-1$ 条边，朱刘算法在重赋权缩环后会照常给出精确的最小权树形图。</div>
+</div>
+
+<div class="think">
+  <div class="tq">在朱刘算法的某一轮里，如果最小入边集 $E^*$ 同时出现了<strong>两个互不相交的有向圈 $C_1, C_2$</strong>，必须一次只缩一个圈，还是可以在同一轮里把它们一起缩掉？</div>
+  <div class="ta"><b>引导</b>　可以在同一轮里同时缩掉！因为 $E^*$ 中每个非根顶点入度恰为 $1$，所以 $E^*$ 中的所有有向圈必然两两顶点不相交；把 $C_1$ 缩成超点 $v_{C_1}$ 之后，$C_2$ 的内部边和重赋权结果丝毫不受影响，对 $(D/C_1)/C_2$ 依次套用定理 2.10 就等价于同一轮把全部圈一次性缩掉，这正是实际实现中最简洁的写法。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · 朱刘算法求最小树形图权和，辅助理解）</summary>
+  <p id="b53">以下精简代码完整呈现“找最小入边 → 判有向圈 → 重赋权缩点”的迭代主循环，每段注释直接对应定理 2.10 的证明步骤。</p>
+  <div class="codebox">
+    <div class="code-h"><span>朱刘 / Edmonds 核心迭代 · 对应定理 2.10</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="kw">struct</span> <span class="ty">Edge</span> { <span class="kw">int</span> u, v; <span class="kw">long long</span> w; };
+
+<span class="kw">long long</span> <span class="fn">dmst</span>(<span class="kw">int</span> n, <span class="kw">int</span> root, <span class="ty">vector</span>&lt;<span class="ty">Edge</span>&gt; edges) {
+    <span class="kw">const</span> <span class="kw">long long</span> INF = (<span class="nu">1LL</span> &lt;&lt; <span class="nu">60</span>);
+    <span class="kw">long long</span> ans = <span class="nu">0</span>;
+    <span class="kw">while</span> (<span class="kw">true</span>) {
+        <span class="ty">vector</span>&lt;<span class="kw">long long</span>&gt; in(n, INF);
+        <span class="ty">vector</span>&lt;<span class="kw">int</span>&gt; pre(n, -<span class="nu">1</span>), id(n, -<span class="nu">1</span>), vis(n, -<span class="nu">1</span>);
+        <span class="kw">for</span> (<span class="kw">auto</span> [u, v, w] : edges)              <span class="cm">// 1. 为每个非根点找最小入边</span>
+            <span class="kw">if</span> (u != v &amp;&amp; w &lt; in[v]) in[v] = w, pre[v] = u;
+        in[root] = <span class="nu">0</span>;
+        <span class="kw">for</span> (<span class="kw">int</span> i = <span class="nu">0</span>; i &lt; n; ++i) {
+            <span class="kw">if</span> (i != root &amp;&amp; pre[i] == -<span class="nu">1</span>) <span class="kw">return</span> -<span class="nu">1</span>; <span class="cm">// 不可达，无树形图</span>
+            ans += in[i];                         <span class="cm">// 累加平移基数 m(v)</span>
+        }
+        <span class="kw">int</span> cnt = <span class="nu">0</span>;
+        <span class="kw">for</span> (<span class="kw">int</span> i = <span class="nu">0</span>; i &lt; n; ++i) {             <span class="cm">// 2. 沿 pre 逆行找所有有向圈</span>
+            <span class="kw">int</span> v = i;
+            <span class="kw">while</span> (vis[v] != i &amp;&amp; id[v] == -<span class="nu">1</span> &amp;&amp; v != root) vis[v] = i, v = pre[v];
+            <span class="kw">if</span> (v != root &amp;&amp; id[v] == -<span class="nu">1</span>) {
+                <span class="kw">for</span> (<span class="kw">int</span> u = pre[v]; u != v; u = pre[u]) id[u] = cnt;
+                id[v] = cnt++;
+            }
+        }
+        <span class="kw">if</span> (cnt == <span class="nu">0</span>) <span class="kw">break</span>;                      <span class="cm">// 无圈，E* 即为最优解</span>
+        <span class="kw">for</span> (<span class="kw">int</span> i = <span class="nu">0</span>; i &lt; n; ++i) <span class="kw">if</span> (id[i] == -<span class="nu">1</span>) id[i] = cnt++;
+        <span class="kw">for</span> (<span class="kw">auto</span>&amp; e : edges) {                   <span class="cm">// 3. 重赋权 w' = w - m(v) 并缩点</span>
+            <span class="kw">if</span> (id[e.u] != id[e.v]) e.w -= in[e.v];
+            e.u = id[e.u]; e.v = id[e.v];
+        }
+        n = cnt; root = id[root];
+    }
+    <span class="kw">return</span> ans;
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · 线性规划对偶与 Tarjan 的 $O(m \log n)$ 加速</summary>
+  <p id="b54"><strong>线性规划对偶视角：</strong>最小树形图可以写成整数线性规划：对任意不包含根 $r$ 的非空顶点集 $S \subseteq V \setminus \{r\}$，树形图必须至少有一条边从 $V \setminus S$ 指向 $S$（即 $\sum_{e \in \delta^-(S)} x_e \ge 1$）。Edmonds 证明了该约束系统的线性规划松弛自动具有整最优解！而朱刘算法每轮给单点 $\{v\}$ 减权 $m(v)$、给缩点后的圈 $C$（对应集合 $S = C$）减权 $m(v_C)$，本质上正是在同步构造一个满足互补松弛条件的<strong>对偶可行解 $y_S \ge 0$</strong>！</p>
+  <p id="b55"><strong>数据结构加速视角：</strong>经典朱刘算法耗时 $O(nm)$；Tarjan（1977）提出用可并堆维护每个当前超点的所有入边（带惰性减法标记）并用并查集维护缩环关系，将时间复杂度降至 $O(m \log n)$，而 Gabow 等人用斐波那契堆进一步推进到 $O(m + n \log n)$。</p>
+</details>
+
+<h2 id="s5"><span class="num">五</span>课后习题</h2>
+
+<ol class="exs">
+<li id="b56">
+  <div class="q">在 $5$ 阶有向图 $D$ 中指定根 $r = 1$，有向边为 $(1,2,10),\, (1,4,7),\, (2,3,2),\, (3,2,3),\, (3,5,1),\, (4,3,4),\, (4,5,6),\, (5,4,2)$。请手工运行朱刘算法，写出每一轮的最小入边、发现的有向圈、重赋权后的边权以及最终展开得到的最小 $1$-树形图与总权。</div>
+  <div class="idea"><b>思路</b>　严格按定理 2.10 三步执行：第一轮会缩去一个小圈 $2 \leftrightarrow 3$，第二轮在新图上又会出现一个包含超点的嵌套大圈，正好完整体验两层缩环与逐层展开。</div>
+  <div class="ans"><b>答案</b>　<strong>第一轮：</strong>非根点最小入边为 $e^*(2)=(3,2,3)$、$e^*(3)=(2,3,2)$、$e^*(4)=(5,4,2)$、$e^*(5)=(3,5,1)$，基数和 $3+2+2+1=8$。检查环：仅有唯一有向圈 $C_1: 2 \leftrightarrow 3$（因为 $5$ 选的是 $(3,5)$ 而非 $(4,5)$，$4,5$ 不成环！）。把 $C_1=\{2,3\}$ 缩为 $v_C$，重赋权外部边：$(1,2)\mapsto 10-3=7$，$(4,3)\mapsto 4-2=2$，$(3,5)\mapsto 1-1=0$，$(1,4)\mapsto 7-2=5$，$(4,5)\mapsto 6-1=5$，$(5,4)\mapsto 2-2=0$。<strong>第二轮</strong>在点集 $\{1, v_C, 4, 5\}$ 上找最小入边：$e^*(v_C)=(4, v_C)$ 权 $2$（原边 $(4,3)$）；$e^*(4)=(5,4)$ 权 $0$；$e^*(5)=(v_C, 5)$ 权 $0$（原边 $(3,5)$）。基数和加 $2$（累计 $10$），出现新圈 $C_2: v_C \to 5 \to 4 \to v_C$！将 $C_2$ 缩为 $v_{C_2}$，进入 $C_2$ 的外部边仅来自 $1$：$(1, v_C)$ 新权 $7 - 2 = 5$（原边 $(1,2)$），$(1, 4)$ 新权 $5 - 0 = 5$（原边 $(1,4)$）。<strong>第三轮</strong>选最小入边权 $5$（两者并列，均无圈），总权 $8 + 2 + 5 = 15$！展开两解：① 选 $(1,4,7)$ 破 $C_2$（弃 $(5,4)$），再以 $(4,3,4)$ 破 $C_1$（弃 $(2,3)$），得树形图 $\{(1,4,7),\, (4,3,4),\, (3,2,3),\, (3,5,1)\}$，权和 $15$；② 选 $(1,2,10)$ 破 $C_2$ 与 $C_1$（弃 $(4,3)$ 与 $(3,2)$），得 $\{(1,2,10),\, (2,3,2),\, (3,5,1),\, (5,4,2)\}$，权和亦为 $15$。</div>
+</li>
+<li id="b57">
+  <div class="q">若题目要求的是<strong>内向树形图</strong>（所有顶点都能沿有向路到达指定汇点 $r$，且边权和最小），应该如何归约为外向最小树形图？并写出内向树形图对应的等价刻画。</div>
+  <div class="idea"><b>思路</b>　把图中所有有向边全部反向，检查可达性与出入度的对应关系。</div>
+  <div class="ans"><b>答案</b>　将有向图 $D$ 中每条边 $(u, v, w)$ 反向为 $(v, u, w)$ 得反图 $D^{\text{rev}}$，则 $T$ 是 $D$ 中以 $r$ 为汇点的内向树形图，当且仅当 $T^{\text{rev}}$ 是 $D^{\text{rev}}$ 中以 $r$ 为根的外向树形图，且总权相等。因此直接在 $D^{\text{rev}}$ 上运行以 $r$ 为根的朱刘算法再把结果边反向即可。等价刻画为：$\deg_T^+(r) = 0$，所有 $v \neq r$ 满足 $\deg_T^+(v) = 1$，且 $T$ 不含任何有向圈。</div>
+</li>
+<li id="b58">
+  <div class="q">在定理 2.10 的证明中，我们选取了圈 $C$ 中“在树形图 $T$ 中深度最浅的顶点 $v_0$”来做单入口替换。请构造一个具体反例说明：如果随意任选 $C$ 中某个由圈外边进入的顶点 $v_1 \in C$（但不是深度最浅的），直接用 $C \setminus \{e^*(v_1)\}$ 替换其余圈内点的入边，可能会制造出<strong>有向圈</strong>，破坏树形图合法性！</div>
+  <div class="idea"><b>思路</b>　让 $T$ 从 $r$ 先进入 $C$ 的一点 $v_0$，再从 $v_0$ 走出 $C$ 到外部点 $u$，最后从 $u$ 再回到 $C$ 的另一点 $v_1$。</div>
+  <div class="ans"><b>答案</b>　设 $r = 1$，圈 $C = \{2, 3\}$（$e^*(2) = (3,2),\, e^*(3) = (2,3)$），另有一外部点 $4$。设原树形图 $T$ 包含有向路 $1 \to 2 \to 4 \to 3$（注意 $T$ 有两条边进入 $C$：$(1,2)$ 与 $(4,3)$；深度最浅者为 $v_0 = 2$）。若不选 $v_0 = 2$，而误选深度更深的入口点 $v_1 = 3$ 保留其入边 $(4,3)$，并把 $2$ 的入边换成 $e^*(2) = (3,2)$，则所得边集为 $\{(2,4),\, (4,3),\, (3,2)\}$——恰好围成了一个有向 $3$-圈 $2 \to 4 \to 3 \to 2$，与根 $1$ 完全断开！这精准印证了证明中“取深度最浅点 $v_0$”的不可替代性。</div>
+</li>
+<li id="b59">
+  <div class="q">证明最小树形图的<strong>割集对偶下界</strong>：设 $D=(V,A,w)$ 所有边权非负，若存在一族不含根 $r$ 的非空顶点集 $S_1, \dots, S_k \subseteq V \setminus \{r\}$ 及非负实数 $y_1, \dots, y_k \ge 0$，使得对每条有向边 $e = (u,v)$ 均有 $\sum_{i: u \notin S_i,\, v \in S_i} y_i \le w(e)$，则任意 $r$-树形图 $T$ 的权和满足 $w(T) \ge \sum_{i=1}^k y_i$。并说明朱刘算法每轮的平移量 $m(v)$ 与缩圈平移量 $m(v_C)$ 正好构成这样一组对偶变量。</div>
+  <div class="idea"><b>思路</b>　利用每个非空集合 $S_i \subseteq V \setminus \{r\}$ 必至少有一条来自 $V \setminus S_i$ 的树形图入边，交换求和次序即证弱对偶不等式。</div>
+  <div class="ans"><b>答案</b>　对任意 $r$-树形图 $T$ 和任意非空集合 $S_i \subseteq V \setminus \{r\}$，任取 $x \in S_i$，沿 $T$ 中从 $r \notin S_i$ 到 $x \in S_i$ 的有向路，必存在至少一条边 $e \in T$ 从 $V \setminus S_i$ 指向 $S_i$（记 $\delta^-(S_i)$ 为所有进入 $S_i$ 的边集，则 $|T \cap \delta^-(S_i)| \ge 1$）。于是交换求和次序得
+  $$w(T) = \sum_{e \in T} w(e) \ge \sum_{e \in T} \sum_{i: e \in \delta^-(S_i)} y_i = \sum_{i=1}^k y_i\, |T \cap \delta^-(S_i)| \ge \sum_{i=1}^k y_i.$$
+  在朱刘算法中，每轮对每个非根超点 $S$（初始为单点 $\{v\}$，缩环后为对应原图顶点集 $C$）减去其最小外部入边权 $y_S = m(S) \ge 0$，因每次只减去最小入边权，剩余边权始终 $\ge 0$，恰满足约束 $\sum_{S: e \in \delta^-(S)} y_S \le w(e)$；最终无圈时得到的树形图对所有 $y_S \gt 0$ 恰以单边进入 $S$ 且每条选中边取等号，达到强对偶等号 $w(T) = \sum y_S$！</div>
+</li>
+</ol>
+
+<div class="keybox">
+  <div class="kb-h">一页纸</div>
+  <ul>
+    <li id="b60"><strong>树形图等价刻画</strong>：从 $r$ 可达全图且边数 $n-1$ $\iff$ 根入度 $0$、非根入度恰为 $1$ 且无有向圈 $\iff$ 满足入度条件且底图为树。</li>
+    <li id="b61"><strong>有向贪心为何失效</strong>：最小树形图是无圈与定入度双重约束的交集，局部轻边可能占掉关键入度名额。</li>
+    <li id="b62"><strong>朱刘 / Edmonds 定理</strong>：所有非根点入边减权 $m(v)$ 不变最优解；无圈即最优，有圈 $C$ 则缩圈递归并在展开时用唯一进入 $v_C$ 的外部边破开 $C$，证明核心在于取深度最浅入口点的“单入口替换引理”。</li>
+    <li id="b63"><strong>衔接下一章</strong>：第 2 章完成了树、生成树、计数与有向树形图的理论拼图；第 3 章将深入树内部，用重链、长链、虚树与分治把任意不规则的树拆解成规整层次结构。</li>
+  </ul>
+</div>
+</main>
+</body>
+</html>

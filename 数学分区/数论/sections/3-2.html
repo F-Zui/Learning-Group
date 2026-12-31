@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3.2 Möbius 反演与求和实战 · 数论入门</title>
-<meta name="description" content="数论入门第 3 章：Möbius 函数、Dirichlet 卷积、Möbius 反演、gcd 求和与整除分块。">
+<title>3.2 指标与离散对数：BSGS 与 exBSGS · 数论</title>
+<meta name="description" content="借助原根建立乘法群到加法群的指标同构，刻画高次同余方程的可解性，并严格推导互素情形的 BSGS 分块遇合原理与一般模的 exBSGS 消因子约化定理。">
 <script src="../assets/theme.js"></script>
 <link rel="stylesheet" href="../assets/style.css">
 <link rel="stylesheet" href="../assets/course.css">
@@ -13,334 +13,577 @@
 </head>
 <body data-sec="3.2">
 <main class="content">
+
 <header class="sec-head">
-  <h1>Möbius 反演与求和实战</h1>
-  <p class="lede" id="b0">用一个取值为 $\pm1$ 的函数，把“存在公因子”的计数变成“枚举约数”的求和；学完能推 Möbius 反演、手算 $\mu$，并把 gcd 求和压到 $O(\sqrt n)$。</p>
+  <h1>指标与离散对数：BSGS 与 exBSGS</h1>
+  <p class="lede" id="b0">原根把模 $m$ 的乘法翻译成了模 $\varphi(m)$ 的加法。本节建立指标同构以解决高次同余方程，再深入剖析求解离散对数 $a^x \equiv b \pmod m$ 的 BSGS 分块遇合与 exBSGS 消因子原理。</p>
   <div class="meta">
-    <span>第 3 章 · 数论函数</span>
+    <span>第 3 章 · 原根与离散对数</span>
     <span>难度 <b>●●●</b></span>
-    <span>前置：<a href="3-1.html">§3.1 积性函数与线性筛</a></span>
-    <span>关键词：<b>Möbius 函数</b> · <b>Dirichlet 卷积</b> · <b>整除分块</b></span>
+    <span>前置：<a href="1-2.html">§1.2 Euclid 算法与 Bézout 恒等式</a> · <a href="2-1.html">§2.1 同余、剩余类环与模逆</a> · <a href="3-1.html">§3.1 阶与原根</a></span>
+    <span>关键词：<b>指标同构</b> · <b>离散对数</b> · <b>BSGS 分块遇合</b> · <b>exBSGS 消因子约化</b></span>
   </div>
 </header>
 
-<h2 id="s1"><span class="num">一</span>从容斥到 Möbius 函数</h2>
+<h2 id="s1"><span class="num">一</span>在模的世界里，能不能“两边取对数”？</h2>
 
-<p id="b1">“$1$ 到 $n$ 中有多少数与 $n$ 互素”可以用容斥：先减去被 $2$ 整除的，再减去被 $3$ 整除的，又把同时被 $2,3$ 整除的加回来。容斥的符号只取决于用到了几个素因子：偶数个加，奇数个减。Möbius 函数就是把这件事打包成一个函数。</p>
+<p id="b1">在实数分析里，对数函数 $\log_g(\cdot)$ 是一把极其锋利的手术刀：它把乘法变成加法、把乘方变成数乘，让方程 $x^k = b$ 与 $a^x = b$ 瞬间退化为一次方程。</p>
+
+<p id="b2">在数论的同余世界里，我们刚刚在 §3.1 发现：只要模数 $m \in \{2, 4, p^k, 2p^k\}$，缩系乘法群 $(\mathbb{Z}/m\mathbb{Z})^\times$ 就拥有原根 $g$，于是每一个与 $m$ 互素的整数 $a$ 都能<strong>唯一</strong>地写成 $a \equiv g^r \pmod m$（$0 \le r \lt \varphi(m)$）。如果我们把指数 $r$ 提取出来，就得到了模算术中的“对数”——<strong>指标（Index）</strong>，也称为<strong>离散对数（Discrete Logarithm）</strong>！</p>
+
+<p id="b3">这立刻带来两个既深刻又互补的问题：</p>
+
+<ol>
+  <li id="b4"><strong>结构层面</strong>：取指标把乘法群同构到加法群 $(\mathbb{Z}/\varphi(m)\mathbb{Z}, +)$ 后，高次同余方程 $x^k \equiv b \pmod m$ 究竟何时有解、有多少解？</li>
+  <li id="b5"><strong>计算层面</strong>：正向计算 $a^x \bmod m$ 只需 $O(\log x)$ 次乘法，但反向求解离散对数方程 $a^x \equiv b \pmod m$ 却没有初等闭式公式。若直接枚举 $x = 0, 1, \dots, m - 1$，代价高达 $O(m)$。如何通过<strong>分块遇合（BSGS）</strong>把搜索空间折半成 $O(\sqrt{m})$？当 $\gcd(a, m) \gt 1$ 导致 $a$ 不可逆时，又如何借<strong>消因子约化（exBSGS）</strong>重回正轨？</li>
+</ol>
+
+<h2 id="s2"><span class="num">二</span>指标同构与高次同余方程的可解性</h2>
 
 <div class="def">
-  <span class="tag">定义（Möbius 函数）</span>
-  <p id="b2">设 $n=p_1^{a_1}\cdots p_k^{a_k}$。定义</p>
-  $$\mu(n)=\begin{cases}1, &amp; n=1,\\ (-1)^k, &amp; a_1=\cdots=a_k=1,\\ 0, &amp; \text{存在 }a_i\ge2.\end{cases}$$
-  <p id="b3">也就是说：有平方因子时为 $0$；无平方因子时，素因子个数为偶数取 $1$，奇数取 $-1$。</p>
+  <span class="tag">定义（以 $g$ 为底的指标）</span>
+  <p id="b6">设 $g$ 是模 $m$ 的一个原根。对任意满足 $\gcd(a, m) = 1$ 的整数 $a$，由 §3.1 定理 1（2），存在唯一的整数 $r \in \{0, 1, \dots, \varphi(m) - 1\}$ 使得 $g^r \equiv a \pmod m$。称 $r$ 为 $a$ 模 $m$ 以 $g$ 为底的<strong>指标（离散对数）</strong>，记作 $\operatorname{ind}_g(a)$。</p>
 </div>
 
-<p id="b4">前几个值是</p>
-$$\begin{aligned}
-\mu(1)&amp;=1,\ \mu(2)=-1,\ \mu(3)=-1,\ \mu(4)=0,\ \mu(5)=-1,\\
-\mu(6)&amp;=1,\ \mu(7)=-1,\ \mu(8)=0,\ \mu(9)=0,\ \mu(10)=1.
-\end{aligned}$$
-<p id="b4b">它的关键性质是：<b>对 $n$ 的所有约数求和，只有 $n=1$ 时结果为 $1$，其余全为 $0$</b>。</p>
-
 <div class="derive">
-  <div class="derive-h"><span class="dk">推导</span><b>在知道 Möbius 函数之前</b><span class="dsub">容斥 → 编码符号 → 求和为 0 → 定理</span></div>
-  <div class="derive-q"><b>问题</b>　$1$ 到 $30$ 中与 $30=2\cdot3\cdot5$ 互素的数有多少？用容斥要“减一个素因子、加两个、减三个”。能不能把这一串符号写成一个函数，让“互素”变成一次约数求和？</div>
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「指标运算律与 $k$ 次剩余判定」之前</b><span class="dsub">建指标表 → 化一次同余 → 消去原根依赖</span></div>
+  <div class="derive-q"><b>问题</b>　不靠暴力试根，如何一次性判断 $x^3 \equiv 5 \pmod{13}$ 与 $x^4 \equiv 5 \pmod{13}$ 有无解，并在有解时求出全部解？</div>
 
   <div class="dstep">
     <div class="dn">1</div>
-    <div class="dh">先把容斥的系数按“选了哪些素因子”列出来</div>
-    <p id="b41">不选：$+1$；选一个：$-1$；选两个：$+1$；选三个：$-1$。系数只由“选了 $k$ 个”决定，是 $(-1)^k$。对 $30$，八个子集的和是</p>
-    $$1-3+3-1=0$$
-    <div class="dcheck"><b>观察</b>　这个 $0$ 不是巧合，而是 $(1-1)^3$ 的二项式展开。</div>
+    <div class="dh">实验：以 $g = 2$ 建立模 $13$ 的指标字典</div>
+    <p id="b7">在 §3.1 中已经算过 $g = 2$ 是模 $13$ 的原根（$\varphi(13) = 12$），将其幂次反过来查表，便得到每个非零剩余类的指标 $\operatorname{ind}_2(a) \in \{0, 1, \dots, 11\}$：</p>
+    <p id="b8">在模 $13$ 下依次得到：$2^0 \equiv 1$、$2^1 \equiv 2$、$2^2 \equiv 4$、$2^3 \equiv 8$、$2^4 \equiv 3$、$2^5 \equiv 6$、$2^6 \equiv 12$、$2^7 \equiv 11$、$2^8 \equiv 9$、$2^9 \equiv 5$、$2^{10} \equiv 10$、$2^{11} \equiv 7$。</p>
+    <p id="b9">于是 $\operatorname{ind}_2(5) = 9$。若把未知数记为 $x \equiv 2^y \pmod{13}$（$y = \operatorname{ind}_2(x)$），那么 $x^k \equiv 5 \pmod{13}$ 就等价于 $2^{ky} \equiv 2^9 \pmod{13}$，由 §3.1 定理 1（2）瞬间变成一次同余方程</p>
+    $$k y \equiv 9 \pmod{12}$$
+    <div class="dcheck"><b>观察</b>　原来棘手的 $k$ 次幂方程，在指标视角下瞬间降维成了 §2.1 已经完全解决的线性同余方程！</div>
   </div>
 
   <div class="dstep">
     <div class="dn">2</div>
-    <div class="dh">把“子集”编码成约数 $d$，把符号编码成 $\mu(d)$</div>
-    <p id="b42">对无平方因子的 $d$，令 $\mu(d)=(-1)^{\text{$d$ 的素因子个数}}$；若 $d$ 含平方因子，令 $\mu(d)=0$（它不会出现在容斥的子集里）。$\mu(1)=1$。这样 $\sum_{d\mid n}\mu(d)$ 就正好是“所有子集的符号和”。</p>
-    <div class="dcheck"><b>为什么平方因子要给 $0$？</b>　容斥只按“每个素因子选或不选”来分类，同一个素因子不会被选两次；含平方的 $d$ 不对应任何子集，所以权重为 $0$。</div>
+    <div class="dh">求解：分别检验 $k = 3$ 与 $k = 4$ 的线性同余</div>
+    <p id="b10">当 $k = 3$ 时，$3y \equiv 9 \pmod{12}$。因为 $\gcd(3, 12) = 3 \mid 9$，方程有 $3$ 个模 $12$ 不同余的解：$y \equiv 3 \pmod 4$，即 $y \in \{3, 7, 11\}$。反查指标表得 $x \in \{2^3, 2^7, 2^{11}\} \equiv \{8, 11, 7\} \pmod{13}$。</p>
+    <p id="b11">当 $k = 4$ 时，$4y \equiv 9 \pmod{12}$。因为 $\gcd(4, 12) = 4 \nmid 9$，方程<strong>无解</strong>！</p>
+    <div class="dcheck"><b>为什么</b>　检验 $x \in \{8, 11, 7\}$：$8^3 = 512 = 13 \times 39 + 5 \equiv 5$，$11^3 \equiv (-2)^3 = -8 \equiv 5$，$7^3 = 343 = 13 \times 26 + 5 \equiv 5 \pmod{13}$，三个解无一遗漏。</div>
   </div>
 
   <div class="dstep">
     <div class="dn">3</div>
-    <div class="dh">对一般的 $n$ 算这个和</div>
-    <p id="b43">若 $n$ 有 $k$ 个不同素因子，则 $\sum_{d\mid n}\mu(d)=\sum_{j=0}^k\binom kj(-1)^j=(1-1)^k$。$k\ge1$ 时为 $0$，$n=1$ 时只有 $d=1$，和为 $1$。这正好是一个“只在 $1$ 处为 $1$”的示性函数。</p>
-    <div class="dcheck"><b>用途</b>　把 $[n=1]$ 写成约数和，就能把“$\gcd(i,j)=1$”展开成对 $d$ 求和，再交换求和顺序。反演就是这条恒等式的逆用。</div>
+    <div class="dh">提炼：能不能不查指标表，直接判定 $d \mid \operatorname{ind}_g(b)$？</div>
+    <p id="b12">记 $d = \gcd(k, \varphi(m))$。线性同余 $k y \equiv \operatorname{ind}_g(b) \pmod{\varphi(m)}$ 有解当且仅当 $d \mid \operatorname{ind}_g(b)$。把条件两边同乘 $\dfrac{\varphi(m)}{d}$：</p>
+    $$d \mid \operatorname{ind}_g(b) \iff \varphi(m) \mid \frac{\varphi(m)}{d} \operatorname{ind}_g(b) \iff g^{\frac{\varphi(m)}{d} \operatorname{ind}_g(b)} \equiv 1 \pmod m \iff b^{\varphi(m)/d} \equiv 1 \pmod m$$
+    <p id="b13">令人惊叹的是，最后这个判定式 $b^{\varphi(m)/d} \equiv 1 \pmod m$ 里<strong>完全不含原根 $g$</strong>！</p>
+    <div class="dcheck"><b>验证</b>　代回 $m = 13,\ b = 5$：$k = 3$ 时 $d = 3$，$5^{12/3} = 5^4 = 625 = 13 \times 48 + 1 \equiv 1 \pmod{13}$（有解）；$k = 4$ 时 $d = 4$，$5^{12/4} = 5^3 = 125 \equiv 8 \not\equiv 1 \pmod{13}$（无解）。当 $k = 2$、$m = p$ 为奇素数时，这就退化为 §4.1 的 Euler 判别法！</div>
   </div>
 
-  <div class="derive-end"><b>于是我们得到：</b>$\mu$ 是容斥符号的函数化，$\sum_{d\mid n}\mu(d)$ 只在 $n=1$ 时为 $1$。下面把它写成定理并证明。</div>
+  <div class="derive-end"><b>于是我们得到：</b>指标把模 $m$ 的乘法同构为模 $\varphi(m)$ 的加法，从而完全刻画了高次同余方程 $x^k \equiv b \pmod m$ 的可解充要条件与精确解数。</div>
 </div>
 
 <div class="thm">
-  <span class="tag">定理（Möbius 求和恒等式）</span>
-  <p id="b5">对任意正整数 $n$，</p>
-  $$\sum_{d\mid n}\mu(d)=\begin{cases}1, &amp; n=1,\\ 0, &amp; n\gt1.\end{cases}$$
-  <p id="b6">右端常记作 $\varepsilon(n)=[n=1]$。</p>
+  <span class="tag">定理 1（指标运算律与 $k$ 次剩余判定定理）</span>
+  <p id="b14">设 $g$ 是模 $m$ 的原根，$\gcd(a, m) = \gcd(b, m) = 1$，则：</p>
+  <ol>
+    <li id="b15"><strong>群同构运算律</strong>：$\operatorname{ind}_g(1) \equiv 0 \pmod{\varphi(m)}$，$\operatorname{ind}_g(ab) \equiv \operatorname{ind}_g(a) + \operatorname{ind}_g(b) \pmod{\varphi(m)}$，且对任意非负整数 $n$ 有 $\operatorname{ind}_g(a^n) \equiv n \operatorname{ind}_g(a) \pmod{\varphi(m)}$。</li>
+    <li id="b16"><strong>换底公式</strong>：若 $h$ 是模 $m$ 的另一个原根，则 $\gcd(\operatorname{ind}_g(h), \varphi(m)) = 1$，且 $\operatorname{ind}_h(a) \equiv \operatorname{ind}_g(a) \cdot \bigl(\operatorname{ind}_g(h)\bigr)^{-1} \pmod{\varphi(m)}$。</li>
+    <li id="b17"><strong>$k$ 次剩余判定（Euler 推广）</strong>：对任意正整数 $k$，记 $d = \gcd(k, \varphi(m))$。同余方程 $x^k \equiv b \pmod m$ 有解，当且仅当</li>
+  </ol>
+  $$b^{\varphi(m)/d} \equiv 1 \pmod m$$
+  <p id="b18">且当有解时，方程在模 $m$ 意义下恰好有 $d$ 个两两不同余的解。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b7">$n=1$ 时只有 $d=1$，和为 $1$。设 $n\gt1$ 有 $k$ 个不同的素因子 $p_1,\dots,p_k$。$\mu(d)\ne0$ 的约数 $d$ 必须由这些素因子中的若干个一次相乘得到。按选了几个因子分类：</p>
-  $$\sum_{d\mid n}\mu(d)=\sum_{j=0}^k\binom{k}{j}(-1)^j=(1-1)^k=0$$
-  <p id="b8">这里用了二项式定理。$k\ge1$，所以结果为 $0$。<span class="qed">∎</span></p>
+  <p id="b19"><strong>（1）</strong>由定义，$g^0 \equiv 1 \pmod m$，故 $\operatorname{ind}_g(1) = 0$。记 $r_1 = \operatorname{ind}_g(a)$，$r_2 = \operatorname{ind}_g(b)$，则 $g^{r_1 + r_2} = g^{r_1} g^{r_2} \equiv ab \equiv g^{\operatorname{ind}_g(ab)} \pmod m$。因为 $\operatorname{ord}_m(g) = \varphi(m)$，由 §3.1 定理 1（2）立得 $\operatorname{ind}_g(ab) \equiv r_1 + r_2 \pmod{\varphi(m)}$。对 $n$ 施归纳即得 $\operatorname{ind}_g(a^n) \equiv n \operatorname{ind}_g(a) \pmod{\varphi(m)}$。</p>
+  <p id="b20"><strong>（2）</strong>由 $h \equiv g^{\operatorname{ind}_g(h)} \pmod m$ 及 $h$ 为原根，§3.1 定理 1（3）保证 $\gcd(\operatorname{ind}_g(h), \varphi(m)) = 1$，故 $\operatorname{ind}_g(h)$ 模 $\varphi(m)$ 可逆。再对 $a \equiv h^{\operatorname{ind}_h(a)} \pmod m$ 两边取以 $g$ 为底的指标，由（1）得 $\operatorname{ind}_g(a) \equiv \operatorname{ind}_h(a) \cdot \operatorname{ind}_g(h) \pmod{\varphi(m)}$，两边乘逆元即得换底公式。</p>
+  <p id="b21"><strong>（3）</strong>因 $\gcd(b, m) = 1$，方程 $x^k \equiv b \pmod m$ 的任意解必满足 $\gcd(x, m) = 1$，故可唯一写成 $x \equiv g^y \pmod m$（$0 \le y \lt \varphi(m)$）。取以 $g$ 为底的指标后，原方程等价于线性同余方程</p>
+  $$k y \equiv \operatorname{ind}_g(b) \pmod{\varphi(m)}$$
+  <p id="b22">由 §2.1 线性同余可解定理，此方程有解当且仅当 $d = \gcd(k, \varphi(m)) \mid \operatorname{ind}_g(b)$，且有解时恰有 $d$ 个模 $\varphi(m)$ 不同余的解 $y$（对应 $d$ 个模 $m$ 不同余的解 $x \equiv g^y$）。最后，</p>
+  $$d \mid \operatorname{ind}_g(b) \iff \varphi(m) \mid \frac{\varphi(m)}{d} \operatorname{ind}_g(b) \iff g^{\frac{\varphi(m)}{d}\operatorname{ind}_g(b)} \equiv 1 \pmod m \iff b^{\varphi(m)/d} \equiv 1 \pmod m$$
+  <p id="b23">证毕。<span class="qed">∎</span></p>
 </div>
 
-<figure class="fig" data-wide>
-  <svg class="dgm" viewBox="0 0 560 270" role="img" aria-label="30 的素因子子集容斥">
-    <text x="280" y="24" text-anchor="middle" class="ftext">n = 2·3·5：按选中的素因子子集给符号</text>
-    <g class="ftext" text-anchor="middle">
-      <rect x="30" y="56" width="90" height="42" rx="6" class="fnode-g"/><text x="75" y="82">∅ : +1</text>
-      <rect x="150" y="56" width="90" height="42" rx="6" class="fnode-r"/><text x="195" y="82">{2} : −1</text>
-      <rect x="270" y="56" width="90" height="42" rx="6" class="fnode-r"/><text x="315" y="82">{3} : −1</text>
-      <rect x="390" y="56" width="90" height="42" rx="6" class="fnode-r"/><text x="435" y="82">{5} : −1</text>
-      <rect x="90" y="130" width="110" height="42" rx="6" class="fnode-g"/><text x="145" y="156">{2,3} : +1</text>
-      <rect x="220" y="130" width="110" height="42" rx="6" class="fnode-g"/><text x="275" y="156">{2,5} : +1</text>
-      <rect x="350" y="130" width="110" height="42" rx="6" class="fnode-g"/><text x="405" y="156">{3,5} : +1</text>
-      <rect x="210" y="204" width="140" height="42" rx="6" class="fnode-r"/><text x="280" y="230">{2,3,5} : −1</text>
-    </g>
-    <text x="280" y="262" text-anchor="middle" class="sm">1 − 1 − 1 − 1 + 1 + 1 + 1 − 1 = 0</text>
-  </svg>
-  <figcaption id="b35">$\mu(d)$ 的符号由“$d$ 含几个素因子”决定，正好复刻容斥的加减。八个子集的和为 $0$，这就是 $\sum_{d\mid30}\mu(d)=0$ 的直观来源。</figcaption>
-</figure>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用指标法解模 $11$ 下的高次同余方程</b><span class="cover">覆盖：定理 1（指标运算律与 $k$ 次剩余判定定理）</span></div>
+  <div class="apply-q"><b>问题</b>　已知 $g = 2$ 是模 $11$ 的原根（$\varphi(11) = 10$）。判断 $x^5 \equiv 6 \pmod{11}$ 是否有解，并求出 $3 x^4 \equiv 5 \pmod{11}$ 的全部解。</div>
 
-<h2 id="s2"><span class="num">二</span>Dirichlet 卷积与 Möbius 反演</h2>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>核对前提并直接判定 $x^5 \equiv 6 \pmod{11}$</div>
+    <p id="b24">$m = 11$ 存在原根 $g = 2$，且 $\gcd(6, 11) = 1$。计算 $d = \gcd(5, 10) = 5$，套用定理 1（3）的判定式：</p>
+    $$6^{10/5} = 6^2 = 36 \equiv 3 \not\equiv 1 \pmod{11}$$
+    <p id="b25">因此 $x^5 \equiv 6 \pmod{11}$ <strong>无解</strong>。</p>
+    <div class="as-why"><b>为什么</b>　只需一次平方就能否决存在性，根本不必列出模 $11$ 的整张指标表。</div>
+  </div>
 
-<div class="def">
-  <span class="tag">定义（Dirichlet 卷积）</span>
-  <p id="b9">设 $f,g$ 是数论函数，定义它们的 Dirichlet 卷积为</p>
-  $$(f*g)(n)=\sum_{d\mid n}f(d)g\left(\frac nd\right)$$
-  <p id="b10">卷积满足交换律与结合律；单位元是 $\varepsilon(n)=[n=1]$。</p>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>对 $3 x^4 \equiv 5 \pmod{11}$ 两边取指标化为线性同余</div>
+    <p id="b26">列出 $2$ 模 $11$ 的幂次：$2^0 = 1,\ 2^1 = 2,\ 2^2 = 4,\ 2^3 = 8,\ 2^4 = 5,\ 2^5 = 10,\ 2^6 = 9,\ 2^7 = 7,\ 2^8 = 3,\ 2^9 = 6 \pmod{11}$。查得 $\operatorname{ind}_2(3) = 8$，$\operatorname{ind}_2(5) = 4$。令 $y = \operatorname{ind}_2(x)$，由定理 1（1）两边取指标：</p>
+    $$8 + 4y \equiv 4 \pmod{10} \iff 4y \equiv 6 \pmod{10}$$
+    <div class="as-why"><b>为什么</b>　指标把乘法 $3 \cdot x^4$ 拆成加法 $8 + 4y$，而模数同步从 $m = 11$ 变为 $\varphi(11) = 10$（千万不可错写成模 $11$！）。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>解出 $y$、还原 $x$ 并回代检验</div>
+    <p id="b27">因 $\gcd(4, 10) = 2 \mid 6$，方程有 $2$ 个模 $10$ 不同余的解。两边同除以 $2$ 得 $2y \equiv 3 \pmod 5$，乘逆元 $3$ 得 $y \equiv 9 \equiv 4 \pmod 5$，故 $y \in \{4, 9\} \pmod{10}$。还原得 $x \equiv 2^4 \equiv 5$ 或 $x \equiv 2^9 \equiv 6 \pmod{11}$。</p>
+    <p id="b28">回代原方程检验：$3 \cdot 5^4 = 3 \cdot 625 \equiv 3 \cdot 9 = 27 \equiv 5 \pmod{11}$；而 $6 \equiv -5 \pmod{11}$，故 $3 \cdot 6^4 \equiv 3 \cdot (-5)^4 \equiv 5 \pmod{11}$，两解完全正确。</p>
+    <div class="as-why"><b>为什么</b>　回代可以第一时间捕捉“模 $10$ 误算成模 $11$”或“漏掉模 $\varphi(m)$ 的多个分支解”这两类最常见错误。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　只要模数 $m$ 存在原根，所有“常数乘幂次”的高次或指数混合同余式（如 $c x^k \equiv b$ 或 $c a^x \equiv b$）都能借指标统一线性化；若只需判断 $x^k \equiv b$ 有无解，直接算 $b^{\varphi(m)/d} \bmod m$ 即可。
+    <div class="tags"><span>乘法转加法</span><span>模数变 $\varphi(m)$</span><span>不依赖原根的判定</span></div>
+  </div>
 </div>
 
-<p id="b11">用卷积的语言，$\sum_{d\mid n}\mu(d)=\varepsilon(n)$ 就是 $\mu*1=\varepsilon$，其中 $1(n)=1$。Möbius 反演说的是：如果 $F$ 是 $f$ 与 $1$ 的卷积，那么 $f$ 就是 $F$ 与 $\mu$ 的卷积。</p>
+<div class="warn">
+  <span class="tag">易错</span>
+  <p id="b29">对同余式 $ab \equiv c \pmod m$ 取指标后，指标同余式的模数一定是 <strong>$\varphi(m)$</strong>（而非 $m$）！例如模 $11$ 取指标后模数为 $10$，模 $9$ 取指标后模数为 $\varphi(9) = 6$。另一个前提同样不能忘：定理 1（3）依赖模 $m$ 存在原根；当 $m = 8$ 时，$b = 7$ 满足 $7^{\varphi(8)/2} = 7^2 \equiv 1 \pmod 8$，但 $x^2 \equiv 7 \pmod 8$ 根本无解！</p>
+</div>
+
+<h2 id="s3"><span class="num">三</span>BSGS（大步小步法）：把指数搜索折成平方根网格</h2>
+
+<p id="b30">指标同构在理论上如此优雅，但要把一个具体的数 $b$ 真正变成指标 $\operatorname{ind}_a(b)$，本质上是在求解<strong>离散对数方程</strong>：</p>
+
+$$a^x \equiv b \pmod m \qquad (x \in \mathbb{Z}_{\ge 0})$$
+
+<p id="b31">当模数 $m$ 达到 $10^9$ 量级时，逐个计算 $a^0, a^1, \dots, a^{m-1} \bmod m$ 完全不现实。1971 年 Daniel Shanks 提出的 <strong>Baby-Step Giant-Step（大步小步法，简称 BSGS）</strong> 展示了一个极具普遍性的数学构造：用“带余拆分 + 双向遇合”把长度为 $m$ 的一维搜索折成 $\sqrt{m} \times \sqrt{m}$ 的二维网格！</p>
+
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「BSGS 分块遇合定理」之前</b><span class="dsub">指数拆块 → 移项去逆 → 分区保最小</span></div>
+  <div class="derive-q"><b>问题</b>　已知 $\gcd(3, 17) = 1$，如何不用逐一试探 $x = 0, 1, \dots, 16$，只算不超过 $10$ 次乘法就找到 $3^x \equiv 11 \pmod{17}$ 的最小非负整数解？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">构造：选定步长 $B = \lceil \sqrt{m} \rceil$，把未知指数 $x$ 写成 $iB - j$</div>
+    <p id="b32">因为 $\gcd(a, m) = 1$，由 Euler 定理，序列 $a^x \bmod m$ 是纯周期的，周期 $\operatorname{ord}_m(a) \le \varphi(m) \lt m$。如果方程有解，最小非负解必然落在 $[0, m - 1]$ 内！</p>
+    <p id="b33">先单独检查 $x = 0$（即 $b \equiv 1 \pmod m$）。若 $b \not\equiv 1 \pmod m$，最小解满足 $1 \le x \lt m \le B^2$（取 $B = \lceil \sqrt{m} \rceil$）。把任意 $x \in [1, B^2]$ 唯一写成</p>
+    $$x = i B - j \qquad (1 \le i \le B,\quad 0 \le j \le B - 1)$$
+    <p id="b34">这里 $i = \lceil x / B \rceil$ 称作<strong>大步数</strong>，$j = iB - x$ 称作<strong>小步回退量</strong>。</p>
+    <div class="dcheck"><b>观察</b>　当 $i$ 固定时，$iB - j$（$0 \le j \le B - 1$）恰好不重不漏地覆盖区间 $((i-1)B, iB]$；随着 $i$ 从 $1$ 递增到 $B$，这些长度为 $B$ 的区间两两不相交且严格递增地拼出整个 $[1, B^2]$！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">变形：利用 $\gcd(a, m) = 1$ 把负指数 $a^{-j}$ 移到等式右边</div>
+    <p id="b35">代入 $x = iB - j$，方程变成 $a^{iB - j} \equiv b \pmod m$。直接算 $a^{-j}$ 既要额外求逆元又略显麻烦；既然 $\gcd(a, m) = 1$，两边同乘 $a^j$ 是<strong>完全等价</strong>的变形：</p>
+    $$a^{iB - j} \equiv b \pmod m \iff (a^B)^i \equiv b \cdot a^j \pmod m$$
+    <p id="b36">太妙了！左边只依赖大步数 $i \in \{1, \dots, B\}$，右边只依赖小步数 $j \in \{0, \dots, B - 1\}$！只需先算出右侧 $B$ 个小步值 $b \cdot a^j \bmod m$ 存成查找表，再依次算出左侧至多 $B$ 个大步值 $(a^B)^i \bmod m$ 去碰表——总计算量从 $m$ 暴降到 $2\lceil \sqrt{m} \rceil$！</p>
+    <div class="dcheck"><b>为什么</b>　写成 $x = iB - j$（而非 $iB + j$）的精妙之处正在于此：移项后两边全是非负次幂，不需要求 $a^{-1} \bmod m$，同时每一步大步/小步都只做一次模乘。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">检验边界：若小步值出现重复，如何确保找到的是<strong>最小</strong>非负解？</div>
+    <p id="b37">假如 $\operatorname{ord}_m(a) \lt B$，那么 $b \cdot a^j \bmod m$ 在 $0 \le j \le B - 1$ 内可能撞出相同余数。面对同一个余数对应的多个 $j$，因为大步 $i$ 从 $1$ 开始递增、区间 $((i-1)B, iB]$ 互不相交，首个命中的大步 $i$ 必然对应全局最小解所在的区间；而在同一个 $i$ 内，要使 $x = iB - j$ 尽量小，就必须保留<strong>最大</strong>的 $j$！</p>
+    <p id="b38">此外，如果去掉前提 $\gcd(a, m) = 1$，从 $a^{iB} \equiv b \cdot a^j \pmod m$ 无法消去公因子 $a^j$ 退回 $a^{iB - j} \equiv b \pmod m$，会冒出大量伪解！</p>
+    <div class="dcheck"><b>验证</b>　在小步阶段按 $j = 0, 1, \dots, B - 1$ 顺序写入映射表 $v \mapsto j$ 时，后来的大 $j$ 自动覆盖旧的小 $j$，自然就保住了最大的 $j$！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>在 $\gcd(a, m) = 1$ 时，把指数拆成 $iB - j$ 并双向遇合，可在 $O(\sqrt{m})$ 步内精确求出 $a^x \equiv b \pmod m$ 的最小非负整数解或判定无解。</div>
+</div>
 
 <div class="thm">
-  <span class="tag">定理（Möbius 反演）</span>
-  <p id="b12">设 $F(n)=\sum_{d\mid n}f(d)$。则</p>
-  $$f(n)=\sum_{d\mid n}\mu(d)F\left(\frac nd\right)=\sum_{d\mid n}\mu\left(\frac nd\right)F(d)$$
-  <p id="b13">反之，若第二式成立，则第一式也成立。</p>
+  <span class="tag">定理 2（BSGS 分块遇合定理）</span>
+  <p id="b39">设整数 $m \ge 2$，$\gcd(a, m) = 1$，取步长 $B = \lceil \sqrt{m} \rceil$。</p>
+  <ol>
+    <li id="b40">若 $b \equiv 1 \pmod m$，则同余方程 $a^x \equiv b \pmod m$ 的最小非负整数解为 $x = 0$。</li>
+    <li id="b41">若 $b \not\equiv 1 \pmod m$，则方程 $a^x \equiv b \pmod m$ 有非负整数解，当且仅当存在整数 $i \in \{1, 2, \dots, B\}$ 与 $j \in \{0, 1, \dots, B - 1\}$ 满足</li>
+  </ol>
+  $$(a^B)^i \equiv b \cdot a^j \pmod m$$
+  <p id="b42">且满足该同余式的最小 $i$ 与其对应的最大 $j \in \{0, 1, \dots, B - 1\}$ 唯一给出原方程的最小非负整数解 $x = iB - j$。</p>
 </div>
 
 <div class="prf">
   <span class="tag">证明</span>
-  <p id="b14">把 $F(d)=\sum_{e\mid d}f(e)$ 代入：</p>
-  $$\sum_{d\mid n}\mu(d)F\left(\frac nd\right)=\sum_{d\mid n}\mu(d)\sum_{e\mid n/d}f(e)$$
-  <p id="b15">令 $n=dek$，先固定 $e$，则 $d$ 跑遍 $n/e$ 的约数：</p>
-  $$=\sum_{e\mid n}f(e)\sum_{k\mid n/e}\mu(k)=\sum_{e\mid n}f(e)\varepsilon\left(\frac ne\right)=f(n)$$
-  <p id="b16">中间用了 Möbius 求和恒等式。反方向把 $f$ 与 $1$ 卷积回去即可。<span class="qed">∎</span></p>
+  <p id="b43"><strong>（1）</strong>$a^0 = 1 \equiv b \pmod m$，而 $0$ 是最小的非负整数，显然成立。</p>
+  <p id="b44"><strong>（2）充分性：</strong>若存在 $1 \le i \le B$ 与 $0 \le j \le B - 1$ 使 $a^{iB} \equiv b \cdot a^j \pmod m$，则 $x = iB - j \ge 1 \cdot B - (B - 1) = 1 \gt 0$，且 $a^j \cdot a^{iB - j} \equiv a^j \cdot b \pmod m$。因为 $\gcd(a, m) = 1$，故 $\gcd(a^j, m) = 1$，两端消去 $a^j$ 得 $a^{iB - j} \equiv b \pmod m$，即 $x = iB - j$ 是原方程的正整数解。</p>
+  <p id="b45"><strong>（2）必要性与最小性：</strong>设原方程有解，由良序原理存在最小非负整数解 $x^*$。因 $b \not\equiv 1 \pmod m$，必有 $x^* \ge 1$。又由 Euler 定理与 §3.1 定理 1（2），$a^x \bmod m$ 以 $d = \operatorname{ord}_m(a)$ 为纯周期；若 $x^* \ge d$，则 $0 \le x^* - d \lt x^*$ 也是解，与 $x^*$ 最小性矛盾。故 $1 \le x^* \lt d \le \varphi(m) \lt m \le B^2$。</p>
+  <p id="b46">将区间 $[1, B^2]$ 划分为 $B$ 个两两不相交的连续区块 $I_i = \{(i - 1)B + 1, \dots, iB\}$（$i = 1, \dots, B$），其中 $I_i$ 中的数恰好对应 $\{iB - j : 0 \le j \le B - 1\}$。因此 $x^*$ 落在唯一区块 $I_{i^*}$ 中，写为 $x^* = i^* B - j^*$（$1 \le i^* \le B,\ 0 \le j^* \le B - 1$），从而 $(a^B)^{i^*} \equiv b \cdot a^{j^*} \pmod m$。</p>
+  <p id="b47">由充分性，任何一对满足 $(a^B)^i \equiv b \cdot a^j \pmod m$ 的 $(i, j)$ 都产生原方程的一个正整数解 $x = iB - j \in I_i$，因而必有 $iB - j \ge x^* \in I_{i^*}$。因为区块 $I_1 \lt I_2 \lt \dots \lt I_B$ 严格递增，任何满足同余式的 $i$ 必满足 $i \ge i^*$，故最小匹配的 $i$ 必等于 $i^*$；而在 $i = i^*$ 时，$i^* B - j \ge i^* B - j^*$ 迫使 $j \le j^*$，故对应的最大 $j$ 必等于 $j^*$，从而 $i^* B - j^* = x^*$。<span class="qed">∎</span></p>
 </div>
 
-<figure class="fig">
-  <svg class="dgm" viewBox="0 0 560 310" role="img" aria-label="30 的约数格与 Möbius 值">
-    <defs><marker id="ar23" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8d8981"/></marker></defs>
-    <rect x="244" y="20" width="72" height="38" rx="6" class="fnode-r"/><text x="280" y="44" text-anchor="middle" class="ftext">30 · −1</text>
-    <rect x="62" y="106" width="76" height="38" rx="6" class="fnode-g"/><text x="100" y="130" text-anchor="middle" class="ftext">6 · +1</text>
-    <rect x="242" y="106" width="76" height="38" rx="6" class="fnode-g"/><text x="280" y="130" text-anchor="middle" class="ftext">10 · +1</text>
-    <rect x="422" y="106" width="76" height="38" rx="6" class="fnode-g"/><text x="460" y="130" text-anchor="middle" class="ftext">15 · +1</text>
-    <rect x="62" y="192" width="72" height="38" rx="6" class="fnode-r"/><text x="98" y="216" text-anchor="middle" class="ftext">2 · −1</text>
-    <rect x="244" y="192" width="72" height="38" rx="6" class="fnode-r"/><text x="280" y="216" text-anchor="middle" class="ftext">3 · −1</text>
-    <rect x="426" y="192" width="72" height="38" rx="6" class="fnode-r"/><text x="462" y="216" text-anchor="middle" class="ftext">5 · −1</text>
-    <rect x="244" y="260" width="72" height="34" rx="6" class="fnode-b"/><text x="280" y="282" text-anchor="middle" class="ftext">1 · +1</text>
-    <path d="M258 58 L106 106" class="ar" marker-end="url(#ar23)"/>
-    <path d="M280 58 L280 106" class="ar" marker-end="url(#ar23)"/>
-    <path d="M302 58 L454 106" class="ar" marker-end="url(#ar23)"/>
-    <path d="M100 144 L100 192" class="ar" marker-end="url(#ar23)"/>
-    <path d="M116 144 L272 192" class="ar" marker-end="url(#ar23)"/>
-    <path d="M280 144 L120 192" class="ar" marker-end="url(#ar23)"/>
-    <path d="M280 144 L440 192" class="ar" marker-end="url(#ar23)"/>
-    <path d="M444 144 L288 192" class="ar" marker-end="url(#ar23)"/>
-    <path d="M460 144 L460 192" class="ar" marker-end="url(#ar23)"/>
-    <path d="M280 260 L102 230" class="ar" marker-end="url(#ar23)"/>
-    <path d="M280 260 L280 230" class="ar" marker-end="url(#ar23)"/>
-    <path d="M280 260 L458 230" class="ar" marker-end="url(#ar23)"/>
-    <text x="280" y="12" text-anchor="middle" class="sm">每条边去掉一个素因子；μ 的符号随层数交替</text>
-  </svg>
-  <figcaption id="b36">把 $30$ 的约数按“含几个素因子”分层，$\mu$ 的符号在 $+1,-1,+1,-1$ 之间交替。Möbius 反演就是用这些交替权重，把“约数和”逐层还原成单点值。</figcaption>
-</figure>
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>手算 BSGS 求解 $3^x \equiv 11 \pmod{17}$</b><span class="cover">覆盖：定理 2（BSGS 分块遇合定理）</span></div>
+  <div class="apply-q"><b>问题</b>　用定理 2（BSGS）求 $3^x \equiv 11 \pmod{17}$ 的最小非负整数解。</div>
 
-<div class="codebox">
-  <div class="code-h"><span>代码 1 · 线性筛求 Möbius 函数</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="ty">vector</span>&lt;<span class="ty">int</span>&gt; mu, primes;
-<span class="ty">vector</span>&lt;<span class="ty">bool</span>&gt; comp;
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>核对互素条件并确定块长 $B$</div>
+    <p id="b48">$\gcd(3, 17) = 1$，且 $11 \not\equiv 1 \pmod{17}$，故 $x = 0$ 不是解，适用定理 2（2）。取块长 $B = \lceil \sqrt{17} \rceil = 5$。</p>
+    <div class="as-why"><b>为什么</b>　$B^2 = 25 \ge 17$ 保证了 $[1, B^2]$ 完整包住全部可能的最小正整数解。</div>
+  </div>
 
-<span class="ty">void</span> <span class="fn">sieve_mu</span>(<span class="ty">int</span> n) {
-    mu.assign(n + 1, 1);
-    comp.assign(n + 1, <span class="kw">false</span>);
-    mu[1] = 1;
-    <span class="kw">for</span> (<span class="ty">int</span> i = 2; i &lt;= n; ++i) {
-        <span class="kw">if</span> (!comp[i]) { primes.push_back(i); mu[i] = -1; }
-        <span class="kw">for</span> (<span class="ty">int</span> p : primes) {
-            <span class="kw">if</span> (<span class="nu">1LL</span> * i * p &gt; n) <span class="kw">break</span>;
-            comp[i * p] = <span class="kw">true</span>;
-            <span class="kw">if</span> (i % p == 0) { mu[i * p] = 0; <span class="kw">break</span>; }
-            mu[i * p] = -mu[i];
-        }
-    }
-}</code></pre>
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>计算小步表 $11 \cdot 3^j \bmod 17$（$j = 0, 1, 2, 3, 4$）</div>
+    <p id="b49">从 $11$ 出发每次乘 $3$ 取模 $17$：</p>
+    $$j = 0: 11,\quad j = 1: 33 \equiv 16,\quad j = 2: 48 \equiv 14,\quad j = 3: 42 \equiv 8,\quad j = 4: 24 \equiv 7 \pmod{17}$$
+    <p id="b50">于是得到小步查找表 $\{11 \mapsto 0,\ 16 \mapsto 1,\ 14 \mapsto 2,\ 8 \mapsto 3,\ 7 \mapsto 4\}$。</p>
+    <div class="as-why"><b>为什么</b>　每步只做一次乘 $3$ 取模，五项全部互不相同（若出现重复则用更大的 $j$ 覆盖）。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>推进大步 $(3^5)^i \bmod 17$ 寻找首次遇合并验算</div>
+    <p id="b51">先算大步因子 $3^5 = 243 = 17 \times 14 + 5 \equiv 5 \pmod{17}$。依次取 $i = 1, 2, \dots$：</p>
+    <ul>
+      <li id="b52">$i = 1$：$3^5 \equiv 5 \pmod{17}$，不在小步表中；</li>
+      <li id="b53">$i = 2$：$3^{10} \equiv 5^2 = 25 \equiv 8 \pmod{17}$，<strong>命中</strong>小步表中的 $8 \mapsto 3$！</li>
+    </ul>
+    <p id="b54">由此立得最小非负整数解 $x = iB - j = 2 \times 5 - 3 = 7$。回代验算：$3^4 = 81 \equiv 13$，$3^3 = 27 \equiv 10$，$3^7 \equiv 13 \times 10 = 130 = 17 \times 7 + 11 \equiv 11 \pmod{17}$，且前面 $3^1 \dots 3^6 \equiv 3, 9, 10, 13, 5, 15$ 均不为 $11$，完全正确。</p>
+    <div class="as-why"><b>为什么</b>　仅用 $5$ 步小步与 $2$ 步大步就定位到 $x = 7$，把一维搜索成功折进了二维网格。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　BSGS 的本质是“折半相遇（Meet-in-the-Middle）”：不仅适用于 $(\mathbb{Z}/m\mathbb{Z})^\times$，还适用于任意有限群（例如椭圆曲线群、矩阵群）中的离散对数问题。
+    <div class="tags"><span>折半遇合</span><span>无逆元移项</span><span>区块保最小</span></div>
+  </div>
 </div>
 
-<h2 id="s3"><span class="num">三</span>求和实战：从 gcd 到整除分块</h2>
+<h2 id="s4"><span class="num">四</span>exBSGS：当 $\gcd(a, m) \gt 1$ 时的消因子约化</h2>
 
-<p id="b17">Möbius 反演最常出现在“数对计数”里。要数 $\gcd(i,j)=1$ 的数对，可以写成</p>
-  $$[\gcd(i,j)=1]=\sum_{d\mid\gcd(i,j)}\mu(d)$$
-<p id="b18">交换求和顺序，就让 $d$ 单独跑出来：</p>
-  $$\sum_{i=1}^n\sum_{j=1}^m[\gcd(i,j)=1]=\sum_{d=1}^{\min(n,m)}\mu(d)\left\lfloor\frac nd\right\rfloor\left\lfloor\frac md\right\rfloor$$
-<p id="b19">右边只有 $O(\min(n,m))$ 项。再用整除分块：$\lfloor n/d\rfloor$ 在 $d$ 的整段区间内不变，可以把 $\mu$ 的前缀和打包，把复杂度降到 $O(\sqrt n)$。</p>
+<p id="b55">如果底数 $a$ 与模数 $m$ 不互素，例如求解 $6^x \equiv 12 \pmod{52}$，直接套 BSGS 就会寸步难行：一方面 $a^j$ 不能从同余式两端消去，另一方面序列 $a^0, a^1, a^2, \dots \bmod m$ 不再是纯周期的——正如 §2.3 扩展欧拉定理所揭示的，它先走一段不重复的“尾巴”，之后才跌进循环圈。</p>
 
-<div class="codebox">
-  <div class="code-h"><span>代码 2 · 互素数对计数（整除分块）</span><span class="lang">C++17</span></div>
-  <pre class="code"><code><span class="cm">// 调用前先执行 sieve_mu(L)，保证 mu[1..L] 已求出</span>
-<span class="ty">long long</span> <span class="fn">coprime_pairs</span>(<span class="ty">int</span> n, <span class="ty">int</span> m) {
-    <span class="ty">int</span> L = min(n, m);
-    <span class="ty">vector</span>&lt;<span class="ty">long long</span>&gt; pre(L + 1, 0);
-    <span class="kw">for</span> (<span class="ty">int</span> i = 1; i &lt;= L; ++i) pre[i] = pre[i - 1] + mu[i];
+<p id="b56">怎样把不互素问题干净地化归为互素 BSGS？思路异常朴素：只要 $\gcd(a, m) \gt 1$，就把方程里的公因子<strong>一次次剥出来约掉</strong>！这就是<strong>扩展大步小步法（exBSGS）</strong>的数学内核。</p>
 
-    <span class="ty">long long</span> ans = 0;
-    <span class="kw">for</span> (<span class="ty">int</span> l = 1, r; l &lt;= L; l = r + 1) {
-        <span class="ty">int</span> qn = n / l, qm = m / l;
-        r = min(n / qn, m / qm);       <span class="cm">// 两个商同时不变的右端点</span>
-        ans += (pre[r] - pre[l - 1]) * <span class="nu">1LL</span> * qn * qm;
-    }
-    <span class="kw">return</span> ans;
-}</code></pre>
+<div class="derive">
+  <div class="derive-h"><span class="dk">推导</span><b>在知道「exBSGS 消因子约化定理」之前</b><span class="dsub">剥离 $x = 0$ → 约去公因子 → 保持系数互素</span></div>
+  <div class="derive-q"><b>问题</b>　对于 $\gcd(6, 28) = 2 \gt 1$ 的方程 $6^x \equiv 20 \pmod{28}$，如何通过等价约化把它变成底数与模数互素的方程？</div>
+
+  <div class="dstep">
+    <div class="dn">1</div>
+    <div class="dh">剥离当前最小指数，抽出一份底数 $a$ 约去公因子 $d = \gcd(a, m)$</div>
+    <p id="b57">先检查 $x = 0$：$6^0 = 1 \not\equiv 20 \pmod{28}$。既然 $x = 0$ 不是解，任何解必满足 $x \ge 1$，于是可以安心拆出一个 $6$，把原方程写成 $6 \cdot 6^{x - 1} \equiv 20 \pmod{28}$。</p>
+    <p id="b58">记 $d_1 = \gcd(6, 28) = 2$。因为同余式等价于 $6 \cdot 6^{x-1} - 28t = 20$，左边必被 $d_1 = 2$ 整除；若 $d_1 \nmid 20$，方程当场无解！这里 $2 \mid 20$，把同余式两边连同模数一起除以 $2$（依据 §2.1 同余消去律），得到严格等价的新方程：</p>
+    $$3 \cdot 6^{x - 1} \equiv 10 \pmod{14} \qquad (x \ge 1)$$
+    <div class="dcheck"><b>观察</b>　模数从 $28$ 缩小到了 $14$，代价只是左侧多出了一个系数 $c_1 = 6/2 = 3$。</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">2</div>
+    <div class="dh">重复剥离，直到 $\gcd(a, m') = 1$</div>
+    <p id="b59">此时 $\gcd(6, 14) = 2$ 仍大于 $1$！先检验新方程的零次解 $x - 1 = 0$（即 $x = 1$）：$3 \cdot 6^0 = 3 \not\equiv 10 \pmod{14}$。于是 $x \ge 2$，再拆出一个 $6$ 并以 $d_2 = \gcd(6, 14) = 2$ 同除整个同余式（$2 \mid 10$）：</p>
+    $$(3 \cdot 3) \cdot 6^{x - 2} \equiv 5 \pmod 7 \iff 2 \cdot 6^{x - 2} \equiv 5 \pmod 7 \qquad (x \ge 2)$$
+    <p id="b60">现在 $\gcd(6, 7) = 1$！检验 $x = 2$：$2 \not\equiv 5 \pmod 7$；检验 $x = 3$：$2 \cdot 6 = 12 \equiv 5 \pmod 7$，命中！验算 $6^3 = 216 = 28 \times 7 + 20 \equiv 20 \pmod{28}$，严丝合缝！</p>
+    <div class="dcheck"><b>为什么</b>　每剥离一步，模数至少减半（$m'_{\text{new}} = m'/d \le m'/2$），因此整个约化链至多走 $\lfloor \log_2 m \rfloor$ 步就必定停机！</div>
+  </div>
+
+  <div class="dstep">
+    <div class="dn">3</div>
+    <div class="dh">验证关键不变量：累积出来的系数 $c$ 一定与最终模数 $m'$ 互素吗？</div>
+    <p id="b61">停机时方程化为 $c \cdot a^y \equiv b' \pmod{m'}$（$y = x - k \ge 0$），其中 $c \equiv \prod_{t=1}^{k} \frac{a}{d_t} \pmod{m'}$。对每一步 $t$，因为 $d_t = \gcd(a, m_{t-1})$，所以 $\gcd\!\left(\dfrac{a}{d_t}, \dfrac{m_{t-1}}{d_t}\right) = 1$；而最终模数 $m'$ 整除 $m_t = \dfrac{m_{t-1}}{d_t}$，所以 $\gcd\!\left(\dfrac{a}{d_t}, m'\right) = 1$ 恒成立！乘起来必然有 $\gcd(c, m') = 1$！</p>
+    <p id="b62">因此无需多求 $c^{-1}$，只需把 $c$ 直接吸进 BSGS 的大步初始值，寻找 $c \cdot (a^B)^i \equiv b' \cdot a^j \pmod{m'}$ 即可！</p>
+    <div class="dcheck"><b>验证</b>　$\gcd(c, m') = 1$ 与 $\gcd(a, m') = 1$ 同时成立，保证了 $c \cdot a^{iB - j} \equiv b' \pmod{m'} \iff c \cdot a^{iB} \equiv b' \cdot a^j \pmod{m'}$ 依然严格等价！</div>
+  </div>
+
+  <div class="derive-end"><b>于是我们得到：</b>通过至多 $\lfloor \log_2 m \rfloor$ 次消因子约化，任何一般模离散对数 $a^x \equiv b \pmod m$ 都能在剥离非周期尾巴的同时，等价归约为带可逆系数的标准 BSGS 问题。</div>
 </div>
+
+<div class="thm">
+  <span class="tag">定理 3（exBSGS 消因子约化定理）</span>
+  <p id="b63">考虑任意整数 $m \ge 2$ 上的同余方程 $a^x \equiv b \pmod m$（$x \in \mathbb{Z}_{\ge 0}$）。置初始状态 $(c, b', m', k) = (1, b \bmod m, m, 0)$，当 $d = \gcd(a, m') \gt 1$ 时重复执行：</p>
+  <ol>
+    <li id="b64">若 $c \equiv b' \pmod{m'}$，则 $x = k$ 是原方程的最小非负整数解，过程终止；</li>
+    <li id="b65">否则，若 $d \nmid b'$，则原方程无解，过程终止；</li>
+    <li id="b66">若 $d \mid b'$，令 $m' \leftarrow m' / d$，$b' \leftarrow b' / d$，$c \leftarrow c \cdot (a / d) \bmod m'$，$k \leftarrow k + 1$。</li>
+  </ol>
+  <p id="b67">若过程未在前两步终止，则必在至多 $\lfloor \log_2 m \rfloor$ 步内以 $\gcd(a, m') = 1$ 停机，且此时 $\gcd(c, m') = 1$。若 $c \equiv b' \pmod{m'}$ 则最小解为 $x = k$；否则原方程的最小非负整数解恰为 $x = k + y^*$，其中 $y^*$ 是 $c \cdot a^y \equiv b' \pmod{m'}$ 通过标准 BSGS（令大步初值为 $c$）求得的最小正整数解。</p>
+</div>
+
+<div class="prf">
+  <span class="tag">证明</span>
+  <p id="b68">设第 $t$ 步（$t \ge 0$）结束后的状态为 $(c_t, b_t, m_t, t)$。我们用归纳法证明以下两条循环不变量对每个未终止的步数 $t$ 同时成立：</p>
+  <p id="b69"><strong>不变量 A（解集等价）</strong>：原方程不存在小于 $t$ 的非负整数解；且对一切 $x \ge t$，$a^x \equiv b \pmod m \iff c_t \cdot a^{x - t} \equiv b_t \pmod{m_t}$。</p>
+  <p id="b70"><strong>不变量 B（系数互素）</strong>：$\gcd(c_t, m_t) = 1$。</p>
+  <p id="b71">当 $t = 0$ 时，$c_0 = 1,\ b_0 \equiv b \pmod m,\ m_0 = m$，两条不变量显然成立。假设对 $t$ 成立且 $d = \gcd(a, m_t) \gt 1$：</p>
+  <ul>
+    <li id="b72">若 $c_t \equiv b_t \pmod{m_t}$，即 $c_t \cdot a^0 \equiv b_t \pmod{m_t}$，由不变量 A 知 $x = t$ 是原方程的解，且不存在小于 $t$ 的非负整数解，故 $x = t$ 是最小非负整数解。</li>
+    <li id="b73">若 $c_t \not\equiv b_t \pmod{m_t}$，则 $x = t$ 不是解，从而原方程一切解必满足 $x \ge t + 1$。此时 $c_t \cdot a^{x-t} = c_t a \cdot a^{x - t - 1}$ 被 $d = \gcd(a, m_t)$ 整除，模数 $m_t$ 也被 $d$ 整除；故若 $d \nmid b_t$，方程 $c_t a \cdot a^{x-t-1} \equiv b_t \pmod{m_t}$ 必无解。</li>
+    <li id="b74">若 $d \mid b_t$，由同余消去律，方程 $c_t a \cdot a^{x-t-1} \equiv b_t \pmod{m_t}$ 两边与模数同除以 $d$ 后，严格等价于 $c_t \frac{a}{d} \cdot a^{x - (t+1)} \equiv \frac{b_t}{d} \pmod{\frac{m_t}{d}}$，即 $c_{t+1} \cdot a^{x - (t+1)} \equiv b_{t+1} \pmod{m_{t+1}}$，不变量 A 保持。又因为 $m_{t+1} \mid m_t$ 且 $\gcd(c_t, m_t) = 1$，有 $\gcd(c_t, m_{t+1}) = 1$；同时 $d = \gcd(a, m_t) \implies \gcd(a/d, m_t/d) = \gcd(a/d, m_{t+1}) = 1$，故 $\gcd(c_{t+1}, m_{t+1}) = 1$，不变量 B 保持！</li>
+  </ul>
+  <p id="b75">每轮迭代 $d \ge 2$，故 $m_{t+1} = m_t / d \le m_t / 2$，因此至多 $k \le \lfloor \log_2 m \rfloor$ 步必然满足 $\gcd(a, m_k) = 1$（包括 $m_k = 1$ 时 $c_k \equiv b_k \pmod 1$ 自动成立）。停机后，由于 $\gcd(c_k, m_k) = 1$，方程 $c_k \cdot a^y \equiv b_k \pmod{m_k}$ 等价于 $a^y \equiv b_k c_k^{-1} \pmod{m_k}$，又因 $\gcd(a, m_k) = 1$，将其代入定理 2 并两边同乘可逆因子 $c_k$ 即得等价遇合式 $c_k \cdot (a^B)^i \equiv b_k \cdot a^j \pmod{m_k}$。故 $x = k + y^*$ 为原方程的最小非负整数解。<span class="qed">∎</span></p>
+</div>
+
+<div class="apply">
+  <div class="apply-h"><span class="ak">例题应用</span><b>用 exBSGS 完整求解 $6^x \equiv 12 \pmod{52}$</b><span class="cover">覆盖：定理 3（exBSGS 消因子约化定理）</span></div>
+  <div class="apply-q"><b>问题</b>　求同余方程 $6^x \equiv 12 \pmod{52}$ 的最小非负整数解。</div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">1</span>执行消因子循环，把模数 $52$ 约化到与 $6$ 互素</div>
+    <p id="b76">初始 $(c, b', m', k) = (1, 12, 52, 0)$：</p>
+    <ul>
+      <li id="b77">第 1 步：$c = 1 \not\equiv 12 \pmod{52}$；$d_1 = \gcd(6, 52) = 2 \mid 12$。同除以 $2$，更新为 $m' = 26,\ b' = 6,\ c = 1 \times (6/2) = 3,\ k = 1$（对应 $3 \cdot 6^{x-1} \equiv 6 \pmod{26}$）。</li>
+      <li id="b78">第 2 步：$c = 3 \not\equiv 6 \pmod{26}$；$d_2 = \gcd(6, 26) = 2 \mid 6$。同除以 $2$，更新为 $m' = 13,\ b' = 3,\ c = 3 \times (6/2) = 9,\ k = 2$（对应 $9 \cdot 6^{x-2} \equiv 3 \pmod{13}$）。</li>
+    </ul>
+    <p id="b79">此时 $\gcd(6, 13) = 1$，消因子循环停机！检验 $y = 0$（即 $x = 2$）：$c = 9 \not\equiv 3 \pmod{13}$，故进入 BSGS 阶段。</p>
+    <div class="as-why"><b>为什么</b>　每一步先检验 $c \equiv b' \pmod{m'}$，再检验 $d \mid b'$，确保既不遗漏“落在尾巴上的小解”，又能及时判定无解。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">2</span>对 $9 \cdot 6^y \equiv 3 \pmod{13}$ 施加带系数 BSGS</div>
+    <p id="b80">取步长 $B = \lceil \sqrt{13} \rceil = 4$。计算小步表 $b' \cdot 6^j = 3 \cdot 6^j \bmod 13$（$0 \le j \le 3$）：</p>
+    $$j = 0: 3,\quad j = 1: 18 \equiv 5,\quad j = 2: 30 \equiv 4,\quad j = 3: 24 \equiv 11 \pmod{13}$$
+    <p id="b81">计算大步因子 $6^4 = (6^2)^2 \equiv 10^2 = 100 = 13 \times 7 + 9 \equiv 9 \pmod{13}$。令大步初值为 $c = 9$，从 $i = 1$ 开始推进 $9 \cdot (6^4)^i \bmod 13$：</p>
+    $$i = 1: 9 \cdot 9 = 81 = 13 \times 6 + 3 \equiv 3 \pmod{13}$$
+    <p id="b82">立刻<strong>命中</strong>小步表中的 $3 \mapsto 0$！得 $y^* = 1 \times 4 - 0 = 4$。</p>
+    <div class="as-why"><b>为什么</b>　由于定理 3 保证了 $\gcd(9, 13) = 1$，直接把 $c = 9$ 乘在大步一侧就省去了求 $9^{-1} \bmod 13$ 的步骤。</div>
+  </div>
+
+  <div class="apply-step">
+    <div class="as-h"><span class="as-n">3</span>加上偏移量 $k = 2$ 得最终解并回代原方程验算</div>
+    <p id="b83">原方程的最小非负整数解为 $x = k + y^* = 2 + 4 = 6$。逐次验算 $6^x \bmod 52$：</p>
+    $$6^0 = 1,\quad 6^1 = 6,\quad 6^2 = 36,\quad 6^3 = 216 \equiv 8,\quad 6^4 \equiv 48,\quad 6^5 \equiv 288 \equiv 28,\quad 6^6 \equiv 168 = 52 \times 3 + 12 \equiv 12 \pmod{52}$$
+    <p id="b84">可见 $x = 6$ 确为最小非负整数解，前面 $0 \sim 5$ 均不成立！</p>
+    <div class="as-why"><b>为什么</b>　回代直观印证了 $6^x \bmod 52$ 的轨道结构：$x = 0, 1$ 是不能再回去的“非周期尾巴”（对应消去的 $2^2 = 4$），从 $x = 2$ 起进入模 $13$ 的纯周期环。</div>
+  </div>
+
+  <div class="apply-use"><b>思维与用法</b>　面对底数与模数不互素的指数同余，牢记三步防错口诀：“先验当前小解 $c \equiv b'$，再看 $d \mid b'$ 判生死，剥完公因子把 $c$ 塞进 BSGS 大步初值”。
+    <div class="tags"><span>剥离非周期尾巴</span><span>$\gcd(c, m') = 1$ 不变量</span><span>带系数 BSGS</span></div>
+  </div>
+</div>
+
+<h2 id="s5"><span class="num">五</span>结构图示与典型例题</h2>
 
 <figure class="fig" data-wide>
-  <svg class="dgm" viewBox="0 0 560 300" role="img" aria-label="整除分块流程图">
-    <defs><marker id="ar24" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8d8981"/></marker></defs>
-    <rect x="34" y="28" width="124" height="48" rx="8" class="fnode-b"/>
-    <text x="96" y="49" text-anchor="middle" class="ftext">l = 1</text>
-    <text x="96" y="65" text-anchor="middle" class="fsmall">L = min(n,m)</text>
-    <polygon points="304,20 402,62 304,104 206,62" class="fnode-a"/>
-    <text x="304" y="58" text-anchor="middle" class="ftext">l ≤ L ?</text>
-    <text x="304" y="76" text-anchor="middle" class="fsmall">还有一整块</text>
-    <rect x="430" y="38" width="110" height="48" rx="8" class="fnode-b"/>
-    <text x="485" y="58" text-anchor="middle" class="ftext">返回 ans</text>
-    <text x="485" y="74" text-anchor="middle" class="fsmall">分块结束</text>
-    <rect x="188" y="140" width="232" height="48" rx="8" class="fnode"/>
-    <text x="304" y="161" text-anchor="middle" class="ftext">qn=n/l，qm=m/l</text>
-    <text x="304" y="177" text-anchor="middle" class="fsmall">这一段的两个商</text>
-    <rect x="188" y="214" width="232" height="48" rx="8" class="fnode-g"/>
-    <text x="304" y="235" text-anchor="middle" class="ftext">r = min(n/qn, m/qm)</text>
-    <text x="304" y="251" text-anchor="middle" class="fsmall">商不变的最后一个下标</text>
-    <rect x="34" y="214" width="124" height="48" rx="8" class="fnode-g"/>
-    <text x="96" y="235" text-anchor="middle" class="ftext">累加 μ 前缀和</text>
-    <text x="96" y="251" text-anchor="middle" class="fsmall">× qn × qm</text>
-    <path d="M158 62 L206 62" class="ar" marker-end="url(#ar24)"/>
-    <path d="M402 62 L430 62" class="ar" marker-end="url(#ar24)"/>
-    <text x="412" y="54" class="flab">否</text>
-    <path d="M304 104 L304 140" class="ar" marker-end="url(#ar24)"/>
-    <text x="316" y="126" class="flab">是</text>
-    <path d="M304 188 L304 214" class="ar" marker-end="url(#ar24)"/>
-    <path d="M188 238 L158 238" class="ar" marker-end="url(#ar24)"/>
-    <path d="M96 214 L96 190 L130 190 L130 62 L206 62" class="ar-d"/>
-    <text x="108" y="182" class="fsmall">l = r+1，继续</text>
+  <svg class="dgm" viewBox="0 0 600 265" role="img" aria-label="BSGS 步长网格遇合图（3^x ≡ 11 mod 17）">
+    <text x="20" y="24" class="ftext-b">BSGS 二维遇合网格：以 3ˣ ≡ 11 (mod 17)，B = 5 为例</text>
+    <text x="20" y="42" class="fsmall">区块划分 x = iB - j 将 [1, 25] 折成 5 行；大步沿列推进，小步在表内匹配</text>
+
+    <!-- Column headers: j = 4, 3, 2, 1, 0 (so x = iB - j increases left-to-right!) -->
+    <text x="98" y="68" class="flab" text-anchor="middle">j = 4</text>
+    <text x="182" y="68" class="flab" text-anchor="middle">j = 3</text>
+    <text x="266" y="68" class="flab" text-anchor="middle">j = 2</text>
+    <text x="350" y="68" class="flab" text-anchor="middle">j = 1</text>
+    <text x="434" y="68" class="flab" text-anchor="middle">j = 0</text>
+
+    <!-- Baby step row -->
+    <text x="22" y="96" class="ftext" text-anchor="start">小步</text>
+    <text x="22" y="110" class="fsmall" text-anchor="start">11·3ʲ</text>
+    <rect x="64" y="78" width="68" height="36" rx="6" class="fnode-a"/>
+    <text x="98" y="100" class="ftext" text-anchor="middle">7</text>
+    <rect x="148" y="78" width="68" height="36" rx="6" class="fnode-g"/>
+    <text x="182" y="100" class="ftext-b" text-anchor="middle">8 ★</text>
+    <rect x="232" y="78" width="68" height="36" rx="6" class="fnode-a"/>
+    <text x="266" y="100" class="ftext" text-anchor="middle">14</text>
+    <rect x="316" y="78" width="68" height="36" rx="6" class="fnode-a"/>
+    <text x="350" y="100" class="ftext" text-anchor="middle">16</text>
+    <rect x="400" y="78" width="68" height="36" rx="6" class="fnode-a"/>
+    <text x="434" y="100" class="ftext" text-anchor="middle">11</text>
+
+    <!-- Grid rows i = 1, 2, 3 -->
+    <!-- Row i = 1: x = 1..5 -->
+    <text x="22" y="146" class="ftext">i = 1</text>
+    <rect x="64" y="126" width="68" height="30" rx="4" class="fnode"/>
+    <text x="98" y="145" class="fsmall" text-anchor="middle">x = 1</text>
+    <rect x="148" y="126" width="68" height="30" rx="4" class="fnode"/>
+    <text x="182" y="145" class="fsmall" text-anchor="middle">x = 2</text>
+    <rect x="232" y="126" width="68" height="30" rx="4" class="fnode"/>
+    <text x="266" y="145" class="fsmall" text-anchor="middle">x = 3</text>
+    <rect x="316" y="126" width="68" height="30" rx="4" class="fnode"/>
+    <text x="350" y="145" class="fsmall" text-anchor="middle">x = 4</text>
+    <rect x="400" y="126" width="68" height="30" rx="4" class="fnode"/>
+    <text x="434" y="145" class="fsmall" text-anchor="middle">x = 5</text>
+
+    <!-- Giant step box i = 1 -->
+    <rect x="494" y="126" width="90" height="30" rx="6" class="fnode-b"/>
+    <text x="539" y="145" class="ftext" text-anchor="middle">3⁵ ≡ 5（未中）</text>
+
+    <!-- Row i = 2: x = 6..10 -->
+    <text x="22" y="186" class="ftext">i = 2</text>
+    <rect x="64" y="166" width="68" height="30" rx="4" class="fnode"/>
+    <text x="98" y="185" class="fsmall" text-anchor="middle">x = 6</text>
+    <rect x="148" y="166" width="68" height="30" rx="4" class="fnode-g"/>
+    <text x="182" y="185" class="ftext-b" text-anchor="middle">x = 7 ✓</text>
+    <rect x="232" y="166" width="68" height="30" rx="4" class="fnode"/>
+    <text x="266" y="185" class="fsmall" text-anchor="middle">x = 8</text>
+    <rect x="316" y="166" width="68" height="30" rx="4" class="fnode"/>
+    <text x="350" y="185" class="fsmall" text-anchor="middle">x = 9</text>
+    <rect x="400" y="166" width="68" height="30" rx="4" class="fnode"/>
+    <text x="434" y="185" class="fsmall" text-anchor="middle">x = 10</text>
+
+    <!-- Giant step box i = 2 -->
+    <rect x="494" y="166" width="90" height="30" rx="6" class="fnode-g"/>
+    <text x="539" y="185" class="ftext-b" text-anchor="middle">3¹⁰ ≡ 8 ★</text>
+
+    <!-- Row i = 3: x = 11..15 (dimmed, not needed) -->
+    <text x="22" y="226" class="fsmall">i = 3</text>
+    <rect x="64" y="206" width="404" height="28" rx="4" class="fnode"/>
+    <text x="266" y="224" class="fsmall" text-anchor="middle">x = 11, 12, 13, 14, 15（已提前遇合，无需继续推进大步）</text>
+
+    <!-- Giant step arrow down -->
+    <line x1="539" y1="156" x2="539" y2="162" class="vec"/>
+    <polygon points="539,165 535,159 543,159" class="arr-b"/>
+
+    <!-- Collision highlight arrows from (539,181) and (182,114) to (182,166) -->
+    <line x1="182" y1="114" x2="182" y2="160" class="vec-g"/>
+    <polygon points="182,164 178,156 186,156" class="arr-g"/>
+    <path d="M 494 181 L 474 181" class="vec-g"/>
+    <polygon points="470,181 478,177 478,185" class="arr-g"/>
+
+    <text x="300" y="254" class="fsmall" text-anchor="middle">首次遇合于 (i, j) = (2, 3) ⇒ 3^(2×5) ≡ 11·3³ (mod 17) ⇒ 最小解 x = 2×5 - 3 = 7</text>
   </svg>
-  <figcaption id="b37">整除分块的关键是右端点 $r=\min(\lfloor n/\lfloor n/l\rfloor\rfloor,\lfloor m/\lfloor m/l\rfloor\rfloor)$：在这一整段里两个商都不变，可以一次性乘上前缀和之差。</figcaption>
+  <figcaption id="b85">图 1：BSGS 分块遇合示意图。每一行对应一个互不相交的指数区块 $((i-1)B, iB]$；按 $i = 1, 2, \dots$ 推进大步，首个命中顶部小步表的坐标 $(i, j)$ 自动锁定最小正整数解 $x = iB - j$。</figcaption>
 </figure>
 
-<h2 id="s4"><span class="num">四</span>例题</h2>
+<figure class="fig" data-wide>
+  <svg class="dgm" viewBox="0 0 600 225" role="img" aria-label="exBSGS 消因子约化链与非周期尾巴剥离图">
+    <text x="20" y="24" class="ftext-b">exBSGS 消因子约化链：以 6ˣ ≡ 12 (mod 52) 为例</text>
+
+    <!-- Reduction boxes -->
+    <rect x="18" y="44" width="160" height="58" rx="8" class="fnode-r"/>
+    <text x="98" y="65" class="ftext" text-anchor="middle">6ˣ ≡ 12 (mod 52)</text>
+    <text x="98" y="83" class="fsmall" text-anchor="middle">k = 0，c = 1，gcd(6,52) = 2</text>
+    <text x="98" y="96" class="flab" text-anchor="middle">检 x=0：1 ≢ 12</text>
+
+    <line x1="178" y1="73" x2="216" y2="73" class="vec-r"/>
+    <polygon points="220,73 212,69 212,77" class="arr-r"/>
+    <text x="199" y="63" class="fsmall" text-anchor="middle">÷2</text>
+
+    <rect x="222" y="44" width="164" height="58" rx="8" class="fnode-a"/>
+    <text x="304" y="65" class="ftext" text-anchor="middle">3·6ˣ⁻¹ ≡ 6 (mod 26)</text>
+    <text x="304" y="83" class="fsmall" text-anchor="middle">k = 1，c = 3，gcd(6,26) = 2</text>
+    <text x="304" y="96" class="flab" text-anchor="middle">检 x=1：3 ≢ 6</text>
+
+    <line x1="386" y1="73" x2="424" y2="73" class="vec-a"/>
+    <polygon points="428,73 420,69 420,77" class="arr-a"/>
+    <text x="407" y="63" class="fsmall" text-anchor="middle">÷2</text>
+
+    <rect x="430" y="44" width="154" height="58" rx="8" class="fnode-g"/>
+    <text x="507" y="65" class="ftext-b" text-anchor="middle">9·6ʸ ≡ 3 (mod 13)</text>
+    <text x="507" y="83" class="fsmall" text-anchor="middle">k = 2，gcd(6,13) = 1</text>
+    <text x="507" y="96" class="fsmall" text-anchor="middle">gcd(9,13) = 1 ⇒ BSGS</text>
+
+    <!-- Bottom: rho-tail vs cyclic orbit -->
+    <line x1="18" y1="120" x2="584" y2="120" class="ar-d"/>
+    <text x="20" y="140" class="ftext-b">轨道几何意义：剥离 6ˣ mod 52 的非周期“尾巴”，落入纯周期环</text>
+
+    <!-- Tail nodes x=0 (1) -> x=1 (6) -> x=2 (36) -->
+    <circle cx="58" cy="178" r="16" class="fnode-r"/>
+    <text x="58" y="182" class="ftext" text-anchor="middle">1</text>
+    <text x="58" y="208" class="fsmall" text-anchor="middle">x=0</text>
+    <line x1="74" y1="178" x2="112" y2="178" class="vec-r"/>
+    <polygon points="116,178 108,174 108,182" class="arr-r"/>
+
+    <circle cx="134" cy="178" r="16" class="fnode-a"/>
+    <text x="134" y="182" class="ftext" text-anchor="middle">6</text>
+    <text x="134" y="208" class="fsmall" text-anchor="middle">x=1</text>
+    <line x1="150" y1="178" x2="188" y2="178" class="vec-a"/>
+    <polygon points="192,178 184,174 184,182" class="arr-a"/>
+
+    <!-- Pure cycle box for x >= 2 -->
+    <rect x="196" y="150" width="386" height="58" rx="28" class="fnode-g"/>
+    <text x="389" y="174" class="ftext" text-anchor="middle">x ≥ 2 纯周期环：36 → 8 → 48 → 28 → 12 (x=6) → … → 36</text>
+    <text x="389" y="194" class="fsmall" text-anchor="middle">模 13 缩系子群（阶 = ord₁₃(6) = 12），BSGS 求得 y* = 4 ⇒ x = 2 + 4 = 6</text>
+  </svg>
+  <figcaption id="b86">图 2：exBSGS 的代数约化链与轨道几何图景。每约去一个公因子 $d \gt 1$，就向前迈过一段不可逆的“尾巴”并缩小模数；当 $\gcd(a, m') = 1$ 时恰好进入纯周期环，由带可逆系数的 BSGS 收尾。</figcaption>
+</figure>
 
 <div class="ex">
-  <div class="ex-h">例 1 <span>互素数对：$6\times6$</span></div>
-  <p id="b20">数出 $1\le i,j\le6$ 中 $\gcd(i,j)=1$ 的有序对数。</p>
-  <p class="sol" id="b21"><b>解</b>　用公式，$\mu(1..6)=1,-1,-1,0,-1,1$：</p>
-  $$36-9-4-0-1+1=23$$
-  <p class="sol" id="b22">所以共有 $23$ 对。若把 $d=1$ 的项看成全集、$d=2$ 的项看成“同时被 $2$ 整除”的容斥，就能理解每个 $\mu(d)$ 的符号。<span class="ref">NZM §4.2</span></p>
+  <div class="ex-h">例 1 <span>指标综合：同时求解指数方程与高次幂方程</span></div>
+  <p id="b87">已知 $g = 2$ 是模 $19$ 的原根（$\varphi(19) = 18$）。利用以 $2$ 为底的指标：（1）求 $3 \cdot 5^x \equiv 14 \pmod{19}$ 的全部非负整数解；（2）确定 $x^6 \equiv 7 \pmod{19}$ 的解数并写出全部解。</p>
+  <p class="sol" id="b88"><b>解</b>　先算出 $2$ 模 $19$ 的完整幂次表：$2^0=1$、$2^1=2$、$2^2=4$、$2^3=8$、$2^4=16$、$2^5=13$、$2^6=7$、$2^7=14$、$2^8=9$、$2^9=18$、$2^{10}=17$、$2^{11}=15$、$2^{12}=11$、$2^{13}=3$、$2^{14}=6$、$2^{15}=12$、$2^{16}=5$、$2^{17}=10 \pmod{19}$。</p>
+  <p class="sol" id="b89"><strong>（1）</strong>查得 $\operatorname{ind}_2(3) = 13$，$\operatorname{ind}_2(5) = 16$，$\operatorname{ind}_2(14) = 7$。对 $3 \cdot 5^x \equiv 14 \pmod{19}$ 两边取指标（模 $\varphi(19) = 18$）：</p>
+  $$13 + 16x \equiv 7 \pmod{18} \iff -2x \equiv -6 \pmod{18} \iff 2x \equiv 6 \pmod{18} \iff x \equiv 3 \pmod 9$$
+  <p class="sol" id="b90">故全部非负整数解为 $x = 3 + 9t$（$t \ge 0$），即模 $18$ 下 $x \equiv 3, 12$。验算 $x = 3$：$3 \cdot 5^3 = 375 = 19 \times 19 + 14 \equiv 14 \pmod{19}$（且 $\operatorname{ord}_{19}(5) = 18/\gcd(18,16) = 9$，确以 $9$ 为周期）。</p>
+  <p class="sol" id="b91"><strong>（2）</strong>对 $x^6 \equiv 7 \pmod{19}$，$\operatorname{ind}_2(7) = 6$，$d = \gcd(6, 18) = 6 \mid 6$（或直接检验 $7^{18/6} = 7^3 = 343 = 19 \times 18 + 1 \equiv 1 \pmod{19}$），故恰好有 $6$ 个解。设 $y = \operatorname{ind}_2(x)$，由 $6y \equiv 6 \pmod{18}$ 得 $y \equiv 1 \pmod 3$，即 $y \in \{1, 4, 7, 10, 13, 16\}$。反查指标表得全部 $6$ 个解为 $x \in \{2, 16, 14, 17, 3, 5\} \pmod{19}$。</p>
 </div>
 
 <div class="ex">
-  <div class="ex-h">例 2 <span>gcd 求和：$6\times6$</span></div>
-  <p id="b23">求 $\sum_{i=1}^6\sum_{j=1}^6\gcd(i,j)$。</p>
-  <p class="sol" id="b24"><b>解</b>　利用 $\gcd(i,j)=\sum_{d\mid\gcd(i,j)}\varphi(d)$，交换求和：</p>
-  $$\sum_{d=1}^6\varphi(d)\left\lfloor\frac6d\right\rfloor^2=36+9+8+2+4+2=61$$
-  <p class="sol" id="b25">所以总和是 $61$。这里不需要 $\mu$，因为 $\gcd$ 本身已经被 $\varphi$ 的约数和表示；两种反演只是选择了不同的“基函数”。<span class="ref">Burton Ch. 6</span></p>
-</div>
-
-<h3 id="w-mobius">算法落地：把 $6\times6$ 的互素对与 gcd 和一次跑完</h3>
-
-<div class="walk">
-  <div class="walk-h"><span class="wk">算法落地</span><b>$\mu$ 筛 → 反演 → 整除分块</b><span class="cover">覆盖：Möbius 恒等式 / 反演 / gcd 表示</span></div>
-  <div class="walk-req"><b>需求</b>　对 $1\le i,j\le6$：① 数出 $\gcd(i,j)=1$ 的有序对；② 求 $\sum\gcd(i,j)$。要求不写 $36$ 次循环也能解释公式。</div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">1</span>把“互素”换成“约数和为 0/1”的示性函数</div>
-    <p id="b38">$\mu(1..6)=1,-1,-1,0,-1,1$。于是</p>
-    $$\sum_{i,j\le6}[\gcd(i,j)=1]=\sum_{d=1}^6\mu(d)\left\lfloor\frac6d\right\rfloor^2=36-9-4-0-1+1=23$$
-    <pre class="snip"><code><span class="fn">sieve_mu</span>(6);   <span class="cm">// μ = 1,-1,-1,0,-1,1</span>
-<span class="ty">long long</span> ans = 0;
-<span class="kw">for</span> (<span class="ty">int</span> d = 1; d &lt;= 6; ++d)
-    ans += <span class="nu">1LL</span> * mu[d] * (6 / d) * (6 / d);  <span class="cm">// 23</span></code></pre>
-    <div class="ws-why"><b>为什么 $\mu(d)$ 能当“容斥开关”？</b>　$\sum_{d\mid n}\mu(d)$ 在 $n=1$ 时为 $1$，在 $n\gt1$ 时为 $0$。把 $d$ 取遍 $\gcd(i,j)$ 的约数，正好把“有公因子”的数对一层层减掉、加回，最后只剩下 $\gcd=1$ 的数对。</div>
-  </div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">2</span>交换求和：让 $d$ 从内层跑到外层</div>
-    <p id="b39">原来是对每个数对检查所有约数；交换后变成“固定 $d$，数有多少个 $i,j$ 被 $d$ 整除”。后者就是两个 $\lfloor n/d\rfloor$ 相乘。</p>
-    <pre class="snip"><code><span class="cm">// 原式：Σ_i Σ_j Σ_{d|gcd(i,j)} μ(d)</span>
-<span class="cm">// 交换：Σ_d μ(d) · #{i: d|i} · #{j: d|j}</span>
-<span class="cm">//            = Σ_d μ(d) ⌊n/d⌋ ⌊m/d⌋</span></code></pre>
-    <div class="ws-why"><b>为什么可以交换？</b>　外层是有限和，内层也是有限和；加法可交换。交换后每一项只依赖 $d$，不再依赖具体数对，计算量从 $n^2$ 个对降到 $n$ 个 $d$。</div>
-  </div>
-
-  <div class="walk-step">
-    <div class="ws-h"><span class="ws-n">3</span>把 $\gcd$ 也写成约数和，再用同一套分块</div>
-    <p id="b40">$\gcd(i,j)=\sum_{d\mid\gcd(i,j)}\varphi(d)$，所以</p>
-    $$\sum_{i,j\le6}\gcd(i,j)=\sum_{d=1}^6\varphi(d)\left\lfloor\frac6d\right\rfloor^2=36+9+8+2+4+2=61$$
-    <pre class="snip"><code><span class="ty">long long</span> ans = 0;
-<span class="kw">for</span> (<span class="ty">int</span> l = 1, r; l &lt;= n; l = r + 1) {
-    <span class="ty">int</span> q = n / l;
-    r = n / q;
-    ans += <span class="nu">1LL</span> * (pre_phi[r] - pre_phi[l - 1]) * q * q;
-}</code></pre>
-    <div class="ws-why"><b>为什么两个问题能共用代码骨架？</b>　它们都化成了 $\sum_d f(d)\lfloor n/d\rfloor\lfloor m/d\rfloor$，只是 $f$ 换成 $\mu$ 或 $\varphi$。这就是反演的“模板化”：换基函数，不换求和结构。</div>
-  </div>
-
-  <div class="walk-oi"><b>竞赛用法</b>　互素计数、$\gcd$ 求和、$\operatorname{lcm}$ 求和、约数个数和，常常都走“示性函数 → 交换求和 → 整除分块”三步。$\lfloor n/d\rfloor$ 只有 $O(\sqrt n)$ 种取值，分块时用前缀和一次乘完整段；$\mu$ 前缀和与 $\varphi$ 前缀和都能预筛。
-    <div class="tags"><span>Möbius 反演</span><span>交换求和</span><span>整除分块</span><span>gcd 求和</span></div>
-  </div>
+  <div class="ex-h">例 2 <span>exBSGS 的两类边界情形：中途无解与尾巴命中</span></div>
+  <p id="b92">分别用定理 3 分析以下三个方程的求解过程：（a）$4^x \equiv 10 \pmod{24}$；（b）$6^x \equiv 6 \pmod{36}$；（c）$6^x \equiv 0 \pmod{36}$。</p>
+  <p class="sol" id="b93"><b>解</b>　<strong>（a）</strong>$x = 0$ 时 $1 \not\equiv 10 \pmod{24}$；$d_1 = \gcd(4, 24) = 4$，但 $4 \nmid 10$，由定理 3（2）直接判定<strong>无解</strong>（事实上 $4^x \bmod 24$ 仅取 $1, 4, 16$）。</p>
+  <p class="sol" id="b94"><strong>（b）</strong>$k = 0$ 时 $1 \not\equiv 6 \pmod{36}$；$d_1 = \gcd(6, 36) = 6 \mid 6$，约化为 $(c, b', m', k) = (1, 1, 6, 1)$。此时虽仍有 $\gcd(6, 6) = 6 \gt 1$，但步骤 1 立刻发现 $c = 1 \equiv 1 = b' \pmod 6$，直接返回最小解 $x = 1$！这就是“解落在非周期尾巴上”的情形。</p>
+  <p class="sol" id="b95"><strong>（c）</strong>$k = 0$ 时 $1 \not\equiv 0 \pmod{36}$；第 1 步约去 $d_1 = 6$ 得 $(1, 0, 6, 1)$，仍有 $1 \not\equiv 0 \pmod 6$；第 2 步约去 $d_2 = \gcd(6, 6) = 6 \mid 0$ 得 $(1, 0, 1, 2)$。此时模数 $m' = 1$，恒有 $1 \equiv 0 \pmod 1$，立即返回最小解 $x = 2$（验算 $6^2 = 36 \equiv 0 \pmod{36}$）。</p>
 </div>
 
 <div class="think">
-  <div class="tq">为什么互素数对公式里 $d$ 只跑到 $\min(n,m)$，而不是 $\max(n,m)$？</div>
-  <div class="ta"><b>引导</b>　因为当 $d\gt\min(n,m)$ 时，至少有一个 $\lfloor n/d\rfloor$ 或 $\lfloor m/d\rfloor$ 为 $0$，整项为 $0$。这些项对答案没有贡献，截断不改变结果。</div>
+  <div class="tq">当 $\gcd(a, m) \gt 1$ 时，如果不做 exBSGS 消因子，直接生搬硬套 BSGS 的遇合式 $(a^B)^i \equiv b \cdot a^j \pmod m$，会发生什么具体错误？</div>
+  <div class="ta"><b>引导</b>　取 $a = 2,\ b = 3,\ m = 4$，显然 $2^x \equiv 3 \pmod 4$ 无解（$2^0=1, 2^1=2, 2^2 \equiv 0$）。若强行令 $B = 2$ 套用 $(2^2)^i \equiv 3 \cdot 2^j \pmod 4$，取 $i = 1,\ j = 2$ 就会得到 $4 \equiv 3 \cdot 4 \equiv 0 \pmod 4$ 的<strong>假遇合</strong>（错误声称 $x = 0$ 是解）！根源在于两端同乘的 $a^j$ 是零因子，乘上去后把原本不等的数全压成了 $0 \pmod 4$，失去了可逆消去的等价性。</div>
 </div>
 
-<h2 id="s5"><span class="num">五</span>习题</h2>
+<div class="think">
+  <div class="tq">BSGS 求出的是 $a^x \equiv b \pmod m$（$\gcd(a, m) = 1$）的<strong>最小</strong>非负整数解 $x_0$。如果题目要求给出<strong>全部</strong>非负整数解，还需要补算什么量？</div>
+  <div class="ta"><b>引导</b>　设 $d = \operatorname{ord}_m(a)$。对任意 $x \ge x_0$，因 $\gcd(a, m) = 1$，有 $a^x \equiv b \equiv a^{x_0} \pmod m \iff a^{x - x_0} \equiv 1 \pmod m \iff d \mid (x - x_0)$（§3.1 定理 1）。因此全部非负整数解恰为等差数列 $\{x_0 + t d : t \in \mathbb{Z}_{\ge 0}\}$！而周期 $d = \operatorname{ord}_m(a)$ 既可通过分解 $\varphi(m)$ 求得，也可以直接再跑一次 BSGS 求 $a^x \equiv 1 \pmod m$ 的最小<strong>正</strong>整数解（即跳过 $x = 0$）。</div>
+</div>
+
+<details class="deep">
+  <summary>参考代码（C++17 · 辅助理解：exBSGS 完整数学流程）</summary>
+  <p id="b96">以下约 28 行代码与定理 2、定理 3 逐句对应：前半段剥离公因子并维护 $(c, b', m', k)$，后半段执行带可逆系数 $c$ 的 BSGS 遇合。</p>
+  <div class="codebox">
+    <div class="code-h"><span>exBSGS 求解 a^x ≡ b (mod m) 最小非负解 · 对应定理 2 与定理 3</span><span class="lang">C++17</span></div>
+    <pre class="code"><code><span class="ty">long long</span> <span class="fn">exbsgs</span>(<span class="ty">long long</span> a, <span class="ty">long long</span> b, <span class="ty">long long</span> m) {
+    a %= m; b %= m;
+    <span class="kw">if</span> (b == <span class="nu">1</span> || m == <span class="nu">1</span>) <span class="kw">return</span> <span class="nu">0</span>;              <span class="cm">// 对应定理 2(1)：x = 0 特判</span>
+    <span class="ty">long long</span> c = <span class="nu">1</span>, k = <span class="nu">0</span>, d;
+    <span class="kw">while</span> ((d = std::<span class="fn">gcd</span>(a, m)) &gt; <span class="nu">1</span>) {          <span class="cm">// 对应定理 3：消因子约化循环</span>
+        <span class="kw">if</span> (c == b) <span class="kw">return</span> k;
+        <span class="kw">if</span> (b % d != <span class="nu">0</span>) <span class="kw">return</span> -<span class="nu">1</span>;              <span class="cm">// d ∤ b' ⇒ 无解</span>
+        m /= d; b /= d;
+        c = c * (a / d) % m;                    <span class="cm">// 保持不变量 gcd(c, m) = 1</span>
+        ++k;
+    }
+    <span class="kw">if</span> (c == b) <span class="kw">return</span> k;                       <span class="cm">// 检查停机处 y = 0（即 x = k）</span>
+    a %= m;
+    <span class="ty">long long</span> B = (<span class="ty">long long</span>)std::<span class="fn">ceil</span>(std::<span class="fn">sqrt</span>((<span class="ty">double</span>)m));
+    std::unordered_map&lt;<span class="ty">long long</span>, <span class="ty">long long</span>&gt; tab;
+    <span class="ty">long long</span> cur = b;
+    <span class="kw">for</span> (<span class="ty">long long</span> j = <span class="nu">0</span>; j &lt; B; ++j) {         <span class="cm">// 小步：存 b'·a^j ↦ 最大 j</span>
+        tab[cur] = j;
+        cur = cur * a % m;
+    }
+    <span class="ty">long long</span> step = <span class="nu">1</span>;
+    <span class="kw">for</span> (<span class="ty">long long</span> t = <span class="nu">0</span>; t &lt; B; ++t) step = step * a % m;  <span class="cm">// step = a^B mod m</span>
+    cur = c;
+    <span class="kw">for</span> (<span class="ty">long long</span> i = <span class="nu">1</span>; i &lt;= B; ++i) {        <span class="cm">// 大步：推进 c·(a^B)^i 寻首次遇合</span>
+        cur = cur * step % m;
+        <span class="kw">auto</span> it = tab.find(cur);
+        <span class="kw">if</span> (it != tab.end()) <span class="kw">return</span> k + i * B - it-&gt;second;
+    }
+    <span class="kw">return</span> -<span class="nu">1</span>;
+}</code></pre>
+  </div>
+</details>
+
+<details class="deep">
+  <summary>进阶视角 · Pohlig–Hellman 约化与现代公钥密码学</summary>
+  <p id="b97">在只把群视为“黑箱乘法”的通用模型下，Nechaev 与 Shoup 证明离散对数的复杂度下界正是 $\Omega(\sqrt{q_{\max}})$（其中 $q_{\max}$ 是群阶的最大素因子），因此 BSGS 在通用群模型中已达到最优量级！</p>
+  <p id="b98">如果群阶 $\varphi(p) = p - 1$ 只含小素因子（光滑数），<strong>Pohlig–Hellman 算法</strong>可以把 $g^x \equiv b \pmod p$ 投影到每个素数幂子群 $q_i^{e_i}$ 上分别用 BSGS 求解，再用中国剩余定理（§2.2）拼回 $x \bmod (p - 1)$，复杂度降至 $O\bigl(\sum e_i(\log p + \sqrt{q_i})\bigr)$。正因如此，Diffie–Hellman 密钥交换与 ElGamal 加密在挑选素数 $p$ 时，必须保证 $p - 1$ 含有巨大的素因子（例如安全素数 $p = 2q + 1$），才能抵御 Pohlig–Hellman 攻击。</p>
+</details>
+
+<h2 id="s6"><span class="num">六</span>课后习题</h2>
 
 <ol class="exs">
-<li id="b26">
-  <div class="q">写出 $\mu(1)$ 到 $\mu(20)$。</div>
-  <div class="idea"><b>思路</b>　先看有没有平方因子；没有再看素因子个数奇偶。</div>
-  <div class="ans"><b>答案</b>　$1,-1,-1,0,-1,1,-1,0,0,1,-1,0,-1,1,1,0,-1,0,-1,0$。</div>
+<li id="b99">
+  <div class="q">利用模 $13$ 的原根 $g = 2$（参见本节指标表）：（a）求 $5 x^3 \equiv 12 \pmod{13}$ 的全部解；（b）判断 $x^6 \equiv 8 \pmod{13}$ 是否有解并说明理由。</div>
+  <div class="idea"><b>思路</b>　（a）两边取以 $2$ 为底的指标，化为模 $12$ 的线性同余方程；（b）直接计算 $8^{12/\gcd(6,12)} \bmod 13$ 或用指标检验整除条件。</div>
+  <div class="ans"><b>答案</b>　（a）$\operatorname{ind}_2(5) = 9$，$\operatorname{ind}_2(12) = 6$。取指标得 $9 + 3y \equiv 6 \pmod{12} \iff 3y \equiv 9 \pmod{12} \iff y \equiv 3 \pmod 4$，故 $y \in \{3, 7, 11\}$，反查指标表得全部解 $x \in \{8, 11, 7\} \pmod{13}$（验算 $5 \cdot 8^3 \equiv 5 \cdot 5 = 25 \equiv 12 \pmod{13}$）。（b）$d = \gcd(6, 12) = 6$，$8^{12/6} = 8^2 = 64 \equiv 12 \not\equiv 1 \pmod{13}$（等价地，$6y \equiv \operatorname{ind}_2(8) = 3 \pmod{12}$ 因 $6 \nmid 3$ 无解），故方程无解。</div>
 </li>
-<li id="b27">
-  <div class="q">证明 $\sum_{d\mid n}\mu(d)=[n=1]$。</div>
-  <div class="idea"><b>思路</b>　$n\gt1$ 时设不同素因子有 $k$ 个，按选几个因子分类，用二项式定理。</div>
-  <div class="ans"><b>答案</b>　和为 $\sum_{j=0}^k\binom{k}{j}(-1)^j=(1-1)^k=0$；$n=1$ 时和为 $1$。</div>
+<li id="b100">
+  <div class="q">使用 BSGS（取块长 $B = \lceil \sqrt{19} \rceil = 5$）手算 $2^x \equiv 9 \pmod{19}$ 的最小非负整数解，写出小步表与大步推进过程。</div>
+  <div class="idea"><b>思路</b>　核对 $\gcd(2, 19) = 1$ 与 $9 \not\equiv 1$，先列 $9 \cdot 2^j \bmod 19$（$0 \le j \le 4$），再推进 $(2^5)^i \bmod 19$ 直至命中。</div>
+  <div class="ans"><b>答案</b>　小步表（$9 \cdot 2^j \bmod 19$）：$j = 0 \to 9,\ j = 1 \to 18,\ j = 2 \to 17,\ j = 3 \to 15,\ j = 4 \to 11$。大步因子 $2^5 = 32 \equiv 13 \pmod{19}$：$i = 1$ 得 $13$（未中）；$i = 2$ 得 $13^2 = 169 = 19 \times 8 + 17 \equiv 17 \pmod{19}$，命中 $j = 2$！故最小非负解 $x = 2 \times 5 - 2 = 8$（验算 $2^8 = 256 = 19 \times 13 + 9 \equiv 9 \pmod{19}$）。</div>
 </li>
-<li id="b28">
-  <div class="q">数出 $1\le i,j\le10$ 中 $\gcd(i,j)=1$ 的有序对数。</div>
-  <div class="idea"><b>思路</b>　用公式 $\sum\mu(d)\lfloor10/d\rfloor^2$，列出 $\mu(d)\ne0$ 的 $d$。</div>
-  <div class="ans"><b>答案</b>　$100-25-9-4+1-1+1=63$（$d=1,2,3,5,6,7,10$）。</div>
+<li id="b101">
+  <div class="q">使用 exBSGS 完整求解 $6^x \equiv 24 \pmod{44}$ 的最小非负整数解，列出每一步约化后的 $(c, b', m', k)$ 以及最终 BSGS 的遇合过程。</div>
+  <div class="idea"><b>思路</b>　$\gcd(6, 44) = 2$，按定理 3 连续约去因子 $2$ 直到模数与 $6$ 互素，再对剩余的带系数同余方程取 $B = 4$ 做 BSGS。</div>
+  <div class="ans"><b>答案</b>　初始 $(1, 24, 44, 0)$：$1 \not\equiv 24$，$d_1 = \gcd(6, 44) = 2 \mid 24 \implies (3, 12, 22, 1)$；$3 \not\equiv 12$，$d_2 = \gcd(6, 22) = 2 \mid 12 \implies (9, 6, 11, 2)$。此时 $\gcd(6, 11) = 1$ 且 $9 \not\equiv 6 \pmod{11}$，化为 $9 \cdot 6^y \equiv 6 \pmod{11}$。取 $B = \lceil \sqrt{11} \rceil = 4$，小步 $6 \cdot 6^j \bmod 11$：$j = 0 \to 6,\ j = 1 \to 3,\ j = 2 \to 7,\ j = 3 \to 9$。大步因子 $6^4 = 36^2 \equiv 3^2 = 9 \pmod{11}$，初值 $c = 9$：$i = 1$ 得 $9 \cdot 9 = 81 \equiv 4$（未中）；$i = 2$ 得 $4 \cdot 9 = 36 \equiv 3$，命中 $j = 1$！得 $y^* = 2 \times 4 - 1 = 7$，故原方程最小非负整数解为 $x = 2 + 7 = 9$（验算 $6^9 \equiv 24 \pmod{44}$）。</div>
 </li>
-<li id="b29">
-  <div class="q">求 $\sum_{i=1}^{10}\sum_{j=1}^{10}\gcd(i,j)$。</div>
-  <div class="idea"><b>思路</b>　用 $\gcd=\sum_{d\mid\gcd}\varphi(d)$，再算 $\sum_{d=1}^{10}\varphi(d)\lfloor10/d\rfloor^2$。</div>
-  <div class="ans"><b>答案</b>　$100+25+18+8+16+2+6+4+6+4=189$。</div>
+<li id="b102">
+  <div class="q">设 $m \ge 3$ 存在原根 $g$。证明：$\operatorname{ind}_g(-1) = \dfrac{\varphi(m)}{2}$。并由此推证：对奇素数 $p$，同余方程 $x^2 \equiv -1 \pmod p$ 有解当且仅当 $p \equiv 1 \pmod 4$。</div>
+  <div class="idea"><b>思路</b>　利用 $\operatorname{ord}_m(-1) = 2$ 与 §3.1 定理 1（3）锁定 $\operatorname{ind}_g(-1)$ 的唯一取值，再套用定理 1（3）或取指标判定 $2y \equiv \frac{p-1}{2} \pmod{p-1}$。</div>
+  <div class="ans"><b>答案</b>　因 $m \ge 3$，有 $-1 \not\equiv 1 \pmod m$ 但 $(-1)^2 \equiv 1 \pmod m$，故 $\operatorname{ord}_m(-1) = 2$。记 $r = \operatorname{ind}_g(-1) \in \{1, \dots, \varphi(m) - 1\}$，由 §3.1 定理 1（3）得 $2 = \operatorname{ord}_m(g^r) = \dfrac{\varphi(m)}{\gcd(\varphi(m), r)}$，即 $\gcd(\varphi(m), r) = \dfrac{\varphi(m)}{2}$。由于 $1 \le r \lt \varphi(m)$ 且 $\dfrac{\varphi(m)}{2} \mid r$，唯一可能是 $r = \dfrac{\varphi(m)}{2}$。特别地，当 $m = p$ 为奇素数时，$x^2 \equiv -1 \pmod p \iff 2\operatorname{ind}_g(x) \equiv \dfrac{p - 1}{2} \pmod{p - 1}$，其有解当且仅当 $\gcd(2, p - 1) = 2 \mid \dfrac{p - 1}{2} \iff 4 \mid (p - 1) \iff p \equiv 1 \pmod 4$。</div>
+</li>
+<li id="b103">
+  <div class="q">（Pohlig–Hellman 思想）设奇素数 $p$ 满足 $p - 1 = q_1 q_2$ 且 $\gcd(q_1, q_2) = 1$，$g$ 是模 $p$ 的原根。证明：求 $g^x \equiv b \pmod p$ 的解 $x \bmod (p - 1)$，等价于先分别在阶为 $q_1, q_2$ 的子群里解出 $(g^{q_2})^{x_1} \equiv b^{q_2} \pmod p$ 与 $(g^{q_1})^{x_2} \equiv b^{q_1} \pmod p$，再由中国剩余定理合并 $x \equiv x_1 \pmod{q_1},\ x \equiv x_2 \pmod{q_2}$。</div>
+  <div class="idea"><b>思路</b>　分别用 §3.1 定理 1（3）确定 $g^{q_2}$ 与 $g^{q_1}$ 的阶，说明两边取幂后 $x$ 的取值仅依赖其模 $q_1$、$q_2$ 的余数，再利用 CRT 的唯一性。</div>
+  <div class="ans"><b>答案</b>　由 §3.1 定理 1（3），$g_1 = g^{q_2}$ 模 $p$ 的阶为 $\dfrac{q_1 q_2}{q_2} = q_1$，$g_2 = g^{q_1}$ 模 $p$ 的阶为 $q_2$。若 $g^x \equiv b \pmod p$，两边分别取 $q_2$ 次方与 $q_1$ 次方得 $g_1^x \equiv b^{q_2} \pmod p$ 与 $g_2^x \equiv b^{q_1} \pmod p$。因 $\operatorname{ord}_p(g_1) = q_1$，前者唯一确定 $x_1 = x \bmod q_1$；后者唯一确定 $x_2 = x \bmod q_2$。反之，若 $x$ 同时满足 $x \equiv x_1 \pmod{q_1}$ 与 $x \equiv x_2 \pmod{q_2}$，且 $b \equiv g^{x^*} \pmod p$，则由上述推导 $x^* \equiv x_1 \equiv x \pmod{q_1}$ 且 $x^* \equiv x_2 \equiv x \pmod{q_2}$；因 $\gcd(q_1, q_2) = 1$，CRT 保证 $x \equiv x^* \pmod{q_1 q_2}$，从而 $g^x \equiv g^{x^*} \equiv b \pmod p$。</div>
 </li>
 </ol>
 
 <div class="keybox">
   <div class="kb-h">一页纸</div>
   <ul>
-    <li id="b30">$\mu(n)$：有平方因子为 $0$；否则 $(-1)^{\text{素因子个数}}$。</li>
-    <li id="b31">$\sum_{d\mid n}\mu(d)=[n=1]$，即 $\mu*1=\varepsilon$。</li>
-    <li id="b32">Möbius 反演：$F(n)=\sum_{d\mid n}f(d)\iff f(n)=\sum_{d\mid n}\mu(d)F(n/d)$。</li>
-    <li id="b33">$[\gcd(i,j)=1]=\sum_{d\mid\gcd(i,j)}\mu(d)$；交换求和得到 $O(\sqrt n)$ 的整除分块。</li>
-    <li id="b34">$\gcd=\sum_{d\mid\gcd}\varphi(d)$ 是另一条常用反演链。</li>
+    <li id="b104"><strong>指标同构</strong>：原根 $g$ 建立 $(\mathbb{Z}/m\mathbb{Z})^\times \cong (\mathbb{Z}/\varphi(m)\mathbb{Z}, +)$；取指标后同余模数变为 $\varphi(m)$。</li>
+    <li id="b105"><strong>$k$ 次剩余判定</strong>：对存在原根的模 $m$ 与 $\gcd(b, m) = 1$，$x^k \equiv b \pmod m$ 有解 $\iff b^{\varphi(m)/d} \equiv 1 \pmod m$（$d = \gcd(k, \varphi(m))$），有解时恰有 $d$ 解。</li>
+    <li id="b106"><strong>BSGS 分块遇合</strong>：$\gcd(a, m) = 1$ 时取 $B = \lceil \sqrt{m} \rceil$，拆 $x = iB - j$ 得 $(a^B)^i \equiv b \cdot a^j \pmod m$，小步留最大 $j$、大步取最小 $i$，可在 $O(\sqrt{m})$ 内找到最小正整数解。</li>
+    <li id="b107"><strong>exBSGS 消因子约化</strong>：$\gcd(a, m) \gt 1$ 时循环检小解 $c \equiv b'$、判 $d \mid b'$、同除以 $d$ 更新 $(c, b', m', k)$，保持 $\gcd(c, m') = 1$，至多 $\lfloor \log_2 m \rfloor$ 步归约到带系数 BSGS。</li>
   </ul>
 </div>
+
 </main>
 </body>
 </html>
