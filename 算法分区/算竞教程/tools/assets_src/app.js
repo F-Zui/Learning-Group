@@ -214,6 +214,12 @@
       pmark.textContent = m;
       pmark.style.display = m ? '' : 'none';
     }
+
+    var preLinks = document.querySelectorAll('[data-pid]');
+    Array.prototype.forEach.call(preLinks, function (a) {
+      var pid = parseInt(a.getAttribute('data-pid'), 10);
+      if (pid) a.classList.toggle('pr-done', isLearned(pid));
+    });
   }
 
   // ---------------------------------------------------------------- 目录页勾选

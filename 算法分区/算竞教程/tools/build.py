@@ -49,6 +49,7 @@ def merge_meta(lesson, m):
     out["group"] = m["group"]
     out["kind"] = m["kind"]
     out["star"] = bool(m.get("star"))      # ⭐ 由课程总表决定，内容文件不覆盖
+    out["prereqs"] = list(m.get("prereqs", []))
     if not out.get("title"):
         out["title"] = m["title"]
     return out
@@ -75,7 +76,8 @@ def render_index(all_lessons, done_ids, extra_pages):
     body.append('<div class="legend">'
                 '<b>图例</b>　⭐ 已学　·　🌟 已学且完成挑战 2　·　'
                 '<span class="badge diff">难度</span> 参考洛谷难度标签　·　'
-                '<b>回顾</b> 每 4~5 节一次的 5 题综合训练　·　<b>模拟赛</b> 限时整套题'
+                '<b>前置</b> 推荐先修节（点击直达，已学自动变绿）　·　'
+                '<b>回顾</b> 每阶段 5 题综合训练　·　<b>模拟赛</b> 限时整套题'
                 '</div>')
     body.append('<form id="srForm" class="sr-bar" autocomplete="off">'
                 '<input id="q" class="toc-search" type="search" '
@@ -88,6 +90,7 @@ def render_index(all_lessons, done_ids, extra_pages):
     body.append('<div id="srWrap" class="sr-wrap" hidden></div>')
     body.append('<div id="tocWrap">')
 
+    by_id = {x["id"]: x for x in all_lessons}
     for a, b, gname in curriculum.GROUPS:
         items = [x for x in all_lessons if a <= x["id"] <= b]
         if not items:
@@ -107,16 +110,29 @@ def render_index(all_lessons, done_ids, extra_pages):
             has_ch2 = bool(it.get("challenge2")) if it["id"] in done_ids else True
             ch2 = ('<label title="完成挑战2 后 ⭐ 变 🌟"><input type="checkbox" data-role="ch2" '
                    'data-id="%d">🌟</label>' % it["id"]) if has_ch2 else ""
+            pids = it.get("prereqs") or []
+            if not pids:
+                pre_html = '<div class="toc-pre"><span class="pr-l">前置</span><span class="pr-none">零基础起步</span></div>'
+            else:
+                chips = []
+                for pid in pids:
+                    pm = by_id.get(pid)
+                    if not pm:
+                        continue
+                    chips.append('<a class="pr-chip" data-pid="%d" href="%s" title="%s">%02d %s</a>'
+                                 % (pid, esc_attr(pm["file"]), esc_attr("第 %02d 节 · %s" % (pid, pm["title"])),
+                                    pid, esc(curriculum.short_title(pm["title"]))))
+                pre_html = '<div class="toc-pre"><span class="pr-l">前置</span>%s</div>' % "".join(chips)
             body.append('<div class="toc-item" data-id="%d" data-k="%s">'
                         '<a class="no" href="%s" style="min-width:34px">%02d</a>'
                         '<a class="nm" href="%s">%s%s%s</a>'
                         '<span class="badge diff">%s</span>'
                         '<span class="toc-ctl">'
                         '<label title="勾上表示已学（⭐）"><input type="checkbox" data-role="learned" '
-                        'data-id="%d">⭐</label>%s</span></div>'
+                        'data-id="%d">⭐</label>%s</span>%s</div>'
                         % (it["id"], esc_attr(kw), it["file"], it["id"], it["file"],
                            star, esc(it["title"]), kind_tag, esc(it.get("level", "")),
-                           it["id"], ch2))
+                           it["id"], ch2, pre_html))
         body.append("</div>")
 
     if extra_pages:
@@ -204,6 +220,7 @@ def build_course_json(metas, extras=None, contents=None):
                 "id": lid, "title": m["title"], "file": m["file"],
                 "level": m.get("level", ""), "kind": m.get("kind", "lesson"),
                 "star": bool(m.get("star")), "ch2": has_ch2,
+                "prereqs": list(m.get("prereqs", [])),
             })
         if items:
             groups.append({"name": gname, "items": items})

@@ -87,9 +87,38 @@ h4{font-size:15.5px;margin:18px 0 6px;color:var(--muted)}
 p{margin:10px 0}
 
 /* 元信息卡 */
-.meta{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 18px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
 .meta span{font-size:13px;color:var(--muted);background:#fff;border:1px solid var(--line);
   border-radius:8px;padding:3px 9px}
+
+/* 前置知识标签栏 */
+.prereq{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:0 0 18px;
+  padding:8px 12px;background:#f7f9fd;border:1px solid #dce5f6;border-radius:10px;
+  font-size:13px;line-height:1.45}
+.prereq .pr-k{font-size:12px;font-weight:700;color:#274b8a;background:#e8f0fe;
+  border:1px solid #cbdcf8;border-radius:6px;padding:2px 8px;flex:0 0 auto}
+.prereq .pr-tag{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;
+  border-radius:999px;background:#fff;border:1px solid #d5e0f2;color:#243554;
+  font-size:12.5px;text-decoration:none;transition:border-color .15s,background .15s}
+.prereq .pr-tag b{font-family:"JetBrains Mono",Consolas,monospace;font-size:11.5px;
+  color:#1f5fd0;font-weight:700}
+.prereq .pr-tag:hover{border-color:var(--brand);background:#f0f6ff;text-decoration:none}
+.prereq .pr-tag.pr-done{background:#eefaf3;border-color:#bfe8d3;color:#0d6b52}
+.prereq .pr-tag.pr-done b{color:#0b7f5f}
+.prereq .pr-tag.pr-done::after{content:"✓";font-size:11px;font-weight:700;color:#0b7f5f}
+.prereq .pr-none{font-size:12.5px;color:#0b7f5f;background:#eefaf3;
+  border:1px solid #bfe8d3;border-radius:999px;padding:2px 10px}
+.toc-pre{flex:0 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;
+  margin-top:2px;padding-left:44px;font-size:11.5px;line-height:1.4}
+.toc-pre .pr-l{color:#6a7890;font-weight:600;margin-right:1px}
+.toc-pre .pr-chip{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;
+  border-radius:999px;background:#f4f7fc;border:1px solid #dce5f4;color:#39517a;
+  text-decoration:none;transition:border-color .15s,background .15s}
+.toc-pre .pr-chip:hover{border-color:var(--brand);background:#eaf2ff;color:var(--brand);
+  text-decoration:none}
+.toc-pre .pr-chip.pr-done{background:#eefaf3;border-color:#c6e8d6;color:#0d6b52}
+.toc-pre .pr-none{color:#0b7f5f;background:#eefaf3;border:1px solid #c6e8d6;
+  border-radius:999px;padding:1px 7px}
 
 /* 代码 */
 pre{background:var(--code-bg);color:var(--code-fg);border-radius:10px;padding:14px 16px;
@@ -702,6 +731,18 @@ body.rtoc-open .rt-tab{display:none}
 
 /* 深色补丁 v2：逐个覆盖仍然写死浅色底的组件（追加在最后，保证同等优先级下生效） */
 [data-theme="dark"] .meta span{background:#232b35;border:1px solid var(--line);color:var(--ink-2)}
+[data-theme="dark"] .prereq{background:#18212c;border-color:#2b3a4d}
+[data-theme="dark"] .prereq .pr-k{background:#1f3047;border-color:#324a68;color:#9dc0f5}
+[data-theme="dark"] .prereq .pr-tag{background:#1d2530;border-color:#334154;color:var(--ink-2)}
+[data-theme="dark"] .prereq .pr-tag b{color:#8fbcf0}
+[data-theme="dark"] .prereq .pr-tag:hover{border-color:var(--brand);background:#233042;color:var(--fg)}
+[data-theme="dark"] .prereq .pr-tag.pr-done{background:#14291f;border-color:#284d3a;color:#8fceac}
+[data-theme="dark"] .prereq .pr-tag.pr-done b,[data-theme="dark"] .prereq .pr-tag.pr-done::after{color:#8fceac}
+[data-theme="dark"] .prereq .pr-none{background:#14291f;border-color:#284d3a;color:#8fceac}
+[data-theme="dark"] .toc-pre .pr-l{color:#8b97ab}
+[data-theme="dark"] .toc-pre .pr-chip{background:#1c2430;border-color:#2e3a4b;color:#9db4d6}
+[data-theme="dark"] .toc-pre .pr-chip:hover{border-color:var(--brand);background:#223044;color:#c2dafc}
+[data-theme="dark"] .toc-pre .pr-chip.pr-done,[data-theme="dark"] .toc-pre .pr-none{background:#14291f;border-color:#284d3a;color:#8fceac}
 [data-theme="dark"] .badge{background:#232b35;border:1px solid var(--line);color:var(--ink-2)}
 [data-theme="dark"] .badge.star{background:#3a2f14;border-color:#5a4a24;color:#e8c778}
 [data-theme="dark"] .badge.diff{background:#16301f;border-color:#2c4a38;color:#8fceac}
@@ -1321,6 +1362,26 @@ def write_assets(outdir, course=None):
             f.write(";\n")
 
 
+def _render_prereq(lesson, all_lessons):
+    """渲染本节前置知识标签栏（可点击直达前置章节）。"""
+    by_id = {x["id"]: x for x in all_lessons}
+    pids = lesson.get("prereqs") or []
+    if not pids:
+        return ('<div class="prereq"><span class="pr-k">前置知识</span>'
+                '<span class="pr-none">零基础起步 · 无前置要求</span></div>')
+    chips = []
+    for pid in pids:
+        m = by_id.get(pid)
+        if not m:
+            continue
+        full = m["title"]
+        short = full.split("：", 1)[0] if (len(full) > 14 and "：" in full and len(full.split("：", 1)[0]) >= 4) else full
+        href = os.path.basename(m["file"])
+        chips.append('<a class="pr-tag" data-pid="%d" href="%s" title="%s"><b>%02d</b> %s</a>'
+                     % (pid, esc_attr(href), esc_attr("第 %02d 节 · %s" % (pid, full)), pid, esc(short)))
+    return '<div class="prereq"><span class="pr-k">前置知识</span>%s</div>' % "".join(chips)
+
+
 def render_lesson(lesson, all_lessons, outdir):
     lid = lesson["id"]
     prev_l = next((x for x in all_lessons if x["id"] == lid - 1), None)
@@ -1343,6 +1404,7 @@ def render_lesson(lesson, all_lessons, outdir):
                 '<span>预计 %s 分钟</span>%s</div>'
                 % (star, esc(lesson.get("level", "")), lesson.get("minutes", 40),
                    "".join('<span>%s</span>' % esc(t) for t in lesson.get("tags", []))))
+    body.append(_render_prereq(lesson, all_lessons))
 
     # 本节新函数列表
     fns = [s for s in lesson.get("sections", []) if s.get("kind") == "func"]
@@ -1523,6 +1585,7 @@ def render_review(lesson, all_lessons, outdir):
                 '<span class="badge diff">%s</span><span>建议 %s 分钟</span>%s</div>'
                 % (esc(lesson.get("level", "")), lesson.get("minutes", 90),
                    "".join("<span>%s</span>" % esc(t) for t in lesson.get("tags", []))))
+    body.append(_render_prereq(lesson, all_lessons))
 
     if lesson.get("sections"):
         body.append(render_blocks(lesson["sections"]))
@@ -1582,6 +1645,7 @@ def render_mock(lesson, all_lessons, outdir):
                 '<span class="badge diff">%s</span><span>限时 %s 分钟</span>%s</div>'
                 % (esc(lesson.get("level", "")), lesson.get("minutes", 120),
                    "".join("<span>%s</span>" % esc(t) for t in lesson.get("tags", []))))
+    body.append(_render_prereq(lesson, all_lessons))
 
     if lesson.get("sections"):
         body.append(render_blocks(lesson["sections"]))
