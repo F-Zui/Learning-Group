@@ -65,11 +65,18 @@
     head.push('<div class="sb-title">全部 ' + window.COURSE.total + ' 节</div>');
     head.push('<div class="sb-prog"><span id="sbLearn"></span></div>');
     head.push('<div class="sb-legend">⭐ 已学　🌟 已学 + 完成挑战2</div>');
-    head.push('<button class="sb-close" type="button" aria-label="关闭">×</button>');
+    head.push('<button class="sb-close" type="button" aria-label="收起侧边栏" title="收起侧边栏">« 收起</button>');
     head.push('</div>');
 
     var body = [];
     body.push('<div class="sb-body">');
+
+    // 侧边栏顶部的核心导航：学习总览位于目录之前
+    body.push('<div class="sb-group">导航</div>');
+    body.push('<div class="sb-item sb-nav" data-page="overview"><a class="sb-link" href="' + ROOT + 'overview.html">' +
+      '<span class="sb-no">🌳</span><span class="sb-nm">学习总览（依赖树）</span></a></div>');
+    body.push('<div class="sb-item sb-nav" data-page="index"><a class="sb-link" href="' + ROOT + 'index.html">' +
+      '<span class="sb-no">📑</span><span class="sb-nm">课程目录</span></a></div>');
 
     if (window.COURSE.extra && window.COURSE.extra.length) {
       body.push('<div class="sb-group">题解</div>');
@@ -126,6 +133,13 @@
 
     aside.querySelector('.sb-close').addEventListener('click', function () { toggleSidebar(false); });
 
+    // 宽屏 / 全屏下恢复上次收起状态
+    try {
+      if (localStorage.getItem('ac_sb_collapsed') === '1') {
+        document.body.classList.add('sb-collapsed');
+      }
+    } catch (e) { }
+
     // 初始同步
     var boxes = aside.querySelectorAll('input[type="checkbox"]');
     Array.prototype.forEach.call(boxes, function (cb) {
@@ -136,7 +150,8 @@
     // 当前页高亮 + 滚到视野内
     var cur = document.body.getAttribute('data-lesson');
     if (cur) {
-      var row = aside.querySelector('.sb-item[data-id="' + cur + '"]');
+      var row = aside.querySelector('.sb-item[data-id="' + cur + '"]') ||
+        aside.querySelector('.sb-item[data-page="' + cur + '"]');
       if (row) {
         row.classList.add('cur');
         var box = aside.querySelector('.sb-body');
@@ -172,7 +187,18 @@
     var aside = document.querySelector('.sidebar');
     var mask = document.querySelector('.sb-mask');
     if (!aside) return;
-    var open = force === undefined ? !aside.classList.contains('open') : force;
+    var wide = !!(window.matchMedia && window.matchMedia('(min-width:1180px)').matches);
+    if (wide) {
+      var isOpen = !document.body.classList.contains('sb-collapsed');
+      var nextOpen = force === undefined ? !isOpen : !!force;
+      document.body.classList.toggle('sb-collapsed', !nextOpen);
+      try { localStorage.setItem('ac_sb_collapsed', nextOpen ? '0' : '1'); } catch (e) { }
+      aside.classList.remove('open');
+      if (mask) mask.classList.remove('open');
+      document.body.classList.remove('sb-lock');
+      return;
+    }
+    var open = force === undefined ? !aside.classList.contains('open') : !!force;
     aside.classList.toggle('open', open);
     if (mask) mask.classList.toggle('open', open);
     document.body.classList.toggle('sb-lock', open);
@@ -220,6 +246,10 @@
       var pid = parseInt(a.getAttribute('data-pid'), 10);
       if (pid) a.classList.toggle('pr-done', isLearned(pid));
     });
+
+    if (typeof window.__acOnChange === 'function') {
+      try { window.__acOnChange(); } catch (e) { }
+    }
   }
 
   // ---------------------------------------------------------------- 目录页勾选
@@ -834,7 +864,7 @@
     done();
   }
 
-  window.__ac = { isLearned: isLearned, isCh2: isCh2, put: put, markOf: markOf };
+  window.__ac = { isLearned: isLearned, isCh2: isCh2, put: put, markOf: markOf, toggle: applyToggle, refresh: refreshProgress };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

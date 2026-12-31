@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import curriculum
+import overview
 import render
 
 OUT = os.path.normpath(os.path.join(HERE, ".."))
@@ -290,6 +291,7 @@ def main():
 
     write_search_index(search_docs)
     render_index(built, [m["id"] for m in built if m["id"] in contents], extras)
+    overview.render_overview(built, OUT)
     # 题解页发现后再写一次 toc.js，让侧边栏也列出题解
     render.write_assets(OUT, build_course_json(metas, extras, contents=contents))
     print("站点输出：", OUT)

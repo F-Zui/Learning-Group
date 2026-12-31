@@ -263,12 +263,16 @@ footer{margin-top:50px;color:var(--muted);font-size:13.5px;text-align:center}
 .sb-title{font-size:15.5px;font-weight:800;color:#274b8a}
 .sb-prog{font-size:13px;color:var(--muted);margin-top:5px}
 .sb-legend{font-size:12px;color:#8a94a6;margin-top:4px}
-.sb-close{position:absolute;right:12px;top:12px;border:none;background:#f1f4f9;color:#5b6577;
-  width:28px;height:28px;border-radius:50%;font-size:17px;line-height:1;cursor:pointer}
+.sb-close{position:absolute;right:12px;top:12px;border:1px solid var(--line);background:#f1f4f9;color:#5b6577;
+  height:28px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:1;
+  cursor:pointer;display:inline-flex;align-items:center;gap:3px;transition:background .15s,border-color .15s,color .15s}
+.sb-close:hover{background:#e7f0ff;border-color:#b9cdf0;color:var(--brand)}
 .sb-group{font-size:12.5px;font-weight:800;color:#274b8a;background:#f5f8fe;
   padding:7px 18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:2px}
 .sb-item{display:flex;align-items:center;gap:6px;padding:7px 12px 7px 18px;font-size:13.5px;
   border-bottom:1px solid #f2f5fa}
+.sb-item.sb-nav{font-weight:700;background:#fafcff}
+.sb-item.sb-nav .sb-no{min-width:18px;text-align:center}
 .sb-item:hover{background:#fafcff}
 .sb-item.cur{background:#eef6ff;box-shadow:inset 3px 0 0 var(--brand)}
 .sb-link{flex:1;display:flex;gap:8px;align-items:baseline;color:var(--fg);min-width:0}
@@ -291,9 +295,12 @@ body.sb-lock{overflow:hidden}
   .sb-mask{display:none}
   .sb-btn{display:none}
   body.sb-lock{overflow:auto}
-  .wrap{margin-left:362px}
-  .topbar .inner{margin-left:362px;max-width:none}
-  .sb-close{display:none}
+  .wrap{margin-left:362px;transition:margin-left .22s ease}
+  .topbar .inner{margin-left:362px;max-width:none;transition:margin-left .22s ease}
+  body.sb-collapsed .sidebar{transform:translateX(-102%)}
+  body.sb-collapsed .sb-btn{display:flex}
+  body.sb-collapsed .wrap{margin-left:auto;margin-right:auto}
+  body.sb-collapsed .topbar .inner{margin-left:auto;margin-right:auto;max-width:900px}
 }
 @media print{.sidebar,.sb-btn,.sb-mask{display:none}}
 
@@ -759,8 +766,10 @@ body.rtoc-open .rt-tab{display:none}
 [data-theme="dark"] .bar{background:#232b35}
 [data-theme="dark"] .kbd{background:#232b35;border-color:var(--line);color:var(--ink-2)}
 [data-theme="dark"] .sb-close{background:#232b35;border-color:var(--line);color:var(--ink-2)}
+[data-theme="dark"] .sb-close:hover{background:#2a3545;border-color:var(--brand);color:#9dc0f5}
 [data-theme="dark"] .sb-group{background:#1f262e;border-color:var(--line);color:#9dc0f5}
 [data-theme="dark"] .sb-item{border-color:var(--line-2)}
+[data-theme="dark"] .sb-item.sb-nav{background:#18202a}
 [data-theme="dark"] .sb-item:hover{background:#232b35}
 [data-theme="dark"] .sb-item.cur{background:#1c2a3a;border-left-color:var(--brand)}
 [data-theme="dark"] .sb-nm em{background:#3a2f14;color:#e8c778}
@@ -1132,6 +1141,8 @@ if (t === 'light' || t === 'dark') {{ document.documentElement.setAttribute('dat
 document.documentElement.style.colorScheme = t; }} }} catch (e) {{}} }})();</script>
 </head><body data-lesson="{lid}" data-root="{root}">
 <div class="topbar"><div class="inner">
+  <a href="{root}overview.html">🌳 学习总览</a>
+  <span style="color:var(--line)">|</span>
   <a href="{root}index.html">← 目录</a>
   <span class="spacer"></span>
   <span id="pageMark" class="page-mark">{mark}</span>
