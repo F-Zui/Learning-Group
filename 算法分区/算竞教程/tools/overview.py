@@ -256,6 +256,7 @@ body.ov-page{margin:0;overflow:hidden;display:flex;flex-direction:column;backgro
 .ov-edge.e-dim{opacity:.08}
 .ov-edge.e-up{stroke:#1f5fd0;stroke-width:2.6;opacity:.95}
 .ov-edge.e-up.e-done{stroke:#0f9d76}
+.ov-edge.e-down{stroke:#d97706;stroke-width:2.35;opacity:.92}
 .ov-edge.e-hidden{display:none}
 
 .ov-nodes{position:absolute;left:0;top:0}
@@ -544,6 +545,13 @@ OVERVIEW_JS = r"""
     return set;
   }
 
+  function collectDirectDown(id) {
+    var set = {};
+    var n = byId[id];
+    if (n) n.c.forEach(function (c) { set[c] = true; });
+    return set;
+  }
+
   function matchesFilter(n) {
     if (filterBranch && n.b !== filterBranch) return false;
     if (filterState === 'done' && !isDone(n.id)) return false;
@@ -580,26 +588,28 @@ OVERVIEW_JS = r"""
     var locked = lockedId !== null;
     var active = locked ? lockedId : hoverId;
     var anc = active !== null ? collectAncestors(active) : null;
+    var down = active !== null ? collectDirectDown(active) : null;
     var filtering = !!(filterBranch || filterState !== 'all');
 
     G.nodes.forEach(function (n) {
       var el = nodeEls[n.id];
       var focus = (active === n.id);
       var up = !!(anc && anc[n.id]);
+      var dn = !!(down && down[n.id]);
       var hide = false;
       var dim = false;
       if (locked) {
-        // 选中某个节点时：只展示本节点及其全部前置节点，隐藏其他所有节点（含其他上级节点的下级节点与本节点的下级节点）
-        hide = !(focus || up);
+        // 选中节点：只展示本节点、其全部前置节点及其直接相连的子节点，隐藏其他上级节点的无关下级节点
+        hide = !(focus || up || dn);
       } else if (active !== null) {
-        // 悬停预览：仅高亮本节点及其全部前置
-        dim = !(focus || up);
+        // 悬停预览：高亮本节点、前置链路及其直接相连的子节点
+        dim = !(focus || up || dn);
       } else if (filtering) {
         dim = !matchesFilter(n);
       }
       el.classList.toggle('is-focus', focus);
       el.classList.toggle('is-up', up);
-      el.classList.remove('is-down');
+      el.classList.toggle('is-down', dn);
       el.classList.toggle('is-hidden', hide);
       el.classList.toggle('is-dim', dim);
     });
@@ -609,14 +619,16 @@ OVERVIEW_JS = r"""
       if (!el) return;
 
       var bothDone = isDone(e.u) && isDone(e.v);
-      var isUp = false, isDim = false, hide = false;
+      var isUp = false, isDown = false, isDim = false, hide = false;
       if (locked) {
-        // 仅保留完全位于「前置祖先 -> 选中节点」子图内的边，隐藏上级节点连向其他无关下级节点的边
+        // 仅保留「前置祖先 -> 选中节点」与「选中节点 -> 直接子节点」的边
         isUp = !!(anc[e.u] && (e.v === lockedId || anc[e.v]));
-        hide = !isUp;
+        isDown = !!(e.u === lockedId && down[e.v]);
+        hide = !(isUp || isDown);
       } else if (active !== null) {
         isUp = !!(anc[e.u] && (e.v === active || anc[e.v]));
-        isDim = !isUp;
+        isDown = !!(e.u === active && down[e.v]);
+        isDim = !(isUp || isDown);
       } else if (filtering) {
         isDim = !(matchesFilter(byId[e.u]) && matchesFilter(byId[e.v]));
       }
@@ -624,23 +636,28 @@ OVERVIEW_JS = r"""
       if (hide) return;
       el.classList.toggle('e-done', bothDone);
       el.classList.toggle('e-up', isUp);
+      el.classList.toggle('e-down', isDown);
       el.classList.toggle('e-dim', isDim);
 
       var mk = isUp ? (bothDone ? 'arr-done' : 'arr-up')
-        : (bothDone ? 'arr-done' : 'arr-base');
+        : (isDown ? 'arr-down' : (bothDone ? 'arr-done' : 'arr-base'));
       el.setAttribute('marker-end', 'url(#' + mk + ')');
     });
 
-    // 仅在选中单节点时按需补画该节点前置链路内的少量跨分支前置边，平时零额外 DOM
+    // 按需补画少量跨分支连线：选中时补画前置链路与直接子节点边；悬停时仅补画直接子节点边
     if (extraGroup) {
-      if (locked) {
+      if (active !== null) {
         var extraHtml = [];
         for (var k = 0; k < extraEdges.length; k++) {
           var ex = extraEdges[k];
-          if (anc[ex.u] && (ex.v === lockedId || anc[ex.v])) {
+          var exUp = locked && !!(anc[ex.u] && (ex.v === lockedId || anc[ex.v]));
+          var exDown = !!(ex.u === active && down[ex.v]);
+          if (exUp) {
             var exDone = isDone(ex.u) && isDone(ex.v);
             extraHtml.push('<path class="ov-edge e-up' + (exDone ? ' e-done' : '') +
               '" d="' + ex.d + '" marker-end="url(#' + (exDone ? 'arr-done' : 'arr-up') + ')"/>');
+          } else if (exDown) {
+            extraHtml.push('<path class="ov-edge e-down" d="' + ex.d + '" marker-end="url(#arr-down)"/>');
           }
         }
         extraGroup.innerHTML = extraHtml.join('');
@@ -679,7 +696,7 @@ OVERVIEW_JS = r"""
         '<button type="button" class="ov-cx" id="ovCardClose" title="关闭并恢复全图">×</button>' +
       '</div>' +
       '<div class="ov-cbanner">' +
-        '<span>已聚焦：仅展示本节及 <b>' + ancCount + '</b> 个前置</span>' +
+        '<span>已聚焦：<b>' + ancCount + '</b> 个前置 · <b>' + n.c.length + '</b> 个直接子节点</span>' +
         '<button type="button" id="ovResetAll">恢复全图</button>' +
       '</div>' +
       '<div class="ov-cmeta">' +
@@ -738,9 +755,10 @@ OVERVIEW_JS = r"""
     var rect = stage.getBoundingClientRect();
     if (lockedId !== null) {
       var anc = collectAncestors(lockedId);
+      var down = collectDirectDown(lockedId);
       var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       G.nodes.forEach(function (n) {
-        if (n.id !== lockedId && !anc[n.id]) return;
+        if (n.id !== lockedId && !anc[n.id] && !down[n.id]) return;
         minX = Math.min(minX, n.x - G.nodeW / 2);
         maxX = Math.max(maxX, n.x + G.nodeW / 2);
         minY = Math.min(minY, n.y - G.nodeH / 2);
@@ -934,7 +952,7 @@ document.documentElement.style.colorScheme = t; }} }} catch (e) {{}} }})();</scr
     <div class="ov-nodes" id="ovNodes"></div>
   </div>
   <div class="ov-card" id="ovCard" hidden></div>
-  <div class="ov-hint">拖拽平移 · 滚轮缩放 · 单击节点仅展示其全部前置（点空白或 Esc 恢复）· 双击直达章节</div>
+  <div class="ov-hint">拖拽平移 · 滚轮缩放 · 悬停或单击节点展示其前置与直接子节点（点空白或 Esc 恢复）· 双击直达章节</div>
   <div class="ov-zoom">
     <button type="button" id="ovZoomOut" title="缩小">−</button>
     <span id="ovZoomPct">100%</span>
